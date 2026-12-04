@@ -13,7 +13,7 @@ Please review the [SPI6 redesign plan](AMS_SPI6_REDESIGN_PLAN.md) against the AM
 
 | Observation | Evidence |
 |---|---|
-| A polling failure capture contains 20 entries for 36-byte requests with timeout result. It establishes a failure signature, without a rate denominator. | [Raw capture](../AMS/build/Release.ch1dMg/SPI_FRAME_FAILURES.jsonl) |
+| A polling failure capture contains 22 timeout observations for 36-byte requests across 21 sequence IDs. It establishes a failure signature. A matched rate denominator and paired DMA run are still needed. | [Raw capture](../AMS/build/Release.ch1dMg/SPI_FRAME_FAILURES.jsonl) |
 | The later Profile 4 run shows DMA start/completion `30949/30949`, errors/timeouts `0/0`, polling count `12498`, and quarantine `0`. The same log shows last/max scan `30/75 ms`, `100 ms` interval and zero misses. | [Extended bench log](../AMS/build/Release.I7LDzO/BENCH_EXTENDED_20261204T021827Z.log) · [Build provenance](../AMS/build/Release.I7LDzO/BUILD_PROVENANCE.txt) · [Artifact checksums](../AMS/build/Release.I7LDzO/SHA256SUMS.txt) |
 | Five consecutive earlier software resets passed with full voltage coverage. Once the first temperature sweep was complete, 103 polls over 82 seconds each reported full temperature coverage. | [Bench release record](../AMS/validation/BENCH_PROFILE4_RELEASE.md) |
 | The previously failing discharge-timer readback passed after a guarded Profile 4 fix, with a successful strict check at 279 seconds in the recorded follow-up. | [CFGB follow-up](../AMS/build/Release.ZNEwRC/CFGB_VERIFICATION.log) |

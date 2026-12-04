@@ -14,7 +14,7 @@
 #include "ext_drivers/adbms6830_functions.h"
 #include "ext_drivers/thermistor_model.h"
 #include "ams_build_profile.h"
-#include "ext_drivers/ams_spi6_transport.h"
+#include "ext_drivers/ams_spi6_board.h"
 
 static unsigned char shared_buf[BUFSZ] = {0};
 static uint8_t write_buf[BUFSZ] = {0};
@@ -416,16 +416,6 @@ static void adbms6830_session_note_activity(adbms6830_driver_t *dev, uint32_t no
          * Do not overwrite idle-gap telemetry with frame-to-frame duration. */
         dev->session.last_activity_us = now;
     }
-}
-
-/* Bound a frame by its wire length, with 2 ms HAL/tick/scheduling margin.
- * SPI6's reviewed PCLK2 is 108 MHz; use the actual programmed prescaler.
- * Supported prescaler bits encode /2 through /256. No shared 2950 change. */
-static uint32_t adbms6830_frame_timeout_ms(const adbms6830_driver_t *dev,
-                                          uint16_t bytes)
-{
-    uint32_t divisor = 1u << (((dev->hspi->Init.BaudRatePrescaler & SPI_CR1_BR) >> 3u) + 1u);
-    return 2u + (((uint32_t)bytes * 8u * divisor + 107999u) / 108000u);
 }
 
 static void adbms6830_session_open(adbms6830_driver_t *dev)
@@ -4174,6 +4164,17 @@ HAL_StatusTypeDef adbms6830_run_startup_post(adbms6830_driver_t *dev)
 #endif
 }
 
+static ams_spi6_board_port_t adbms6830_spi_port(const adbms6830_driver_t *dev, bool own_cs)
+{
+    ams_spi6_board_port_t port = {.handle = dev->hspi};
+    if(own_cs && adbms6830_active_cs_valid(dev))
+    {
+        port.cs_port = dev->cs_port[dev->string];
+        port.cs_pin = dev->cs_pin[dev->string];
+    }
+    return port;
+}
+
 static HAL_StatusTypeDef adbms6830_wake_train(adbms6830_driver_t *dev,
                                                bool cold)
 {
@@ -4181,14 +4182,23 @@ static HAL_StatusTypeDef adbms6830_wake_train(adbms6830_driver_t *dev,
     HAL_StatusTypeDef status = HAL_OK;
     uint32_t edge_start_us = 0u, edge_start_ms = 0u;
     adbms_spi_lock();
+    ams_spi6_board_port_t port = adbms6830_spi_port(dev, true);
+    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    status = ams_spi6_to_hal(ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true));
+    if(status != HAL_OK)
+    {
+        adbms6830_link_forget(dev);
+        adbms_spi_unlock();
+        return status;
+    }
     for(uint8_t i = 0u; i < dev->physical_chain_count; i++)
     {
         for(uint8_t edge = 0u; edge < 2u; edge++)
         {
             edge_start_us = adbms6830_runtime_time_us(dev);
             edge_start_ms = HAL_GetTick();
-            adbms6830_set_cs(dev, edge);
-            status = adbms6830_us_delay(dev, edge_us);
+            status = ams_spi6_to_hal(ams_spi_session_set_cs(&bus, edge == 0u));
+            if(status == HAL_OK) status = adbms6830_us_delay(dev, edge_us);
             /* Preemption must not stretch a train past minimum idle time.
              * Fail this attempt; never mask safety interrupts or loop forever. */
             if((status == HAL_OK) &&
@@ -4202,7 +4212,7 @@ static HAL_StatusTypeDef adbms6830_wake_train(adbms6830_driver_t *dev,
         }
         if(status != HAL_OK) break;
     }
-    adbms6830_set_cs(dev, 1u);
+    status = ams_spi6_to_hal(ams_spi_session_end(&bus, ams_spi6_from_hal(status)));
     if(status == HAL_OK)
     {
         adbms6830_increment_u32_sat(&dev->session.full_wake_count);
@@ -4309,10 +4319,7 @@ void adbms6830_pack_clr_flag_data(adbms6830_driver_t* dev)
 static uint32_t adbms6830_frame_activity_lower_bound(adbms6830_driver_t *dev,
     uint32_t start, uint16_t bytes)
 {
-    if(dev->hspi->Instance != SPI6 || dev->hspi->Init.DataSize != SPI_DATASIZE_8BIT)
-        return start;
-    uint32_t divisor = 1u << (((dev->hspi->Init.BaudRatePrescaler & SPI_CR1_BR) >> 3u) + 1u);
-    uint32_t wire_min_us = ((uint32_t)bytes * 8u * divisor) / 108u;
+    uint32_t wire_min_us = ams_spi6_frame_min_wire_us(dev->hspi, bytes);
     uint32_t observed = adbms6830_runtime_time_us(dev) - start;
     return observed >= wire_min_us ? start + wire_min_us : start;
 }
@@ -4320,7 +4327,7 @@ static uint32_t adbms6830_frame_activity_lower_bound(adbms6830_driver_t *dev,
 /* Owner-only bounded binary ring, readable through SWD; no UART/ISR work.
  * end_us is software observation, NOT proof of last physical SCK activity. */
 static void adbms6830_trace_frame(adbms6830_driver_t *dev, uint32_t start,
-                                  HAL_StatusTypeDef status, uint16_t bytes)
+                                  HAL_StatusTypeDef status, uint16_t bytes, ams_spi_wire_t wire)
 {
     uint32_t seq = dev->session.frame_trace_sequence;
     adbms6830_frame_trace_t *event = &dev->session.frame_trace[seq % 32u];
@@ -4329,64 +4336,22 @@ static void adbms6830_trace_frame(adbms6830_driver_t *dev, uint32_t start,
     event->bytes = bytes;
     event->status = (uint8_t)status;
     event->coherent = dev->session.coherent_snapshot_active;
+    dev->session.frame_trace_wire[seq % 32u] = (uint8_t)wire;
     dev->session.frame_trace_sequence = seq + 1u;
+    if(dev->session.frame_trace_count < sizeof(dev->session.frame_trace) / sizeof(dev->session.frame_trace[0]))
+        dev->session.frame_trace_count++;
 }
-
-/* STCOMM clocks the SMB ADG728 I2C bus at SCK/2. Its 400 kHz limit
- * requires /256 at PCLK2=108 MHz, independently of the fast register rate.
- * The caller owns the recursive SPI lock and starts/ends with CS high. */
-typedef struct {
-    uint32_t cr1, cr2, prescaler;
-} adbms6830_comm_clock_t;
 
 static bool adbms6830_is_comm_frame(const uint8_t *data, uint16_t len)
 {
     return len >= 2u && data[0] == 0x07u && data[1] == 0x23u;
 }
 
-static HAL_StatusTypeDef adbms6830_comm_clock_begin(SPI_HandleTypeDef *h,
-                                                   adbms6830_comm_clock_t *saved)
-{
-    if(h->Instance != SPI6 || h->State != HAL_SPI_STATE_READY || h->Lock != HAL_UNLOCKED ||
-       (h->Instance->SR & SPI_SR_BSY) ||
-       (h->Instance->CR2 & (SPI_CR2_RXDMAEN|SPI_CR2_TXDMAEN))) return HAL_BUSY;
-    saved->cr1=h->Instance->CR1;
-    saved->cr2=h->Instance->CR2;
-    saved->prescaler=h->Init.BaudRatePrescaler;
-    h->Instance->CR1=saved->cr1 & ~SPI_CR1_SPE;
-    h->Instance->CR1=(saved->cr1 & ~(SPI_CR1_BR|SPI_CR1_SPE)) | SPI_BAUDRATEPRESCALER_256;
-    h->Init.BaudRatePrescaler=SPI_BAUDRATEPRESCALER_256;
-    if(saved->cr1 & SPI_CR1_SPE) h->Instance->CR1 |= SPI_CR1_SPE;
-    return HAL_OK;
-}
-
-static HAL_StatusTypeDef adbms6830_comm_clock_end(SPI_HandleTypeDef *h,
-    const adbms6830_comm_clock_t *saved, HAL_StatusTypeDef result)
-{
-    /* Never retime an active DMA transfer. The transport normally quiesces it
-     * before returning. A violation remains an error and invalidates the link. */
-    if(h->Instance->CR2 & (SPI_CR2_RXDMAEN|SPI_CR2_TXDMAEN)) return HAL_ERROR;
-    if(result != HAL_OK || (h->Instance->SR & SPI_SR_BSY)) {
-        if(result == HAL_OK) result=HAL_ERROR;
-        /* A failed polling transfer can leave BSY/handle state set. Stop the
-         * peripheral before restoring BR; no unbounded HAL abort/reinit. */
-        __HAL_RCC_SPI6_FORCE_RESET();
-        (void)RCC->APB2RSTR;
-        __HAL_RCC_SPI6_RELEASE_RESET();
-        h->Instance->CR2=saved->cr2;
-        h->State=HAL_SPI_STATE_READY;
-    }
-    h->Instance->CR1 &= ~SPI_CR1_SPE;
-    h->Instance->CR1=saved->cr1 & ~SPI_CR1_SPE;
-    h->Init.BaudRatePrescaler=saved->prescaler;
-    if(saved->cr1 & SPI_CR1_SPE) h->Instance->CR1 |= SPI_CR1_SPE;
-    return result;
-}
-
-HAL_StatusTypeDef adbms6830_spi_write(adbms6830_driver_t* dev,
-                                         uint8_t* data,
-                                         uint16_t len,
-                                         uint8_t use_cs)
+static HAL_StatusTypeDef adbms6830_spi_write_profile(adbms6830_driver_t *dev,
+                                                    uint8_t *data,
+                                                    uint16_t len,
+                                                    uint8_t use_cs,
+                                                    ams_spi_profile_t profile)
 {
     HAL_StatusTypeDef status;
 
@@ -4396,15 +4361,16 @@ HAL_StatusTypeDef adbms6830_spi_write(adbms6830_driver_t* dev,
         return HAL_ERROR;
     }
 
-    bool comm_clock=adbms6830_is_comm_frame(data,len);
-    adbms6830_comm_clock_t saved_clock;
-    if(comm_clock && !use_cs) return HAL_ERROR;
     adbms_spi_lock();
-    if(comm_clock && (HAL_GPIO_ReadPin(dev->cs_port[dev->string],dev->cs_pin[dev->string])!=GPIO_PIN_SET ||
-                      adbms6830_comm_clock_begin(dev->hspi,&saved_clock)!=HAL_OK)) {
+    ams_spi6_board_port_t port = adbms6830_spi_port(dev, use_cs != 0u);
+    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    status = ams_spi6_to_hal(ams_spi_session_begin(&bus, profile, use_cs != 0u));
+    if(status != HAL_OK)
+    {
+        adbms6830_trace_frame(dev, adbms6830_runtime_time_us(dev), status, len, bus.result.wire);
         adbms6830_link_forget(dev);
         adbms_spi_unlock();
-        return HAL_BUSY;
+        return status;
     }
     if(len >= 2u && ((data[0] == WRCFGA[0] && data[1] == WRCFGA[1]) ||
                     (data[0] == SRST[0] && data[1] == SRST[1])))
@@ -4413,21 +4379,11 @@ HAL_StatusTypeDef adbms6830_spi_write(adbms6830_driver_t* dev,
 
     uint32_t frame_start_us = adbms6830_runtime_time_us(dev);
     uint32_t frame_start_ms = HAL_GetTick();
-    if(use_cs)
-    {
-        adbms6830_set_cs(dev, 0);
-    }
-
-    status = ams_spi6_transfer(dev->hspi, data, NULL, len, adbms6830_frame_timeout_ms(dev, len));
-
-    if(use_cs)
-    {
-        adbms6830_set_cs(dev, 1);
-    }
-
-    uint32_t activity_lower=adbms6830_frame_activity_lower_bound(dev, frame_start_us, len);
-    if(comm_clock) status=adbms6830_comm_clock_end(dev->hspi,&saved_clock,status);
-    adbms6830_trace_frame(dev, frame_start_us, status, len);
+    ams_spi_status_t transfer_status =
+        ams_spi_session_transfer(&bus, data, NULL, len, ams_spi6_frame_timeout_ms(dev->hspi, len));
+    uint32_t activity_lower = adbms6830_frame_activity_lower_bound(dev, frame_start_us, len);
+    status = ams_spi6_to_hal(ams_spi_session_end(&bus, transfer_status));
+    adbms6830_trace_frame(dev, frame_start_us, status, len, bus.result.wire);
 
     if(status == HAL_OK)
     {
@@ -4452,6 +4408,15 @@ HAL_StatusTypeDef adbms6830_spi_write(adbms6830_driver_t* dev,
     return status;
 }
 
+
+HAL_StatusTypeDef adbms6830_spi_write(adbms6830_driver_t *dev,
+                                     uint8_t *data, uint16_t len, uint8_t use_cs)
+{
+    /* Preserve the legacy raw service API. Production COMM selects its rate explicitly. */
+    ams_spi_profile_t profile = data != NULL && adbms6830_is_comm_frame(data, len)
+                                ? AMS_SPI_COMM : AMS_SPI_NORMAL;
+    return adbms6830_spi_write_profile(dev, data, len, use_cs, profile);
+}
 
 void adbms6830_cmd(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ])
 {
@@ -4770,7 +4735,8 @@ void adbms6830_set_cs(adbms6830_driver_t* dev, uint8_t state)
         return;
     }
 
-    HAL_GPIO_WritePin(dev->cs_port[dev->string], dev->cs_pin[dev->string], state);
+    (void)ams_spi6_chip_select(dev->hspi, dev->cs_port[dev->string],
+                             dev->cs_pin[dev->string], (GPIO_PinState)state);
 }
 
 
@@ -4831,15 +4797,17 @@ HAL_StatusTypeDef adbms6830_spi_write_read(adbms6830_driver_t *dev,
     }
     total_len = (uint16_t)((uint16_t)tx_len + rx_len);
 
-    bool comm_clock=adbms6830_is_comm_frame(tx_Data,tx_len);
-    adbms6830_comm_clock_t saved_clock;
-    if(comm_clock && !use_cs) return HAL_ERROR;
+    ams_spi_profile_t profile = adbms6830_is_comm_frame(tx_Data, tx_len) ? AMS_SPI_COMM : AMS_SPI_NORMAL;
     adbms_spi_lock();
-    if(comm_clock && (HAL_GPIO_ReadPin(dev->cs_port[dev->string],dev->cs_pin[dev->string])!=GPIO_PIN_SET ||
-                      adbms6830_comm_clock_begin(dev->hspi,&saved_clock)!=HAL_OK)) {
+    ams_spi6_board_port_t port = adbms6830_spi_port(dev, use_cs != 0u);
+    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    status = ams_spi6_to_hal(ams_spi_session_begin(&bus, profile, use_cs != 0u));
+    if(status != HAL_OK)
+    {
+        adbms6830_trace_frame(dev, adbms6830_runtime_time_us(dev), status, total_len, bus.result.wire);
         adbms6830_link_forget(dev);
         adbms_spi_unlock();
-        return HAL_BUSY;
+        return status;
     }
     if(tx_len >= 2u && ((tx_Data[0] == WRCFGA[0] && tx_Data[1] == WRCFGA[1]) ||
                        (tx_Data[0] == SRST[0] && tx_Data[1] == SRST[1])))
@@ -4852,25 +4820,11 @@ HAL_StatusTypeDef adbms6830_spi_write_read(adbms6830_driver_t *dev,
 
     uint32_t frame_start_us = adbms6830_runtime_time_us(dev);
     uint32_t frame_start_ms = HAL_GetTick();
-    if(use_cs)
-    {
-        adbms6830_set_cs(dev, 0);
-    }
-
-    status = ams_spi6_transfer(dev->hspi,
-                                     spi_txrx_tx_buf,
-                                     spi_txrx_rx_buf,
-                                     total_len,
-                                     adbms6830_frame_timeout_ms(dev, total_len));
-
-    if(use_cs)
-    {
-        adbms6830_set_cs(dev, 1);
-    }
-
-    uint32_t activity_lower=adbms6830_frame_activity_lower_bound(dev, frame_start_us, total_len);
-    if(comm_clock) status=adbms6830_comm_clock_end(dev->hspi,&saved_clock,status);
-    adbms6830_trace_frame(dev, frame_start_us, status, total_len);
+    ams_spi_status_t transfer_status = ams_spi_session_transfer(&bus, spi_txrx_tx_buf,
+        spi_txrx_rx_buf, total_len, ams_spi6_frame_timeout_ms(dev->hspi, total_len));
+    uint32_t activity_lower = adbms6830_frame_activity_lower_bound(dev, frame_start_us, total_len);
+    status = ams_spi6_to_hal(ams_spi_session_end(&bus, transfer_status));
+    adbms6830_trace_frame(dev, frame_start_us, status, total_len, bus.result.wire);
 
     if(status == HAL_OK)
     {
@@ -5137,8 +5091,16 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
                   (timeout_us * ADBMS6830_DELAY_SPINS_PER_US);
 
     adbms_spi_lock();
-    adbms6830_set_cs(dev, 0u);
-    status = ams_spi6_transfer(dev->hspi, cmd_frame, NULL, sizeof(cmd_frame), adbms6830_frame_timeout_ms(dev, sizeof(cmd_frame)));
+    ams_spi6_board_port_t port = adbms6830_spi_port(dev, true);
+    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    ams_spi_status_t begin = ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true);
+    if(begin != AMS_SPI_OK)
+    {
+        adbms_spi_unlock();
+        return ams_spi6_to_hal(begin);
+    }
+    status = ams_spi6_to_hal(ams_spi_session_transfer(&bus, cmd_frame, NULL,
+                             sizeof(cmd_frame), ams_spi6_frame_timeout_ms(dev->hspi, sizeof(cmd_frame))));
     if(status == HAL_OK)
     {
         adbms6830_note_counter_increment(dev);
@@ -5146,7 +5108,8 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
 
         while(__HAL_TIM_GET_COUNTER(dev->htim) < timeout_us)
         {
-            status = ams_spi6_transfer(dev->hspi, &tx, &rx, 1u, adbms6830_frame_timeout_ms(dev, 1u));
+            status = ams_spi6_to_hal(ams_spi_session_transfer(&bus, &tx, &rx, 1u,
+                                      ams_spi6_frame_timeout_ms(dev->hspi, 1u)));
             if(status != HAL_OK)
             {
                 break;
@@ -5186,7 +5149,7 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
             status = HAL_TIMEOUT;
         }
     }
-    adbms6830_set_cs(dev, 1u);
+    status = ams_spi6_to_hal(ams_spi_session_end(&bus, ams_spi6_from_hal(status)));
     adbms_spi_unlock();
 
     if(elapsed_us != NULL)
@@ -7230,7 +7193,7 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
                                    adbms6830_wakeup_checked(dev);
     if(status == HAL_OK)
     {
-        status = adbms6830_spi_write(dev, STCOMM, sizeof(STCOMM), 1u);
+        status = adbms6830_spi_write_profile(dev, STCOMM, sizeof(STCOMM), 1u, AMS_SPI_COMM);
     }
     dev->temp_debug.stcomm_status = status;
     if(status != HAL_OK)

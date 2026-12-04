@@ -636,6 +636,8 @@ typedef struct
   uint32_t aux_poll_count, aux_poll_busy_count, aux_poll_fail_count;
   uint32_t frame_trace_sequence;
   adbms6830_frame_trace_t frame_trace[32];
+  uint8_t frame_trace_wire[32];
+  uint8_t frame_trace_count;
   uint32_t session_count;
   uint32_t full_wake_count;
   uint32_t cold_wake_count;

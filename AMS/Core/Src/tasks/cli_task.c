@@ -1,4 +1,5 @@
-#include "ext_drivers/ams_spi6_transport.h"
+#include "ext_drivers/ams_spi6_board.h"
+#include "ext_drivers/ams_spi_session.h"
 #include "diagnostics/ams_perf.h"
 #include "ams_task_schedule.h"
 #include "ams_diag_budget.h"
@@ -2320,8 +2321,8 @@ static bool cli_parse_cs_level(const char *arg, GPIO_PinState *state_out)
 static int cli_print_adbms_pin_report(const adbms6830_driver_t *smb)
 {
     int ret = 0;
-    GPIO_PinState cs_a_state = HAL_GPIO_ReadPin(CS_A_GPIO_Port, CS_A_Pin);
-    GPIO_PinState cs_b_state = HAL_GPIO_ReadPin(CS_B_GPIO_Port, CS_B_Pin);
+    GPIO_PinState cs_a_state = ams_spi6_chip_select_state(CS_A_GPIO_Port, CS_A_Pin);
+    GPIO_PinState cs_b_state = ams_spi6_chip_select_state(CS_B_GPIO_Port, CS_B_Pin);
 
     ret |= cli_printline(cli, "ADBMS6822/6830 bench pin map from Cube/MCU breakout:");
     ret |= cli_printline(cli, "SPI6 SCK:PG13 MOSI:PG14 MISO:PG12 mode3 CPOL_HIGH CPHA_2EDGE");
@@ -2378,14 +2379,22 @@ static int cli_print_onboard_6822(const adbms6830_driver_t *smb)
     return ret;
 }
 
+static int cli_spi_pin_failure(ams_spi_status_t status)
+{
+    if(status == AMS_SPI_QUARANTINED)
+        return cli_result(CLI_RESULT_HW_ERROR, "SPI6 quarantined; CS assertion refused");
+    if(status == AMS_SPI_INVALID)
+        return cli_result(CLI_RESULT_UNAVAILABLE, "CS target unavailable");
+    return cli_result(cli_hardware_outcome(ams_spi6_to_hal(status)), "CS operation failed");
+}
+
 static int cli_set_one_cs(adbms6830_driver_t *smb, adbms_string string, GPIO_PinState state)
 {
-    if((smb == NULL) || (string > STRING_B) || (smb->cs_port[string] == NULL))
-    {
-        return cli_printline(cli, "ERROR: CS target unavailable");
-    }
+    if(smb == NULL || string > STRING_B) return cli_spi_pin_failure(AMS_SPI_INVALID);
+    ams_spi_status_t status = ams_spi6_chip_select(smb->hspi, smb->cs_port[string],
+                                                  smb->cs_pin[string], state);
+    if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
 
-    HAL_GPIO_WritePin(smb->cs_port[string], smb->cs_pin[string], state);
     snprintf(outline, CLI_LINESZ,
              "%s set %s (%s)",
              cli_adbms_string_str(string),
@@ -2396,130 +2405,92 @@ static int cli_set_one_cs(adbms6830_driver_t *smb, adbms_string string, GPIO_Pin
 
 static int cli_pulse_one_cs(adbms6830_driver_t *smb, adbms_string string, uint16_t count)
 {
-    int ret = 0;
-
-    if((smb == NULL) || (string > STRING_B) || (smb->cs_port[string] == NULL))
-    {
-        return cli_printline(cli, "ERROR: CS target unavailable");
-    }
-
+    if(smb == NULL || string > STRING_B) return cli_spi_pin_failure(AMS_SPI_INVALID);
+    GPIO_TypeDef *port = smb->cs_port[string];
+    uint16_t pin = smb->cs_pin[string];
     for(uint16_t i = 0u; i < count; i++)
     {
-        HAL_GPIO_WritePin(smb->cs_port[string], smb->cs_pin[string], GPIO_PIN_RESET);
-        adbms6830_us_delay(smb, 100u);
-        HAL_GPIO_WritePin(smb->cs_port[string], smb->cs_pin[string], GPIO_PIN_SET);
-        adbms6830_us_delay(smb, 100u);
+        ams_spi_status_t status = ams_spi6_chip_select(smb->hspi, port, pin, GPIO_PIN_RESET);
+        if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
+
+        HAL_StatusTypeDef low_delay = adbms6830_us_delay(smb, 100u);
+        status = ams_spi6_chip_select(smb->hspi, port, pin, GPIO_PIN_SET);
+        if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
+        if(low_delay != HAL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(low_delay));
+        HAL_StatusTypeDef high_delay = adbms6830_us_delay(smb, 100u);
+        if(high_delay != HAL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(high_delay));
     }
 
     snprintf(outline, CLI_LINESZ,
              "%s pulsed active-low %u time(s), left IDLE/HIGH",
-             cli_adbms_string_str(string),
-             (unsigned)count);
-    ret |= cli_printline(cli, outline);
-    return ret;
+             cli_adbms_string_str(string), (unsigned)count);
+    return cli_printline(cli, outline);
 }
 
-static void cli_config_pf4_as_output(void)
-{
-    GPIO_InitTypeDef gpio = {0};
-
-    gpio.Pin = GPIO_PIN_4;
-    gpio.Mode = GPIO_MODE_OUTPUT_PP;
-    gpio.Pull = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOF, &gpio);
-}
-
-static void cli_restore_pf4_as_analog(void)
-{
-    GPIO_InitTypeDef gpio = {0};
-
-    gpio.Pin = GPIO_PIN_4;
-    gpio.Mode = GPIO_MODE_ANALOG;
-    gpio.Pull = GPIO_NOPULL;
-    HAL_GPIO_Init(GPIOF, &gpio);
-}
-
-static void cli_pulse_candidate_pin(GPIO_TypeDef *port, uint16_t pin, uint16_t count)
+static ams_spi_status_t cli_pulse_candidate_pin(SPI_HandleTypeDef *handle, bool alternate,
+                                                uint16_t count)
 {
     for(uint16_t i = 0u; i < count; i++)
     {
-        HAL_GPIO_WritePin(port, pin, GPIO_PIN_RESET);
+        ams_spi_status_t status = ams_spi6_candidate_pin(handle, alternate, true);
+        if(status != AMS_SPI_OK) return status;
         osDelay(1u);
-        HAL_GPIO_WritePin(port, pin, GPIO_PIN_SET);
+        status = ams_spi6_candidate_pin(handle, alternate, false);
+        if(status != AMS_SPI_OK) return status;
         osDelay(1u);
     }
+    return AMS_SPI_OK;
 }
 
-static int cli_handle_spi_candidate_pins(int argc, char *argv[])
+static int cli_handle_spi_candidate_pins(int argc, char *argv[], SPI_HandleTypeDef *handle)
 {
     int ret = 0;
-    const char *mode = "alt";
+    const char *mode = argc >= 3 ? argv[2] : "alt";
     uint16_t count = 10u;
+    if(argc >= 4 && !cli_parse_scope_repeat(argv[3], &count))
+        return cli_result(CLI_RESULT_BAD_ARGS, "ERROR: count must be 1-100");
+    if(strcmp(mode, "alt") && strcmp(mode, "both") && strcmp(mode, "pe4") && strcmp(mode, "pf4"))
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: spi cspins [alt|both|pe4|pf4] [count 1-100]");
 
-    if((argc >= 3) && (argv[2] != NULL))
-    {
-        mode = argv[2];
-    }
-
-    if(argc >= 4)
-    {
-        if(!cli_parse_scope_repeat(argv[3], &count))
-        {
-            ret |= cli_printline(cli, "ERROR: count must be 1-100");
-            return ret;
-        }
-    }
-
-    if(strcmp(mode, "alt") && strcmp(mode, "both") &&
-       strcmp(mode, "pe4") && strcmp(mode, "pf4"))
-    {
-        ret |= cli_printline(cli, "Usage: spi cspins [alt|both|pe4|pf4] [count 1-100]");
-        return ret;
-    }
-
-    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_4, GPIO_PIN_SET);
-    cli_config_pf4_as_output();
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_4, GPIO_PIN_SET);
+    ams_spi_status_t status = ams_spi6_candidate_pins_enter(handle);
+    if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
 
     ret |= cli_printline(cli, "CS candidate pin test: active-low pulses, both pins left HIGH/IDLE");
     ret |= cli_printline(cli, "Probe PE4 and PF4. This does not change runtime CS_B mapping.");
-
     if(!strcmp(mode, "pe4"))
     {
         ret |= cli_printline(cli, "pulsing PE4 only");
-        cli_pulse_candidate_pin(GPIOE, GPIO_PIN_4, count);
+        status = cli_pulse_candidate_pin(handle, false, count);
     }
     else if(!strcmp(mode, "pf4"))
     {
         ret |= cli_printline(cli, "pulsing PF4 only");
-        cli_pulse_candidate_pin(GPIOF, GPIO_PIN_4, count);
+        status = cli_pulse_candidate_pin(handle, true, count);
     }
     else if(!strcmp(mode, "both"))
     {
         ret |= cli_printline(cli, "pulsing PE4 block, then PF4 block");
-        cli_pulse_candidate_pin(GPIOE, GPIO_PIN_4, count);
-        osDelay(5u);
-        cli_pulse_candidate_pin(GPIOF, GPIO_PIN_4, count);
+        status = cli_pulse_candidate_pin(handle, false, count);
+        if(status == AMS_SPI_OK)
+        {
+            osDelay(5u);
+            status = cli_pulse_candidate_pin(handle, true, count);
+        }
     }
     else
     {
         ret |= cli_printline(cli, "alternating PE4 then PF4");
-        for(uint16_t i = 0u; i < count; i++)
+        for(uint16_t i = 0u; i < count && status == AMS_SPI_OK; i++)
         {
-            cli_pulse_candidate_pin(GPIOE, GPIO_PIN_4, 1u);
-            cli_pulse_candidate_pin(GPIOF, GPIO_PIN_4, 1u);
+            status = cli_pulse_candidate_pin(handle, false, 1u);
+            if(status == AMS_SPI_OK) status = cli_pulse_candidate_pin(handle, true, 1u);
         }
     }
+    ams_spi6_candidate_pins_leave(handle);
+    if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
 
-    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_4, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_4, GPIO_PIN_SET);
-    cli_restore_pf4_as_analog();
-
-    snprintf(outline, CLI_LINESZ,
-             "cspins mode:%s count:%u done; PE4/PF4 left idle high",
-             mode,
-             (unsigned)count);
+    snprintf(outline, CLI_LINESZ, "cspins mode:%s count:%u done; PE4/PF4 left idle high",
+             mode, (unsigned)count);
     ret |= cli_printline(cli, outline);
     return ret;
 }
@@ -2544,9 +2515,9 @@ static int cli_handle_spi_cs(int argc, char *argv[], adbms6830_driver_t *smb)
             return ret;
         }
 
-        ret |= cli_set_one_cs(smb, STRING_A, state);
-        ret |= cli_set_one_cs(smb, STRING_B, state);
-        return ret;
+        int first = cli_set_one_cs(smb, STRING_A, state);
+        int second = cli_set_one_cs(smb, STRING_B, state);
+        return first != HAL_OK ? first : second;
     }
 
     if(!cli_parse_adbms_string(argv[2], &string) || (argc < 4) || (argv[3] == NULL))
@@ -2565,9 +2536,8 @@ static int cli_handle_spi_cs(int argc, char *argv[], adbms6830_driver_t *smb)
                 return ret;
             }
         }
-        ret |= cli_pulse_one_cs(smb, string, count);
-        ret |= cli_print_adbms_pin_report(smb);
-        return ret;
+        ret = cli_pulse_one_cs(smb, string, count);
+        return ret == HAL_OK ? cli_print_adbms_pin_report(smb) : ret;
     }
 
     if(!cli_parse_cs_level(argv[3], &state))
@@ -2576,9 +2546,8 @@ static int cli_handle_spi_cs(int argc, char *argv[], adbms6830_driver_t *smb)
         return ret;
     }
 
-    ret |= cli_set_one_cs(smb, string, state);
-    ret |= cli_print_adbms_pin_report(smb);
-    return ret;
+    ret = cli_set_one_cs(smb, string, state);
+    return ret == HAL_OK ? cli_print_adbms_pin_report(smb) : ret;
 }
 
 static bool cli_parse_scope_repeat(const char *arg, uint16_t *repeat_out)
@@ -4245,6 +4214,7 @@ typedef enum
     CLI_SPI_AGES,
     CLI_SPI_AUTHORITY,
     CLI_SPI_EVENTS,
+    CLI_SPI_TRACE,
     CLI_SPI_LOCKDIAG,
     CLI_SPI_TEMPEMU,
     CLI_SPI_SCOPE,
@@ -4295,6 +4265,7 @@ static const struct
     {"ages", CLI_SPI_AGES, false, 0u, ""},
     {"authority", CLI_SPI_AUTHORITY, false, 0u, ""},
     {"events", CLI_SPI_EVENTS, false, 0u, ""},
+    {"trace", CLI_SPI_TRACE, false, 1u, " [count 1-32]"},
     {"lockdiag", CLI_SPI_LOCKDIAG, false, 0u, ""},
     {"tempemu", CLI_SPI_TEMPEMU, false, 1u, " [temperature_C]"},
     {"scope", CLI_SPI_SCOPE, true, 3u, " [a|b] [wake|cmd|read|pattern] [count]"},
@@ -4368,7 +4339,53 @@ static int cli_spi_status_summary(void)
              (unsigned long)dma.timeouts, (unsigned long)dma.polling,
              (unsigned long)dma.quarantined);
     ret |= cli_printline(cli, outline);
+#if AMS_SPI6_CHECKED
+    snprintf(outline, CLI_LINESZ,
+             "SPI checked reg_poll:%u fifo reject/fail:%lu/%lu poll err/timeout:%lu/%lu",
+             (unsigned)AMS_SPI6_REGISTER_POLL, (unsigned long)dma.fifo_rejections,
+             (unsigned long)dma.fifo_failures, (unsigned long)dma.poll_errors,
+             (unsigned long)dma.poll_timeouts);
+    ret |= cli_printline(cli, outline);
+#endif
     return ret;
+}
+
+static int cli_spi_trace(int argc, char *argv[])
+{
+    const adbms6830_session_health_t *session = &data->acc.smb.session;
+    static adbms6830_frame_trace_t frames[sizeof(session->frame_trace) / sizeof(session->frame_trace[0])];
+    static uint8_t wire[sizeof(session->frame_trace_wire)];
+    const uint16_t capacity = sizeof(frames) / sizeof(frames[0]);
+    uint16_t requested = 8u;
+    if(argc == 3 && !cli_parse_u16_range(argv[2], 1u, capacity, &requested))
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: spi trace [count 1-32]");
+    if(!adbms_spi_cli_try_lock())
+        return cli_result(CLI_RESULT_BUSY, "ADBMS SPI busy; trace unavailable");
+    uint16_t count = session->frame_trace_count < requested ? session->frame_trace_count : requested;
+    uint32_t first = session->frame_trace_sequence - count;
+    for(uint16_t i = 0u; i < count; i++)
+    {
+        uint32_t slot = (first + i) % capacity;
+        frames[i] = session->frame_trace[slot];
+        wire[i] = session->frame_trace_wire[slot];
+    }
+    adbms_spi_unlock();
+
+    snprintf(outline, CLI_LINESZ, "SPI trace count:%u elapsed:software_us", (unsigned)count);
+    int result = cli_printline(cli, outline);
+    for(uint16_t i = 0u; i < count && result == HAL_OK; i++)
+    {
+        const adbms6830_frame_trace_t *frame = &frames[i];
+        const char *progress = wire[i] == AMS_SPI_WIRE_COMPLETE ? "complete" :
+                               wire[i] == AMS_SPI_WIRE_NONE ? "none" : "unknown";
+        snprintf(outline, CLI_LINESZ,
+                 "SPI frame seq:%lu start_us:%lu elapsed_us:%lu bytes:%u status:%s coherent:%u wire:%s",
+                 (unsigned long)(first + i), (unsigned long)frame->start_us,
+                 (unsigned long)(frame->end_us - frame->start_us), (unsigned)frame->bytes,
+                 cli_hal_status_str((HAL_StatusTypeDef)frame->status), (unsigned)frame->coherent, progress);
+        result = cli_printline(cli, outline);
+    }
+    return result;
 }
 
 static int cli_spi_help(void)
@@ -4426,6 +4443,8 @@ int get_spi_debug(int argc, char *argv[])
             return cli_print_adbms_fault_classes(data);
         case CLI_SPI_AGES:
             return cli_print_adbms_ages(data);
+        case CLI_SPI_TRACE:
+            return cli_spi_trace(argc, argv);
         case CLI_SPI_SCOPE:
             return cli_scope_bounded(argc, argv);
         case CLI_SPI_CSTREAM:
@@ -4503,7 +4522,7 @@ static int get_spi_debug_locked(cli_spi_action_t action, int argc, char *argv[])
             {
                 return CLI_RESULT_BUSY;
             }
-            ret |= cli_handle_spi_candidate_pins(argc, argv);
+            ret |= cli_handle_spi_candidate_pins(argc, argv, smb->hspi);
         }
         else if(action == CLI_SPI_CS)
         {

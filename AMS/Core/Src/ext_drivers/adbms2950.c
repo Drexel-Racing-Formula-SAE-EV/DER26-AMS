@@ -7,6 +7,7 @@
  */
 
 #include "ext_drivers/adbms2950.h"
+#include "ext_drivers/ams_spi6_board.h"
 #include "ext_drivers/adbms_shared.h"
 #include <stddef.h>
 #include <string.h>
@@ -2987,6 +2988,11 @@ HAL_StatusTypeDef adbms2950_wakeup_checked(adbms2950_driver_t *dev)
 	{
 		return HAL_ERROR;
 	}
+	if(ams_spi6_is_quarantined(dev->hspi))
+	{
+		dev->bridge_ready = false;
+		return HAL_ERROR;
+	}
 
 #ifdef DER_APM_STANDALONE
 #if AMS_APM_EVAL_LEGACY_WAKE
@@ -3044,7 +3050,7 @@ HAL_StatusTypeDef adbms2950_wakeup_checked(adbms2950_driver_t *dev)
 	return HAL_OK;
 }
 
-void adbms2950_set_cs(adbms2950_driver_t* dev, uint8_t state)
+static HAL_StatusTypeDef adbms2950_apply_cs(adbms2950_driver_t *dev, uint8_t state)
 {
 	if((dev == NULL) ||
 	   ((int)dev->string < (int)STRING_A) ||
@@ -3052,14 +3058,21 @@ void adbms2950_set_cs(adbms2950_driver_t* dev, uint8_t state)
 	   (dev->cs_port[dev->string] == NULL) ||
 	   (dev->cs_pin[dev->string] == 0u))
 	{
-		return;
+		return HAL_ERROR;
 	}
 
-	HAL_GPIO_WritePin(dev->cs_port[dev->string], dev->cs_pin[dev->string], state);
+	ams_spi_status_t status = ams_spi6_chip_select(dev->hspi, dev->cs_port[dev->string],
+	                                             dev->cs_pin[dev->string], (GPIO_PinState)state);
 #ifdef DER_APM_STANDALONE
-	if(state && dev->bridge_ready && dev->bridge_string == dev->string)
+	if(status == AMS_SPI_OK && state && dev->bridge_ready && dev->bridge_string == dev->string)
 		dev->bridge_activity_ms = HAL_GetTick();
 #endif
+	return ams_spi6_to_hal(status);
+}
+
+void adbms2950_set_cs(adbms2950_driver_t *dev, uint8_t state)
+{
+	(void)adbms2950_apply_cs(dev, state);
 }
 
 HAL_StatusTypeDef adbms2950_us_delay(adbms2950_driver_t* dev, uint16_t microseconds)
@@ -3099,6 +3112,31 @@ HAL_StatusTypeDef adbms2950_us_delay(adbms2950_driver_t* dev, uint16_t microseco
 }
 
 
+/* The caller owns the shared SPI lock and staging buffers. Keep the APM
+ * setup and hold delay around both polling and DMA use of the backend. */
+static HAL_StatusTypeDef adbms2950_frame_io(adbms2950_driver_t *dev, uint8_t *tx,
+                                          uint8_t *rx, uint16_t length, bool own_cs)
+{
+	if(ams_spi6_is_quarantined(dev->hspi)) return HAL_ERROR;
+
+	HAL_StatusTypeDef status = HAL_OK;
+	if(own_cs)
+	{
+		status = adbms2950_apply_cs(dev, 0u);
+		if(status != HAL_OK) return status;
+		status = adbms2950_us_delay(dev, ADBMS2950_CS_SETUP_HOLD_US);
+	}
+	if(status == HAL_OK)
+		status = ams_spi6_transfer(dev->hspi, tx, rx, length, adbms2950_frame_timeout_ms(dev, length));
+	if(own_cs)
+	{
+		HAL_StatusTypeDef hold = adbms2950_us_delay(dev, ADBMS2950_CS_SETUP_HOLD_US);
+		HAL_StatusTypeDef release = adbms2950_apply_cs(dev, 1u);
+		if(status == HAL_OK) status = hold == HAL_OK ? release : hold;
+	}
+	return status;
+}
+
 HAL_StatusTypeDef adbms2950_spi_write(adbms2950_driver_t* dev, uint8_t* data, uint16_t len, uint8_t use_cs)
 {
 	HAL_StatusTypeDef status;
@@ -3116,28 +3154,7 @@ HAL_StatusTypeDef adbms2950_spi_write(adbms2950_driver_t* dev, uint8_t* data, ui
 	adbms2950_spi_debug_note_tx(dev, dev->spi_debug.last_op, data, data, len, 0u);
 
 	adbms_spi_lock();
-	status = HAL_OK;
-	if(use_cs)
-	{
-		adbms2950_set_cs(dev, 0);
-		status = adbms2950_us_delay(dev, ADBMS2950_CS_SETUP_HOLD_US);
-	}
-
-	if(status == HAL_OK)
-	{
-		status = HAL_SPI_Transmit(dev->hspi, data, len, adbms2950_frame_timeout_ms(dev, len));
-	}
-
-	if(use_cs)
-	{
-		HAL_StatusTypeDef hold_status =
-			adbms2950_us_delay(dev, ADBMS2950_CS_SETUP_HOLD_US);
-		adbms2950_set_cs(dev, 1);
-		if((status == HAL_OK) && (hold_status != HAL_OK))
-		{
-			status = hold_status;
-		}
-	}
+	status = adbms2950_frame_io(dev, data, NULL, len, use_cs != 0u);
 	adbms_spi_unlock();
 	if(status != HAL_OK) dev->bridge_ready = false;
 
@@ -3191,32 +3208,8 @@ HAL_StatusTypeDef adbms2950_spi_write_read(adbms2950_driver_t *dev,
 
 	adbms2950_spi_debug_note_tx(dev, dev->spi_debug.last_op, tx_Data, adbms2950_spi_txrx_tx_buf, tx_len, rx_len);
 
-	status = HAL_OK;
-	if(use_cs)
-	{
-		adbms2950_set_cs(dev, 0);
-		status = adbms2950_us_delay(dev, ADBMS2950_CS_SETUP_HOLD_US);
-	}
-
-	if(status == HAL_OK)
-	{
-		status = HAL_SPI_TransmitReceive(dev->hspi,
-									  adbms2950_spi_txrx_tx_buf,
-									  adbms2950_spi_txrx_rx_buf,
-									  total_len,
-									  adbms2950_frame_timeout_ms(dev, total_len));
-	}
-
-	if(use_cs)
-	{
-		HAL_StatusTypeDef hold_status =
-			adbms2950_us_delay(dev, ADBMS2950_CS_SETUP_HOLD_US);
-		adbms2950_set_cs(dev, 1);
-		if((status == HAL_OK) && (hold_status != HAL_OK))
-		{
-			status = hold_status;
-		}
-	}
+	status = adbms2950_frame_io(dev, adbms2950_spi_txrx_tx_buf, adbms2950_spi_txrx_rx_buf,
+	                           total_len, use_cs != 0u);
 	if(status != HAL_OK) dev->bridge_ready = false;
 
 	if(status == HAL_OK)

@@ -16,6 +16,7 @@ static RCC_TypeDef rcc_regs;
 #define __HAL_RCC_SPI6_FORCE_RESET() do { spi_regs.SR=0; spi_regs.CR1=0; spi_regs.CR2=0; } while(0)
 #define __HAL_RCC_SPI6_RELEASE_RESET() ((void)0)
 static uint64_t sim_us;
+static uint64_t held_poll_ready_us;
 #if AMS_ADBMS_READY_POLL
 static uint64_t model_poll_ready_us;
 static bool model_poll_stuck;
@@ -138,6 +139,12 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *h,uint8_t *tx,uint8
     CHECK(test_lock_depth > 0);
     wire_time(h,n,timeout);
     if(fail_spi) return HAL_TIMEOUT;
+    if(n == 1u && held_poll_ready_us != 0u)
+    {
+        CHECK(last_cs == GPIO_PIN_RESET && tx[0] == 0xffu);
+        rx[0] = sim_us >= held_poll_ready_us ? 0xffu : 0u;
+        return HAL_OK;
+    }
     memset(rx,0,n);
     uint16_t command=(uint16_t)((tx[0]<<8)|tx[1]);
 #if AMS_ADBMS_READY_POLL
@@ -254,6 +261,24 @@ int main(void)
         CHECK(spi_regs.CR1==original && test_lock_depth==0);
     }
     puts("PASS mux /256 wire rate, success/timeout restoration, CS-high/idle guards and no added wakes");
+
+    reset_dev(5);
+    held_poll_ready_us = sim_us + 200u;
+    uint32_t elapsed_us = 0u, clock_bytes = 0u;
+    bool observed_busy = false, complete = false;
+    unsigned initial_edges = edge_count;
+    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 400u, &elapsed_us,
+                                            &clock_bytes, &observed_busy, &complete) == HAL_OK);
+    CHECK(observed_busy && complete && clock_bytes > 2u);
+    CHECK(edge_count == initial_edges + 2u && last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
+    held_poll_ready_us = sim_us + 1000u;
+    initial_edges = edge_count;
+    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 100u, &elapsed_us,
+                                            &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
+    CHECK(observed_busy && !complete && edge_count == initial_edges + 2u);
+    CHECK(last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
+    held_poll_ready_us = 0u;
+    puts("PASS held-CS conversion poll edges, completion and timeout cleanup");
     /* No startup delay is skipped without a whole-chain REFON reply. */
     reset_dev(5); read_clean();
     uint64_t ref_start=sim_us;

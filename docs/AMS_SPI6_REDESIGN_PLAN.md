@@ -10,13 +10,33 @@ The initial target is the four-SMB Profile 4 LV fixture. Keep Profile 6's defaul
 
 | Evidence | What it supports |
 |---|---|
-| The earlier Profile 4 polling capture contains **20 timed-out 36-byte frames**. | Use the same frame class in transport regressions. The capture does not establish a general polling failure rate or a single root cause. [Polling capture](../AMS/build/Release.ch1dMg/SPI_FRAME_FAILURES.jsonl) |
-| The later Profile 4 fixture recorded **30,949 completed DMA transfers**, **12,498 polling operations**, **zero DMA errors/timeouts/quarantine**, and a **75 ms maximum scan** at a **100 ms interval** with **zero misses**. | Preserve the existing mixed policy as the reference. The counters describe that run and topology. [Extended run](../AMS/build/Release.I7LDzO/BENCH_EXTENDED_20261204T021827Z.log) · [Build provenance](../AMS/build/Release.I7LDzO/BUILD_PROVENANCE.txt) |
+| The earlier Profile 4 capture contains **22 36-byte timeout observations across 21 sequence IDs**. Twenty records are top-level objects and the last JSONL record contains two further observations under one sequence ID. | Use the same frame class in regressions. Starts cluster near two half-second phases, which makes scheduling interference worth testing. The capture has no matched denominator or paired DMA comparison. [Polling capture](../AMS/build/Release.ch1dMg/SPI_FRAME_FAILURES.jsonl) · [Build provenance](../AMS/build/Release.ch1dMg/BUILD_PROVENANCE.txt) |
+| The later Profile 4 fixture recorded **30,949 completed DMA transfers**, **12,498 polling operations**, **zero DMA errors/timeouts/quarantine**, and a **75 ms maximum scan** at a **100 ms interval** with **zero misses**. | Preserve the existing mixed policy as the reference. The counters describe that run and topology. The 30 ms scan value was the latest scan at capture. [Extended run](../AMS/build/Release.I7LDzO/BENCH_EXTENDED_20261204T021827Z.log) · [Build provenance](../AMS/build/Release.I7LDzO/BUILD_PROVENANCE.txt) |
 | Earlier DMA bring-up passed five successive software resets and reported 60/60 voltages and 96/96 temperatures after settling. | Include repeated resets, first-valid measurement latency, and full four-SMB coverage. [Bench release record](../AMS/validation/BENCH_PROFILE4_RELEASE.md) |
 | The late discharge timer readback previously failed on all four SMBs. A Profile 4-only guarded refresh later passed strict `spi cfgchk` beyond the old failure window. | Preserve strict CFGA/CFGB verification and its audit trail. Repeat the delayed check. This issue concerns ADBMS policy and state as well as transport. [CFGB verification](../AMS/build/Release.ZNEwRC/CFGB_VERIFICATION.log) |
 | The fixture reported the Rev5 S-input issue and invalid DHAB inputs. | Use the established Profile 4 C-path and temperature criteria. Record S-path and DHAB status separately from SPI regressions. [Fixture preflight](../AMS/build/Release.I7LDzO/EXTENDED_PREFLIGHT.log) |
 
-The ignored build directories hold local evidence. If a reviewer has a source-only copy, supply the raw logs and provenance separately. Tie comparisons to the source hash, exact ELF SHA-256, hardware revision, and configuration. The extended-run source input hash is `f8e4801c32ba810489010dfeeeedf973eb6dba16e69d1be5f62d08c86f15a620`.
+The ignored build directories hold local evidence. If a reviewer has a source-only copy, supply the raw logs and provenance separately. Tie comparisons to the source hash, exact ELF SHA-256, hardware revision, and configuration. The later CFGB run also logged 55,936 completed DMA operations with zero DMA errors or timeouts on a different image. The extended-run source input hash is `f8e4801c32ba810489010dfeeeedf973eb6dba16e69d1be5f62d08c86f15a620`.
+
+## Review decisions
+
+**First deliverable.** Preserve the Profile 4 mixed DMA/HAL behavior and nominal rate while extracting the session API, CS and COMM-rate ownership. Before recording reference traces for the new backend, test and close the FIFO and timeout gaps below. Use the existing lock and startup sequence as the behavioral reference.
+
+- **FIFO admission and completion.** The current DMA branch checks peripheral busy/error flags and the remaining DMA counts but omits SPI FIFO occupancy. The bundled HAL receive path can take a timeout exit before its normal end-of-transfer FIFO checks. A stale RX byte shifting a later frame is a failure hypothesis. Require clean FIFO state before starting and before accepting completion. Exercise bounded teardown after failed polling and DMA, including a synthetic stale FIFO, a failed short frame followed by a valid read, and CS/rate restoration. Keep explicit evidence of whether the next transfer is safe or the bus is quarantined. [DMA path](../AMS/Core/Src/ext_drivers/ams_spi6_transport.c#L71) · [Bundled HAL timeout](../AMS/Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_spi.c#L1524)
+- **Two timing measurements.** Preserve a single request deadline that includes setup, wire time, and bounded cleanup. Capture the separate hardware-enable or first-clock timestamp for diagnosis. On a deadline race, check completion flags, both remaining counts and peripheral status in one synchronized decision before aborting. A delayed task wakeup alone does not prove a transfer stalled. Instrument scheduling and physical SCK separately. The pre-kernel path needs a timeout source that advances in its legal interrupt context. Check BASEPRI and TIM7 on target. DWT already has an unlock path. Verify availability and wrap behavior before using it for deadlines. [Timebase setup](../AMS/Core/Src/stm32f7xx_hal_timebase_tim.c#L41) · [DWT setup](../AMS/Core/Src/diagnostics/ams_perf.c#L44)
+- **Ownership and result semantics.** Use a session entry point for the data-dependent READY poll and CS-only wake pulses. Make COMM selection explicit. Cover ADBMS6830 CS, SPI service pin/pulse commands, and any ADBMS2950 traffic on the shared bus. The charger excludes ADBMS2950; other configurations can pass the same SPI handle into both drivers. Keep existing supported profiles through feature-gated backends. Keep the clean-up operation available to the owner after quarantine and reject new wire activity. Distinguish confirmed no bus activity from an uncertain partial transfer. Audit the existing voltage-epoch retry and all counter-resync callers. Resync requires valid per-IC evidence and must preserve the difference between a failed read and an ambiguous command or write. [Shared-bus initialization](../AMS/Core/Src/ext_drivers/accumulator.c#L485) · [Voltage-epoch retry](../AMS/Core/Src/ext_drivers/adbms6830.c#L5901) · [CLI CS operations](../AMS/Core/Src/tasks/cli_task.c#L2388)
+
+**Separate optimization experiments.**
+
+| Proposal | Decision and evidence gate |
+|---|---|
+| Faster normal SPI clock | Test /128, then /64 as independent LV candidates with STCOMM at /256. Use bus traces and a paired soak to verify actual SCK, CS setup/hold, inter-frame gap, MISO margin, and rate restoration after failure. The paper wire-time estimate for a 296-byte voltage epoch is 5.6 ms at /256 and 1.4 ms at /64. Scan wall time includes other work. |
+| Read-all voltage commands | Keep per-group reads under SNAP/UNSNAP on the four-device chain, including RDSTATC for CCTS. The corrected analysis retracts read-all, although the PDF's execution table still lists it. [ADBMS6830B Rev. 0, Read All and Snapshot Commands](https://www.analog.com/media/en/technical-documentation/data-sheets/adbms6830b.pdf#page=60) |
+| Single owner task and frame lists | Prototype startup migration and service admission separately from the transport extraction. Map readiness-generation and watchdog dependencies before moving bring-up. First batch a fixed voltage epoch. Keep supervisor STOP fail-low independent of the queue and measure urgent mute timing during an active list. Prove the task/ISR abort handshake, bounded interrupt time, partial-list disposition, and max gap before expanding to a scan. |
+| Cross-scan AUX and three-mux updates | Keep the existing pre-voltage mux-settle overlap as the reference. Treat the proposed 0.8 s sweep as a best-case calculation for eight 100 ms scans. Prototype one change at a time. Track mux position, capture tick, validity and generation per IC and mux. Test first sample, partial ACK or reset, invalid position, stalled scan, and diagnostics or CLI conversions that could overwrite the pending AUX result. Qualify the two-STCOMM packing separately before enabling it. [Current scan overlap](../AMS/Core/Src/tasks/adbms_task.c#L1788) |
+| Zero-copy buffers, notification, and shared ADBMS core | Measure copy/cache overhead, interrupt cost and lock contention first. Treat DMA arena lifetimes, cache policy and completion signaling as separate experiments. Share protocol helpers only where the 6830/2950 framing, counter and recovery rules agree. Compare retained flash/RAM and source size rather than adopting a line-reduction promise. |
+
+The proposed roughly 5 ms scan, one wake per scan, and line savings are estimates for a redesigned pipeline. Keep those as study targets. Report actual scan/epoch/DMA wire time, task scheduling and setup/cleanup separately so a measured wire-time gain can be attributed correctly.
 
 ## Current ownership to unwind
 
@@ -46,9 +66,9 @@ Preserve the STCOMM mux clock rule and restore the normal rate after success or 
 
 | Phase | Change | Evidence to advance |
 |---|---|---|
-| 0. Pin the comparison | Reproduce the reference Release on the current fixture. Capture the profile, DMA/polling mode, board revision, ELF/source hashes, scan timing, counters and scope traces. Record first valid voltage and temperature behavior after boot. | Baseline runs with comparable fixture inputs, UART load, and cache/configuration flags. Collect at least three baseline runs before fixing a timing tolerance. |
-| 1. Extract the contract | Add an AMS transport boundary and STM32 adapter around existing code. Port one call family at a time. Keep byte sequences, CS edges, timeout policy and DMA selection equivalent. Add the host fake at this boundary. | Both supported profiles build. The existing transport and charger tests pass. Golden ordered transaction traces match for normal read, config read, wake and STCOMM. |
-| 2. Make SPI6 the sole owner | Move the temporary rate change, GPIO ownership and HAL handle inspection/mutation behind the STM32 backend. Keep HAL initialization and short-transfer polling inside the backend if useful. Resolve each other SPI6 caller through the same backend or prove it is excluded. | Search and map audit find one MCU-level data-path owner. Scope shows unchanged frame boundaries and COMM clock restoration, including after error. SPI statistics remain compatible with the bench tool. |
+| 0. Pin the comparison | Reproduce the reference Release on the current fixture. Capture the profile, DMA/polling mode, board revision, ELF/source hashes, scan timing, counters and scope traces. Record first valid voltage and temperature behavior after boot. | Baseline runs with comparable fixture inputs, UART load, and cache/configuration flags. Run paired Profile 4 trials from the same source with only transport policy switched. Propose at least three ten-minute runs per candidate at matched normal/COMM rates and UART load. Add task-switch and SCK timing captures with quiet and loaded CLI conditions before attributing polling failures to scheduling. |
+| 1. Harden and extract the contract | Add FIFO/timeout regressions and document on-wire outcome rules. Wrap current initialization, polling and DMA behind the new session boundary. Move CS and the temporary COMM clock profile into that boundary in this phase. Port one call family at a time. Keep the default speed and DMA selection. | Both supported profiles build. Existing transport and charger tests pass. Ordered reference traces match for normal read, config read, wake and STCOMM. Verify clean completion and bounded recovery. |
+| 2. Finish the owner audit | Remove remaining HAL handle leakage. Route service and other SPI6 callers through the STM32 backend or prove they are excluded in the applicable build. Retain HAL initialization and short-transfer polling as the reference. | Search and map audit find one MCU-level data-path owner. Scope shows unchanged frame boundaries and COMM clock restoration, including after error. SPI statistics remain compatible with the bench tool. |
 | 3. Evaluate custom short polling | Add a selectable bounded private polling implementation alongside the reference backend. Retain the verified DMA path. Compare FIFO drain, actual transfer completion, overrun handling, timeout, CS timing and reset behavior. Treat board startup replacement as its own review. | Choose the custom path if it removes conflicting state ownership or measurably improves latency/recovery while matching the reference on all supported short and startup transactions. |
 | 4. Qualify and migrate | Run Profile 4 A/B on the isolated hardware. Exercise Profile 6 as separate polling and DMA candidates under the existing inhibited/isolated test setup. Prove portability with the host backend, then with a selected second target when available. | All host and LV checks pass. Review result and rollback artifacts exist for each profile. Hardware verification on a second MCU remains its own deliverable. |
 
@@ -72,3 +92,65 @@ Preserve the STCOMM mux clock rule and restore the normal rate after success or 
 ## Release and rollback
 
 Keep a known-good symbolized ELF, build provenance and raw results for each comparison. Separate API extraction, ownership changes, and polling algorithm changes into independently reversible commits. Record backend selection in build provenance and expose it in diagnostics. Regression in scan completion, false transport success, readback, timing budget, STOP, or supervisor expectations blocks promotion. Restore the last accepted candidate for that profile through the normal flash process. Review any proposed edit to charge authority, safety thresholds, fault policy, or safety test expectations before using it on the target.
+
+
+## Implementation breakdown
+
+### Checked transport candidate
+
+The working tree includes the first transport candidate. `AMS_SPI6_CHECKED=1` adds FIFO checks at admission and completion, bounded reset on polling failure, separate polling failure counts, and a synchronized final DMA completion check at the timeout boundary. Its failed polling path preserves the caller's RX buffer. Quarantine blocks further STM32 clock changes and ADBMS6830 wake assertions while allowing chip-select release. ADBMS6830 explicitly selects the COMM profile for its production STCOMM transaction, with legacy raw-service compatibility. The controller is still shared with the existing RTOS lock and some service paths.
+
+`AMS_SPI6_REGISTER_POLL=1` selects an opt-in register polling implementation in that checked backend. It uses a bounded DWT cycle deadline and can run before the scheduler. It stages RX until the request succeeds. Both options are off by default. Changing the normal divider uses `AMS_ADBMS_SPI_PRESCALER_DIV=128` or `64` in the headless build; existing default is 256. The divider and candidates are recorded in provenance and reflected in firmware identity. The candidate requires `AMS_ADBMS_SPI_DMA=1` so it runs through the common ownership and recovery logic. Compare the feature flags independently.
+
+Example on the isolated Profile 4 fixture after capturing the reference:
+
+```bash
+AMS_BUILD_PROFILE=4 AMS_ADBMS_SPI_DMA=1 AMS_SPI6_CHECKED=1 \
+  bash ci/stm32/build_ams_headless_gcc.sh
+AMS_BUILD_PROFILE=4 AMS_ADBMS_SPI_DMA=1 AMS_SPI6_CHECKED=1 \
+  AMS_SPI6_REGISTER_POLL=1 bash ci/stm32/build_ams_headless_gcc.sh
+AMS_BUILD_PROFILE=4 AMS_ADBMS_SPI_DMA=1 AMS_SPI6_CHECKED=1 \
+  AMS_SPI6_REGISTER_POLL=1 AMS_ADBMS_SPI_PRESCALER_DIV=128 \
+  bash ci/stm32/build_ams_headless_gcc.sh
+```
+
+Use the same options with `AMS_BUILD_TYPE=Release` and a fixed `SOURCE_DATE_EPOCH` for symbolized A/B artifacts. Use `spi status` to record checked FIFO and polling counters. Use `spi trace [count 1-32]` to export recent software-timed frames. The CLI snapshots the ring under the SPI mutex and releases it before printing. Scope SCK for measured wire time. A pending completion accepted by the final hardware check proves that the transfer completed cleanly by observation time. Measuring the actual on-wire deadline still requires independent timestamps. The checked HAL-polling candidate retains the legacy HAL tick dependency during boot. The register-polling build is the candidate for removing that dependency.
+
+Local verification of the expanded binding passed the portable session, checked SPI6 quarantine and cleanup, wake and held-CS polling, checked DMA-to-STCOMM, ADBMS2950 and both profile host charger suites. The bounded-I/O, ADBMS contract and charger project checks also passed. The standalone legacy DMA fixture compiled but Windows Application Control blocked its launch. Each Release build matched the ELF, map, HEX and BIN checksums in its manifest.
+
+| Profile | Transport | Local Release directory |
+|---|---|---|
+| 4 | Checked DMA, HAL short polling, /256 | `Release.UQO38h` |
+| 4 | Checked DMA, register polling, /128 | `Release.5o8746` |
+| 6 | Reference polling, /256 | `Release.lYANUt` |
+
+The integrated fixture covers simulated register reads and COMM rate restoration through both success and timeout. The register-polling candidate has successful target compilation. Boot, wire timing, and fault recovery still require the LV fixture.
+
+### Session API and driver adoption
+
+ADBMS6830 uses the [portable session interface](../AMS/Core/Inc/ext_drivers/ams_spi_session.h) for normal and COMM frames, segmented READY polling and CS-only wake trains. The [STM32 binding](../AMS/Core/Inc/ext_drivers/ams_spi6_board.h) keeps platform handles and rate changes behind the callbacks. The caller retains the recursive lock, timing profile and timeout policy. The session releases owned CS before restoring the rate, cuts off further segments after a failure and returns the first failure separately from cleanup.
+
+The same board binding handles named CS drives, mapped scope pulses and the PE4/PF4 service probe. Both DMA transport variants reject a new CS assertion while SPI6 is quarantined and allow CS release. ADBMS2950 frames use the common transfer backend while retaining APM setup/hold delays, staging buffers and locks. APM remains excluded from Profiles 4 and 6. A supported mixed-device bench is still required to validate the APM path on shared hardware.
+
+`spi trace` now prints `wire:none` for a rejection before the backend attempted to clock data, `wire:complete` for a successful MCU-side transfer, and `wire:unknown` after a failed clock attempt. A CS edge can still occur on a no-clock frame. A successful wire result still needs ADBMS PEC and counter validation. The failure classification is telemetry in this slice. Existing protocol retry and counter-resync rules still apply.
+
+1. Add an absolute request deadline with a monotonic clock. Test wrap and budget exhaustion across lock admission, multiple frame segments and reserved cleanup. Keep the existing exclusion during migration.
+2. On an ambiguous command, reconcile counter state with a PEC-valid observation per IC before proceeding. Review the existing one-retry voltage epoch by command class. Gate any automatically repeated command on explicit idempotence. Treat an interrupted SNAP or write sequence as a protocol recovery case.
+3. Compare LV fixture traces for wake trains, scope pulses, normal reads and STCOMM against the reference. Exercise a supported mixed-device fixture separately and check the ADBMS2950 setup/hold windows. Audit startup and service callers before moving SPI6 ownership into a task.
+
+### Startup, ownership, and batching
+
+1. Migrate the ADBMS bring-up to an owner task only after identifying all current pre-scheduler readers of readiness, fault/heartbeat and initialized measurement state. Define which state is published at boot, the watchdog deadline while waiting for a chain, and first-ready publication. Compare reset behavior and first valid C and AUX samples with the reference.
+2. Move CLI requests to a bounded owner queue after the transport and profile migration. Keep the supervisor's immediate fail-low STOP behavior independent of the queue. Measure urgent mute latency with a request queued and a transfer in progress. Bound completion, cancellation, backpressure and reuse of the request buffer.
+3. Start with a bounded executor for a fixed voltage epoch using per-group reads, RDSTATC and the existing SNAP/UNSNAP ordering. Assign each frame an index and STOP admission point. Return the first failed frame, which frames completed at the wire level, and which operations still require protocol cleanup. Leave data-dependent held-CS sessions available.
+4. Only then prototype interrupt chaining and notifications. Measure worst interrupt duration, scheduler response, and edge timing under CAN and UART load. Explicitly test abort races between DMA, SPI error interrupts, timer continuation, and the waiting task. Tune batch size against the bound for urgent mute. Consider a DMA arena after measuring copy/cache cost. Keep arena slices disjoint until the owner has parsed them. Verify the target MPU setup, placement and cache behavior before changing buffer ownership.
+
+### Temperature and code reduction
+
+1. Keep the current mux-before-voltage overlap as the comparison. Prototype capture across scans for one mux first. Give each pending capture its selected mux position, conversion identity, timestamps and per-IC validity. On first scan, missed conversion, reset, or an intervening diagnostic ADC operation, discard the affected generation and measure recovery.
+2. Qualify three separate mux writes with three valid ACKs per IC before evaluating two-STCOMM packing. Test partial ACK, COMM error between segments, wrong position, AUX overwrites, and full 96-sensor coverage against stable fixture inputs. Measure update age and sweep time independent of voltage publication. Keep stale data and invalid sensors visible.
+3. Extract shared 6830/2950 code only with matching wire and failure semantics. Start with frame construction and PEC and then compare command-counter rules, wake and chip timing, and restoration separately. Recompute any prebuilt command data in a host test. Measure footprint by final ELF and maintained code by owned module.
+
+### Promotion checkpoints
+
+The checked and register-poll candidates must pass repeated boot, mixed clock restoration, injected failure, and long-soak criteria before moving on to the more aggressive scheduling and acquisition changes. Record the exact branch commit, binary fingerprint, fixture and traces. Repeat changes one at a time for attribution. Select a new transport or profile default only after its own target qualification. Deployment and authority remain separate from the implementation commits.

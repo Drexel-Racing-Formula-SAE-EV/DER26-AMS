@@ -28,7 +28,7 @@ static unsigned cache_clean,cache_clean_invalidate,cache_invalidate;
 #undef __HAL_RCC_SPI6_FORCE_RESET
 #undef __HAL_RCC_SPI6_RELEASE_RESET
 #define __HAL_RCC_DMA2_CLK_ENABLE() ((void)0)
-#define __HAL_RCC_SPI6_FORCE_RESET() ((void)0)
+#define __HAL_RCC_SPI6_FORCE_RESET() do { spi_regs.SR=0; spi_regs.CR1=0; spi_regs.CR2=0; } while(0)
 #define __HAL_RCC_SPI6_RELEASE_RESET() ((void)0)
 
 /* Avoid host dereference of Cortex system registers. */
@@ -37,7 +37,16 @@ static unsigned cache_clean,cache_clean_invalidate,cache_invalidate;
 static SCB_Type fake_scb_storage;
 static SCB_Type *fake_scb=&fake_scb_storage;
 #include "Core/Src/ext_drivers/ams_spi6_transport.c"
+#include "ext_drivers/ams_spi6_board.h"
+static unsigned cs_edges;
+void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
+{
+    cs_edges++;
+    if(state == GPIO_PIN_SET) port->ODR |= pin;
+    else port->ODR &= ~(uint32_t)pin;
+}
 static unsigned now,polls,blocks,mode;
+static bool polling_fault;
 static BaseType_t scheduler_state=taskSCHEDULER_RUNNING;
 uint32_t HAL_GetTick(void) { return now; }
 void HAL_NVIC_SetPriority(IRQn_Type n,uint32_t p,uint32_t sub) { assert(p>=5); }
@@ -52,11 +61,19 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t s,TickType_t ticks) {
     blocks++;
     assert(active && (SPI6->CR2 & SPI_CR2_RXDMAEN));
     if(mode==1) { now+=ticks; return pdFALSE; }
+    if(mode==6) {
+        now+=ticks;
+        tx_regs.NDTR=rx_regs.NDTR=0;
+        memset(dma_rx,0x5a,sizeof(dma_rx));
+        DMA2->HISR=DONE_FLAGS;
+        return pdFALSE;
+    }
     DMA2->HISR=(mode==2) ? DMA_HISR_TEIF6 : DONE_FLAGS;
     if(mode==5 && tx_regs.NDTR) { DMA2->HISR=DMA_HISR_TCIF5; tx_regs.NDTR=0; }
     else { tx_regs.NDTR=rx_regs.NDTR=0; }
     if(mode==3) rx_regs.NDTR=1;
     if(mode==4) spi_regs.SR=SPI_SR_BSY;
+    if(mode==7) spi_regs.SR=SPI_SR_FRLVL_0;
     memset(dma_rx,0x5a,sizeof(dma_rx));
     ams_spi6_dma_irq();
     /* Real hardware clears HISR by the W1C HIFCR write. */
@@ -64,7 +81,16 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t s,TickType_t ticks) {
     return pdTRUE;
 }
 HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef*h,uint8_t*t,uint16_t n,uint32_t ms) { polls++; return HAL_OK; }
-HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef*h,uint8_t*t,uint8_t*r,uint16_t n,uint32_t ms) { polls++; return HAL_OK; }
+HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef*h,uint8_t*t,uint8_t*r,uint16_t n,uint32_t ms)
+{
+    polls++;
+    if(polling_fault) {
+        r[0]=0x5a;
+        spi_regs.SR=SPI_SR_FRLVL_0;
+        return HAL_TIMEOUT;
+    }
+    return HAL_OK;
+}
 int main(void) {
     SPI_HandleTypeDef h={0}; h.Instance=SPI6; h.State=HAL_SPI_STATE_READY;
     h.Init.DataSize=SPI_DATASIZE_8BIT;h.Init.Direction=SPI_DIRECTION_2LINES;h.Init.Mode=SPI_MODE_MASTER;
@@ -93,6 +119,37 @@ int main(void) {
     mode=0; fake_scb->CCR=SCB_CCR_DC_Msk;
     assert(ams_spi6_transfer(&h,tx,rx,44,3)==HAL_OK);
     assert(cache_clean==1 && cache_clean_invalidate==1 && cache_invalidate==1);
-    quarantined=true; assert(ams_spi6_transfer(&h,tx,rx,4,3)==HAL_ERROR);
+#if AMS_SPI6_CHECKED
+    fake_scb->CCR=0u;
+    spi_regs.SR=SPI_SR_FRLVL_0;
+    unsigned before=polls;
+    bool clock_attempted=true;
+    assert(ams_spi6_transfer_observed(&h,tx,rx,4,3,&clock_attempted)==HAL_ERROR);
+    assert(!clock_attempted && polls==before && spi_regs.SR==0u);
+    assert(ams_spi6_dma_stats().fifo_rejections==1u);
+
+    polling_fault=true;
+    rx[0]=0xa5;
+    assert(ams_spi6_transfer_observed(&h,tx,rx,4,3,&clock_attempted)==HAL_TIMEOUT);
+    assert(clock_attempted && rx[0]==0xa5 && spi_regs.SR==0u);
+    assert(ams_spi6_dma_stats().poll_timeouts==1u);
+    polling_fault=false;
+
+    mode=7;
+    assert(ams_spi6_transfer(&h,tx,rx,44,3)==HAL_ERROR && rx[0]==0xa5 && spi_regs.SR==0u);
+    assert(ams_spi6_dma_stats().fifo_failures==1u);
+    mode=6;
+    assert(ams_spi6_transfer(&h,tx,rx,44,3)==HAL_OK && rx[0]==0x5a);
+    DMA2->HISR=0u;
+    puts("PASS checked FIFO entry/completion, failed poll cleanup and deferred IRQ");
+#endif
+    GPIO_TypeDef gpio = {.ODR = GPIO_PIN_4};
+    assert(ams_spi6_chip_select(&h, &gpio, GPIO_PIN_4, GPIO_PIN_RESET) == AMS_SPI_OK);
+    assert(gpio.ODR == 0u && cs_edges == 1u);
+    quarantined = true;
+    assert(ams_spi6_transfer(&h,tx,rx,4,3)==HAL_ERROR);
+    assert(ams_spi6_chip_select(&h, &gpio, GPIO_PIN_4, GPIO_PIN_SET) == AMS_SPI_OK);
+    assert(ams_spi6_chip_select(&h, &gpio, GPIO_PIN_4, GPIO_PIN_RESET) == AMS_SPI_QUARANTINED);
+    assert(gpio.ODR == GPIO_PIN_4 && cs_edges == 2u);
     puts("PASS DMA success, suspension, timeout, error, late/split IRQ, reuse, writes, NDTR, BSY, pre-kernel fallback, counters and quarantine");
 }

@@ -38,6 +38,19 @@ case "$AMS_ADBMS_SPI_DMA" in
   *) echo "AMS_ADBMS_SPI_DMA must be 0 or 1" >&2; exit 2 ;;
 esac
 # Explicit opt-in, independent of optimization and authority profile.
+AMS_ADBMS_SPI_PRESCALER_DIV="${AMS_ADBMS_SPI_PRESCALER_DIV:-256}"
+case "$AMS_ADBMS_SPI_PRESCALER_DIV" in
+  64|128|256) ;;
+  *) echo "Select SPI6 prescaler 64, 128 or 256" >&2; exit 2 ;;
+esac
+AMS_SPI6_CHECKED="${AMS_SPI6_CHECKED:-0}"
+AMS_SPI6_REGISTER_POLL="${AMS_SPI6_REGISTER_POLL:-0}"
+for value in "$AMS_SPI6_CHECKED" "$AMS_SPI6_REGISTER_POLL"; do
+  case "$value" in
+    0|1) ;;
+    *) echo "SPI6 candidate options must be zero or one" >&2; exit 2 ;;
+  esac
+done
 AMS_WARNINGS_AS_ERRORS="${AMS_WARNINGS_AS_ERRORS:-0}"
 case "$AMS_WARNINGS_AS_ERRORS" in
   0|1) ;;
@@ -83,6 +96,9 @@ echo "Build artifacts: $BUILD_DIR"
   echo "flight_recorder_retained=$AMS_FLIGHT_RECORDER_RETAINED"
   echo "bench_validation_single_smb=$AMS_BENCH_VALIDATION_SINGLE_SMB"
   echo "adbms_spi_dma=$AMS_ADBMS_SPI_DMA"
+  echo "adbms_spi_prescaler_div=$AMS_ADBMS_SPI_PRESCALER_DIV"
+  echo "spi6_checked=$AMS_SPI6_CHECKED"
+  echo "spi6_register_poll=$AMS_SPI6_REGISTER_POLL"
   echo "mode_flags=${MODE_FLAGS[*]}"
   echo "warnings_as_errors=$AMS_WARNINGS_AS_ERRORS"
   echo "source_date_epoch=${SOURCE_DATE_EPOCH:-unset}"
@@ -119,6 +135,9 @@ CFLAGS=(
   "-DAMS_BUILD_TYPE_NAME=\"$AMS_BUILD_TYPE\""
   -DAMS_BENCH_VALIDATION_SINGLE_SMB="$AMS_BENCH_VALIDATION_SINGLE_SMB"
   -DAMS_ADBMS_SPI_DMA="$AMS_ADBMS_SPI_DMA"
+  -DAMS_ADBMS_SPI_PRESCALER_DIV="$AMS_ADBMS_SPI_PRESCALER_DIV"
+  -DAMS_SPI6_CHECKED="$AMS_SPI6_CHECKED"
+  -DAMS_SPI6_REGISTER_POLL="$AMS_SPI6_REGISTER_POLL"
   -DDER26_CAN_BITRATE_KBPS=250
 )
 

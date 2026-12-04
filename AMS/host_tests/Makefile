@@ -910,10 +910,16 @@ diag-budget-test: | make-build-dir
 acquisition-sil:
 	python3 sil/run_acquisition_sil.py
 
-.PHONY: spi6-dma-test
-spi6-dma-test: | $(BUILD_DIR)
+.PHONY: spi6-transport-test spi6-dma-test
+spi6-transport-test: | make-build-dir
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT)/Core/Inc production/spi_session_test.c -o $(BUILD_DIR)/spi_session_test
+	$(BUILD_DIR)/spi_session_test
 	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 production/spi6_dma_test.c -o $(BUILD_DIR)/spi6_dma_test
 	$(BUILD_DIR)/spi6_dma_test
+	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 -DAMS_SPI6_CHECKED=1 production/spi6_dma_test.c -o $(BUILD_DIR)/spi6_checked_test
+	$(BUILD_DIR)/spi6_checked_test
+
+spi6-dma-test: spi6-transport-test
 	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 -ffunction-sections -fdata-sections production/mux_dma_test.c $(AMS_ROOT)/Core/Src/ext_drivers/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/mux_dma_test $(LDLIBS)
 	$(BUILD_DIR)/mux_dma_test
 	$(PYTHON) tools/check_spi_dma.py
@@ -974,5 +980,5 @@ thermal-integration-test: | make-build-dir
 vehicle-ci: thermal-integration-test
 
 .PHONY: charge-only-ci
-charge-only-ci: charger-only-test charge-review-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
+charge-only-ci: charger-only-test charge-review-test spi6-transport-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
 	measurement-integrity-test testday-lock-test can-tx-regression-test runtime-manifest-test cli-async-test

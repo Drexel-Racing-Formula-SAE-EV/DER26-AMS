@@ -12432,6 +12432,20 @@ static void test_charger_cli_dispatch_outcomes(void)
     CHECK(fake_adbms_lock_depth == 0u);
 
     cli_capture_clear();
+    app.acc.smb.session.frame_trace_count = 2u;
+    app.acc.smb.session.frame_trace_sequence = 33u;
+    app.acc.smb.session.frame_trace[31] = (adbms6830_frame_trace_t){100u, 930u, 36u, HAL_OK, 1u};
+    app.acc.smb.session.frame_trace[0] = (adbms6830_frame_trace_t){950u, 999u, 4u, HAL_ERROR, 0u};
+    app.acc.smb.session.frame_trace_wire[31] = AMS_SPI_WIRE_COMPLETE;
+    app.acc.smb.session.frame_trace_wire[0] = AMS_SPI_WIRE_UNKNOWN;
+    fake_uart_tx_while_spi_lock = 0u;
+    CHECK(cli_handle_cmd(3, (char *[]){"spi", "trace", "2"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "seq:31 start_us:100 elapsed_us:830 bytes:36 status:OK coherent:1 wire:complete") != NULL);
+    CHECK(strstr(cli_capture, "seq:32 start_us:950 elapsed_us:49 bytes:4 status:ERROR coherent:0 wire:unknown") != NULL);
+    CHECK(fake_uart_tx_while_spi_lock == 0u);
+    CHECK(cli_handle_cmd(3, (char *[]){"spi", "trace", "33"}) == CLI_RESULT_BAD_ARGS);
+
+    cli_capture_clear();
     app.bms_supervisor_ready = false;
     CHECK(cli_handle_cmd(2, (char *[]){"bringup", "ready"}) == HAL_OK);
     CHECK(strstr(cli_capture, "supervisor_ready:0") != NULL);
