@@ -1,7 +1,7 @@
 # DER26 AMS flight-recorder contract
 
 **Schema:** v1
-**Implementation status:** Stage A, ordinary SRAM
+**Implementation status:** Normal capture uses ordinary SRAM. The r3 profile 4 bench build has an optional warm-reset retention mode.
 **Introduced from baseline:** v2.6.27 / firmware 0.5.30
 **Feature branch firmware:** 0.5.31
 
@@ -9,15 +9,15 @@
 
 The flight recorder captures the system trajectory around the first hard fault without becoming part of BMS authority. It is an observability feature: failure to initialize, record, or export data must never grant or remove BMS authority.
 
-The initial implementation is intentionally conservative:
+The recorder is intentionally bounded:
 
 - the existing 20 Hz error/safety task is the sole full-record writer;
 - the recorder uses fixed static storage and no dynamic allocation;
-- Stage A lives in ordinary SRAM and does not claim reset retention;
+- ordinary SRAM capture is the default;
 - no flash writes occur in the real-time path;
 - the recorder does not add a task or mutex;
 - the vehicle CLI remains compiled out by the existing vehicle profile;
-- retained `.noinit` support is deliberately deferred until target map/headroom and torn-write recovery are validated.
+- the optional retention build uses two `.noinit` banks and exposes one validated previous-boot capture.
 
 ## Capture window
 
@@ -74,15 +74,15 @@ The 56-byte header records:
 
 - magic and schema version;
 - record size;
-- boot sequence placeholder;
+- boot sequence;
 - write sequence/index and valid count;
 - trigger sequence/tick/event/reason;
 - post-trigger remaining count;
-- runtime-manifest CRC placeholder;
+- runtime-manifest CRC;
 - triggered/frozen flags;
 - header CRC and commit word.
 
-Stage A sets runtime-manifest CRC to zero. Workstream E will connect the compact runtime manifest.
+The current capture header is bound to the runtime manifest. A retained bank preserves its original boot and manifest identity.
 
 ## Concurrency and timing
 
@@ -112,15 +112,20 @@ Service-capable builds expose:
 recorder status
 recorder header
 recorder dump [1..110]
+recorder previous [1..110]
 recorder clear
 recorder trigger-test
 ```
 
-`recorder dump` emits paired `r1`/`r2` lines with a common sequence number so every line stays below the 128-byte CLI buffer ceiling. The host decoder joins those pairs.
+`recorder dump` emits paired `r1`/`r2` lines with a common sequence. `recorder previous` emits the same rows preceded by the previous boot sequence and manifest CRC. Keep current and previous boot dumps separate. Their record sequence numbers can overlap.
 
 Vehicle builds keep the service CLI compiled out. Recorder capture remains independent of CLI availability.
 
-## Host decoder
+## Retention and tooling
+
+For the headless profile 4 bench build use `AMS_FLIGHT_RECORDER_RETAINED=1`. The two banks occupy 17,712 bytes in linked `.noinit`; this mode is incompatible with the D-cache benchmark. A verified warm reset can expose the immediately previous boot while the new boot writes to the other bank. Cold or brownout resets and invalid previous headers do not produce a previous recording. The firmware rejects invalid records rather than reconstructing a torn bank.
+
+The historical host decoder below is absent from this r3 ZIP. Keep the raw CLI dump with its boot/manifest identifiers and exact ELF. Use a compatible external copy only after checking its capture format.
 
 ```text
 Tools/ams_flight_recorder_decode.py
@@ -148,15 +153,12 @@ Completed in host tests:
 - no BMS-state mutation by recorder capture;
 - whole-source bench and vehicle analysis.
 
-Still required before Stage B retained mode:
+Qualification status for the optional r3 mode:
 
-- ARM target map/RAM headroom evidence;
-- error-task recorder WCET measurement;
-- target critical-section measurement for service operations;
-- BMS fail-low A/B latency measurement;
-- `.noinit` linker placement;
-- reset/torn-write recovery tests;
-- watchdog-reset survival test.
+- the [bench Release](../validation/BENCH_PROFILE4_RELEASE.md) linked and its `.noinit` bank placement was checked;
+- previous-bank selection, cold-reset rejection, corrupt headers and sequence wrap passed in host recorder tests;
+- target RAM/stack margin, error-task WCET and critical-section duration still need measurement;
+- BMS fail-low latency and actual software/watchdog-reset retention still need target verification.
 
 ## Runtime identity linkage (0.5.31)
 
@@ -166,4 +168,4 @@ retained fault log established before `app_create()`. A service current-zero
 identity change rebuilds the runtime manifest and starts a fresh recorder
 evidence epoch so one dump cannot silently mix two calibration identities.
 
-See `AMS_RUNTIME_MANIFEST_CONTRACT.md` and `AMS_INCIDENT_REPLAY_WORKFLOW.md`.
+See the [runtime manifest contract](AMS_RUNTIME_MANIFEST_CONTRACT.md) and [incident workflow](AMS_INCIDENT_REPLAY_WORKFLOW.md).

@@ -98,7 +98,8 @@ HOST_EXERCISE_DEFS = \
 	-DAMS_ENABLE_SERVICE_CLI=1
 
 # The broad system/SIL runner exercises accumulator-wide behavior and was
-# historically written against the five-segment vehicle topology. Keep that
+# historically written against the five-segment vehicle topology. These
+# legacy recipes are not supported by the 60S charger source gates. Keep that
 # topology explicit here instead of silently inheriting the one-SMB bench
 # default from accumulator.h. Dedicated one-SMB tests remain separate below.
 SYSTEM_SIL_DEFS = $(HOST_EXERCISE_DEFS) \
@@ -342,15 +343,15 @@ can-logger-contract-5s-test: check-core-root make-build-dir
 testday-lock-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror \
 		-DAMS_BUILD_PROFILE=4 -DAMS_HOST_TESTDAY_LOCK_TEST=1 \
-		-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 -DAMS_ENABLE_APM_2950=0 \
+		-DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 -DAMS_ENABLE_APM_2950=0 \
 		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
 		-o "$(BUILD_DIR)/testday_lock_tests" $(LDLIBS)
 	"$(BUILD_DIR)/testday_lock_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
-		-DAMS_BUILD_PROFILE=4 -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
+		-DAMS_BUILD_PROFILE=4 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
 		$(AMS_ROOT)/Core/Src/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
-		$(ESTIMATOR_SRC) $(OWNER_SRC) -Wl,--gc-sections \
+		$(ESTIMATOR_SRC) $(PERF_SRC) $(OWNER_SRC) -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/testday_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/testday_bms_writer_lock"
 	@grep -q 'AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED' \
@@ -781,7 +782,7 @@ clean:
 
 .PHONY: measurement-integrity-test
 measurement-integrity-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections -DNSMBS=5 \
+	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections -DNSMBS=4 \
 		unit/measurement_integrity_test.c $(MEASUREMENT_SRC) \
 		$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
 		$(AMS_ROOT)/Core/Src/soh/ams_soh.c \
@@ -801,7 +802,7 @@ task-schedule-test: check-core-root make-build-dir
 testday-cell-policy-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror \
 		-DAMS_BUILD_PROFILE=4 -DAMS_HOST_TESTDAY_CELL_POLICY_TEST=1 \
-		-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 -DAMS_ENABLE_APM_2950=0 \
+		-DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 -DAMS_ENABLE_APM_2950=0 \
 		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
 		-o "$(BUILD_DIR)/testday_cell_policy_tests" $(LDLIBS)
 	"$(BUILD_DIR)/testday_cell_policy_tests"
@@ -849,14 +850,14 @@ charge-review-test: check-core-root make-build-dir
 		$(AMS_ROOT)/Core/Src/tasks/error_task.c $(AMS_ROOT)/Core/Src/tasks/canbus_task.c \
 		$(AMS_ROOT)/Core/Src/ext_drivers/canbus.c $(AMS_ROOT)/Core/Src/main.c
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
-		-DAMS_BUILD_PROFILE=6 -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
+		-DAMS_BUILD_PROFILE=6 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
 		$(AMS_ROOT)/Core/Src/app.c $(AMS_ROOT)/Core/Src/measurement/ams_measurement.c \
 		$(AMS_ROOT)/Core/Src/soh/ams_soh.c $(AMS_ROOT)/Core/Src/sop/ams_sop.c \
 		$(AMS_ROOT)/Core/Src/sop/ams_fuse_observer.c $(AMS_ROOT)/Core/Src/sop/ams_power_strategy.c \
 		$(AMS_ROOT)/Core/Src/sop/ams_power_state.c $(AMS_ROOT)/Core/Src/sop/ams_power_can.c \
 		$(AMS_ROOT)/Core/Src/estimator/ams_soc_ekf.c $(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c \
-		production/bms_owner_test.c -Wl,--gc-sections \
+		$(AMS_ROOT)/Core/Src/estimator/ams_thermal_observer.c $(PERF_SRC) production/bms_owner_test.c -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/charge_review_bms_owner" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_bms_owner"
 
@@ -971,3 +972,7 @@ thermal-integration-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_HOST_THERMAL_INTEGRATION_TEST=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BUILD_DIR)/thermal_integration_test $(LDLIBS)
 	$(BUILD_DIR)/thermal_integration_test
 vehicle-ci: thermal-integration-test
+
+.PHONY: charge-only-ci
+charge-only-ci: charger-only-test charge-review-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
+	measurement-integrity-test testday-lock-test can-tx-regression-test runtime-manifest-test cli-async-test

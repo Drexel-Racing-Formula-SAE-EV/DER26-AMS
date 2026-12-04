@@ -851,8 +851,8 @@ static HAL_StatusTypeDef canbus_tx_add_owned(canbus_device_t *dev,
 static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
 {
     if((frame == NULL) ||
-       (frame->source_tag != CANBUS_TX_TAG_CHARGER_NORMAL) ||
-       (frame->data[4] != CHARGER_CMD_ENABLE))
+       (frame->source_tag != CANBUS_TX_TAG_CHARGER_NORMAL &&
+        frame->source_tag != CANBUS_TX_TAG_CHARGER_SHUTDOWN))
     {
         return;
     }
@@ -868,17 +868,24 @@ static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
      * transmit race, which is why state exit also sends the repeated zero-
      * demand shutdown burst. This guard prevents software from loading a new
      * stale enable after the transition has become visible. */
-    if(AMS_VEHICLE_ONLY_BUILD || !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED ||
+    if(frame->source_tag == CANBUS_TX_TAG_CHARGER_SHUTDOWN ||
+       frame->data[4] != CHARGER_CMD_ENABLE ||
+       (((uint32_t)frame->data[0] << 8) | frame->data[1]) > CHARGE_MAX_VOLTAGE_DECIV ||
+       (((uint32_t)frame->data[2] << 8) | frame->data[3]) > CHARGE_MAX_CURRENT_DECIA ||
+       app.voltage_usable_cell_count != AMS_PACK_SERIES_CELLS ||
+       AMS_VEHICLE_ONLY_BUILD || !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED ||
        (app.state != STATE_CHARGE) || !app.bms_state ||
        app.hard_fault || app.state_transition_in_progress ||
        app.bms_output_inhibit || app.can_authority_refresh_pending ||
        app.task_heartbeat_fault || app.fuse_fault || app.adbms_diag_fault ||
        !app.imd_valid || !app.imd_ok || app.imd_fault ||
-       (app.board.charger.last_rx_tick == 0u) ||
-       ((uint32_t)(osKernelGetTickCount() - app.board.charger.last_rx_tick) > CHARGER_RX_TIMEOUT_MS) ||
-       app.board.charger.communication_fail ||
-       app.board.charger.hardware_fail || app.board.charger.overtemp_fail ||
-       app.board.charger.input_volt_fail || app.board.charger.voltage_sense_fail ||
+       !charger_rx_fresh(&app.board.charger, osKernelGetTickCount()) ||
+       charger_status_inhibit(&app.board.charger) ||
+       !app.charge_open_wire_passed ||
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+       !ams_charge_voltage_fresh(&app, osKernelGetTickCount()) ||
+       !ams_charge_current_fresh(&app, osKernelGetTickCount()) ||
+#endif
        !app.voltage_valid || app.voltage_fault || app.charge_voltage_stop ||
        !ams_temperature_authority_fresh(&app, osKernelGetTickCount()) ||
        app.temp_charge_stop ||
@@ -2027,6 +2034,7 @@ static void canbus_process_rx_frame(canbus_device_t *dev,
     i_raw = ((uint16_t)frame->data[2] << 8) | frame->data[3];
     flags = frame->data[4];
 
+    taskENTER_CRITICAL();
     ccs->read_voltage = (float)v_raw * 0.1f;
     ccs->read_current = (float)i_raw * 0.1f;
     ccs->flags = flags;
@@ -2034,9 +2042,13 @@ static void canbus_process_rx_frame(canbus_device_t *dev,
     ccs->overtemp_fail = ((flags >> 1u) & 0x01u) != 0u;
     ccs->input_volt_fail = ((flags >> 2u) & 0x01u) != 0u;
     ccs->voltage_sense_fail = ((flags >> 3u) & 0x01u) != 0u;
+    ccs->remote_communication_fail = (flags & 0x10u) != 0u;
     ccs->communication_fail = false;
     ccs->last_rx_tick = frame->tick;
     ccs->rx_count++;
+    taskEXIT_CRITICAL();
+    if(data->state == STATE_CHARGE && charger_status_inhibit(ccs))
+        set_bms(false);
 }
 
 uint32_t canbus_process_rx_queue(canbus_device_t *dev, app_data_t *data, uint32_t max_frames)

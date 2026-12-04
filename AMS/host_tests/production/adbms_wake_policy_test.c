@@ -454,9 +454,9 @@ int main(void)
     CHECK(adbms6830_complete_status_conversion(&dev)==HAL_BUSY);
     /* Publication must not make an old physical sample appear new. */
     static accumulator_t acc;
-    reset_dev(5);read_clean();sim_us+=100000;
+    reset_dev(NSMBS);read_clean();sim_us+=100000;
     CHECK(smb_read_temp(&dev)==0);
-    for(unsigned i=0;i<5;i++)
+    for(unsigned i=0;i<NSMBS;i++)
     {
         CHECK(dev.temp_scheduled_mask[i]==dev.last_temp_updated_mask[i]);
         CHECK(dev.temp_attempted_mask[i]==dev.temp_scheduled_mask[i]);
@@ -533,18 +533,18 @@ int main(void)
     /* Exercise eight real mux positions with realistic cadence. The generic
      * wire fixture returns supply-like AUX values; substitute valid NTC codes
      * only after capture so scheduling/transport stay production paths. */
-    reset_dev(5);read_clean();memset(&acc,0,sizeof(acc));
+    reset_dev(NSMBS);read_clean();memset(&acc,0,sizeof(acc));
     for(unsigned step=0;step<8;step++)
     {
         sim_us=100000u+step*100000u;
         CHECK(smb_read_temp(&dev)==0);
-        for(unsigned ic=0;ic<5;ic++)
+        for(unsigned ic=0;ic<NSMBS;ic++)
             for(unsigned s=0;s<24;s++)
                 if(dev.last_temp_updated_mask[ic]&(1u<<s))ics[ic].temp.raw[s]=5000;
         acc.smb=dev;
         accumulator_update_temp_stats_at(&acc,osKernelGetTickCount());
     }
-    CHECK(acc.temp_full_usable && acc.usable_temp_count==120u);
+    CHECK(acc.temp_full_usable && acc.usable_temp_count==NSMBS*NTEMPS);
     CHECK(acc.temp_sweep_count==1u);
     CHECK(acc.temp_oldest_required_age_ms<800u);
     uint32_t last_sweep=acc.temp_last_sweep_tick;

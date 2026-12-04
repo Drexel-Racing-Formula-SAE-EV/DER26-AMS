@@ -1177,12 +1177,7 @@ static bool logger_charger_hw_fault(const charger_t *ccs)
         return true;
     }
 
-    return (ccs->hardware_fail      ||
-            ccs->overtemp_fail      ||
-            ccs->input_volt_fail    ||
-            ccs->voltage_sense_fail ||
-            ccs->communication_fail ||
-            ccs->tx_fail);
+    return charger_status_inhibit(ccs);
 }
 
 static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_fault)
@@ -1197,27 +1192,14 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     reasons |= CHARGER_DISABLE_REASON_STATE_EXIT;
 #endif
 
+    if(!charger_rx_fresh(&data->board.charger, osKernelGetTickCount()))
+        reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-#if !AMS_CHARGE_REVIEW_C1_UNOBSERVED_CHARGE_ALLOWED
-    /* Connected SMB1/C1 has no measurement. Treat the physical pack as
-     * unmonitored even when all 74 instrumented channels are valid. */
-    reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
-#else
-    /* C1 is unmeasured (operator-accepted risk).  Infer it from the charger's
-     * own output-voltage report minus the 74 measured cells.  Requires a fresh
-     * charger status frame and a full usable 74-cell scan; otherwise stop. */
-    {
-        const charger_t *c = &data->board.charger;
-        bool fresh = (c->last_rx_tick != 0u) &&
-                     ((uint32_t)(osKernelGetTickCount() - c->last_rx_tick) <=
-                      CHARGER_RX_TIMEOUT_MS);
-        if(ams_c1_inferred_stop(fresh, c->read_voltage, data->observed_sum_voltage))
-        {
-            reasons |= CHARGER_DISABLE_REASON_VOLTAGE_CHARGE_STOP;
-        }
-    }
+    if(!data->charge_open_wire_passed)
+        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
 #endif
-#endif
+    if(data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS)
+        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
     if(charger_hw_fault)          reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
     if(data->hard_fault)          reasons |= CHARGER_DISABLE_REASON_HARD_FAULT;
     if(data->voltage_fault)       reasons |= CHARGER_DISABLE_REASON_VOLTAGE_FAULT;
@@ -1226,7 +1208,14 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     if(data->temp_charge_stop)    reasons |= CHARGER_DISABLE_REASON_TEMP_CHARGE_STOP;
     if(data->temp_fault)          reasons |= CHARGER_DISABLE_REASON_TEMP_FAULT;
     taskENTER_CRITICAL();
-    bool temperature_fresh = ams_temperature_authority_fresh(data, osKernelGetTickCount());
+    uint32_t now = osKernelGetTickCount();
+    bool temperature_fresh = ams_temperature_authority_fresh(data, now);
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(!ams_charge_voltage_fresh(data, now))
+        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
+    if(!ams_charge_current_fresh(data, now))
+        reasons |= CHARGER_DISABLE_REASON_CURRENT_INVALID;
+#endif
     taskEXIT_CRITICAL();
     if(!temperature_fresh)        reasons |= CHARGER_DISABLE_REASON_TEMP_FAULT;
     if(data->current_fault)       reasons |= CHARGER_DISABLE_REASON_CURRENT_FAULT;
@@ -1271,6 +1260,13 @@ static HAL_StatusTypeDef canbus_send_charger_command(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
+    if(command != CHARGER_CMD_ENABLE || voltage_deci_v > CHARGE_MAX_VOLTAGE_DECIV ||
+       current_deci_a > CHARGE_MAX_CURRENT_DECIA)
+    {
+        voltage_deci_v = 0u;
+        current_deci_a = 0u;
+        command = CHARGER_CMD_DISABLE;
+    }
     can_data[0] = TO_MSB16(voltage_deci_v);
     can_data[1] = TO_LSB16(voltage_deci_v);
     can_data[2] = TO_MSB16(current_deci_a);
@@ -1407,7 +1403,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(ccs->overtemp_fail, AMS_LOGGER_CHARGER_FLAG_OVERTEMP_FAIL) |
                  logger_bool_bit(ccs->input_volt_fail, AMS_LOGGER_CHARGER_FLAG_INPUT_VOLT_FAIL) |
                  logger_bool_bit(ccs->voltage_sense_fail, AMS_LOGGER_CHARGER_FLAG_VOLTAGE_SENSE_FAIL) |
-                 logger_bool_bit(ccs->communication_fail || ccs->tx_fail, AMS_LOGGER_CHARGER_FLAG_COMM_FAIL) |
+                 logger_bool_bit(ccs->communication_fail || ccs->remote_communication_fail || ccs->tx_fail, AMS_LOGGER_CHARGER_FLAG_COMM_FAIL) |
                  logger_bool_bit(data->temp_charge_stop, AMS_LOGGER_CHARGER_FLAG_TEMP_CHARGE_STOP) |
                  logger_bool_bit(data->charge_voltage_stop, AMS_LOGGER_CHARGER_FLAG_VOLTAGE_CHARGE_STOP) |
                  logger_bool_bit(disable_charge, AMS_LOGGER_CHARGER_FLAG_DISABLE_CHARGE);
@@ -2624,14 +2620,12 @@ static HAL_StatusTypeDef canbus_run_periodic_charger_command(
     }
     *charger_div = 0u;
 
-    if((osKernelGetTickCount() - ccs->last_rx_tick) > CHARGER_RX_TIMEOUT_MS)
+    if(!charger_rx_fresh(ccs, osKernelGetTickCount()))
     {
         ccs->communication_fail = true;
     }
 
-    bool charger_hw_fault = ccs->hardware_fail || ccs->overtemp_fail ||
-                            ccs->input_volt_fail || ccs->voltage_sense_fail ||
-                            ccs->communication_fail || ccs->tx_fail;
+    bool charger_hw_fault = charger_status_inhibit(ccs);
     uint16_t disable_reasons = charger_disable_reasons(data, charger_hw_fault);
     bool disable_charge = (disable_reasons != CHARGER_DISABLE_REASON_NONE);
     ccs->disable_reason_mask = disable_reasons;
@@ -2981,8 +2975,8 @@ void canbus_task_fn(void *arg)
     uint32_t last_tuning_acq_publish_tick = osKernelGetTickCount();
 #endif
 
-    const uint16_t voltage10x = (uint16_t)(CHARGE_MAX_VOLTAGE * 10.0f);
-    const uint16_t current10x = (uint16_t)(CHARGE_MAX_CURRENT * 10.0f);
+    const uint16_t voltage10x = CHARGE_MAX_VOLTAGE_DECIV;
+    const uint16_t current10x = CHARGE_MAX_CURRENT_DECIA;
 
     for(;;)
     {
@@ -3075,9 +3069,9 @@ void canbus_task_fn(void *arg)
         {
             ccs->target_voltage = 0.0f;
             ccs->target_current = 0.0f;
-            ccs->read_voltage = 0.0f;
-            ccs->read_current = 0.0f;
-            ccs->communication_fail = false;
+            /* Keep the last real charger measurement and status for bench
+             * diagnostics; freshness is independent of the requested state. */
+            ccs->communication_fail = !charger_rx_fresh(ccs, osKernelGetTickCount());
             data->charger_fault = ccs->shutdown_pending || ccs->tx_fail;
         }
 

@@ -24,6 +24,42 @@
 
 app_data_t app = {0};
 
+#if AMS_FLIGHT_RECORDER_RETAINED
+static ams_flight_recorder_t recorder_banks[2]
+    __attribute__((section(".noinit"), aligned(8)));
+static unsigned recorder_live_bank;
+static int recorder_previous_bank = -1;
+
+static void ams_app_select_recorder_bank(uint32_t boot_sequence, uint32_t flags)
+{
+    const uint32_t warm = RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF | RCC_CSR_SFTRSTF;
+    const uint32_t cold = RCC_CSR_PORRSTF | RCC_CSR_BORRSTF;
+    recorder_previous_bank = ams_flight_recorder_previous_bank(
+        recorder_banks, boot_sequence, (flags & warm) != 0u && (flags & cold) == 0u);
+    if(recorder_previous_bank < 0)
+    {
+        recorder_banks[0].header.commit = 0u;
+        recorder_banks[1].header.commit = 0u;
+        recorder_live_bank = 0u;
+    }
+    else
+    {
+        recorder_live_bank = 1u - (unsigned)recorder_previous_bank;
+    }
+}
+
+ams_flight_recorder_t *ams_app_recorder(app_data_t *data)
+{
+    (void)data;
+    return &recorder_banks[recorder_live_bank];
+}
+
+const ams_flight_recorder_t *ams_app_previous_recorder(void)
+{
+    return recorder_previous_bank < 0 ? NULL : &recorder_banks[recorder_previous_bank];
+}
+#endif
+
 const ams_build_manifest_t ams_build_manifest = {
     .magic = AMS_BUILD_MANIFEST_MAGIC,
     .schema = AMS_BUILD_MANIFEST_SCHEMA,
@@ -528,6 +564,10 @@ void app_create(void)
 	app.voltage_read_fault = true;
 	app.voltage_warning = false;
 	app.charge_voltage_stop = false;
+	app.charge_complete_latched = false;
+    app.charge_open_wire_passed = false;
+    app.charge_open_wire_tick = 0u;
+    app.charge_open_wire_scan_count = 0u;
 	app.overvoltage_fault = false;
 	app.undervoltage_fault = false;
 	app.voltage_fault_latched = false;
@@ -722,7 +762,10 @@ void app_create(void)
         {
             recorder_boot_sequence = fault_log->boot_sequence;
         }
-        ams_flight_recorder_init(&app.flight_recorder,
+#if AMS_FLIGHT_RECORDER_RETAINED
+        ams_app_select_recorder_bank(recorder_boot_sequence, app.reset_flags);
+#endif
+        ams_flight_recorder_init(ams_app_recorder(&app),
                                  recorder_boot_sequence,
                                  0u);
     }
@@ -894,6 +937,12 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
 #if AMS_ENABLE_IMD
 	if((htim != NULL) && (htim == app.board.imd.htim))
 	{
+		/* TIM2 can capture an edge during board_init, before FreeRTOS
+		 * sets up its ISR priority checks and starts its tick epoch. */
+		if(xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED)
+		{
+			return;
+		}
 		imd_capture_event(&app.board.imd, osKernelGetTickCount());
 	}
 #else

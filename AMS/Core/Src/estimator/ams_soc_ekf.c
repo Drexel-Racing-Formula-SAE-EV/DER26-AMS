@@ -794,12 +794,14 @@ static void update_adaptive_r(ams_ekf_instance_t *ekf,
 }
 
 static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
-                              float i_pack_A,
+                              float interval_current_A,
+                              float voltage_sample_current_A,
                               float v_meas_V,
                               float t_surf_C,
                               float dt_s,
                               bool allow_r0_update,
                               bool acquisition_constrained,
+                              bool prediction_only,
                               ams_ekf_r0_update_result_t *r0_result)
 {
     if(r0_result != NULL)
@@ -821,7 +823,8 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         return false;
     }
 
-    if (!finite3(i_pack_A, v_meas_V, t_surf_C))
+    if (!isfinite(interval_current_A) ||
+        (!prediction_only && !finite3(voltage_sample_current_A, v_meas_V, t_surf_C)))
     {
         ekf->fault_flags |= AMS_EKF_FAULT_BAD_INPUT;
         ekf->valid = 0U;
@@ -831,21 +834,22 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     float series_count = (float)ekf->cfg.series_group_count;
     float v_min = series_count * 2.0f;
     float v_max = series_count * 4.5f;
-    if ((v_meas_V < v_min) || (v_meas_V > v_max))
+    if (!prediction_only && ((v_meas_V < v_min) || (v_meas_V > v_max)))
     {
         ekf->fault_flags |= AMS_EKF_FAULT_BAD_VOLTAGE;
         ekf->valid = 0U;
         return false;
     }
 
-    if (fabsf(i_pack_A) > 1500.0f)
+    if ((fabsf(interval_current_A) > 1500.0f) ||
+        (!prediction_only && (fabsf(voltage_sample_current_A) > 1500.0f)))
     {
         ekf->fault_flags |= AMS_EKF_FAULT_BAD_CURRENT;
         ekf->valid = 0U;
         return false;
     }
 
-    if ((t_surf_C < -40.0f) || (t_surf_C > 120.0f))
+    if (!prediction_only && ((t_surf_C < -40.0f) || (t_surf_C > 120.0f)))
     {
         ekf->fault_flags |= AMS_EKF_FAULT_BAD_TEMP;
         ekf->valid = 0U;
@@ -888,9 +892,10 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
      * at this epoch. The core observer intentionally starts at 25 C and can
      * lag a cold/hot pack, so using t_core here would suppress the very edge
      * uncertainty inflation intended to cover that model mismatch. */
-    const float uncertainty_temp_C = clampf_local(t_surf_C, 5.0f, 40.0f);
+    const float uncertainty_temp_C = prediction_only ? t_lut_C :
+        clampf_local(t_surf_C, 5.0f, 40.0f);
     float soc0 = clampf_local(ekf->soc, 0.0f, 1.0f);
-    float i_cell_A = i_pack_A / ekf->cfg.parallel_cell_count;
+    float i_cell_A = interval_current_A / ekf->cfg.parallel_cell_count;
 
     float inv_c1 = ams_p42a_inv_c1(soc0, t_lut_C);
     float neg_inv_tau1 = ams_p42a_neg_inv_tau1(soc0, t_lut_C);
@@ -920,7 +925,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     p_pred[2][2] = (f_vp2 * f_vp2 * p_prior[2][2]) + AMS_EKF_Q_VP2 * q_scale;
     ekf->p_r0 += AMS_EKF_Q_R0 * q_scale;
 
-    if(acquisition_constrained)
+    if(acquisition_constrained && !prediction_only)
     {
         allow_r0_update = false;
         saturating_increment(&ekf->acquisition.dynamic_step_count);
@@ -933,8 +938,22 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         return false;
     }
 
+    if(prediction_only)
+    {
+        ekf->soc = soc_p;
+        ekf->vp1_V = vp1_p;
+        ekf->vp2_V = vp2_p;
+        covariance_store(ekf, p_pred);
+        ekf->p_r0 = clampf_local(ekf->p_r0, 1.0e-14f, AMS_EKF_P_R0_MAX);
+        ekf->fault_flags |= AMS_EKF_FAULT_BAD_INPUT;
+        ekf->valid = 0u;
+        return true;
+    }
+
+    const float voltage_sample_cell_current_A =
+        voltage_sample_current_A / ekf->cfg.parallel_cell_count;
     float v_est = series_count * (ams_p42a_ocv_v(soc_p, t_lut_C) -
-                                  (ekf->r0_ohm * i_cell_A) -
+                                   (ekf->r0_ohm * voltage_sample_cell_current_A) -
                                   vp1_p - vp2_p);
     float innovation = v_meas_V - v_est;
 
@@ -1026,7 +1045,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     {
         if(allow_r0_update)
         {
-            float h_r0 = -series_count * i_cell_A;
+            float h_r0 = -series_count * voltage_sample_cell_current_A;
             float s_r0 = (h_r0 * h_r0 * ekf->p_r0) + r_meas;
             float k_r0 = (s_r0 > 1.0e-10f) ?
                          (ekf->p_r0 * h_r0 / s_r0) : NAN;
@@ -1158,13 +1177,38 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
 
     ekf->v_pred_V = v_est;
     ekf->innovation_V = innovation;
-    ekf->last_i_pack_A = i_pack_A;
+    ekf->last_i_pack_A = interval_current_A;
+    ekf->last_voltage_sample_current_A = voltage_sample_current_A;
     ekf->last_v_meas_V = v_meas_V;
     ekf->last_t_surf_C = t_surf_C;
     saturating_increment(&ekf->step_count);
     ekf->valid = 1U;
 
     return true;
+}
+
+bool ams_ekf_step_aligned(ams_ekf_instance_t *ekf,
+                          float interval_current_A,
+                          float voltage_sample_current_A,
+                          float v_meas_V,
+                          float t_surf_C,
+                          float dt_s,
+                          bool allow_r0_update,
+                          bool acquisition_constrained,
+                          ams_ekf_r0_update_result_t *r0_result)
+{
+    return ams_ekf_step_impl(ekf, interval_current_A, voltage_sample_current_A,
+                             v_meas_V, t_surf_C, dt_s, allow_r0_update,
+                             acquisition_constrained, false, r0_result);
+}
+
+bool ams_ekf_predict_without_measurement(ams_ekf_instance_t *ekf,
+                                         float interval_current_A,
+                                         float dt_s)
+{
+    return ams_ekf_step_impl(ekf, interval_current_A, 0.0f, 0.0f, 0.0f,
+                             dt_s, false, !ams_ekf_acquisition_complete(ekf),
+                             true, NULL);
 }
 
 bool ams_ekf_step_gated(ams_ekf_instance_t *ekf,
@@ -1175,8 +1219,8 @@ bool ams_ekf_step_gated(ams_ekf_instance_t *ekf,
                         bool allow_r0_update,
                         ams_ekf_r0_update_result_t *r0_result)
 {
-    return ams_ekf_step_impl(ekf,
-                             i_pack_A,
+    return ams_ekf_step_aligned(ekf,
+                             i_pack_A, i_pack_A,
                              v_meas_V,
                              t_surf_C,
                              dt_s,
@@ -1192,8 +1236,8 @@ bool ams_ekf_step_acquiring_gated(ams_ekf_instance_t *ekf,
                                   float dt_s,
                                   ams_ekf_r0_update_result_t *r0_result)
 {
-    return ams_ekf_step_impl(ekf,
-                             i_pack_A,
+    return ams_ekf_step_aligned(ekf,
+                             i_pack_A, i_pack_A,
                              v_meas_V,
                              t_surf_C,
                              dt_s,
@@ -1561,8 +1605,8 @@ uint32_t ams_resistance_soh_gate(const ams_ekf_instance_t *ekf,
     {
         reject |= AMS_SOH_REJECT_LOW_CURRENT;
     }
-    if((ekf->step_count == 0u) || !isfinite(ekf->last_i_pack_A) ||
-       (fabsf(i_pack_A - ekf->last_i_pack_A) <
+    if((ekf->step_count == 0u) || !isfinite(ekf->last_voltage_sample_current_A) ||
+       (fabsf(i_pack_A - ekf->last_voltage_sample_current_A) <
         AMS_SOH_MIN_PACK_CURRENT_STEP_A))
     {
         reject |= AMS_SOH_REJECT_LOW_CURRENT_STEP;
@@ -1790,7 +1834,7 @@ bool ams_estimator_configure_segments(ams_estimator_t *est)
     memset(est->inst, 0, sizeof(est->inst));
     memset(est->resistance_soh, 0, sizeof(est->resistance_soh));
     est->enabled = 1U;
-    est->instance_count = 5U;
+    est->instance_count = AMS_PACK_SEGMENTS;
     est->active_index = 0U;
     est->fault_flags = AMS_EKF_FAULT_NONE;
 
@@ -1813,14 +1857,14 @@ bool ams_estimator_configure_subsegments(ams_estimator_t *est)
 {
     if(est == NULL) return false;
     /* Experimental core topology only. Never selected by init_default: the
-     * live SoP and CAN contracts still require five segment instances. */
+     * live SoP and CAN contracts still require one instance per segment. */
     memset(est->inst, 0, sizeof(est->inst));
     memset(est->resistance_soh, 0, sizeof(est->resistance_soh));
     est->enabled = 1u;
-    est->instance_count = 10u;
+    est->instance_count = 2u * AMS_PACK_SEGMENTS;
     est->active_index = 0u;
     est->fault_flags = AMS_EKF_FAULT_NONE;
-    for(uint8_t seg = 0u; seg < 5u; seg++)
+    for(uint8_t seg = 0u; seg < AMS_PACK_SEGMENTS; seg++)
     {
         ams_ekf_config_t segment;
         ams_ekf_make_segment_config(&segment, seg);

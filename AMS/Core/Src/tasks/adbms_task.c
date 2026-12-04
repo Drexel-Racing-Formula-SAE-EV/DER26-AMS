@@ -578,6 +578,44 @@ static bool adbms_open_wire_auto_allowed(const app_data_t *data)
 #endif
 }
 
+#if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) && \
+    !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
+static HAL_StatusTypeDef adbms_task_refresh_bench_timer(accumulator_t *acc)
+{
+    const uint32_t refresh_period_ms = 30000u;
+    adbms6830_driver_t *smb = &acc->smb;
+
+    if(!acc->smb_ready || !acc->last_balance_durable_zero_verified ||
+       accumulator_balance_shadow_active(acc) || (smb->cfgb_write_history_count == 0u))
+    {
+        return HAL_OK;
+    }
+
+    const uint8_t last_index = (uint8_t)((smb->cfgb_write_history_index +
+        ADBMS6830_CFGB_WRITE_HISTORY_DEPTH - 1u) % ADBMS6830_CFGB_WRITE_HISTORY_DEPTH);
+    const adbms6830_cfgb_write_event_t *last = &smb->cfgb_write_history[last_index];
+    if((last->status == HAL_OK) &&
+       ((uint32_t)(HAL_GetTick() - last->tick_ms) < refresh_period_ms))
+    {
+        return HAL_OK;
+    }
+
+    /* The bench ASICs read back a counting DCTO about a minute after a
+     * verified zero write. Refresh before that point, under the scan's SPI
+     * lock. A failed initial config check never reaches this function. */
+    HAL_StatusTypeDef status = adbms6830_verify_balance_readback(smb);
+    if(status == HAL_OK)
+    {
+        status = adbms6830_wrcfgb_checked_reason(smb, ADBMS6830_CFGB_WRITE_BENCH_TIMER_REFRESH);
+    }
+    if(status == HAL_OK)
+    {
+        status = adbms6830_verify_config_readback(smb);
+    }
+    return status;
+}
+#endif
+
 static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisition)
 {
     static bool status_pending = false;
@@ -709,6 +747,13 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
         uint32_t now;
 
         status = adbms6830_verify_config_readback(smb);
+#if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) && \
+    !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
+        if(status == HAL_OK)
+        {
+            status = adbms_task_refresh_bench_timer(acc);
+        }
+#endif
         health = adbms6830_diag_health_get(smb);
         expected_fingerprint = adbms6830_config_expected_fingerprint(smb);
         readback_fingerprint = adbms6830_config_readback_fingerprint(smb);
@@ -1246,6 +1291,10 @@ static void adbms_task_update_fault_classification(app_data_t *data)
     cleared_bits = (uint16_t)(previous_active & (uint16_t)~active);
 
     data->adbms_fault_active_mask = active;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if((active & ADBMS_LIFECYCLE_BLOCKERS) != 0u || reset_delta != 0u)
+        data->charge_open_wire_passed = false;
+#endif
     data->adbms_fault_latched_mask |= active;
     latched_after = data->adbms_fault_latched_mask;
     data->adbms_c_authority_mask = c_authority;
@@ -1424,7 +1473,10 @@ static void adbms_task_publish_voltage_state(app_data_t *data,
     data->voltage_read_fault_pending = fault->read_fault_pending;
     data->voltage_read_fault_streak = fault->read_fault_streak;
     data->voltage_warning = fault->warning;
-    data->charge_voltage_stop = fault->charge_stop;
+    if(data->state == STATE_CHARGE && acc->voltage_full_updated &&
+       fault->voltage_valid && fault->max_cell_mv >= CELL_CHARGE_STOP_MV)
+        data->charge_complete_latched = true;
+    data->charge_voltage_stop = fault->charge_stop || data->charge_complete_latched;
     data->overvoltage_fault = fault->overvoltage_fault;
     data->undervoltage_fault = fault->undervoltage_fault;
     data->voltage_fault_latched = fault->latched;
@@ -1456,7 +1508,8 @@ static void adbms_task_publish_voltage_state(app_data_t *data,
     /* Detection is shutdown-authoritative at the acquisition boundary; do
      * not wait for the periodic supervisor to observe the published state. */
     if(fault->read_fault || fault->overvoltage_fault ||
-       fault->undervoltage_fault || fault->latched)
+       fault->undervoltage_fault || fault->latched ||
+       (data->state == STATE_CHARGE && data->charge_voltage_stop))
     {
         set_bms(false);
     }
@@ -1585,7 +1638,6 @@ void adbms_task_fn(void *argument)
         uint32_t phase_start_us = scan_start_us;
         uint32_t phase_elapsed_us[8] = {0u};
         uint64_t yield_start_us = adbms_task_cooperative_yield_total_us;
-        adbms6830_session_begin_scan(&acc->smb);
 	    uint16_t balance_mask_at_acquisition[NSMBS] = {0u};
 	    uint16_t balance_shadow_plan[NSMBS] = {0u};
 	    bool balance_was_active = false;
@@ -1602,6 +1654,7 @@ void adbms_task_fn(void *argument)
 	     * excludes injected cell/temperature writes until the immutable
 	     * snapshot has been published. */
 	    adbms_spi_lock();
+        adbms6830_session_begin_scan(&acc->smb);
 	    adbms_phase_end(data, 0u, &phase_start_us, phase_elapsed_us);
 	    adbms_task_run_periodic_diagnostics(data, false);
         adbms_phase_end(data, 1u, &phase_start_us, phase_elapsed_us);

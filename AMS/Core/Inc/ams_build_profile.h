@@ -11,7 +11,7 @@
 #ifndef INC_AMS_BUILD_PROFILE_H_
 #define INC_AMS_BUILD_PROFILE_H_
 
-#include "ams_vehicle_project.h"
+#include "ams_charger_project.h"
 #include "ams_version.h"
 
 #define AMS_PROFILE_BENCH   1
@@ -41,19 +41,13 @@
  * These are intentionally compile-time expressions, not mutable app flags.
  * TESTDAY and BENCH_VALIDATION are observation/bring-up images and cannot
  * acquire BMS_OK or balancing authority through the service CLI. */
-/* CHARGE_REVIEW cannot energize a 75s pack while one physical cell is
- * unobservable. A separate protector has not been integrated/validated as an
- * input to this firmware. This is a compile-time fail-closed diagnostic build. */
-#define AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED \
-    (((AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) || \
-      AMS_CHARGE_REVIEW_C1_UNOBSERVED_CHARGE_ALLOWED) && \
-     ((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BMS_RELEASE_ALLOWED) && \
-     ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BMS_RELEASE_ALLOWED))
+/* Full 60-cell observation; profile 4 remains compile-time inhibited. */
+#define AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
 #define AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED \
     (((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BALANCE_RELEASE_ALLOWED) && \
      ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BALANCE_RELEASE_ALLOWED) && \
      (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW))
-#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055714u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u))
+#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055860u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u))
 
 #ifndef AMS_BUILD_PROFILE
 #define AMS_BUILD_PROFILE AMS_PROFILE_BENCH
@@ -156,15 +150,17 @@
 #define AMS_ADBMS_SPI_PRESCALER_DIV 256
 #endif
 
-/* DMA candidates are restricted to the inhibited communications profile. */
+/* SPI6 DMA is validated on the inhibited bench profile. Charge review may
+ * opt in to the same transport for isolated bench qualification. */
 #ifndef AMS_ADBMS_SPI_DMA
 #define AMS_ADBMS_SPI_DMA 0
 #endif
 #if AMS_ADBMS_SPI_DMA != 0 && AMS_ADBMS_SPI_DMA != 1
 #error "AMS_ADBMS_SPI_DMA must be 0 or 1"
 #endif
-#if AMS_ADBMS_SPI_DMA && AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY
-#error "SPI DMA requires inhibited TESTDAY communications profile"
+#if AMS_ADBMS_SPI_DMA && (AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) && \
+    (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW)
+#error "SPI DMA is supported only in TESTDAY and CHARGE_REVIEW profiles"
 #endif
 
 #ifndef AMS_CURRENT_TIMER_TRIGGER
@@ -455,7 +451,7 @@
 /* Five-segment acquisition/tuning image for controlled track/bench testing.
  * All real measurement paths execute at their intended rate, but physical
  * BMS permission and balancing remain source-owned inhibited. */
-#define AMS_BUILD_PROFILE_NAME "vehicle-comms-1M-inhibited"
+#define AMS_BUILD_PROFILE_NAME "charger-lv-60s-250"
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
 #endif
@@ -495,11 +491,8 @@
 
 #elif AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
 
-/* Standalone charger review profile. It retains the five-SMB TESTDAY hardware
- * and measurement paths. Five segments contain 75 physical cells but only
- * 74 voltage inputs are observed; output authority remains disabled.
- * Passive balancing remains compile-time inhibited. */
-#define AMS_BUILD_PROFILE_NAME "75s-74obs-diag"
+/* Full-observation standalone charge profile. */
+#define AMS_BUILD_PROFILE_NAME "charger-60s-250"
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
 #endif
@@ -965,6 +958,9 @@
 #endif
 #if AMS_BENCHMARK_DCACHE && AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY
 #error "D-cache benchmark requires inhibited profile 4"
+#endif
+#if AMS_FLIGHT_RECORDER_RETAINED && AMS_BENCHMARK_DCACHE
+#error "Retained flight recorder requires uncached RAM (disable the D-cache benchmark)"
 #endif
 
 /* RAW-only telemetry decimation; selected AVG8/IIR estimators remain full-rate. */

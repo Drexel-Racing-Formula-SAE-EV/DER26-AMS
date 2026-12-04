@@ -24,6 +24,7 @@ void charger_init(charger_t *dev, canbus_device_t *canbus)
     dev->overtemp_fail      = false;
     dev->input_volt_fail    = false;
     dev->voltage_sense_fail = false;
+    dev->remote_communication_fail = false;
     dev->communication_fail = false;
     dev->tx_fail            = false;
     dev->shutdown_pending   = false;

@@ -195,6 +195,26 @@ static void test_sequence_wrap(void)
     CHECK(ams_flight_recorder_header_valid(&recorder.header));
 }
 
+static void test_previous_bank_selection(void)
+{
+    static ams_flight_recorder_t banks[2];
+    ams_flight_recorder_init(&banks[0], 7u, 0x12345678u);
+    ams_flight_recorder_init(&banks[1], 8u, 0xABCD1234u);
+    ams_flight_record_v1_t rec = sample(100u, 421);
+    ams_flight_record_v1_t out;
+    CHECK(ams_flight_recorder_push(&banks[1], &rec));
+    CHECK(ams_flight_recorder_previous_bank(banks, 9u, true) == 1);
+    CHECK(ams_flight_recorder_previous_bank(banks, 9u, false) == -1);
+    CHECK(ams_flight_recorder_previous_bank(banks, 10u, true) == -1);
+    ams_flight_recorder_init(&banks[0], 9u, 0xFFFF0000u);
+    CHECK(ams_flight_recorder_copy_chronological(&banks[1], 0u, &out));
+    CHECK(out.pack_current_mA == 421);
+    banks[1].header.commit = 0u;
+    CHECK(ams_flight_recorder_previous_bank(banks, 9u, true) == -1);
+    ams_flight_recorder_init(&banks[1], UINT32_MAX, 0u);
+    CHECK(ams_flight_recorder_previous_bank(banks, 1u, true) == 1);
+}
+
 int main(void)
 {
     test_init_and_crc();
@@ -202,6 +222,7 @@ int main(void)
     test_first_trigger_post_window_freeze();
     test_clear_rearms();
     test_sequence_wrap();
+    test_previous_bank_selection();
 
     if(failures != 0u)
     {

@@ -86,65 +86,41 @@ void NMI_Handler(void)
   /* USER CODE END NonMaskableInt_IRQn 1 */
 }
 
-/**
-  * @brief This function handles Hard fault interrupt.
-  */
-void HardFault_Handler(void)
-{
-  /* USER CODE BEGIN HardFault_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_HARDFAULT);
-  /* USER CODE END HardFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_HardFault_IRQn 0 */
-    /* USER CODE END W1_HardFault_IRQn 0 */
-  }
-}
+/* Preserve the pre-entry frame address and EXC_RETURN before any C
+ * prologue. Panic handling uses a separate aligned MSP in case the
+ * original stack was involved in the fault. The C path never returns. */
+#define AMS_EXCEPTION_STACK_BYTES 1024
+#define AMS_ASM_STRING_(x) #x
+#define AMS_ASM_STRING(x) AMS_ASM_STRING_(x)
+static uint8_t ams_exception_stack[AMS_EXCEPTION_STACK_BYTES]
+    __attribute__((used, aligned(8)));
 
-/**
-  * @brief This function handles Memory management fault.
-  */
-void MemManage_Handler(void)
-{
-  /* USER CODE BEGIN MemoryManagement_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_MEMMANAGE);
-  /* USER CODE END MemoryManagement_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_MemoryManagement_IRQn 0 */
-    /* USER CODE END W1_MemoryManagement_IRQn 0 */
-  }
-}
+#define AMS_EXCEPTION_HANDLER(handler, reason)                            \
+    __attribute__((naked)) void handler(void)                              \
+    {                                                                     \
+        __asm volatile ("cpsid i\n"                                       \
+                        "mov r2, lr\n"                                    \
+                        "tst r2, #4\n"                                    \
+                        "ite eq\n"                                        \
+                        "mrseq r1, msp\n"                                 \
+                        "mrsne r1, psp\n"                                 \
+                        "ldr r3, =ams_exception_stack + "                 \
+                            AMS_ASM_STRING(AMS_EXCEPTION_STACK_BYTES) "\n"\
+                        "msr msp, r3\n"                                   \
+                        "movs r0, %0\n"                                   \
+                        "b ams_safety_exception_panic\n"                  \
+                        : : "I" (reason) : "memory");                     \
+    }
 
-/**
-  * @brief This function handles Pre-fetch fault, memory access fault.
-  */
-void BusFault_Handler(void)
-{
-  /* USER CODE BEGIN BusFault_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_BUSFAULT);
-  /* USER CODE END BusFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_BusFault_IRQn 0 */
-    /* USER CODE END W1_BusFault_IRQn 0 */
-  }
-}
+AMS_EXCEPTION_HANDLER(HardFault_Handler, AMS_PANIC_HARDFAULT)
+AMS_EXCEPTION_HANDLER(MemManage_Handler, AMS_PANIC_MEMMANAGE)
+AMS_EXCEPTION_HANDLER(BusFault_Handler, AMS_PANIC_BUSFAULT)
+AMS_EXCEPTION_HANDLER(UsageFault_Handler, AMS_PANIC_USAGEFAULT)
 
-/**
-  * @brief This function handles Undefined instruction or illegal state.
-  */
-void UsageFault_Handler(void)
-{
-  /* USER CODE BEGIN UsageFault_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_USAGEFAULT);
-  /* USER CODE END UsageFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_UsageFault_IRQn 0 */
-    /* USER CODE END W1_UsageFault_IRQn 0 */
-  }
-}
+#undef AMS_EXCEPTION_HANDLER
+#undef AMS_ASM_STRING
+#undef AMS_ASM_STRING_
+#undef AMS_EXCEPTION_STACK_BYTES
 
 /**
   * @brief This function handles Debug monitor.
@@ -269,7 +245,6 @@ void TIM7_IRQHandler(void)
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
     cli_device_t *cli = &app.board.cli;
-    uint8_t c;
 
     if((huart == NULL) || (cli->huart == NULL) || (huart->Instance != cli->huart->Instance))
     {
@@ -280,13 +255,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
     cli_uart_dma_rx_event(cli);
     return;
 #endif
-    c = cli->c;
-
-    cli_rx_byte(cli,c);
-
     /* RX ISR only receives bytes and re-arms RX. All CLI output happens from
      * the CLI task through cli_printline(). */
-    (void)cli_uart_start_rx(cli);
+    cli_uart_rx_complete(cli);
 }
 
 #if AMS_CLI_UART_DMA

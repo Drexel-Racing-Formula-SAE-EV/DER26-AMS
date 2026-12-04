@@ -40,7 +40,7 @@
  * safety-correct at 250 kbps; 1 Mbit/s is the DER26 vehicle configuration. The
  * STM32F767 clock tree derives CAN1 from the 54-MHz HSE/PLL path. */
 #ifndef DER26_CAN_BITRATE_KBPS
-#define DER26_CAN_BITRATE_KBPS 1000u
+#define DER26_CAN_BITRATE_KBPS 250u
 #endif
 
 /* Tuning/validation telemetry is a system-wide build feature used by both
@@ -775,6 +775,10 @@ struct app_data_t
 	uint8_t voltage_read_fault_streak;
 	bool voltage_warning;
 	bool charge_voltage_stop;
+	bool charge_complete_latched;
+    bool charge_open_wire_passed;
+    uint32_t charge_open_wire_tick;
+    uint32_t charge_open_wire_scan_count;
 	bool overvoltage_fault;
 	bool undervoltage_fault;
 	bool voltage_fault_latched;
@@ -961,7 +965,7 @@ struct app_data_t
 	ams_current_window_accumulator_t current_window;
 	ams_measurement_store_t measurement_store;
     ams_runtime_manifest_t runtime_manifest;
-#if AMS_ENABLE_FLIGHT_RECORDER
+#if AMS_ENABLE_FLIGHT_RECORDER && !AMS_FLIGHT_RECORDER_RETAINED
     ams_flight_recorder_t flight_recorder;
 #endif
 	ams_hil_input_t hil;
@@ -977,6 +981,39 @@ struct app_data_t
 	TaskHandle_t adbms_task;
 	TaskHandle_t estimator_task;
 };
+
+#if AMS_ENABLE_FLIGHT_RECORDER
+#if AMS_FLIGHT_RECORDER_RETAINED
+ams_flight_recorder_t *ams_app_recorder(app_data_t *data);
+const ams_flight_recorder_t *ams_app_previous_recorder(void);
+#else
+static inline ams_flight_recorder_t *ams_app_recorder(app_data_t *data)
+{
+    return &data->flight_recorder;
+}
+
+static inline const ams_flight_recorder_t *ams_app_previous_recorder(void)
+{
+    return NULL;
+}
+#endif
+#endif
+
+/* Pre-charge open-wire evidence is one-session only. A normal complete
+ * voltage scan after the diagnostic must be published before entry. */
+#define AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS 60000u
+static inline bool ams_charge_open_wire_entry_ready(const app_data_t *data,
+                                                     uint32_t now)
+{
+    return data->charge_open_wire_passed &&
+           (uint32_t)(now - data->charge_open_wire_tick) <= AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS &&
+           data->adbms_scan_count != data->charge_open_wire_scan_count &&
+           (int32_t)(data->adbms_c_last_valid_tick - data->charge_open_wire_tick) > 0 &&
+           data->voltage_valid && !data->voltage_read_fault && !data->voltage_fault &&
+           data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
+           !data->adbms_diag_fault && !data->adbms_open_wire_fault &&
+           !data->adbms_open_wire_restore_fault;
+}
 
 /* Begin a mode transition while the caller owns a short RTOS critical
  * section.  The in-progress gate is intentionally set before any potentially
@@ -1020,6 +1057,13 @@ ams_state_transition_begin(app_data_t *data,
 		return AMS_STATE_TRANSITION_REJECTED;
 	}
 
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(target == STATE_CHARGE && previous != STATE_CHARGE &&
+       !ams_charge_open_wire_entry_ready(data, now))
+        return AMS_STATE_TRANSITION_REJECTED;
+    if(target != STATE_CHARGE)
+        data->charge_open_wire_passed = false;
+#endif
 	data->state_transition_in_progress = true;
 	data->bms_supervisor_ready = false;
 
@@ -1030,6 +1074,7 @@ ams_state_transition_begin(app_data_t *data,
 
 	data->state_previous = previous;
 	data->state = target;
+	if(target != STATE_CHARGE) data->charge_complete_latched = false;
 	data->state_transition_reason = reason;
 	data->state_transition_last_tick = now;
 	if(data->state_transition_count != UINT32_MAX)
@@ -1087,6 +1132,27 @@ static inline bool ams_temperature_authority_fresh(const app_data_t *data,
     return data != NULL && data->temp_authority_valid && data->temp_valid &&
            !data->temp_read_fault && !data->temp_fault &&
            ams_temperature_age_fresh(0u, now - data->temp_authority_oldest_tick);
+}
+
+/* Charger freshness uses existing measurement age budgets. Call in a
+ * safety critical section; unsigned subtraction handles tick wrap. */
+static inline bool ams_charge_voltage_fresh(const app_data_t *data, uint32_t now)
+{
+    return data != NULL && data->voltage_valid && !data->voltage_fault &&
+           !data->voltage_read_fault && !data->voltage_read_fault_pending &&
+           data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
+           data->voltage_updated_cell_count == AMS_PACK_SERIES_CELLS &&
+           (uint32_t)(now - data->adbms_c_last_valid_tick) <=
+               ACCUMULATOR_CELL_STALE_TIMEOUT_MS;
+}
+
+static inline bool ams_charge_current_fresh(const app_data_t *data, uint32_t now)
+{
+    return data != NULL && data->current_valid && !data->current_fault &&
+           data->current_sample_sequence != 0u &&
+           data->current_fault_mode == CURRENT_FAULT_MODE_CHARGE &&
+           (uint32_t)(now - data->current_sample_tick) <=
+               AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS;
 }
 
 void app_create(void);

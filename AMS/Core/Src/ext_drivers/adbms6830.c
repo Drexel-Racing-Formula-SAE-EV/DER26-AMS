@@ -3310,6 +3310,7 @@ const char *adbms6830_cfgb_write_reason_str(adbms6830_cfgb_write_reason_t reason
     case ADBMS6830_CFGB_WRITE_BALANCE_RECOVERY: return "balance_recovery";
     case ADBMS6830_CFGB_WRITE_CONFIG_STRESS: return "config_stress";
     case ADBMS6830_CFGB_WRITE_DISCHARGE_TIMER_CONFIG: return "timer_config";
+    case ADBMS6830_CFGB_WRITE_BENCH_TIMER_REFRESH: return "bench_timer_refresh";
     default: return "unknown";
     }
 }
@@ -4996,6 +4997,13 @@ HAL_StatusTypeDef adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t m
     if(microseconds > UINT16_MAX)
     {
         return HAL_ERROR;
+    }
+    /* Before the scheduler starts, TIM1 can complete this delay while the
+     * interrupt-driven HAL tick does not advance. A conversion-length wait
+     * expires the isoSPI link even when the cached timestamps look recent. */
+    if(microseconds >= AMS_ADBMS_SESSION_GUARD_US)
+    {
+        dev->wake.activity_valid = false;
     }
     return adbms6830_us_delay(dev, (uint16_t)microseconds);
 }

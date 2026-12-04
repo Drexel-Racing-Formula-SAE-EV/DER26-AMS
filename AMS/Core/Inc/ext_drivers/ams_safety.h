@@ -20,7 +20,7 @@
 #define AMS_IWDG_TIMEOUT_MS 5000u
 #endif
 
-#define AMS_PANIC_RECORD_MAGIC 0x414D5350u /* 'AMSP' */
+#define AMS_PANIC_RECORD_MAGIC 0x414D5351u /* v2 includes exception context */
 #define AMS_FAULT_LOG_MAGIC    0x414D534Cu /* 'AMSL' */
 #define AMS_FAULT_LOG_VERSION  2u
 #define AMS_FAULT_LOG_ENTRY_COMMIT 0xC04D17EDu
@@ -119,6 +119,13 @@ typedef struct
     uint32_t mmfar;
     uint32_t bfar;
     uint32_t reset_count;
+    uint32_t boot_sequence;
+    uint32_t exception_sp;
+    uint32_t exception_return;
+    uint32_t stacked_lr;
+    uint32_t stacked_pc;
+    uint32_t stacked_xpsr;
+    uint32_t frame_valid;
 } ams_panic_record_t;
 
 typedef struct
@@ -147,6 +154,8 @@ typedef struct
 } ams_fault_log_t;
 
 void ams_safety_force_bms_low(void);
+__attribute__((noreturn))
+void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp, uint32_t exception_return);
 void ams_safety_panic(ams_panic_reason_t reason);
 void ams_safety_unexpected_irq_panic_loop(void);
 bool ams_safety_panic_active(void);

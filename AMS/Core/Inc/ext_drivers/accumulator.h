@@ -18,8 +18,8 @@
 
 /* SMB Macros */
 #define NSEGS 1
-#define NCELLS 15
-#define NTEMPS 24
+#define NCELLS AMS_PACK_CELLS_PER_SEGMENT
+#define NTEMPS AMS_PACK_TEMPS_PER_SEGMENT
 #define MUX_ADDR7_00 0x4C
 #define MUX_ADDR7_01 0x4D
 #define MUX_ADDR7_02 0x4E
@@ -96,17 +96,13 @@ static inline bool ams_temperature_age_fresh(uint32_t age, uint32_t elapsed)
 /* The single-SMB bench image remains the default. Host/SIL builds may
  * override NSMBS explicitly to exercise the production five-segment topology. */
 #ifndef NSMBS
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) || \
-    (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
-    (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
-    ((AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION) && !AMS_BENCH_VALIDATION_SINGLE_SMB)
-#define NSMBS 5
-#else
-#define NSMBS 1
-#endif
+#define NSMBS AMS_PACK_SEGMENTS
 #endif
 #ifndef ACCUMULATOR_PHYSICAL_CHAIN_COUNT
 #define ACCUMULATOR_PHYSICAL_CHAIN_COUNT NSMBS
+#endif
+#if NSMBS != AMS_PACK_SEGMENTS || ACCUMULATOR_PHYSICAL_CHAIN_COUNT != AMS_PACK_SEGMENTS
+#error "60S charging project requires exactly four SMBs"
 #endif
 #ifndef ACCUMULATOR_SMB_STRING
 #if AMS_ENABLE_APM_2950 && !AMS_APM_STANDALONE_EVAL_BENCH
@@ -143,7 +139,7 @@ static inline uint16_t accumulator_required_cell_count(void)
 typedef struct
 {
 	float total_volt;
-	/* Sum of the observed cells only (74 in the 75S profile); NOT pack voltage. */
+	/* Sum of observed cells; complete pack voltage only when all 60 are usable. */
 	float observed_sum_volt;
 	float max_temp;
 	float avg_temp;

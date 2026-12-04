@@ -83,6 +83,35 @@ cli_device_t *cli;
 #define CLI_SPI_REPORT_BUFFER_BYTES 16384u
 static char cli_spi_report_buffer[CLI_SPI_REPORT_BUFFER_BYTES];
 
+static const char *cli_result_name(int result)
+{
+    switch(result)
+    {
+        case 0: return "OK";
+        case CLI_RESULT_REFUSED: return "REFUSED";
+        case CLI_RESULT_BUSY: return "BUSY";
+        case CLI_RESULT_BAD_ARGS: return "BAD_ARGS";
+        case CLI_RESULT_NOT_FOUND: return "NOT_FOUND";
+        case CLI_RESULT_UNAVAILABLE: return "UNAVAILABLE";
+        case CLI_RESULT_TRUNCATED: return "TRUNCATED";
+        case CLI_RESULT_HW_ERROR: return "HW_ERROR";
+        default: return "ERROR";
+    }
+}
+
+static int cli_result(int result, const char *message)
+{
+    (void)cli_printline(cli, (char *)message);
+    return result;
+}
+
+static int cli_hardware_outcome(HAL_StatusTypeDef status)
+{
+    if(status == HAL_OK)
+        return HAL_OK;
+    return status == HAL_BUSY ? CLI_RESULT_BUSY : CLI_RESULT_HW_ERROR;
+}
+
 static void cli_spi_report_begin(void)
 {
     cli->report_buffer = cli_spi_report_buffer;
@@ -111,9 +140,15 @@ static int cli_spi_report_flush(void)
     }
     if(truncated)
     {
-        ret |= cli_printline(cli, "SPI report truncated; use narrower command");
+        return cli_result(CLI_RESULT_TRUNCATED, "SPI report truncated; use narrower command");
     }
     return ret;
+}
+
+static int cli_spi_report_finish(int result)
+{
+    int delivery=cli_spi_report_flush();
+    return delivery == HAL_OK ? result : delivery;
 }
 static adbms_string cli_adbms_scope_default_string = ACCUMULATOR_SMB_STRING;
 static adbms6830_scope_mode_t cli_adbms_scope_default_mode = ADBMS6830_SCOPE_READ;
@@ -126,13 +161,6 @@ static adbms6830_cfgb_write_event_t
     cli_cfgb_write_history_snapshot[ADBMS6830_CFGB_WRITE_HISTORY_DEPTH];
 
 /* Kept in BSS rather than on the 512-word CLI task stack. */
-static int32_t cli_srepeat_min_uv[ADBMS6830_MAX_TRACKED_ICS][CELL];
-static int32_t cli_srepeat_max_uv[ADBMS6830_MAX_TRACKED_ICS][CELL];
-static int64_t cli_srepeat_sum_uv[ADBMS6830_MAX_TRACKED_ICS][CELL];
-static uint16_t cli_srepeat_valid_count[ADBMS6830_MAX_TRACKED_ICS][CELL];
-static uint32_t cli_srepeat_hal_fail_count[ADBMS6830_MAX_TRACKED_ICS];
-static uint32_t cli_srepeat_pec_fail_count[ADBMS6830_MAX_TRACKED_ICS];
-static uint32_t cli_srepeat_counter_fail_count[ADBMS6830_MAX_TRACKED_ICS];
 
 /* C-ADC soak state is kept in BSS so a long diagnostic never consumes the
  * deliberately small CLI task stack. */
@@ -162,12 +190,6 @@ static const char *cli_voltage_mode_str(void);
 static int cli_print_cadc_dump(adbms6830_driver_t *smb,
                                 HAL_StatusTypeDef capture_status);
 static int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count);
-static int cli_run_conversion_timing(adbms6830_driver_t *smb,
-                                     int argc, char *argv[]);
-static int cli_run_config_repeat(adbms6830_driver_t *smb, uint16_t repeat_count);
-static int cli_run_raw_dump(adbms6830_driver_t *smb);
-static int cli_run_snapshot(adbms6830_driver_t *smb);
-static int cli_run_recovery(adbms6830_driver_t *smb, uint16_t idle_ms);
 static int cli_print_adbms_fault_classes(const app_data_t *app);
 static int cli_print_adbms_lifecycle(const app_data_t *app);
 static int cli_print_adbms_ages(const app_data_t *app);
@@ -180,7 +202,6 @@ static int cli_run_cadc_stream(int argc, char *argv[]);
 static int cli_run_temperature_emulator(int argc, char *argv[]);
 static int get_temperature_sensor_locked(int argc, char *argv[]);
 static int get_temp_bus_debug_locked(int argc, char *argv[]);
-static int get_spi_debug_locked(int argc, char *argv[]);
 static int get_apm_debug_locked(int argc, char *argv[]);
 
 static int cli_clear_balance_recorded(void)
@@ -189,7 +210,7 @@ static int cli_clear_balance_recorded(void)
 
     if(data == NULL)
     {
-        return -1;
+        return CLI_RESULT_UNAVAILABLE;
     }
 
     if(!adbms_spi_cli_try_lock())
@@ -201,7 +222,7 @@ static int cli_clear_balance_recorded(void)
         data->adbms_urgent_mute_generation++;
         taskEXIT_CRITICAL();
         cli_printline(cli, "ADBMS SPI busy; balance inhibit queued, clear unverified");
-        return -2;
+        return CLI_RESULT_BUSY;
     }
     result = accumulator_clear_balance(&data->acc);
     taskENTER_CRITICAL();
@@ -214,7 +235,7 @@ static int cli_clear_balance_recorded(void)
     taskEXIT_CRITICAL();
     (void)adbms_record_balance_write_result(data, result);
     adbms_spi_unlock();
-    return result;
+    return result == 0 ? HAL_OK : CLI_RESULT_HW_ERROR;
 }
 
 static int cli_service_action_refused(const char *action)
@@ -235,11 +256,13 @@ command_t cmds[] =
 	{"status", &get_status, "compact bring-up status banner"},
 	{"fault", &get_faults, "gets the faults of the system"},
 	{"ver", &get_version, "gets the firmware version"},
-	{"volt", &get_voltage, "snapshot summary: volt [detail <SMB 0-4>|raw]"},
-	{"temp", &get_temperature, "snapshot summary: temp [detail <SMB 0-4>|raw]"},
+	{"volt", &get_voltage, "snapshot summary: volt [detail <SMB index>|raw]"},
+	{"temp", &get_temperature, "snapshot summary: temp [detail <SMB index>|raw]"},
 	{"tempsns", &get_temperature_sensor, "one explicit mux attempt: tempsns <ic> <sensor 0-23>"},
 	{"tempbus", &get_temp_bus_debug, "temperature bus debug: tempbus [idle|scan]"},
+#if AMS_ENABLE_FAN_TASK
 	{"fan", &get_fan_diag, "fan control telemetry: fan"},
+#endif
 	{"current", &get_current, "gets current sensor raw counts/voltages/status"},
 	{"imd", &get_imd_diag, "IMD telemetry: imd [status]"},
 	{"air", &get_air_diag, "RTM/AIR inputs, read only: air [status]"},
@@ -251,9 +274,11 @@ command_t cmds[] =
 	{"perf", &get_perf_diag, "passive task cycles/IRQ/unblock latency: perf [clear]"},
 	{"rtos", &get_rtos_diag, "RTOS stack/heap diagnostics: rtos"},
 	{"uart", &get_uart_diag, "CLI UART diagnostics/recovery: uart [status|recover|clear]"},
-	{"recorder", &recorder_control, "flight recorder: recorder [status|header|dump [n]|clear|trigger-test]"},
-	{"spi", &get_spi_debug, "ADBMS6830: spi [onboard|pins|status|snapshot|faults|lifecycle|ages|authority|events|lockdiag|tempemu|cdump|csoak|cstream|mapcheck|inject|timing|cfgrepeat|recovery|rawdump]"},
-	{"apm", &get_apm_debug, "ADBMS2950/APM: apm help (status/refup/config/flags/raw/sample/redundant/eeprom/scope/recover)"},
+	{"recorder", &recorder_control, "flight recorder: recorder [status|header|dump [n]|previous [n]|clear|trigger-test]"},
+	{"spi", &get_spi_debug, "ADBMS6830 diagnostics: spi help"},
+#if AMS_ENABLE_APM_2950
+	{"apm", &get_apm_debug, "ADBMS2950 diagnostics: apm help"},
+#endif
 	{"bringup", &get_bringup, "bench bring-up summaries: bringup [help|board|adbms6830|apm2950|charger-lv|charger-battery|ready|snapshot|evidence]"},
 	{"bmsok", &bmsok_control, "BMS_OK control: bmsok [status|release|inhibit]"},
 	{"chargerpower", &charger_power_control, "cart power unavailable: chargerpower [status|off]"},
@@ -276,7 +301,7 @@ static const char *ams_state_to_str(state_t state)
 {
     size_t count = sizeof(state_str) / sizeof(state_str[0]);
 
-    if((state < 0) || ((size_t)state >= count))
+    if((size_t)state >= count)
     {
         return "invalid";
     }
@@ -505,6 +530,7 @@ void cli_task_fn(void *arg)
 #endif
 	cli_printline(local_cli, "Type 'help' for list of commands");
 
+    uint32_t last_transport_failures=0u;
 	for(;;)
 	{
 		entry = osKernelGetTickCount();
@@ -512,18 +538,27 @@ void cli_task_fn(void *arg)
         /* Self-heal USART3 RX if an overrun, debugger halt, transient power
          * disturbance, or failed HAL re-arm left reception disabled. */
         (void)cli_uart_service_rx(local_cli);
+        uint32_t failures=local_cli->transport_failures;
+        if(failures!=last_transport_failures)data->cli_fault=true;
+        last_transport_failures=failures;
 
         taskENTER_CRITICAL();
         bool acknowledge_stop=local_cli->stop_ack_pending &&
             !local_cli->tx_discard_pending && !local_cli->stop_requested;
+        uint32_t stop_to_ack=local_cli->stop_count;
         if(acknowledge_stop)
         {
-            local_cli->stop_ack_pending=false;
             local_cli->report_cancel=false;
         }
         taskEXIT_CRITICAL();
-        if(acknowledge_stop)
-            cli_printline(local_cli,"\r\nSTOP applied; BMS_OK inhibited; queued commands discarded");
+        if(acknowledge_stop &&
+           cli_printline(local_cli,"\r\nSTOP applied; BMS_OK inhibited; queued commands discarded")==HAL_OK)
+        {
+            taskENTER_CRITICAL();
+            if(local_cli->stop_count==stop_to_ack && !local_cli->stop_requested)
+                local_cli->stop_ack_pending=false;
+            taskEXIT_CRITICAL();
+        }
 		if(local_cli->msg_pending == true && !local_cli->stop_requested)
 		{
 
@@ -537,16 +572,28 @@ void cli_task_fn(void *arg)
 			taskEXIT_CRITICAL();
             if(!have_line)continue;
 
-			n = tokenize(buf, tokens, MAXTOKS, " \t");
-            cli_printline(local_cli,"\r\nCMD accepted");
+            int accepted=cli_printline(local_cli,"\r\nCMD accepted");
+            if(accepted==HAL_OK)
+            {
+                /* A bounded echo also makes opposing host/manual activity
+                 * visible without replacing the existing framing markers. */
+                snprintf(outline,CLI_LINESZ,"CMD input:%.110s",buf);
+                accepted=cli_printline(local_cli,outline);
+            }
+            n = tokenize(buf, tokens, MAXTOKS, " \t");
             uint32_t command_start=osKernelGetTickCount();
 			ret = cli_handle_cmd(n, tokens);
             local_cli->command_last_ms=osKernelGetTickCount()-command_start;
             if(local_cli->command_last_ms>local_cli->command_max_ms)
                 local_cli->command_max_ms=local_cli->command_last_ms;
-			data->cli_fault = (ret != 0);
+            snprintf(outline,CLI_LINESZ,"CMD outcome:%s",cli_result_name(ret));
+            int outcome=cli_printline(local_cli,outline);
             snprintf(outline,CLI_LINESZ,"CMD done rc:%d",ret);
-            cli_printline(local_cli,outline);
+            int complete=cli_printline(local_cli,outline);
+            uint32_t after=local_cli->transport_failures;
+            if(after!=last_transport_failures)data->cli_fault=true;
+            else if(accepted==HAL_OK && outcome==HAL_OK && complete==HAL_OK)data->cli_fault=false;
+            last_transport_failures=after;
 		}
 		ams_task_delay_until(entry + (1000 / CLI_FREQ));
 	}
@@ -561,7 +608,7 @@ int cli_handle_cmd(int argc, char *argv[])
 
     if((argc <= 0) || (argv[0] == NULL))
     {
-        return 0;
+        return CLI_RESULT_BAD_ARGS;
     }
 
 	for(i = 0; i < num_cmds; i++)
@@ -585,7 +632,7 @@ int cmd_not_found(int argc, char *argv[])
 	snprintf(outline, CLI_LINESZ, "Command not found: \'%s\'", argv[0]);
 	ret |= cli_printline(cli, outline);
 	ret |= cli_printline(cli, "Type 'help' for list of commands");
-	return ret;
+	return ret == HAL_OK ? CLI_RESULT_NOT_FOUND : ret;
 }
 
 int help(int argc, char *argv[])
@@ -787,15 +834,35 @@ int get_faults(int argc, char *argv[])
         {
             const ams_panic_record_t *panic = ams_safety_panic_record();
             snprintf(outline, CLI_LINESZ,
-                     "panic: reason:%s(%lu) count:%lu cfsr:0x%08lX hfsr:0x%08lX mmfar:0x%08lX bfar:0x%08lX",
+                     "panic: reason:%s(%lu) count:%lu boot:%lu",
                      ams_safety_panic_reason_str(panic->panic_reason),
                      (unsigned long)panic->panic_reason,
                      (unsigned long)panic->reset_count,
+                     (unsigned long)panic->boot_sequence);
+            ret |= cli_printline(cli, outline);
+            snprintf(outline, CLI_LINESZ,
+                     "panic regs cfsr:0x%08lX hfsr:0x%08lX mmfar:0x%08lX bfar:0x%08lX",
                      (unsigned long)panic->cfsr,
                      (unsigned long)panic->hfsr,
                      (unsigned long)panic->mmfar,
                      (unsigned long)panic->bfar);
-            return cli_printline(cli, outline);
+            ret |= cli_printline(cli, outline);
+            snprintf(outline, CLI_LINESZ,
+                     "panic frame valid:%lu sp:0x%08lX exc_return:0x%08lX",
+                     (unsigned long)panic->frame_valid,
+                     (unsigned long)panic->exception_sp,
+                     (unsigned long)panic->exception_return);
+            ret |= cli_printline(cli, outline);
+            if(panic->frame_valid)
+            {
+                snprintf(outline, CLI_LINESZ,
+                         "panic core pc:0x%08lX lr:0x%08lX xpsr:0x%08lX",
+                         (unsigned long)panic->stacked_pc,
+                         (unsigned long)panic->stacked_lr,
+                         (unsigned long)panic->stacked_xpsr);
+                ret |= cli_printline(cli, outline);
+            }
+            return ret;
         }
 
         if(!strcmp(argv[1], "fuse"))
@@ -970,11 +1037,12 @@ int get_faults(int argc, char *argv[])
              data->heartbeat_seen_mask,
              data->heartbeat_stale_mask);
 	ret |= cli_printline(cli, outline);
-    snprintf(outline, CLI_LINESZ, "  voltage: fault:%d valid:%d warn:%d stop:%d reason:%s",
+    snprintf(outline, CLI_LINESZ, "  voltage: fault:%d valid:%d warn:%d stop:%d complete:%d reason:%s",
              data->voltage_fault,
              data->voltage_valid,
              data->voltage_warning,
              data->charge_voltage_stop,
+             data->charge_complete_latched,
              voltage_fault_reason_str(data->voltage_fault_reason));
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ, "  temp: fault:%d valid:%d warn:%d fanmax:%d stop:%d pending:%s %lums reason:%s latched:%s",
@@ -997,7 +1065,7 @@ static int get_voltage_raw(int argc, char *argv[])
     adbms6830_driver_t *smb = &data->acc.smb;
 
     snprintf(outline, CLI_LINESZ,
-             "Voltage valid:%d fault:%d read:%d pending:%d streak:%u/%u warn:%d charge_stop:%d reason:%s",
+             "Voltage valid:%d fault:%d read:%d pending:%d streak:%u/%u warn:%d charge_stop:%d complete:%d reason:%s",
              data->voltage_valid,
              data->voltage_fault,
              data->voltage_read_fault,
@@ -1006,6 +1074,7 @@ static int get_voltage_raw(int argc, char *argv[])
              (unsigned)VOLTAGE_READ_FAULT_CONFIRM_SCANS,
              data->voltage_warning,
              data->charge_voltage_stop,
+             data->charge_complete_latched,
              voltage_fault_reason_str(data->voltage_fault_reason));
     ret |= cli_printline(cli, outline);
 
@@ -1017,10 +1086,9 @@ static int get_voltage_raw(int argc, char *argv[])
              (unsigned)data->acc.pec_fail_cell_count);
     ret |= cli_printline(cli, outline);
 
-    snprintf(outline, CLI_LINESZ, "Observation required:%u physical:%u excluded_C1_SMB_mask:0x%04X pack_voltage_complete:%d",
+    snprintf(outline, CLI_LINESZ, "Observation required:%u physical:%u pack_voltage_complete:%d",
              (unsigned)accumulator_required_cell_count(), (unsigned)(NSMBS * NCELLS),
-             (unsigned)AMS_TESTDAY_C1_EXCLUDED_IC_MASK,
-             AMS_TESTDAY_C1_EXCLUDED_IC_MASK == 0u);
+             data->acc.voltage_full_usable && data->acc.usable_voltage_count == AMS_PACK_SERIES_CELLS);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "Voltage diag jump:%u stuck:%u max_delta:%umV at S%u/C%u",
@@ -1285,20 +1353,46 @@ static void cli_microvolts_mv_string(int32_t microvolts,
 
 static ams_measurement_snapshot_t cli_measurement_report;
 
+/* Passive polling should not take the ADBMS transport mutex. Reuse the
+ * coherent publication already used by volt/temp and the supervisor. The
+ * masks are publication-time data; age is supplied for freshness checks. */
+static int cli_spi_health(void)
+{
+    if(!ams_measurement_store_copy_latest(&data->measurement_store,&cli_measurement_report))
+        return cli_result(CLI_RESULT_UNAVAILABLE,"SPI health snapshot unavailable");
+
+    uint32_t now=osKernelGetTickCount();
+    snprintf(outline,CLI_LINESZ,
+             "SPI health sequence:%lu age_ms:%lu volt_age_ms:%lu flags:0x%08lX",
+             (unsigned long)cli_measurement_report.sequence,
+             (unsigned long)(now-cli_measurement_report.publication_tick),
+             (unsigned long)(now-cli_measurement_report.voltage_complete_tick),
+             (unsigned long)cli_measurement_report.validity_flags);
+    int ret=cli_printline(cli,outline);
+    for(unsigned ic=0u; ic<NSMBS; ic++)
+    {
+        snprintf(outline,CLI_LINESZ,"SPI health SMB%u cells:0x%04X temps:0x%08lX",
+                 ic,(unsigned)cli_measurement_report.cell_usable_mask[ic],
+                 (unsigned long)cli_measurement_report.temp_usable_mask[ic]);
+        ret|=cli_printline(cli,outline);
+    }
+    return ret;
+}
+
 static int cli_measurement_command(bool temperature, int argc, char *argv[])
 {
     bool detail=argc==3 && !strcmp(argv[1],"detail");
     uint16_t segment=0u;
     if(argc==2 && !strcmp(argv[1],"raw"))
     {
-        if(!cli_service_inhibited())return cli_printline(cli,"REFUSED: raw mutable report requires START/inhibit");
+        if(!cli_service_inhibited())return cli_result(CLI_RESULT_REFUSED, "REFUSED: raw mutable report requires START/inhibit");
         cli_printline(cli,"RAW diagnostic: mutable data; not one coherent measurement generation");
         return temperature?get_temperature_raw(1,argv):get_voltage_raw(1,argv);
     }
     if((argc!=1 && !detail) || (detail && !cli_parse_u16_range(argv[2],0u,NSMBS-1u,&segment)))
-        return cli_printline(cli,temperature?"Usage: temp [detail <SMB index>|raw]":"Usage: volt [detail <SMB index>|raw]");
+        return cli_result(CLI_RESULT_BAD_ARGS,temperature?"Usage: temp [detail <SMB index>|raw]":"Usage: volt [detail <SMB index>|raw]");
     if(!ams_measurement_store_copy_latest(&data->measurement_store,&cli_measurement_report))
-        return cli_printline(cli,"Measurement snapshot unavailable; use raw only in inhibited service mode");
+        return cli_result(CLI_RESULT_UNAVAILABLE,"Measurement snapshot unavailable; use raw only in inhibited service mode");
     uint32_t now=osKernelGetTickCount();
     uint32_t elapsed=now-(temperature?cli_measurement_report.publication_tick:
                                      cli_measurement_report.voltage_complete_tick);
@@ -1336,7 +1430,8 @@ static int cli_measurement_command(bool temperature, int argc, char *argv[])
     if(count)snprintf(outline,CLI_LINESZ,"usable:%u min:%ld max:%ld unit:%s; detail pages use zero-based SMB index",
                      count,(long)minimum,(long)maximum,temperature?"deci_C":"mV");
     else snprintf(outline,CLI_LINESZ,"No usable readings at report reference time");
-    return ret|cli_printline(cli,outline);
+    ret|=cli_printline(cli,outline);
+    return count==0u && ret==HAL_OK ? CLI_RESULT_UNAVAILABLE : ret;
 }
 int get_voltage(int argc,char *argv[]){return cli_measurement_command(false,argc,argv);}
 int get_temperature(int argc,char *argv[]){return cli_measurement_command(true,argc,argv);}
@@ -1646,7 +1741,7 @@ int get_temperature_sensor(int argc, char *argv[])
     cli_spi_report_begin();
     ret = get_temperature_sensor_locked(argc, argv);
     adbms_spi_unlock();
-    return ret | cli_spi_report_flush();
+    return cli_spi_report_finish(ret);
 }
 
 static int get_temperature_sensor_locked(int argc, char *argv[])
@@ -1779,7 +1874,7 @@ int get_temp_bus_debug(int argc, char *argv[])
     cli_spi_report_begin();
     ret = get_temp_bus_debug_locked(argc, argv);
     adbms_spi_unlock();
-    return ret | cli_spi_report_flush();
+    return cli_spi_report_finish(ret);
 }
 
 static int get_temp_bus_debug_locked(int argc, char *argv[])
@@ -2085,7 +2180,7 @@ static bool cli_charger_hw_fault(const charger_t *ccs)
     return (ccs != NULL) &&
            (ccs->hardware_fail || ccs->overtemp_fail ||
             ccs->input_volt_fail || ccs->voltage_sense_fail ||
-            ccs->communication_fail || ccs->tx_fail);
+            ccs->remote_communication_fail || ccs->communication_fail || ccs->tx_fail);
 }
 
 static uint32_t cli_charger_rx_age_ms(const charger_t *ccs)
@@ -2668,154 +2763,6 @@ static int cli_print_sadc_dump(adbms6830_driver_t *smb,
     return ret;
 }
 
-static int cli_run_sadc_repeat(adbms6830_driver_t *smb, uint16_t repeat_count)
-{
-    uint8_t ic_count;
-    uint16_t monitored_mask;
-    int ret = 0;
-
-    if((smb == NULL) || (repeat_count == 0u))
-    {
-        return cli_printline(cli, "Standalone S-ADC repeat parameters invalid");
-    }
-
-    ic_count = smb_ic_count(smb);
-    monitored_mask = (smb->monitored_cell_count == 16u) ? UINT16_MAX :
-                     (uint16_t)((1UL << smb->monitored_cell_count) - 1UL);
-
-    memset(cli_srepeat_sum_uv, 0, sizeof(cli_srepeat_sum_uv));
-    memset(cli_srepeat_valid_count, 0, sizeof(cli_srepeat_valid_count));
-    memset(cli_srepeat_hal_fail_count, 0, sizeof(cli_srepeat_hal_fail_count));
-    memset(cli_srepeat_pec_fail_count, 0, sizeof(cli_srepeat_pec_fail_count));
-    memset(cli_srepeat_counter_fail_count, 0, sizeof(cli_srepeat_counter_fail_count));
-
-    for(uint8_t ic = 0u; ic < ADBMS6830_MAX_TRACKED_ICS; ic++)
-    {
-        for(uint8_t cell = 0u; cell < CELL; cell++)
-        {
-            cli_srepeat_min_uv[ic][cell] = INT32_MAX;
-            cli_srepeat_max_uv[ic][cell] = INT32_MIN;
-        }
-    }
-
-    for(uint16_t sample = 0u; sample < repeat_count; sample++)
-    {
-        if(cli->report_cancel)return HAL_BUSY;
-        HAL_StatusTypeDef status = adbms6830_capture_s_adc(smb);
-        const adbms6830_sadc_debug_t *dbg = &smb->sadc_debug;
-
-        for(uint8_t ic = 0u; ic < ic_count; ic++)
-        {
-            uint16_t ic_bit = (uint16_t)(1u << ic);
-
-            if(status != HAL_OK)
-            {
-                cli_srepeat_hal_fail_count[ic]++;
-            }
-
-            for(uint8_t group = 0u; group < dbg->group_count; group++)
-            {
-                if((dbg->pec_fail_mask[group] & ic_bit) != 0u)
-                {
-                    cli_srepeat_pec_fail_count[ic]++;
-                }
-                if((dbg->counter_mismatch_mask[group] & ic_bit) != 0u)
-                {
-                    cli_srepeat_counter_fail_count[ic]++;
-                }
-            }
-
-            for(uint8_t cell = 0u; cell < smb->monitored_cell_count; cell++)
-            {
-                uint16_t bit = (uint16_t)(1u << cell);
-                int32_t microvolts;
-
-                if((smb->last_scell_updated_mask[ic] & bit) == 0u)
-                {
-                    continue;
-                }
-
-                microvolts =
-                    ((int32_t)smb->ics[ic].scell.sc_codes[cell] + 10000) * 150;
-                if(microvolts < cli_srepeat_min_uv[ic][cell])
-                {
-                    cli_srepeat_min_uv[ic][cell] = microvolts;
-                }
-                if(microvolts > cli_srepeat_max_uv[ic][cell])
-                {
-                    cli_srepeat_max_uv[ic][cell] = microvolts;
-                }
-                cli_srepeat_sum_uv[ic][cell] += microvolts;
-                cli_srepeat_valid_count[ic][cell]++;
-            }
-        }
-    }
-
-    snprintf(outline, CLI_LINESZ,
-             "Standalone ADSV repeat:%u monitored_cells:%u safety_state_unchanged:1",
-             (unsigned)repeat_count,
-             (unsigned)smb->monitored_cell_count);
-    ret |= cli_printline(cli, outline);
-
-    for(uint8_t ic = 0u; ic < ic_count; ic++)
-    {
-        snprintf(outline, CLI_LINESZ,
-                 "IC%u capture_errors:%lu PEC_group_failures:%lu counter_group_mismatches:%lu",
-                 (unsigned)ic,
-                 (unsigned long)cli_srepeat_hal_fail_count[ic],
-                 (unsigned long)cli_srepeat_pec_fail_count[ic],
-                 (unsigned long)cli_srepeat_counter_fail_count[ic]);
-        ret |= cli_printline(cli, outline);
-        snprintf(outline, CLI_LINESZ,
-                 "IC%u final_valid:0x%04X expected:0x%04X",
-                 (unsigned)ic,
-                 (unsigned)(smb->last_scell_updated_mask[ic] & monitored_mask),
-                 (unsigned)monitored_mask);
-        ret |= cli_printline(cli, outline);
-        ret |= cli_printline(cli, "Cell   valid/N    min mV       avg mV       max mV");
-
-        for(uint8_t cell = 0u; cell < smb->monitored_cell_count; cell++)
-        {
-            uint16_t valid_count = cli_srepeat_valid_count[ic][cell];
-
-            if(valid_count == 0u)
-            {
-                snprintf(outline, CLI_LINESZ,
-                         "S%02u      0/%u     UNAVAILABLE",
-                         (unsigned)(cell + 1u),
-                         (unsigned)repeat_count);
-            }
-            else
-            {
-                int32_t average_uv =
-                    (int32_t)(cli_srepeat_sum_uv[ic][cell] / valid_count);
-                char min_mv[20];
-                char avg_mv[20];
-                char max_mv[20];
-
-                cli_microvolts_mv_string(cli_srepeat_min_uv[ic][cell],
-                                          min_mv,
-                                          sizeof(min_mv));
-                cli_microvolts_mv_string(average_uv, avg_mv, sizeof(avg_mv));
-                cli_microvolts_mv_string(cli_srepeat_max_uv[ic][cell],
-                                          max_mv,
-                                          sizeof(max_mv));
-                snprintf(outline, CLI_LINESZ,
-                         "S%02u    %3u/%u    %9s    %9s    %9s",
-                         (unsigned)(cell + 1u),
-                         (unsigned)valid_count,
-                         (unsigned)repeat_count,
-                         min_mv,
-                         avg_mv,
-                         max_mv);
-            }
-            ret |= cli_printline(cli, outline);
-        }
-    }
-
-    return ret;
-}
-
 static int cli_print_cadc_dump(adbms6830_driver_t *smb,
                                 HAL_StatusTypeDef capture_status)
 {
@@ -2960,7 +2907,7 @@ static int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count)
 
         if(!adbms_spi_cli_try_lock())
         {
-            return cli_printline(cli, "ADBMS SPI busy; C-ADC soak stopped");
+            return cli_result(CLI_RESULT_BUSY, "ADBMS SPI busy; C-ADC soak stopped");
         }
         status = adbms6830_capture_c_adc(smb);
         dbg = &smb->cadc_debug;
@@ -3151,237 +3098,6 @@ static int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count)
     return ret;
 }
 
-static int cli_run_conversion_timing(adbms6830_driver_t *smb,
-                                     int argc, char *argv[])
-{
-    uint16_t repeat = 20u;
-    bool selected[3] = {true, true, true};
-    uint32_t min_us[3] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
-    uint32_t max_us[3] = {0u, 0u, 0u};
-    uint64_t sum_us[3] = {0u, 0u, 0u};
-    uint64_t sum_bytes[3] = {0u, 0u, 0u};
-    uint32_t valid[3] = {0u, 0u, 0u};
-    uint32_t failures[3] = {0u, 0u, 0u};
-    uint32_t busy_not_seen[3] = {0u, 0u, 0u};
-    int ret = 0;
-
-    if(smb == NULL)
-    {
-        return cli_printline(cli, "Conversion timing state unavailable");
-    }
-
-    if(argc >= 3)
-    {
-        selected[0] = selected[1] = selected[2] = false;
-        if(!strcmp(argv[2], "all"))
-        {
-            selected[0] = selected[1] = selected[2] = true;
-        }
-        else if(!strcmp(argv[2], "c"))
-        {
-            selected[ADBMS6830_TIMING_C_ADC] = true;
-        }
-        else if(!strcmp(argv[2], "s"))
-        {
-            selected[ADBMS6830_TIMING_S_ADC] = true;
-        }
-        else if(!strcmp(argv[2], "aux"))
-        {
-            selected[ADBMS6830_TIMING_AUX_ADC] = true;
-        }
-        else
-        {
-            return cli_printline(cli, "Usage: spi timing [all|c|s|aux] [1-1000]");
-        }
-    }
-    if((argc >= 4) && !cli_parse_u16_range(argv[3], 1u, 1000u, &repeat))
-    {
-        return cli_printline(cli, "Usage: spi timing [all|c|s|aux] [1-1000]");
-    }
-
-    for(uint8_t kind = 0u; kind < 3u; kind++)
-    {
-        if(!selected[kind])
-        {
-            continue;
-        }
-        for(uint16_t sample = 0u; sample < repeat; sample++)
-        {
-            adbms6830_timing_result_t result;
-            HAL_StatusTypeDef status = adbms6830_profile_conversion_timing(
-                smb, (adbms6830_timing_kind_t)kind, &result);
-
-            if((status == HAL_OK) && result.observed_busy && result.complete)
-            {
-                if(result.elapsed_us < min_us[kind])
-                {
-                    min_us[kind] = result.elapsed_us;
-                }
-                if(result.elapsed_us > max_us[kind])
-                {
-                    max_us[kind] = result.elapsed_us;
-                }
-                sum_us[kind] += result.elapsed_us;
-                sum_bytes[kind] += result.poll_clock_bytes;
-                valid[kind]++;
-            }
-            else
-            {
-                if(!result.observed_busy)
-                {
-                    busy_not_seen[kind]++;
-                }
-                failures[kind]++;
-            }
-        }
-    }
-
-    ret |= cli_printline(cli,
-        "PLADC/PLSADC/PLAUX1 timing requires a witnessed BUSY->READY transition; no readiness/latch changes");
-    for(uint8_t kind = 0u; kind < 3u; kind++)
-    {
-        if(!selected[kind])
-        {
-            continue;
-        }
-        snprintf(outline, CLI_LINESZ,
-                 "%s requested:%u valid:%lu failures:%lu busy_not_seen:%lu",
-                 adbms6830_timing_kind_name((adbms6830_timing_kind_t)kind),
-                 (unsigned)repeat,
-                 (unsigned long)valid[kind],
-                 (unsigned long)failures[kind],
-                 (unsigned long)busy_not_seen[kind]);
-        ret |= cli_printline(cli, outline);
-        snprintf(outline, CLI_LINESZ,
-                 "%s min:%luus avg:%luus max:%luus avg_poll_bytes:%lu",
-                 adbms6830_timing_kind_name((adbms6830_timing_kind_t)kind),
-                 (unsigned long)((valid[kind] != 0u) ? min_us[kind] : 0u),
-                 (unsigned long)((valid[kind] != 0u) ?
-                     (uint32_t)(sum_us[kind] / valid[kind]) : 0u),
-                 (unsigned long)((valid[kind] != 0u) ? max_us[kind] : 0u),
-                 (unsigned long)((valid[kind] != 0u) ?
-                     (uint32_t)(sum_bytes[kind] / valid[kind]) : 0u));
-        ret |= cli_printline(cli, outline);
-    }
-    return ret;
-}
-
-static int cli_run_config_repeat(adbms6830_driver_t *smb, uint16_t repeat_count)
-{
-    uint32_t write_a_fail = 0u;
-    uint32_t write_b_fail = 0u;
-    uint32_t readback_fail = 0u;
-    uint32_t overall_fail = 0u;
-    uint16_t cfga_mismatch_or = 0u;
-    uint16_t cfgb_mismatch_or = 0u;
-    uint16_t discharge_nonzero_or = 0u;
-    int ret = 0;
-
-    if((smb == NULL) || (repeat_count == 0u))
-    {
-        return cli_printline(cli, "Configuration stress state unavailable");
-    }
-    if(accumulator_balance_shadow_active(&data->acc))
-    {
-        return cli_printline(cli,
-            "cfgrepeat refused: balancing/PWM shadow is nonzero; clear balancing first");
-    }
-
-    for(uint16_t cycle = 0u; cycle < repeat_count; cycle++)
-    {
-        adbms6830_config_cycle_result_t result;
-        HAL_StatusTypeDef status =
-            adbms6830_config_write_readback_cycle(smb, &result);
-
-        if(result.write_cfga_status != HAL_OK)
-        {
-            write_a_fail++;
-        }
-        if(result.write_cfgb_status != HAL_OK)
-        {
-            write_b_fail++;
-        }
-        if(result.readback_status != HAL_OK)
-        {
-            readback_fail++;
-        }
-        if(status != HAL_OK)
-        {
-            overall_fail++;
-        }
-        cfga_mismatch_or |= result.cfga_mismatch_mask;
-        cfgb_mismatch_or |= result.cfgb_mismatch_mask;
-        discharge_nonzero_or |= result.discharge_nonzero_mask;
-
-        if(result.discharge_nonzero_mask != 0u)
-        {
-            break;
-        }
-    }
-
-    snprintf(outline, CLI_LINESZ,
-             "CFGA/CFGB stress requested:%u overall_fail:%lu writeA_fail:%lu writeB_fail:%lu readback_fail:%lu",
-             (unsigned)repeat_count,
-             (unsigned long)overall_fail,
-             (unsigned long)write_a_fail,
-             (unsigned long)write_b_fail,
-             (unsigned long)readback_fail);
-    ret |= cli_printline(cli, outline);
-    snprintf(outline, CLI_LINESZ,
-             "cfg mismatch OR A:0x%04X B:0x%04X discharge/PWM_nonzero:0x%04X balancing_commanded:0 safety_state_unchanged:1",
-             cfga_mismatch_or, cfgb_mismatch_or, discharge_nonzero_or);
-    ret |= cli_printline(cli, outline);
-    return ret;
-}
-
-static int cli_run_raw_dump(adbms6830_driver_t *smb)
-{
-    uint8_t ic_count;
-    uint32_t failures = 0u;
-    int ret = 0;
-
-    if(smb == NULL)
-    {
-        return cli_printline(cli, "Raw register state unavailable");
-    }
-    ic_count = smb_ic_count(smb);
-
-    ret |= cli_printline(cli,
-        "Raw ADBMS6830 register dump: six data bytes + command-counter/PEC bytes; values are not decoded or promoted");
-    for(uint8_t reg = 0u; reg < ADBMS6830_RAW_REGISTER_COUNT; reg++)
-    {
-        adbms6830_raw_read_t result;
-        HAL_StatusTypeDef status = adbms6830_read_raw_register(
-            smb, (adbms6830_raw_register_t)reg, &result);
-        if(status != HAL_OK)
-        {
-            failures++;
-        }
-
-        for(uint8_t ic = 0u; ic < ic_count; ic++)
-        {
-            const uint8_t *packet = result.packet[ic];
-            uint16_t bit = (uint16_t)(1u << ic);
-            snprintf(outline, CLI_LINESZ,
-                     "%s IC%u raw:%02X %02X %02X %02X %02X %02X %02X %02X HAL:%s PEC:%s CTR:%s",
-                     adbms6830_raw_register_name((adbms6830_raw_register_t)reg),
-                     (unsigned)ic,
-                     packet[0], packet[1], packet[2], packet[3],
-                     packet[4], packet[5], packet[6], packet[7],
-                     cli_hal_status_str(status),
-                     ((result.pec_pass_mask & bit) != 0u) ? "PASS" : "FAIL",
-                     ((result.counter_mismatch_mask & bit) != 0u) ? "FAIL" : "PASS");
-            ret |= cli_printline(cli, outline);
-        }
-    }
-    snprintf(outline, CLI_LINESZ,
-             "Raw dump registers:%u failures:%lu safety_state_unchanged:1",
-             (unsigned)ADBMS6830_RAW_REGISTER_COUNT,
-             (unsigned long)failures);
-    ret |= cli_printline(cli, outline);
-    return ret;
-}
-
 static int cli_print_adbms_fault_classes(const app_data_t *app)
 {
     static const struct
@@ -3414,41 +3130,61 @@ static int cli_print_adbms_fault_classes(const app_data_t *app)
         return cli_printline(cli, "ADBMS fault classification unavailable");
     }
 
+    /* Capture the report fields together, then render without the SPI mutex. */
+    taskENTER_CRITICAL();
+    uint16_t active_mask = app->adbms_fault_active_mask;
+    uint16_t latched_mask = app->adbms_fault_latched_mask;
+    uint16_t first_mask = app->adbms_first_fault_mask;
+    uint32_t transitions = app->adbms_fault_transition_count;
+    uint32_t first_tick = app->adbms_first_fault_tick;
+    uint32_t last_tick = app->adbms_last_fault_tick;
+    uint32_t recovery_tick = app->adbms_last_recovery_tick;
+    uint32_t comm_failures = app->adbms_comm_failure_count;
+    bool scan_ok = app->adbms_last_voltage_scan_ok;
+    bool scan_attempted = app->adbms_voltage_scan_attempted;
+    uint16_t injection_mask = app->adbms_fault_injection_mask;
+    uint8_t injection_cell = app->adbms_fault_injection_cell;
+    uint32_t resets = app->adbms_device_reset_count;
+    uint16_t reset_mask = app->adbms_last_device_reset_mask;
+    uint16_t authority_mask = app->adbms_c_authority_mask;
+    bool authority_valid = app->adbms_c_authority_valid;
+    taskEXIT_CRITICAL();
+
     snprintf(outline, CLI_LINESZ,
              "ADBMS faults active:0x%04X latched:0x%04X first:0x%04X transitions:%lu",
-             app->adbms_fault_active_mask,
-             app->adbms_fault_latched_mask,
-             app->adbms_first_fault_mask,
-             (unsigned long)app->adbms_fault_transition_count);
+             active_mask,
+             latched_mask,
+             first_mask,
+             (unsigned long)transitions);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "fault ticks first:%lu last:%lu recovery:%lu comm_failures:%lu scan_ok:%d/%d",
-             (unsigned long)app->adbms_first_fault_tick,
-             (unsigned long)app->adbms_last_fault_tick,
-             (unsigned long)app->adbms_last_recovery_tick,
-             (unsigned long)app->adbms_comm_failure_count,
-             app->adbms_last_voltage_scan_ok,
-             app->adbms_voltage_scan_attempted);
+             (unsigned long)first_tick,
+             (unsigned long)last_tick,
+             (unsigned long)recovery_tick,
+             (unsigned long)comm_failures,
+             scan_ok,
+             scan_attempted);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "injection:0x%04X cell:%u device_resets:%lu mask:0x%04X C_authority:0x%04X valid:%d",
-             app->adbms_fault_injection_mask,
-             (unsigned)app->adbms_fault_injection_cell,
-             (unsigned long)app->adbms_device_reset_count,
-             app->adbms_last_device_reset_mask,
-             app->adbms_c_authority_mask,
-             app->adbms_c_authority_valid);
+             injection_mask,
+             (unsigned)injection_cell,
+             (unsigned long)resets,
+             reset_mask,
+             authority_mask,
+             authority_valid);
     ret |= cli_printline(cli, outline);
     for(size_t index = 0u; index < (sizeof(classes) / sizeof(classes[0])); index++)
     {
-        if(((app->adbms_fault_active_mask | app->adbms_fault_latched_mask) &
+        if(((active_mask | latched_mask) &
             classes[index].mask) != 0u)
         {
             snprintf(outline, CLI_LINESZ,
                      "  %-20s active:%d latched:%d",
                      classes[index].name,
-                     (app->adbms_fault_active_mask & classes[index].mask) != 0u,
-                     (app->adbms_fault_latched_mask & classes[index].mask) != 0u);
+                     (active_mask & classes[index].mask) != 0u,
+                     (latched_mask & classes[index].mask) != 0u);
             ret |= cli_printline(cli, outline);
         }
     }
@@ -3504,20 +3240,6 @@ static int cli_print_adbms_lifecycle(const app_data_t *app)
 
 static int cli_print_adbms_ages(const app_data_t *app)
 {
-    static const struct
-    {
-        const char *name;
-        size_t offset;
-    } fields[] =
-    {
-        {"C", offsetof(app_data_t, adbms_c_last_valid_tick)},
-        {"S", offsetof(app_data_t, adbms_s_last_valid_tick)},
-        {"TEMP", offsetof(app_data_t, adbms_temp_last_valid_tick)},
-        {"STATUS", offsetof(app_data_t, adbms_status_last_valid_tick)},
-        {"CONFIG", offsetof(app_data_t, adbms_config_last_valid_tick)},
-        {"IDENTITY", offsetof(app_data_t, adbms_identity_last_valid_tick)}
-    };
-    uint32_t now;
     int ret = 0;
 
     if(app == NULL)
@@ -3525,23 +3247,29 @@ static int cli_print_adbms_ages(const app_data_t *app)
         return cli_printline(cli, "ADBMS measurement ages unavailable");
     }
 
-    now = osKernelGetTickCount();
+    static const char *const names[] = {"C", "S", "TEMP", "STATUS", "CONFIG", "IDENTITY"};
+    taskENTER_CRITICAL();
+    uint32_t now = osKernelGetTickCount();
+    uint32_t ticks[] = {
+        app->adbms_c_last_valid_tick, app->adbms_s_last_valid_tick,
+        app->adbms_temp_last_valid_tick, app->adbms_status_last_valid_tick,
+        app->adbms_config_last_valid_tick, app->adbms_identity_last_valid_tick
+    };
+    taskEXIT_CRITICAL();
     snprintf(outline, CLI_LINESZ, "ADBMS ages now:%lu units:kernel_ticks", (unsigned long)now);
     ret |= cli_printline(cli, outline);
-    for(size_t index = 0u; index < (sizeof(fields) / sizeof(fields[0])); index++)
+    for(size_t index = 0u; index < sizeof(ticks) / sizeof(ticks[0]); index++)
     {
-        const uint32_t *tick_ptr =
-            (const uint32_t *)((const uint8_t *)app + fields[index].offset);
-        uint32_t tick = *tick_ptr;
+        uint32_t tick = ticks[index];
 
         if(tick == 0u)
         {
-            snprintf(outline, CLI_LINESZ, "  %-8s last:never age:INVALID", fields[index].name);
+            snprintf(outline, CLI_LINESZ, "  %-8s last:never age:INVALID", names[index]);
         }
         else
         {
             snprintf(outline, CLI_LINESZ, "  %-8s last:%lu age:%lu",
-                     fields[index].name,
+                     names[index],
                      (unsigned long)tick,
                      (unsigned long)(now - tick));
         }
@@ -3871,269 +3599,6 @@ static int cli_handle_adbms_injection(int argc, char *argv[])
 #endif
 }
 
-static int cli_print_cs_snapshot_table(adbms6830_driver_t *smb)
-{
-    uint8_t ic_count = smb_ic_count(smb);
-    uint16_t monitored_mask = (smb->monitored_cell_count == 16u) ? UINT16_MAX :
-                              (uint16_t)((1UL << smb->monitored_cell_count) - 1UL);
-    int ret = 0;
-
-    for(uint8_t ic = 0u; ic < ic_count; ic++)
-    {
-        uint16_t c_valid = smb->last_cell_updated_mask[ic] & monitored_mask;
-        uint16_t s_valid = smb->last_scell_updated_mask[ic] & monitored_mask;
-        uint16_t csflt = smb->diag[ic].cs_flt_mask & monitored_mask;
-        snprintf(outline, CLI_LINESZ,
-                 "IC%u Cvalid:0x%04X Svalid:0x%04X CSFLT:0x%04X",
-                 (unsigned)ic, c_valid, s_valid, csflt);
-        ret |= cli_printline(cli, outline);
-        ret |= cli_printline(cli,
-            "Cell      C-ADC mV       S-ADC mV       delta mV     CSFLT");
-        for(uint8_t cell = 0u; cell < smb->monitored_cell_count; cell++)
-        {
-            uint16_t bit = (uint16_t)(1u << cell);
-            bool c_ok = (c_valid & bit) != 0u;
-            bool s_ok = (s_valid & bit) != 0u;
-            if(c_ok && s_ok)
-            {
-                int32_t c_uv = ((int32_t)smb->ics[ic].cell.c_codes[cell] + 10000) * 150;
-                int32_t s_uv = ((int32_t)smb->ics[ic].scell.sc_codes[cell] + 10000) * 150;
-                int32_t delta_uv = c_uv - s_uv;
-                char c_mv[20], s_mv[20], delta_mv[20];
-                if(delta_uv < 0)
-                {
-                    delta_uv = -delta_uv;
-                }
-                cli_microvolts_mv_string(c_uv, c_mv, sizeof(c_mv));
-                cli_microvolts_mv_string(s_uv, s_mv, sizeof(s_mv));
-                cli_microvolts_mv_string(delta_uv, delta_mv, sizeof(delta_mv));
-                snprintf(outline, CLI_LINESZ,
-                         "C%02u    %11s    %11s    %11s       %u",
-                         (unsigned)(cell + 1u), c_mv, s_mv, delta_mv,
-                         (unsigned)((csflt & bit) != 0u));
-            }
-            else
-            {
-                snprintf(outline, CLI_LINESZ,
-                         "C%02u    C:%s S:%s                              %u",
-                         (unsigned)(cell + 1u), c_ok ? "valid" : "invalid",
-                         s_ok ? "valid" : "invalid",
-                         (unsigned)((csflt & bit) != 0u));
-            }
-            ret |= cli_printline(cli, outline);
-        }
-    }
-    return ret;
-}
-
-static int cli_run_snapshot(adbms6830_driver_t *smb)
-{
-    HAL_StatusTypeDef sid_status;
-    HAL_StatusTypeDef config_status;
-    HAL_StatusTypeDef cs_status;
-    HAL_StatusTypeDef diag_status;
-    HAL_StatusTypeDef tempbus_status;
-    bool status_transport_ok;
-    bool status_non_cs_ok;
-    bool status_full_ok;
-    bool s_redundancy_ok;
-    const adbms6830_diag_health_t *health;
-    uint8_t ic_count;
-    int ret = 0;
-
-    if(smb == NULL)
-    {
-        return cli_printline(cli, "ADBMS snapshot unavailable");
-    }
-
-    sid_status = adbms6830_read_sid(smb);
-    config_status = adbms6830_verify_config_readback(smb);
-    cs_status = adbms6830_capture_cs_comparison(smb);
-    diag_status = adbms6830_refresh_diagnostics(smb);
-    tempbus_status = adbms6830_temp_bus_idle_capture(smb);
-    health = adbms6830_diag_health_get(smb);
-    ic_count = smb_ic_count(smb);
-    status_transport_ok = adbms6830_diagnostic_transport_ok(smb);
-    status_non_cs_ok = adbms6830_non_cs_diagnostics_ok(smb);
-    status_full_ok = adbms6830_safety_diagnostics_ok(smb);
-    s_redundancy_ok = (health != NULL) && (health->cs_fault_ic_mask == 0u);
-
-    snprintf(outline, CLI_LINESZ,
-             "ADBMS snapshot voltage_mode:%s degraded:%d S_policy:%s auto_temp_scan:%u",
-             cli_voltage_mode_str(),
-             (AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP),
-             (AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP) ?
-                 "diagnostic_only" : "required",
-             (unsigned)AMS_ENABLE_AUTO_TEMP_MUX_SCAN);
-    ret |= cli_printline(cli, outline);
-    snprintf(outline, CLI_LINESZ,
-             "snapshot stages SID:%s CFG:%s CS:%s STATUS_XFER:%s TEMPBUS_IDLE:%s safety_state_unchanged:1",
-             cli_hal_status_str(sid_status), cli_hal_status_str(config_status),
-             cli_hal_status_str(cs_status), status_transport_ok ? "OK" : "ERROR",
-             cli_hal_status_str(tempbus_status));
-    ret |= cli_printline(cli, outline);
-    snprintf(outline, CLI_LINESZ,
-             "snapshot status api:%s non_cs:%s S_redundancy:%s full_safety:%s",
-             cli_hal_status_str(diag_status),
-             status_non_cs_ok ? "OK" : "ERROR",
-             s_redundancy_ok ? "OK" : "ERROR",
-             status_full_ok ? "OK" : "ERROR");
-    ret |= cli_printline(cli, outline);
-
-    for(uint8_t ic = 0u; ic < ic_count; ic++)
-    {
-        const adbms6830_ic_diag_t *diag = &smb->diag[ic];
-        snprintf(outline, CLI_LINESZ,
-                 "IC%u SID:%s id:0x%02X serial:%02X%02X%02X%02X%02X%02X refs:%d VREF2:%dmV VD:%dmV VA:%dmV VRES:%dmV die:%ddC",
-                 (unsigned)ic, diag->sid_valid ? "ok" : "bad", diag->device_id,
-                 diag->sid[5], diag->sid[4], diag->sid[3],
-                 diag->sid[2], diag->sid[1], diag->sid[0],
-                 diag->reference_values_valid, (int)diag->vref2_mv,
-                 (int)diag->vd_mv, (int)diag->va_mv,
-                 (int)diag->vres_mv, (int)diag->die_temp_deci_c);
-        ret |= cli_printline(cli, outline);
-        snprintf(outline, CLI_LINESZ,
-                 "IC%u status cs:0x%04X ov:0x%04X uv:0x%04X supply:%u/%u/%u/%u memory:%u/%u/%u/%u digital:%u spi:%u sleep:%u osc:%u",
-                 (unsigned)ic, diag->cs_flt_mask, diag->cell_ov_mask,
-                 diag->cell_uv_mask, diag->va_ov, diag->va_uv,
-                 diag->vd_ov, diag->vd_uv, diag->ced, diag->cmed,
-                 diag->sed, diag->smed, diag->vde, diag->spiflt,
-                 diag->sleep, diag->oscchk);
-        ret |= cli_printline(cli, outline);
-    }
-    ret |= cli_print_cs_snapshot_table(smb);
-
-    const adbms6830_temp_bus_debug_t *tbus = &smb->temp_bus_debug;
-    snprintf(outline, CLI_LINESZ,
-             "TEMPBUS idle valid:0x%04X G4/SDA:0x%04X G5/SCL:0x%04X PECfail:0x%04X CTR:0x%04X",
-             tbus->transport_valid_mask, tbus->gpio4_code_valid_mask,
-             tbus->gpio5_code_valid_mask, tbus->pec_fail_mask,
-             tbus->counter_mismatch_mask);
-    ret |= cli_printline(cli, outline);
-    for(uint8_t ic = 0u; ic < ic_count; ic++)
-    {
-        char g4_mv[20], g5_mv[20];
-        cli_temp_raw_mv_string(tbus->gpio4_raw[ic], g4_mv, sizeof(g4_mv));
-        cli_temp_raw_mv_string(tbus->gpio5_raw[ic], g5_mv, sizeof(g5_mv));
-        snprintf(outline, CLI_LINESZ,
-                 "IC%u GPIO4/SDA:%smV %s GPIO5/SCL:%smV %s",
-                 (unsigned)ic, g4_mv,
-                 cli_temp_bus_level(tbus->gpio4_raw[ic],
-                     (tbus->gpio4_code_valid_mask & (uint16_t)(1u << ic)) != 0u),
-                 g5_mv,
-                 cli_temp_bus_level(tbus->gpio5_raw[ic],
-                     (tbus->gpio5_code_valid_mask & (uint16_t)(1u << ic)) != 0u));
-        ret |= cli_printline(cli, outline);
-    }
-
-    if(health != NULL)
-    {
-        snprintf(outline, CLI_LINESZ,
-                 "health PEC last:0x%04X sticky:0x%04X counter_last:0x%04X sticky:0x%04X cfg:0x%04X ref:0x%04X status:0x%04X",
-                 health->last_pec_fail_mask, health->sticky_pec_fail_mask,
-                 health->last_cmd_counter_mismatch_mask,
-                 health->sticky_cmd_counter_mismatch_mask,
-                 health->config_mismatch_mask,
-                 (uint16_t)(health->reference_invalid_ic_mask |
-                            health->reference_fault_ic_mask),
-                 (uint16_t)(health->status_invalid_ic_mask |
-                            health->status_fault_ic_mask));
-        ret |= cli_printline(cli, outline);
-        snprintf(outline, CLI_LINESZ,
-                 "health unexpected_counter_reset current:0x%04X sticky:0x%04X IC0_count:%lu",
-                 health->unexpected_counter_reset_mask,
-                 health->sticky_unexpected_counter_reset_mask,
-                 (unsigned long)health->unexpected_counter_reset_count[0]);
-        ret |= cli_printline(cli, outline);
-    }
-
-    uint32_t expected_fp = adbms6830_config_expected_fingerprint(smb);
-    uint32_t readback_fp = adbms6830_config_readback_fingerprint(smb);
-    snprintf(outline, CLI_LINESZ,
-             "config fingerprint expected:0x%08lX readback:0x%08lX match:%d",
-             (unsigned long)expected_fp,
-             (unsigned long)readback_fp,
-             (expected_fp != 0u) && (expected_fp == readback_fp));
-    ret |= cli_printline(cli, outline);
-    for(uint8_t seg = 0u; seg < NSMBS; seg++)
-    {
-        snprintf(outline, CLI_LINESZ,
-                 "balance shadow SMB%u planned:0x%04X age:%lu applied:0",
-                 (unsigned)seg,
-                 data->adbms_balance_shadow_plan[seg],
-                 (unsigned long)((data->adbms_balance_shadow_plan_tick == 0u) ?
-                                 0u : (osKernelGetTickCount() -
-                                       data->adbms_balance_shadow_plan_tick)));
-        ret |= cli_printline(cli, outline);
-    }
-    ret |= cli_print_adbms_fault_classes(data);
-    ret |= cli_print_adbms_lifecycle(data);
-    ret |= cli_print_adbms_ages(data);
-    ret |= cli_print_adbms_authority(data);
-    ret |= cli_print_adbms_lockdiag(data);
-    return ret;
-}
-
-static int cli_run_recovery(adbms6830_driver_t *smb, uint16_t idle_ms)
-{
-    const adbms6830_recovery_debug_t *dbg;
-    HAL_StatusTypeDef status;
-    int ret = 0;
-
-    if(smb == NULL)
-    {
-        return cli_printline(cli, "ADBMS recovery state unavailable");
-    }
-
-    ams_adbms_transition_state(data,
-                               AMS_ADBMS_STATE_RECOVERING,
-                               AMS_ADBMS_STATE_REASON_RECOVERY_REQUEST,
-                               osKernelGetTickCount());
-    snprintf(outline, CLI_LINESZ,
-             "Recovery test holding ADBMS bus lock idle for %ums; periodic scan is intentionally paused",
-             (unsigned)idle_ms);
-    ret |= cli_printline(cli, outline);
-    osDelay(idle_ms);
-    /* This diagnostic deliberately creates an interval long enough for the
-     * remote chain or bridge to lose command-counter state.  Do not classify
-     * that expected uncertainty as an uncommanded brownout; let the first
-     * PEC-valid recovery packet establish the new counter baseline. */
-    adbms6830_resync_command_counter_tracking(smb);
-    status = adbms6830_recovery_check(smb);
-    ams_adbms_transition_state(data,
-                               (status == HAL_OK) ? AMS_ADBMS_STATE_IDENTIFIED :
-                                                    AMS_ADBMS_STATE_FAULTED,
-                               AMS_ADBMS_STATE_REASON_RECOVERY_RESULT,
-                               osKernelGetTickCount());
-    dbg = &smb->recovery_debug;
-
-    snprintf(outline, CLI_LINESZ,
-             "Recovery status:%s wake:%s SID:%s writeA:%s writeB:%s",
-             cli_hal_status_str(status), cli_hal_status_str(dbg->wake_status),
-             cli_hal_status_str(dbg->sid_status),
-             cli_hal_status_str(dbg->write_cfga_status),
-             cli_hal_status_str(dbg->write_cfgb_status));
-    ret |= cli_printline(cli, outline);
-    snprintf(outline, CLI_LINESZ,
-             "Recovery config:%s diag:%s C:%s readiness_latches_unchanged:1",
-             cli_hal_status_str(dbg->config_status),
-             cli_hal_status_str(dbg->diagnostic_status),
-             cli_hal_status_str(dbg->cadc_status));
-    ret |= cli_printline(cli, outline);
-    snprintf(outline, CLI_LINESZ,
-             "Recovery masks SID:0x%04X CFG:0x%04X REF:0x%04X STATUS:0x%04X CvalidIC:0x%04X",
-             dbg->sid_valid_mask, dbg->config_mismatch_mask,
-             dbg->reference_fault_mask, dbg->status_fault_mask,
-             dbg->cadc_valid_ic_mask);
-    ret |= cli_printline(cli, outline);
-    ret |= cli_printline(cli,
-        "Recovery command-counter tracking resynchronized for intentional idle/disconnect interval");
-    return ret;
-}
-
-
-
-
 static int cli_run_temperature_emulator(int argc, char *argv[])
 {
     static const int preset_c[] = {-20, 0, 25, 60, 100, 120};
@@ -4455,7 +3920,7 @@ static int cli_run_cadc_stream(int argc, char *argv[])
     smb = &data->acc.smb;
     if(smb_ic_count(smb) != 1u)
     {
-        return cli_printline(cli, "C stream currently requires one logical SMB");
+        return cli_result(CLI_RESULT_UNAVAILABLE, "C stream currently requires one logical SMB");
     }
 
     snprintf(outline, CLI_LINESZ,
@@ -4479,7 +3944,7 @@ static int cli_run_cadc_stream(int argc, char *argv[])
 
         if(!adbms_spi_cli_try_lock())
         {
-            return ret | cli_printline(cli, "CSTREAM_ABORT,SPI_BUSY");
+            return cli_result(CLI_RESULT_BUSY, "CSTREAM_ABORT,SPI_BUSY");
         }
         status = adbms6830_capture_c_adc(smb);
         tick = osKernelGetTickCount();
@@ -4549,11 +4014,12 @@ int recorder_control(int argc, char *argv[])
 
     mode = ((argc >= 2) && (argv != NULL) && (argv[1] != NULL)) ?
         argv[1] : "status";
+    ams_flight_recorder_t *live = ams_app_recorder(data);
 
     if(!strcmp(mode, "status"))
     {
         taskENTER_CRITICAL();
-        ams_flight_recorder_get_status(&data->flight_recorder, &status);
+        ams_flight_recorder_get_status(live, &status);
         taskEXIT_CRITICAL();
         snprintf(outline, CLI_LINESZ,
                  "Recorder en:1 retained:%d schema:%u records:%lu/%u seq:%lu trig:%d frozen:%d post:%lu",
@@ -4573,7 +4039,7 @@ int recorder_control(int argc, char *argv[])
                  (unsigned)status.trigger_event,
                  (unsigned)status.trigger_reason,
                  (unsigned)sizeof(ams_flight_record_v1_t),
-                 (unsigned long)sizeof(data->flight_recorder));
+                 (unsigned long)sizeof(*live));
         ret |= cli_printline(cli, outline);
         return ret;
     }
@@ -4581,7 +4047,7 @@ int recorder_control(int argc, char *argv[])
     if(!strcmp(mode, "header"))
     {
         taskENTER_CRITICAL();
-        header = data->flight_recorder.header;
+        header = live->header;
         taskEXIT_CRITICAL();
         snprintf(outline, CLI_LINESZ,
                  "Recorder hdr magic:%08lX schema:%u size:%u boot:%lu idx:%lu valid:%lu ok:%d",
@@ -4607,7 +4073,7 @@ int recorder_control(int argc, char *argv[])
     if(!strcmp(mode, "clear"))
     {
         taskENTER_CRITICAL();
-        ams_flight_recorder_clear(&data->flight_recorder);
+        ams_flight_recorder_clear(live);
         taskEXIT_CRITICAL();
         return cli_printline(cli, "flight recorder cleared/re-armed");
     }
@@ -4618,7 +4084,7 @@ int recorder_control(int argc, char *argv[])
         uint32_t now = osKernelGetTickCount();
         taskENTER_CRITICAL();
         accepted = ams_flight_recorder_trigger(
-            &data->flight_recorder,
+            live,
             (uint16_t)AMS_FLIGHT_EVENT_MANUAL,
             0u,
             now);
@@ -4628,12 +4094,16 @@ int recorder_control(int argc, char *argv[])
                        "flight recorder already triggered/frozen");
     }
 
-    if(!strcmp(mode, "dump"))
+    if(!strcmp(mode, "dump") || !strcmp(mode, "previous"))
     {
         uint32_t count = 25u;
         uint32_t valid_count;
         uint32_t first;
         char *end = NULL;
+        const ams_flight_recorder_t *source = !strcmp(mode,"previous") ?
+            ams_app_previous_recorder() : live;
+        if(source == NULL)
+            return cli_result(CLI_RESULT_UNAVAILABLE,"No retained previous boot recorder");
 
         if((argc >= 3) && (argv[2] != NULL))
         {
@@ -4649,14 +4119,22 @@ int recorder_control(int argc, char *argv[])
         }
 
         taskENTER_CRITICAL();
-        valid_count = data->flight_recorder.header.valid_count;
+        header = source->header;
         taskEXIT_CRITICAL();
+        valid_count = header.valid_count;
         if(count > valid_count)
         {
             count = valid_count;
         }
         first = valid_count - count;
 
+        if(source != live)
+        {
+            snprintf(outline,CLI_LINESZ,"recorder previous boot:%lu manifest_crc:%08lX rows:%lu",
+                     (unsigned long)header.boot_sequence,
+                     (unsigned long)header.runtime_manifest_crc,(unsigned long)count);
+            ret |= cli_printline(cli,outline);
+        }
         ret |= cli_printline(cli,
             "r1,seq,tick_ms,meas_seq,pack_mV,current_mA,min_mV,min_idx,max_mV,max_idx,max_temp_dC,temp_idx,soc_permille");
         ret |= cli_printline(cli,
@@ -4667,12 +4145,11 @@ int recorder_control(int argc, char *argv[])
             bool ok;
             taskENTER_CRITICAL();
             ok = ams_flight_recorder_copy_chronological(
-                &data->flight_recorder, first + n, &rec);
+                source, first + n, &rec);
             taskEXIT_CRITICAL();
             if(!ok)
             {
-                ret |= cli_printline(cli, "recorder dump stopped: invalid/torn record");
-                break;
+                return cli_result(CLI_RESULT_UNAVAILABLE,"recorder dump stopped: invalid/torn record");
             }
             snprintf(outline, CLI_LINESZ,
                      "r1,%lu,%lu,%lu,%lu,%ld,%u,%u,%u,%u,%d,%u,%u",
@@ -4711,7 +4188,7 @@ int recorder_control(int argc, char *argv[])
     }
 #else
     if(!strcmp(mode, "clear") || !strcmp(mode, "trigger-test") ||
-       !strcmp(mode, "dump"))
+       !strcmp(mode, "dump") || !strcmp(mode, "previous"))
     {
         return cli_printline(cli,
             "recorder mutation/dump unavailable in this build profile");
@@ -4719,7 +4196,7 @@ int recorder_control(int argc, char *argv[])
 #endif
 
     return cli_printline(cli,
-        "Usage: recorder [status|header|dump [n]|clear|trigger-test]");
+        "Usage: recorder [status|header|dump [n]|previous [n]|clear|trigger-test]");
 #else
     (void)argc;
     (void)argv;
@@ -4735,112 +4212,262 @@ static bool cli_service_inhibited(void)
 
 static int cli_scope_bounded(int argc, char *argv[])
 {
-    if(argc>5)return cli_printline(cli,"ERROR: too many scope arguments");
+    if(argc>5)return cli_result(CLI_RESULT_BAD_ARGS, "Too many scope arguments");
     adbms_string string=cli_adbms_scope_default_string;
     adbms6830_scope_mode_t mode=cli_adbms_scope_default_mode;
     uint16_t repeat=cli_adbms_scope_default_repeat;
     if((argc>=3 && !cli_parse_adbms_string(argv[2],&string)) ||
        (argc>=4 && !cli_parse_scope_mode(argv[3],&mode)) ||
        (argc>=5 && !cli_parse_scope_repeat(argv[4],&repeat)))
-        return cli_printline(cli,"Usage: spi scope [a|b] [wake|cmd|read|pattern] [1-100]");
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: spi scope [a|b] [wake|cmd|read|pattern] [1-100]");
     for(uint16_t i=0;i<repeat;i++)
     {
-        if(cli->report_cancel || !cli_service_inhibited())return HAL_BUSY;
-        if(!adbms_spi_cli_try_lock())return cli_printline(cli,"SPI busy; scope cancelled");
+        if(cli->report_cancel)return CLI_RESULT_BUSY;
+        if(!cli_service_inhibited())return cli_result(CLI_RESULT_REFUSED, "Scope cancelled: START/inhibit ended");
+        if(!adbms_spi_cli_try_lock())return cli_result(CLI_RESULT_BUSY, "SPI busy; scope cancelled");
         HAL_StatusTypeDef result=adbms6830_scope_activity(&data->acc.smb,string,mode,1u);
         adbms6830_resync_command_counter_tracking(&data->acc.smb);
         adbms_spi_unlock();
-        if(result!=HAL_OK)return cli_printline(cli,"Scope transaction failed; stopped");
+        if(result!=HAL_OK)return cli_result(cli_hardware_outcome(result), "Scope transaction failed; stopped");
         osDelay(1u);
     }
     return cli_printline(cli,"Scope complete; SPI released between repetitions");
 }
 
+typedef enum
+{
+    CLI_SPI_HEALTH,
+    CLI_SPI_STATUS,
+    CLI_SPI_PINS,
+    CLI_SPI_ONBOARD,
+    CLI_SPI_FAULTS,
+    CLI_SPI_LIFECYCLE,
+    CLI_SPI_AGES,
+    CLI_SPI_AUTHORITY,
+    CLI_SPI_EVENTS,
+    CLI_SPI_LOCKDIAG,
+    CLI_SPI_TEMPEMU,
+    CLI_SPI_SCOPE,
+    CLI_SPI_CSTREAM,
+    CLI_SPI_CSOAK,
+    CLI_SPI_CLEAR,
+    CLI_SPI_ENABLE,
+    CLI_SPI_DISABLE,
+    CLI_SPI_CSPINS,
+    CLI_SPI_CS,
+    CLI_SPI_PRESET,
+    CLI_SPI_TOGGLE,
+    CLI_SPI_PROBE,
+    CLI_SPI_PROBEA,
+    CLI_SPI_PROBEB,
+    CLI_SPI_SID,
+    CLI_SPI_STAT,
+    CLI_SPI_STATERR,
+    CLI_SPI_WAKE,
+    CLI_SPI_COLDWAKE,
+    CLI_SPI_CLRFLAG,
+    CLI_SPI_DIAGCLEAR,
+    CLI_SPI_CFGCHK,
+    CLI_SPI_CSDUMP,
+    CLI_SPI_SDUMP,
+    CLI_SPI_CDUMP,
+    CLI_SPI_INJECT,
+    CLI_SPI_MAPCHECK,
+    CLI_SPI_OWC,
+    CLI_SPI_RETIRED,
+} cli_spi_action_t;
+
+static const struct
+{
+    const char *name;
+    cli_spi_action_t action;
+    bool service;
+    uint8_t max_args;
+    const char *usage_suffix;
+} cli_spi_commands[] =
+{
+    {"health", CLI_SPI_HEALTH, false, 0u, ""},
+    {"status", CLI_SPI_STATUS, false, 1u, " [detail]"},
+    {"pins", CLI_SPI_PINS, false, 0u, ""},
+    {"onboard", CLI_SPI_ONBOARD, false, 0u, ""},
+    {"faults", CLI_SPI_FAULTS, false, 0u, ""},
+    {"lifecycle", CLI_SPI_LIFECYCLE, false, 0u, ""},
+    {"ages", CLI_SPI_AGES, false, 0u, ""},
+    {"authority", CLI_SPI_AUTHORITY, false, 0u, ""},
+    {"events", CLI_SPI_EVENTS, false, 0u, ""},
+    {"lockdiag", CLI_SPI_LOCKDIAG, false, 0u, ""},
+    {"tempemu", CLI_SPI_TEMPEMU, false, 1u, " [temperature_C]"},
+    {"scope", CLI_SPI_SCOPE, true, 3u, " [a|b] [wake|cmd|read|pattern] [count]"},
+    {"cstream", CLI_SPI_CSTREAM, true, 2u, " [samples] [interval_ms]"},
+    {"csoak", CLI_SPI_CSOAK, true, 1u, " [count]"},
+    {"clear", CLI_SPI_CLEAR, true, 0u, ""},
+    {"enable", CLI_SPI_ENABLE, true, 0u, ""},
+    {"disable", CLI_SPI_DISABLE, true, 0u, ""},
+    {"cspins", CLI_SPI_CSPINS, true, 2u, " [alt|both|pe4|pf4] [count]"},
+    {"cs", CLI_SPI_CS, true, 3u, " [a|b|all] [low|high|pulse] [count]"},
+    {"preset", CLI_SPI_PRESET, true, 2u, " [status|normal|a|b|cmd|pattern|toggle|repeat] [count]"},
+    {"toggle", CLI_SPI_TOGGLE, true, 0u, ""},
+    {"probe", CLI_SPI_PROBE, true, 0u, ""},
+    {"probea", CLI_SPI_PROBEA, true, 0u, ""},
+    {"probeb", CLI_SPI_PROBEB, true, 0u, ""},
+    {"sid", CLI_SPI_SID, true, 0u, ""},
+    {"stat", CLI_SPI_STAT, true, 0u, ""},
+    {"staterr", CLI_SPI_STATERR, true, 0u, ""},
+    {"wake", CLI_SPI_WAKE, true, 0u, ""},
+    {"coldwake", CLI_SPI_COLDWAKE, true, 0u, ""},
+    {"clrflag", CLI_SPI_CLRFLAG, true, 0u, ""},
+    {"diagclear", CLI_SPI_DIAGCLEAR, true, 0u, ""},
+    {"cfgchk", CLI_SPI_CFGCHK, true, 0u, ""},
+    {"csdump", CLI_SPI_CSDUMP, true, 0u, ""},
+    {"sdump", CLI_SPI_SDUMP, true, 0u, ""},
+    {"cdump", CLI_SPI_CDUMP, true, 0u, ""},
+    {"inject", CLI_SPI_INJECT, true, 2u, " [fault|status|clear] [cell]"},
+    {"mapcheck", CLI_SPI_MAPCHECK, true, 3u, " [baseline|verify|clear] [cell] [min_delta_mV]"},
+    {"owc", CLI_SPI_OWC, true, 0u, ""},
+    {"owcheck", CLI_SPI_OWC, true, 0u, NULL},
+    {"recovery", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"sessiongap", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"cfgrepeat", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"srepeat", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"timing", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"rawdump", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"snapshot", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"ows", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"oweven", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"owodd", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"auxdiag", CLI_SPI_RETIRED, true, 0u, NULL},
+    {"cellst", CLI_SPI_RETIRED, true, 0u, NULL},
+};
+
+static int get_spi_debug_locked(cli_spi_action_t action, int argc, char *argv[]);
+
+static int cli_spi_status_summary(void)
+{
+    taskENTER_CRITICAL();
+    uint32_t scans = data->adbms_scan_count;
+    uint32_t last_ms = data->adbms_last_scan_duration_ms;
+    uint32_t max_ms = data->adbms_max_scan_duration_ms;
+    uint32_t misses = data->adbms_scan_deadline_miss_count;
+    uint16_t active = data->adbms_fault_active_mask;
+    uint16_t latched = data->adbms_fault_latched_mask;
+    bool scan_active = data->adbms_scan_active;
+    taskEXIT_CRITICAL();
+
+    snprintf(outline, CLI_LINESZ, "SPI scan count:%lu active:%d last_ms:%lu max_ms:%lu misses:%lu",
+             (unsigned long)scans, scan_active, (unsigned long)last_ms,
+             (unsigned long)max_ms, (unsigned long)misses);
+    int ret = cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ, "SPI faults active:0x%04X latched:0x%04X", active, latched);
+    ret |= cli_printline(cli, outline);
+
+    ams_spi6_dma_stats_t dma = ams_spi6_dma_stats();
+    snprintf(outline, CLI_LINESZ,
+             "SPI DMA en:%u start/ok:%lu/%lu err/timeout:%lu/%lu poll:%lu quarantine:%lu",
+             (unsigned)AMS_ADBMS_SPI_DMA, (unsigned long)dma.started,
+             (unsigned long)dma.completed, (unsigned long)dma.errors,
+             (unsigned long)dma.timeouts, (unsigned long)dma.polling,
+             (unsigned long)dma.quarantined);
+    ret |= cli_printline(cli, outline);
+    return ret;
+}
+
+static int cli_spi_help(void)
+{
+    int result = cli_printline(cli, "SPI commands (service actions require START and BMS_OK inhibit):");
+    for(size_t i = 0u; i < sizeof(cli_spi_commands) / sizeof(cli_spi_commands[0]); i++)
+    {
+        if(cli_spi_commands[i].usage_suffix == NULL ||
+           (cli_spi_commands[i].service && !AMS_ENABLE_SERVICE_CLI) ||
+           (cli_spi_commands[i].action == CLI_SPI_INJECT && !AMS_ENABLE_ADBMS_FAULT_INJECTION))
+            continue;
+        snprintf(outline, CLI_LINESZ, "spi %s%s", cli_spi_commands[i].name,
+                 cli_spi_commands[i].usage_suffix);
+        if(result != HAL_OK)
+            break;
+        result = cli_printline(cli, outline);
+    }
+    return result;
+}
+
 int get_spi_debug(int argc, char *argv[])
 {
-    int ret;
-    const char *action=(argc>=2)?argv[1]:"status";
-    bool readonly=!strcmp(action,"status") || !strcmp(action,"pins") ||
-        !strcmp(action,"onboard") || !strcmp(action,"faults") ||
-        !strcmp(action,"lifecycle") || !strcmp(action,"ages") ||
-        !strcmp(action,"authority") || !strcmp(action,"events") ||
-        !strcmp(action,"lockdiag") || !strcmp(action,"tempemu");
-    if(!readonly && (!AMS_ENABLE_SERVICE_CLI || !cli_service_inhibited()))
-        return cli_printline(cli,"REFUSED: hardware diagnostics require START and BMS_OK inhibit");
-    if(!strcmp(action,"scope"))return cli_scope_bounded(argc,argv);
-    /* These compound jobs still require a parked-acquisition image; refusing
-     * them here prevents a single command exceeding the live SPI budget. */
-    if(!strcmp(action,"recovery") || !strcmp(action,"sessiongap") ||
-       !strcmp(action,"cfgrepeat") || !strcmp(action,"srepeat") ||
-       !strcmp(action,"timing") || !strcmp(action,"rawdump") ||
-       !strcmp(action,"snapshot") || !strcmp(action,"owcheck") ||
-       !strcmp(action,"owc") || !strcmp(action,"ows") ||
-       !strcmp(action,"oweven") || !strcmp(action,"owodd") ||
-       !strcmp(action,"auxdiag") || !strcmp(action,"cellst"))
-        return cli_printline(cli,"REFUSED: compound diagnostic needs parked acquisition; use single-shot/status");
+    const char *name = argc >= 2 ? argv[1] : "status";
+    if(!strcmp(name, "help"))
+        return argc == 2 ? cli_spi_help() : cli_result(CLI_RESULT_BAD_ARGS, "Usage: spi help");
 
-    /* Streaming intentionally releases the ADBMS owner lock between samples
-     * so the periodic safety task is not starved for the duration of a long
-     * CSV capture. Every individual conversion remains serialized. */
-    if((argc >= 2) && (argv[1] != NULL) && !strcmp(argv[1], "cstream"))
+    size_t count = sizeof(cli_spi_commands) / sizeof(cli_spi_commands[0]);
+    size_t index = 0u;
+    while(index < count && strcmp(name, cli_spi_commands[index].name))
+        index++;
+    if(index == count)
+        return cli_result(CLI_RESULT_NOT_FOUND, "Unknown SPI action; use spi help");
+
+    cli_spi_action_t action = cli_spi_commands[index].action;
+    if(action == CLI_SPI_RETIRED || (action == CLI_SPI_OWC && !AMS_CHARGER_ONLY_BUILD))
+        return cli_result(CLI_RESULT_REFUSED, "REFUSED: compound diagnostic needs parked acquisition; use single-shot/status");
+    if(argc > 2 + cli_spi_commands[index].max_args)
+        return cli_result(CLI_RESULT_BAD_ARGS, "Too many SPI arguments; use spi help");
+    if(action == CLI_SPI_INJECT && !AMS_ENABLE_ADBMS_FAULT_INJECTION)
+        return cli_result(CLI_RESULT_UNAVAILABLE, "ADBMS fault injection is disabled in this build");
+    if(cli_spi_commands[index].service && (!AMS_ENABLE_SERVICE_CLI || !cli_service_inhibited()))
+        return cli_result(CLI_RESULT_REFUSED, "REFUSED: hardware diagnostics require START and BMS_OK inhibit");
+
+    switch(action)
     {
-        return cli_run_cadc_stream(argc, argv);
-    }
-    if((argc >= 2) && (argv[1] != NULL) && !strcmp(argv[1], "csoak"))
-    {
-#if AMS_ENABLE_SERVICE_CLI
-        uint16_t repeat_count = 1000u;
-        if((argc >= 3) &&
-           !cli_parse_u16_range(argv[2], 1u, 1000u, &repeat_count))
+        case CLI_SPI_HEALTH:
+            return cli_spi_health();
+        case CLI_SPI_STATUS:
+            if(argc < 3)
+                return cli_spi_status_summary();
+            if(strcmp(argv[2], "detail"))
+                return cli_result(CLI_RESULT_BAD_ARGS, "Usage: spi status [detail]");
+            break;
+        case CLI_SPI_FAULTS:
+            return cli_print_adbms_fault_classes(data);
+        case CLI_SPI_AGES:
+            return cli_print_adbms_ages(data);
+        case CLI_SPI_SCOPE:
+            return cli_scope_bounded(argc, argv);
+        case CLI_SPI_CSTREAM:
+            return cli_run_cadc_stream(argc, argv);
+        case CLI_SPI_CSOAK:
         {
-            return cli_printline(cli, "Usage: spi csoak [1-1000]");
+            uint16_t repeat_count = 1000u;
+            if(argc >= 3 && !cli_parse_u16_range(argv[2], 1u, 1000u, &repeat_count))
+                return cli_result(CLI_RESULT_BAD_ARGS, "Usage: spi csoak [1-1000]");
+            return cli_run_cadc_soak(&data->acc.smb, repeat_count);
         }
-        return cli_run_cadc_soak(&data->acc.smb, repeat_count);
-#else
-        return cli_service_action_refused("C-ADC soak");
-#endif
-    }
-
-    /* This read-only report must respond even if a live scan holds the
-     * ADBMS mutex. It only reads immutable setup and never accesses SPI. */
-    if((argc >= 2) && (argv[1] != NULL) && !strcmp(argv[1], "onboard"))
-    {
-        return cli_print_onboard_6822(&data->acc.smb);
-    }
-    if((argc >= 2) && (argv[1] != NULL) && !strcmp(argv[1], "lockdiag"))
-    {
-        return cli_print_adbms_lockdiag(data);
+        case CLI_SPI_ONBOARD:
+            return cli_print_onboard_6822(&data->acc.smb);
+        case CLI_SPI_LOCKDIAG:
+            return cli_print_adbms_lockdiag(data);
+        default:
+            break;
     }
 
     if(!adbms_spi_cli_try_lock())
-    {
-        return cli_printline(cli, "ADBMS SPI busy; retry after scan");
-    }
+        return cli_result(CLI_RESULT_BUSY, "ADBMS SPI busy; retry after scan");
     cli_spi_report_begin();
-    ret = get_spi_debug_locked(argc, argv);
+    int result = get_spi_debug_locked(action, argc, argv);
     adbms_spi_unlock();
-    return ret | cli_spi_report_flush();
+    return cli_spi_report_finish(result);
 }
 
-static int get_spi_debug_locked(int argc, char *argv[])
+static int cli_print_adbms_ic_health(const adbms6830_diag_health_t *health, uint8_t ic)
+{
+    snprintf(outline, CLI_LINESZ,
+             "IC%u health PEC pass:%lu fail:%lu cmd_mis:%lu cfg_mis:%lu",
+             (unsigned)ic,
+             (unsigned long)health->pec_pass_count[ic],
+             (unsigned long)health->pec_fail_count[ic],
+             (unsigned long)health->cmd_counter_mismatch_count[ic],
+             (unsigned long)health->config_mismatch_count[ic]);
+    return cli_printline(cli, outline);
+}
+
+static int get_spi_debug_locked(cli_spi_action_t action, int argc, char *argv[])
 {
     int ret = 0;
-
-#if !AMS_ENABLE_SERVICE_CLI
-    /* Production keeps read-only SPI health/pin reporting, but blocks every
-     * command that toggles chip selects, transmits diagnostic traffic, clears
-     * evidence, or changes debug instrumentation while the safety task runs. */
-    if((argc >= 2) && (argv[1] != NULL) &&
-       strcmp(argv[1], "status") && strcmp(argv[1], "pins") &&
-       strcmp(argv[1], "onboard") &&
-       strcmp(argv[1], "faults") && strcmp(argv[1], "lifecycle") &&
-       strcmp(argv[1], "ages") && strcmp(argv[1], "authority") &&
-       strcmp(argv[1], "events") && strcmp(argv[1], "lockdiag") &&
-       strcmp(argv[1], "tempemu"))
-    {
-        return cli_service_action_refused("ADBMS SPI service action");
-    }
-#endif
 
     adbms6830_driver_t *smb = &data->acc.smb;
     const adbms6830_spi_debug_t *dbg;
@@ -4849,46 +4476,46 @@ static int get_spi_debug_locked(int argc, char *argv[])
     SPI_HandleTypeDef *hspi = smb->hspi;
     uint8_t ic_count = smb_ic_count(smb);
 
-	    if((argc >= 2) && (argv[1] != NULL))
+	    if(action != CLI_SPI_STATUS)
 	    {
-        if(!strcmp(argv[1], "clear"))
+        if(action == CLI_SPI_CLEAR)
         {
             adbms6830_spi_debug_clear(smb);
             ret |= cli_printline(cli, "ADBMS SPI debug counters cleared");
         }
-        else if(!strcmp(argv[1], "enable"))
+        else if(action == CLI_SPI_ENABLE)
         {
             adbms6830_spi_debug_enable(smb, true);
             ret |= cli_printline(cli, "ADBMS SPI debug enabled");
         }
-        else if(!strcmp(argv[1], "disable"))
+        else if(action == CLI_SPI_DISABLE)
         {
             adbms6830_spi_debug_enable(smb, false);
             ret |= cli_printline(cli, "ADBMS SPI debug disabled");
         }
-        else if(!strcmp(argv[1], "pins"))
+        else if(action == CLI_SPI_PINS)
         {
             ret |= cli_print_adbms_pin_report(smb);
         }
-        else if(!strcmp(argv[1], "cspins"))
+        else if(action == CLI_SPI_CSPINS)
         {
             if(cli_adbms_refuse_active_scan("spi cspins"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
             ret |= cli_handle_spi_candidate_pins(argc, argv);
         }
-        else if(!strcmp(argv[1], "cs"))
+        else if(action == CLI_SPI_CS)
         {
             if(cli_adbms_refuse_active_scan("spi cs"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
             ret |= cli_handle_spi_cs(argc, argv, smb);
         }
-        else if(!strcmp(argv[1], "preset") || !strcmp(argv[1], "toggle"))
+        else if(action == CLI_SPI_PRESET || action == CLI_SPI_TOGGLE)
         {
-            if(!strcmp(argv[1], "toggle"))
+            if(action == CLI_SPI_TOGGLE)
             {
                 cli_adbms_scope_apply_preset((uint8_t)(cli_adbms_scope_preset_index + 1u));
                 ret |= cli_print_adbms_scope_preset();
@@ -4945,33 +4572,33 @@ static int get_spi_debug_locked(int argc, char *argv[])
                 return ret;
             }
         }
-	        else if(!strcmp(argv[1], "probe"))
+	        else if(action == CLI_SPI_PROBE)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi probe"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_spi_probe_rdcfga(smb);
 	            adbms6830_resync_command_counter_tracking(smb);
 	            snprintf(outline, CLI_LINESZ, "RDCFGA probe status: %s", cli_hal_status_str(probe_status));
 	            ret |= cli_printline(cli, outline);
 	        }
-	        else if(!strcmp(argv[1], "probea"))
+	        else if(action == CLI_SPI_PROBEA)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi probea"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_spi_probe_rdcfga_on_string(smb, STRING_A);
 	            adbms6830_resync_command_counter_tracking(smb);
 	            snprintf(outline, CLI_LINESZ, "RDCFGA CS_A/stringA probe status: %s", cli_hal_status_str(probe_status));
 	            ret |= cli_printline(cli, outline);
 	        }
-	        else if(!strcmp(argv[1], "probeb"))
+	        else if(action == CLI_SPI_PROBEB)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi probeb"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 #if AMS_ENABLE_APM_2950 && !AMS_APM_STANDALONE_EVAL_BENCH
                 probe_status = adbms2950_spi_probe_sid(&data->acc.apm);
@@ -4987,64 +4614,17 @@ static int get_spi_debug_locked(int argc, char *argv[])
                 adbms6830_resync_command_counter_tracking(smb);
 	            ret |= cli_printline(cli, outline);
 	        }
-	        else if(!strcmp(argv[1], "scope"))
-	        {
-	            adbms_string string = cli_adbms_scope_default_string;
-	            adbms6830_scope_mode_t scope_mode = cli_adbms_scope_default_mode;
-	            uint16_t repeat = cli_adbms_scope_default_repeat;
-
-	            if(cli_adbms_refuse_active_scan("spi scope"))
-	            {
-	                return ret;
-	            }
-
-	            if((argc >= 3) && !cli_parse_adbms_string(argv[2], &string))
-	            {
-	                ret |= cli_printline(cli, "Usage: spi scope [a|b] [wake|cmd|read|pattern] [count 1-100]");
-	                return ret;
-	            }
-
-	            if((argc >= 4) && !cli_parse_scope_mode(argv[3], &scope_mode))
-	            {
-	                ret |= cli_printline(cli, "Usage: spi scope [a|b] [wake|cmd|read|pattern] [count 1-100]");
-	                return ret;
-	            }
-
-	            if(argc >= 5)
-	            {
-	                if(!cli_parse_scope_repeat(argv[4], &repeat))
-	                {
-	                    ret |= cli_printline(cli, "ERROR: count must be 1-100");
-	                    return ret;
-	                }
-	            }
-
-	            probe_status = adbms6830_scope_activity(smb, string, scope_mode, repeat);
-	            /* Scope traffic intentionally runs outside the coordinated scan
-	             * and may contain command-only or invalid pattern frames.  Never
-	             * predict which remote devices consumed it. */
-	            adbms6830_resync_command_counter_tracking(smb);
-	            snprintf(outline, CLI_LINESZ,
-	                     "scope string:%s mode:%s repeat:%u status:%s",
-	                     (string == STRING_A) ? "CS_A" : "CS_B",
-	                     cli_scope_mode_str(scope_mode),
-	                     (unsigned)repeat,
-	                     cli_hal_status_str(probe_status));
-	            ret |= cli_printline(cli, outline);
-	            ret |= cli_printline(cli, "Probe MCU: SCK PG13, MOSI PG14, MISO PG12, CS_A PE2, CS_B PE4");
-	            ret |= cli_printline(cli, "Then probe ADBMS6822 IP/IM and SMB transformer pins for matching activity");
-	        }
-	        else if(!strcmp(argv[1], "sid"))
+	        else if(action == CLI_SPI_SID)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi sid"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_read_sid(smb);
 	            snprintf(outline, CLI_LINESZ, "RDSID status: %s", cli_hal_status_str(probe_status));
 	            ret |= cli_printline(cli, outline);
 	        }
-	        else if(!strcmp(argv[1], "stat"))
+	        else if(action == CLI_SPI_STAT)
 	        {
 	            const adbms6830_diag_health_t *health;
 	            bool transport_ok;
@@ -5053,7 +4633,7 @@ static int get_spi_debug_locked(int argc, char *argv[])
 
 	            if(cli_adbms_refuse_active_scan("spi stat"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_refresh_diagnostics(smb);
 	            health = adbms6830_diag_health_get(smb);
@@ -5068,21 +4648,21 @@ static int get_spi_debug_locked(int argc, char *argv[])
 	                     s_ok ? "OK" : "ERROR");
 	            ret |= cli_printline(cli, outline);
 	        }
-	        else if(!strcmp(argv[1], "staterr"))
+	        else if(action == CLI_SPI_STATERR)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi staterr"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_read_status(smb, true);
 	            snprintf(outline, CLI_LINESZ, "RDSTATCERR/D/E status: %s", cli_hal_status_str(probe_status));
 	            ret |= cli_printline(cli, outline);
 	        }
-	        else if(!strcmp(argv[1], "wake"))
+	        else if(action == CLI_SPI_WAKE)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi wake"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            if(smb->spi_debug.enabled)
 	            {
@@ -5091,59 +4671,65 @@ static int get_spi_debug_locked(int argc, char *argv[])
 	            adbms6830_wakeup(smb);
 	            ret |= cli_printline(cli, "ADBMS wake pulses sent");
 	        }
-	        else if(!strcmp(argv[1], "coldwake"))
+	        else if(action == CLI_SPI_COLDWAKE)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi coldwake"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            adbms6830_wakeup_cold(smb);
 	            ret |= cli_printline(cli, "ADBMS cold wake pulse train sent");
 	        }
-	        else if(!strcmp(argv[1], "clrflag"))
+	        else if(action == CLI_SPI_CLRFLAG)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi clrflag"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_clear_all_flags(smb);
 	            snprintf(outline, CLI_LINESZ, "CLRFLAG all status: %s", cli_hal_status_str(probe_status));
 	            ret |= cli_printline(cli, outline);
 	        }
-        else if(!strcmp(argv[1], "diagclear"))
+        else if(action == CLI_SPI_DIAGCLEAR)
         {
             if(cli_adbms_refuse_active_scan("spi diagclear"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
             adbms6830_diag_health_clear(smb);
             ret |= cli_printline(cli, "ADBMS diagnostic counters cleared; safety latches require reset");
         }
-	        else if(!strcmp(argv[1], "cfgchk"))
+	        else if(action == CLI_SPI_CFGCHK)
 	        {
 	            if(cli_adbms_refuse_active_scan("spi cfgchk"))
 	            {
-	                return ret;
+	                return CLI_RESULT_BUSY;
 	            }
 	            probe_status = adbms6830_verify_config_readback(smb);
 	            snprintf(outline, CLI_LINESZ, "CFGA/CFGB readback check status: %s", cli_hal_status_str(probe_status));
 	            ret |= cli_printline(cli, outline);
-	        }
-	        else if(!strcmp(argv[1], "cellst"))
-	        {
-	            if(cli_adbms_refuse_active_scan("spi cellst"))
+	            const adbms6830_diag_health_t *config_health = adbms6830_diag_health_get(smb);
+	            snprintf(outline, CLI_LINESZ,
+	                     "diag op:config_check status:%s cfgA:0x%04X cfgB:0x%04X cfg:0x%04X",
+	                     cli_hal_status_str(probe_status),
+	                     config_health->configa_mismatch_mask, config_health->configb_mismatch_mask,
+	                     config_health->config_mismatch_mask);
+	            ret |= cli_printline(cli, outline);
+	            for(uint8_t ic = 0u; ic < ic_count; ic++)
+	            {
+	                ret |= cli_print_adbms_ic_health(config_health, ic);
+	            }
+	            if(ret != HAL_OK || probe_status == HAL_OK)
 	            {
 	                return ret;
 	            }
-	            probe_status = adbms6830_run_cell_adc_self_test(smb);
-	            snprintf(outline, CLI_LINESZ, "Cell ADC conversion diagnostic status: %s", cli_hal_status_str(probe_status));
-	            ret |= cli_printline(cli, outline);
+	            return cli_hardware_outcome(probe_status);
 	        }
-        else if(!strcmp(argv[1], "csdump"))
+        else if(action == CLI_SPI_CSDUMP)
         {
             if(cli_adbms_refuse_active_scan("spi csdump"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
 
             probe_status = adbms6830_capture_cs_comparison(smb);
@@ -5217,201 +4803,77 @@ static int get_spi_debug_locked(int argc, char *argv[])
                 }
             }
         }
-        else if(!strcmp(argv[1], "sdump"))
+        else if(action == CLI_SPI_SDUMP)
         {
             if(cli_adbms_refuse_active_scan("spi sdump"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
 
             probe_status = adbms6830_capture_s_adc(smb);
             ret |= cli_print_sadc_dump(smb, probe_status);
         }
-        else if(!strcmp(argv[1], "srepeat"))
-        {
-            uint16_t repeat_count = 20u;
-
-            if(cli_adbms_refuse_active_scan("spi srepeat"))
-            {
-                return ret;
-            }
-            if((argc >= 3) && !cli_parse_scope_repeat(argv[2], &repeat_count))
-            {
-                ret |= cli_printline(cli, "Usage: spi srepeat [1-100]");
-                return ret;
-            }
-
-            ret |= cli_run_sadc_repeat(smb, repeat_count);
-        }
-        else if(!strcmp(argv[1], "cdump"))
+        else if(action == CLI_SPI_CDUMP)
         {
             if(cli_adbms_refuse_active_scan("spi cdump"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
             probe_status = adbms6830_capture_c_adc(smb);
             ret |= cli_print_cadc_dump(smb, probe_status);
         }
-        else if(!strcmp(argv[1], "csoak"))
-        {
-            uint16_t repeat_count = 1000u;
-
-            if(cli_adbms_refuse_active_scan("spi csoak"))
-            {
-                return ret;
-            }
-            if((argc >= 3) &&
-               !cli_parse_u16_range(argv[2], 1u, 1000u, &repeat_count))
-            {
-                ret |= cli_printline(cli, "Usage: spi csoak [1-1000]");
-                return ret;
-            }
-            ret |= cli_run_cadc_soak(smb, repeat_count);
-        }
-        else if(!strcmp(argv[1], "sessiongap"))
-        {
-#if AMS_ENABLE_SERVICE_CLI
-            int gap_us = 6000;
-            bool raw = false;
-            if((argc >= 3) &&
-               !cli_parse_int_range(argv[2], 1, 100000, &gap_us))
-            {
-                ret |= cli_printline(cli, "Usage: spi sessiongap [1-100000 us] [raw]");
-                return ret;
-            }
-            if((argc >= 4) && (argv[3] != NULL))
-            {
-                if(strcmp(argv[3], "raw"))
-                {
-                    ret |= cli_printline(cli, "Usage: spi sessiongap [1-100000 us] [raw]");
-                    return ret;
-                }
-                raw = true;
-            }
-            probe_status = adbms6830_session_inject_gap_once(
-                smb, (uint32_t)gap_us, raw);
-            snprintf(outline, CLI_LINESZ,
-                     "ADBMS next-session gap injection:%dus mode:%s status:%s",
-                     gap_us, raw ? "raw-bypass-guard" : "guarded-restart",
-                     cli_hal_status_str(probe_status));
-            ret |= cli_printline(cli, outline);
-#else
-            ret |= cli_service_action_refused("ADBMS session gap injection");
-#endif
-        }
-        else if(!strcmp(argv[1], "timing"))
-        {
-            if(cli_adbms_refuse_active_scan("spi timing"))
-            {
-                return ret;
-            }
-            ret |= cli_run_conversion_timing(smb, argc, argv);
-        }
-        else if(!strcmp(argv[1], "cfgrepeat"))
-        {
-            uint16_t repeat_count = 100u;
-
-            if(cli_adbms_refuse_active_scan("spi cfgrepeat"))
-            {
-                return ret;
-            }
-            if((argc >= 3) &&
-               !cli_parse_u16_range(argv[2], 1u, 1000u, &repeat_count))
-            {
-                ret |= cli_printline(cli, "Usage: spi cfgrepeat [1-1000]");
-                return ret;
-            }
-            ret |= cli_run_config_repeat(smb, repeat_count);
-        }
-        else if(!strcmp(argv[1], "snapshot"))
-        {
-            if(cli_adbms_refuse_active_scan("spi snapshot"))
-            {
-                return ret;
-            }
-            ret |= cli_run_snapshot(smb);
-        }
-        else if(!strcmp(argv[1], "rawdump"))
-        {
-            if(cli_adbms_refuse_active_scan("spi rawdump"))
-            {
-                return ret;
-            }
-            ret |= cli_run_raw_dump(smb);
-        }
-        else if(!strcmp(argv[1], "recovery"))
-        {
-            uint16_t idle_ms = 2000u;
-
-            if(cli_adbms_refuse_active_scan("spi recovery"))
-            {
-                return ret;
-            }
-            if((argc >= 3) &&
-               !cli_parse_u16_range(argv[2], 0u, 10000u, &idle_ms))
-            {
-                ret |= cli_printline(cli, "Usage: spi recovery [idle_ms 0-10000]");
-                return ret;
-            }
-            ret |= cli_run_recovery(smb, idle_ms);
-        }
-        else if(!strcmp(argv[1], "faults"))
-        {
-            ret |= cli_print_adbms_fault_classes(data);
-        }
-        else if(!strcmp(argv[1], "lifecycle"))
+        else if(action == CLI_SPI_LIFECYCLE)
         {
             ret |= cli_print_adbms_lifecycle(data);
         }
-        else if(!strcmp(argv[1], "ages"))
-        {
-            ret |= cli_print_adbms_ages(data);
-        }
-        else if(!strcmp(argv[1], "authority"))
+        else if(action == CLI_SPI_AUTHORITY)
         {
             ret |= cli_print_adbms_authority(data);
         }
-        else if(!strcmp(argv[1], "events"))
+        else if(action == CLI_SPI_EVENTS)
         {
             ret |= cli_print_adbms_events();
         }
-        else if(!strcmp(argv[1], "lockdiag"))
-        {
-            ret |= cli_print_adbms_lockdiag(data);
-        }
-        else if(!strcmp(argv[1], "tempemu"))
+        else if(action == CLI_SPI_TEMPEMU)
         {
             ret |= cli_run_temperature_emulator(argc, argv);
         }
-        else if(!strcmp(argv[1], "inject"))
+        else if(action == CLI_SPI_INJECT)
         {
             ret |= cli_handle_adbms_injection(argc, argv);
         }
-        else if(!strcmp(argv[1], "mapcheck"))
+        else if(action == CLI_SPI_MAPCHECK)
         {
             if(cli_adbms_refuse_active_scan("spi mapcheck"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
             ret |= cli_handle_mapcheck(smb, argc, argv);
         }
-	        else if(!strcmp(argv[1], "owcheck") ||
-                 !strcmp(argv[1], "owc"))
+	        else if(action == CLI_SPI_OWC)
         {
             adbms6830_open_wire_result_t ow = {0};
             int ow_rc;
 
             if(cli_adbms_refuse_active_scan("spi owc"))
             {
-                return ret;
+                return CLI_RESULT_BUSY;
             }
             if(!cli_adbms_open_wire_state_allowed())
             {
                 ret |= cli_printline(cli,
                     "C open-wire refused: require BMS off, balancing off, transport ready and a valid normal C image");
-                return ret;
+                return CLI_RESULT_REFUSED;
             }
 
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+            if(data->state != STATE_START)
+                return cli_result(CLI_RESULT_REFUSED, "Stop charging before spi owc");
+            taskENTER_CRITICAL();
+            data->charge_open_wire_passed = false;
+            set_bms(false);
+            taskEXIT_CRITICAL();
+#endif
             ow_rc = accumulator_run_c_open_wire_diagnostic(&data->acc, &ow);
             probe_status = (ow_rc == 0) ? HAL_OK : HAL_ERROR;
             taskENTER_CRITICAL();
@@ -5428,6 +4890,28 @@ static int get_spi_debug_locked(int argc, char *argv[])
                 data->adbms_sense_path_open_sticky_mask[ic] |=
                     ow.cell_fault_mask[ic];
             }
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+            const adbms6830_diag_health_t *ow_health = adbms6830_diag_health_get(smb);
+            const uint16_t required = (uint16_t)((1u << NSMBS) - 1u);
+            if(probe_status == HAL_OK && ow.complete && ow.restored_normal_c_image &&
+               ow_health != NULL && smb->num_ics == NSMBS &&
+               ow_health->open_wire_baseline_valid_ic_mask == required &&
+               ow_health->open_wire_even_valid_ic_mask == required &&
+               ow_health->open_wire_odd_valid_ic_mask == required &&
+               !data->adbms_open_wire_fault)
+            {
+                if(!cli->stop_requested && cli->command_stop_count == cli->stop_count &&
+                   data->state == STATE_START)
+                {
+                    data->charge_open_wire_passed = true;
+                    data->charge_open_wire_tick = osKernelGetTickCount();
+                    data->charge_open_wire_scan_count = data->adbms_scan_count;
+                }
+            }
+            else
+                probe_status = HAL_ERROR;
+            data->adbms_last_diag_status = probe_status;
+#endif
             if(probe_status != HAL_OK)
             {
                 data->adbms_open_wire_fault = true;
@@ -5460,84 +4944,14 @@ static int get_spi_debug_locked(int argc, char *argv[])
                 "Meaning: electrical cell-tap path open; inspect 1 A fuse, wire, connector, tab, trace, filter resistor and solder joint");
             ret |= cli_printline(cli,
                 "The diagnostic C image was discarded; restore must PASS before normal C authority can return");
-        }
-        else if(!strcmp(argv[1], "ows"))
-        {
-            if(cli_adbms_refuse_active_scan("spi ows"))
-            {
-                return ret;
-            }
-            if(!cli_adbms_open_wire_state_allowed())
-            {
-                ret |= cli_printline(cli,
-                    "S open-wire refused: require BMS off, balancing off, transport ready and a valid normal C image");
-                return ret;
-            }
-            probe_status = adbms6830_run_open_wire_diagnostic_path(
-                smb,
-                ADBMS6830_OPEN_WIRE_PATH_S);
-            snprintf(outline, CLI_LINESZ,
-                     "S-path open-wire result:%s (not meaningful until S2N-S15N hardware is repaired)",
-                     cli_hal_status_str(probe_status));
-            ret |= cli_printline(cli, outline);
-        }
-        else if(!strcmp(argv[1], "oweven"))
-        {
-            if(cli_adbms_refuse_active_scan("spi oweven"))
-            {
-                return ret;
-            }
-            if(!cli_adbms_open_wire_state_allowed())
-            {
-                ret |= cli_printline(cli, "Open-wire refused by service interlock");
-                return ret;
-            }
-            probe_status = adbms6830_run_open_wire_check_path(
-                smb,
-                ADBMS6830_OPEN_WIRE_PATH_S,
-                false);
-            snprintf(outline, CLI_LINESZ,
-                     "S-path even-channel result:%s",
-                     cli_hal_status_str(probe_status));
-            ret |= cli_printline(cli, outline);
-        }
-        else if(!strcmp(argv[1], "owodd"))
-        {
-            if(cli_adbms_refuse_active_scan("spi owodd"))
-            {
-                return ret;
-            }
-            if(!cli_adbms_open_wire_state_allowed())
-            {
-                ret |= cli_printline(cli, "Open-wire refused by service interlock");
-                return ret;
-            }
-            probe_status = adbms6830_run_open_wire_check_path(
-                smb,
-                ADBMS6830_OPEN_WIRE_PATH_S,
-                true);
-            snprintf(outline, CLI_LINESZ,
-                     "S-path odd-channel result:%s",
-                     cli_hal_status_str(probe_status));
-            ret |= cli_printline(cli, outline);
-        }
-        else if(!strcmp(argv[1], "auxdiag"))
-        {
-            if(cli_adbms_refuse_active_scan("spi auxdiag"))
-            {
-                return ret;
-            }
-            probe_status = adbms6830_run_aux_gpio_diagnostic(smb);
-            snprintf(outline, CLI_LINESZ,
-                     "AUX/GPIO diagnostic hook status: %s",
-                     cli_hal_status_str(probe_status));
-            ret |= cli_printline(cli, outline);
-        }
-        else if(strcmp(argv[1], "status"))
-        {
-            ret |= cli_printline(cli,
-                    "Usage: spi [onboard|status|snapshot|faults|lifecycle|ages|authority|events|lockdiag|inject|mapcheck|tempemu|cdump|csoak|cstream|csdump|sdump|srepeat|sessiongap|timing|cfgrepeat|recovery|rawdump|pins|cspins|cs|preset|toggle|probe|probea|probeb|scope|sid|stat|staterr|cfgchk|cellst|owc|ows|owcheck|oweven|owodd|auxdiag|wake|coldwake|clrflag|clear|diagclear|enable|disable]");
-            return ret;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+            ret |= cli_printline(cli, data->charge_open_wire_passed ?
+                "Pre-charge OW PASS; wait for fresh normal scan, then state charge within 60 s" :
+                "Pre-charge OW NOT PASSED; charge inhibited");
+            if(!data->charge_open_wire_passed) ret = CLI_RESULT_HW_ERROR;
+#else
+            if(probe_status != HAL_OK) ret = CLI_RESULT_HW_ERROR;
+#endif
         }
     }
 
@@ -6035,14 +5449,7 @@ static int get_spi_debug_locked(int argc, char *argv[])
         const adbms6830_ic_diag_t *diag = &smb->diag[ic];
         if(health != NULL)
         {
-            snprintf(outline, CLI_LINESZ,
-                     "IC%u health PEC pass:%lu fail:%lu cmd_mis:%lu cfg_mis:%lu",
-                     (unsigned)ic,
-                     (unsigned long)health->pec_pass_count[ic],
-                     (unsigned long)health->pec_fail_count[ic],
-                     (unsigned long)health->cmd_counter_mismatch_count[ic],
-                     (unsigned long)health->config_mismatch_count[ic]);
-            ret |= cli_printline(cli, outline);
+            ret |= cli_print_adbms_ic_health(health, ic);
         }
 
         snprintf(outline, CLI_LINESZ,
@@ -6140,12 +5547,12 @@ int get_apm_debug(int argc, char *argv[])
 
     if(!adbms_spi_cli_try_lock())
     {
-        return cli_printline(cli, "ADBMS SPI busy; retry after scan");
+        return cli_result(CLI_RESULT_BUSY, "ADBMS SPI busy; retry after scan");
     }
     cli_spi_report_begin();
     ret = get_apm_debug_locked(argc, argv);
     adbms_spi_unlock();
-    return ret | cli_spi_report_flush();
+    return cli_spi_report_finish(ret);
 }
 
 static void cli_apm_resync_smb_tracking(void)
@@ -7540,7 +6947,10 @@ int watchdog_control(int argc, char *argv[])
 
 int get_uart_diag(int argc, char *argv[])
 {
+    if(argc > 2)
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: uart [status|recover|clear]");
     int ret = 0;
+    int outcome = HAL_OK;
     UART_HandleTypeDef *huart = cli->huart;
 
     if((argc >= 2) && (argv[1] != NULL))
@@ -7548,6 +6958,7 @@ int get_uart_diag(int argc, char *argv[])
         if(!strcmp(argv[1], "recover"))
         {
             HAL_StatusTypeDef status = cli_uart_force_recover(cli);
+            outcome = cli_hardware_outcome(status);
             snprintf(outline, CLI_LINESZ, "UART RX recovery: %s", cli_hal_status_str(status));
             ret |= cli_printline(cli, outline);
         }
@@ -7558,13 +6969,13 @@ int get_uart_diag(int argc, char *argv[])
         }
         else if(strcmp(argv[1], "status"))
         {
-            return cli_printline(cli, "Usage: uart [status|recover|clear]");
+            return cli_result(CLI_RESULT_BAD_ARGS, "Usage: uart [status|recover|clear]");
         }
     }
 
     if((huart == NULL) || (huart->Instance == NULL))
     {
-        return ret | cli_printline(cli, "UART3 handle unavailable");
+        return cli_result(CLI_RESULT_UNAVAILABLE, "UART3 handle unavailable");
     }
 
     snprintf(outline, CLI_LINESZ,
@@ -7629,7 +7040,21 @@ int get_uart_diag(int argc, char *argv[])
              (unsigned long)cli->command_last_ms,(unsigned long)cli->command_max_ms,
              (unsigned long)cli->stop_applied_tick);
     ret |= cli_printline(cli,outline);
-    return ret;
+    return ret == HAL_OK ? outcome : ret;
+}
+
+#define CLI_U64_DECIMAL_SIZE 21u
+
+static const char *cli_u64_decimal(uint64_t value, char buffer[static CLI_U64_DECIMAL_SIZE])
+{
+    char *digit = &buffer[CLI_U64_DECIMAL_SIZE - 1u];
+    *digit = '\0';
+    do
+    {
+        *--digit = (char)('0' + (value % 10u));
+        value /= 10u;
+    } while(value != 0u);
+    return digit;
 }
 
 int get_perf_diag(int argc, char *argv[])
@@ -7647,16 +7072,19 @@ int get_perf_diag(int argc, char *argv[])
     ret |= cli_printline(cli,outline);
     uint32_t mhz=SystemCoreClock/1000000u;
     if(!mhz) return ret;
+    /* newlib-nano printf omits long long formatting. Convert the totals
+     * first so the counters after each total stay aligned and full width. */
+    char total_us[CLI_U64_DECIMAL_SIZE];
     for(unsigned i=0;i<AMS_PERF_TASKS;i++) {
         ams_perf_row_t row;
         if(!ams_perf_get(i,&row)) continue;
-        snprintf(outline,CLI_LINESZ,"%s us:%llu slices:%lu max_slice_us:%lu max_unblock_us:%lu",
-            row.name,(unsigned long long)(row.cycles/mhz),(unsigned long)row.slices,
+        snprintf(outline,CLI_LINESZ,"%s us:%s slices:%lu max_slice_us:%lu max_unblock_us:%lu",
+            row.name,cli_u64_decimal(row.cycles/mhz,total_us),(unsigned long)row.slices,
             (unsigned long)(row.max_slice_cycles/mhz),(unsigned long)(row.max_unblock_cycles/mhz));
         ret |= cli_printline(cli,outline);
     }
-    snprintf(outline,CLI_LINESZ,"IRQ_us:%llu profiler_slots_overflow:%lu",
-        (unsigned long long)(ams_perf_irq_cycles()/mhz),(unsigned long)ams_perf_overflow());
+    snprintf(outline,CLI_LINESZ,"IRQ_us:%s profiler_slots_overflow:%lu",
+        cli_u64_decimal(ams_perf_irq_cycles()/mhz,total_us),(unsigned long)ams_perf_overflow());
     return ret | cli_printline(cli,outline);
 }
 
@@ -7749,16 +7177,36 @@ int get_charger(int argc, char *argv[])
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,
-             "Charger flags raw:0x%02X hw:%d ot:%d input:%d sense:%d rx_comm:%d tx_fail:%d",
+             "Charger flags raw:0x%02X hw:%d ot:%d input:%d starting:%d remote_comm:%d rx_comm:%d tx_fail:%d",
              ccs->flags,
              ccs->hardware_fail,
              ccs->overtemp_fail,
              ccs->input_volt_fail,
              ccs->voltage_sense_fail,
+             ccs->remote_communication_fail,
              ccs->communication_fail,
              ccs->tx_fail);
     ret |= cli_printline(cli, outline);
 
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    snprintf(outline, CLI_LINESZ, "Pre-charge OW pass:%d entry_ready:%d",
+             data->charge_open_wire_passed,
+             ams_charge_open_wire_entry_ready(data, now));
+    ret |= cli_printline(cli, outline);
+    if(charger_rx_fresh(ccs, now) && data->voltage_valid && !data->voltage_read_fault &&
+       data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS && isfinite(data->observed_sum_voltage))
+    {
+        cli_fixed1(fabsf(ccs->read_voltage - data->observed_sum_voltage), &whole, &decimal);
+        snprintf(outline, CLI_LINESZ, "Abs charger/cell-sum delta: %d.%01d V (diagnostic; connection dependent)", whole, decimal);
+        ret |= cli_printline(cli, outline);
+    }
+    if(charger_rx_fresh(ccs, now) && data->current_valid && isfinite(data->current))
+    {
+        cli_fixed1(fabsf(ccs->read_current - fabsf(data->current)), &whole, &decimal);
+        snprintf(outline, CLI_LINESZ, "Abs charger/DHAB magnitude delta: %d.%01d A (diagnostic)", whole, decimal);
+        ret |= cli_printline(cli, outline);
+    }
+#endif
     snprintf(outline, CLI_LINESZ,
              "Charger counts tx:%lu rx:%lu txfail:%lu last_tx:%d rx_age_ms:%lu",
              (unsigned long)ccs->tx_count,
@@ -7803,17 +7251,18 @@ int get_bringup(int argc, char *argv[])
     {
         ret |= cli_printline(cli, "bringup board          - LV board-only checklist, no accumulator required");
         ret |= cli_printline(cli, "bringup adbms6830      - SMB chain SPI/CS/PEC/SID/status summary");
-		ret |= cli_printline(cli, "bringup apm2950        - standalone/final-ring ADBMS2950 advisory summary");
+#if AMS_ENABLE_APM_2950
+        ret |= cli_printline(cli, "bringup apm2950        - ADBMS2950 advisory summary");
+#endif
         ret |= cli_printline(cli, "bringup charger-lv     - charger CAN low-voltage sniffer checklist");
         ret |= cli_printline(cli, "bringup charger-battery - stricter charger test once battery path is safe");
-        ret |= cli_printline(cli, "bringup ready          - BMS_OK release checklist; does not release output");
+        ret |= cli_printline(cli, "bringup ready          - profile authority and BMS_OK supervisor status");
         ret |= cli_printline(cli, "bringup snapshot       - compact state snapshot");
         ret |= cli_printline(cli, "bringup evidence       - bench evidence to capture before changing phase");
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION) && !AMS_BENCH_VALIDATION_SINGLE_SMB
-        ret |= cli_printline(cli, "bench chain: five SMBs on CS_A/stringA; APM disabled");
-#else
-        ret |= cli_printline(cli, "bench chain: one SMB through ADBMS6822 eval board on CS_B/stringB; APM disabled");
-#endif
+        snprintf(outline, CLI_LINESZ, "Configured chain: %u SMBs on string %s; APM enabled:%d",
+                 (unsigned)NSMBS, cli_adbms_string_str(ACCUMULATOR_SMB_STRING),
+                 AMS_ENABLE_APM_2950);
+        ret |= cli_printline(cli, outline);
         return ret;
     }
 
@@ -7982,13 +7431,14 @@ int get_bringup(int argc, char *argv[])
             ret |= cli_printline(cli, outline);
         }
 
-        ret |= cli_printline(cli, "next: spi pins -> spi cspins both 10 -> spi cs a pulse 10 -> spi preset normal -> spi scope a read 20");
-		ret |= cli_printline(cli, "then: spi probea -> spi sid -> spi stat; use apm sid for the String-B ADBMS2950");
+        ret |= cli_printline(cli, "Use spi health for passive polling and spi help for service diagnostics");
         return ret;
     }
 
     if(!strcmp(mode, "apm2950") || !strcmp(mode, "apm"))
     {
+        if(!AMS_ENABLE_APM_2950)
+            return cli_result(CLI_RESULT_UNAVAILABLE, "ADBMS2950 support is disabled in this build");
         const adbms2950_calibration_t *apm_calibration =
             adbms2950_calibration_get(apm);
         bool initialized = data->acc.apm_ready && apm->health.initialized;
@@ -8047,8 +7497,8 @@ int get_bringup(int argc, char *argv[])
 
     if(!strcmp(mode, "charger-lv") || !strcmp(mode, "charger"))
     {
-        uint16_t v_deci = (uint16_t)roundf(CHARGE_MAX_VOLTAGE * 10.0f);
-        uint16_t i_deci = (uint16_t)roundf(CHARGE_MAX_CURRENT * 10.0f);
+        uint16_t v_deci = CHARGE_MAX_VOLTAGE_DECIV;
+        uint16_t i_deci = CHARGE_MAX_CURRENT_DECIA;
         uint32_t age_ms = cli_charger_rx_age_ms(ccs);
 
         ret |= cli_printline(cli, "BRINGUP CHARGER_LV battery_required=NO sniffer_required=YES");
@@ -8065,10 +7515,7 @@ int get_bringup(int argc, char *argv[])
                  (unsigned)((i_deci >> 8) & 0xFFu),
                  (unsigned)(i_deci & 0xFFu),
                  CHARGER_CMD_ENABLE,
-                 (unsigned)((v_deci >> 8) & 0xFFu),
-                 (unsigned)(v_deci & 0xFFu),
-                 (unsigned)((i_deci >> 8) & 0xFFu),
-                 (unsigned)(i_deci & 0xFFu),
+                 0u, 0u, 0u, 0u,
                  CHARGER_CMD_DISABLE);
         ret |= cli_printline(cli, outline);
 
@@ -8136,29 +7583,12 @@ int get_bringup(int argc, char *argv[])
 
     if(!strcmp(mode, "ready"))
     {
-        bool voltage_ready = data->voltage_valid && !data->voltage_fault && !data->voltage_fault_latched;
-        bool temp_ready = data->temp_valid && !data->temp_fault && !data->temp_fault_latched &&
-                          ((data->state != STATE_CHARGE) || !data->temp_charge_stop);
-        bool current_ready = data->current_valid && !data->current_fault && !data->current_fault_latched;
-        bool heartbeat_ready = !data->task_heartbeat_fault;
-        bool hard_ready = !data->hard_fault && !data->fuse_fault && !data->adbms_diag_fault;
-        bool release_ok = voltage_ready && temp_ready && current_ready && heartbeat_ready && hard_ready;
-
         snprintf(outline, CLI_LINESZ,
-                 "BRINGUP READY release_allowed=%s output_inhibit:%d BMS_OK:%d",
-                 release_ok ? "YES" : "NO",
+                 "BRINGUP READY profile_authority:%d supervisor_ready:%d output_inhibit:%d BMS_OK:%d",
+                 AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED,
+                 data->bms_supervisor_ready,
                  data->bms_output_inhibit,
                  data->bms_state);
-        ret |= cli_printline(cli, outline);
-
-        snprintf(outline, CLI_LINESZ,
-                 "gates voltage:%d temp:%d current:%d heartbeat:%d hard:%d charger_fault:%d",
-                 voltage_ready,
-                 temp_ready,
-                 current_ready,
-                 heartbeat_ready,
-                 hard_ready,
-                 data->charger_fault);
         ret |= cli_printline(cli, outline);
 
         snprintf(outline, CLI_LINESZ,
@@ -8177,18 +7607,13 @@ int get_bringup(int argc, char *argv[])
     if(!strcmp(mode, "evidence"))
     {
         ret |= cli_printline(cli, "BRINGUP EVIDENCE capture before phase changes:");
-        ret |= cli_printline(cli, "1 status; bringup board; bmsok status; fault");
-        ret |= cli_printline(cli, "2 spi pins; spi cspins both 10; scope CS_A/PE2 and candidate CS_B PE4/PF4 pins");
-        ret |= cli_printline(cli, "3 spi clear; spi enable; spi cs a pulse 10; spi preset normal; spi scope a read 20");
-		ret |= cli_printline(cli, "4 spi probea; spi sid; spi stat; apm sid; apm sample");
-        ret |= cli_printline(cli, "5 current; volt; temp; bringup ready");
-        ret |= cli_printline(cli, "6 charger; bringup charger-lv plus CAN sniffer frame screenshots/logs");
-        ret |= cli_printline(cli, "7 for battery/charger only: bringup charger-battery after approved safe setup");
+        ret |= cli_printline(cli, "Identity and authority: ver; status; bmsok status");
+        ret |= cli_printline(cli, "Acquisition: spi health; volt; temp; current; imd status");
+        ret |= cli_printline(cli, "Fault evidence: fault; fault resetcause; fault panic; recorder status");
         return ret;
     }
 
-    ret |= cli_printline(cli, "Usage: bringup [help|board|adbms6830|apm2950|charger-lv|charger-battery|ready|snapshot|evidence]");
-    return ret;
+    return cli_result(CLI_RESULT_BAD_ARGS, "Unknown bringup action; use bringup help");
 }
 
 int get_version(int argc, char *argv[])
@@ -8227,6 +7652,14 @@ int get_version(int argc, char *argv[])
              (unsigned)data->acc.smb.monitored_cell_count,
              (unsigned)data->acc.smb.string);
     ret |= cli_printline(cli, outline);
+    const ams_fault_log_t *boot_log=ams_fault_log_get();
+    snprintf(outline,CLI_LINESZ,"boot sequence:%lu uptime_ms:%lu",
+             (unsigned long)(boot_log ? boot_log->boot_sequence : 0u),
+             (unsigned long)(osKernelGetTickCount()-data->heartbeat.boot_tick));
+    ret |= cli_printline(cli,outline);
+#if defined(AMS_BUILD_INPUT_SHA256) && defined(AMS_BUILD_TYPE_NAME)
+    ret |= cli_printline(cli,"build " AMS_BUILD_TYPE_NAME " input_sha256:" AMS_BUILD_INPUT_SHA256);
+#endif
     snprintf(outline, CLI_LINESZ,
              "runtime manifest crc:%08lX source:%08lX cal:%08lX valid:%d",
              (unsigned long)data->runtime_manifest.manifest_crc,
@@ -8269,7 +7702,10 @@ int get_version(int argc, char *argv[])
 
 int bmsok_control(int argc, char *argv[])
 {
+    if(argc > 2)
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: bmsok [status|release|inhibit]");
     int ret = 0;
+    int outcome = 0;
 
     if((argc >= 2) && (argv[1] != NULL))
     {
@@ -8278,12 +7714,12 @@ int bmsok_control(int argc, char *argv[])
 #if !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED
             data->bms_output_inhibit = true;
             set_bms(0);
-            ret |= cli_printline(cli,
+            outcome = cli_result(CLI_RESULT_REFUSED,
                 "BMS_OK release REFUSED: build-profile source lock is immutable");
 #elif AMS_ENABLE_SERVICE_CLI
             taskENTER_CRITICAL();
             if(cli->stop_requested || cli->command_stop_count!=cli->stop_count)
-            {taskEXIT_CRITICAL();return 1;}
+            {taskEXIT_CRITICAL();return CLI_RESULT_REFUSED;}
             data->bms_output_inhibit = false;
             taskEXIT_CRITICAL();
             ret |= cli_printline(cli, "BMS_OK output release enabled; safety gates still apply");
@@ -8299,8 +7735,7 @@ int bmsok_control(int argc, char *argv[])
         }
         else if(strcmp(argv[1], "status"))
         {
-            ret |= cli_printline(cli, "Usage: bmsok [status|release|inhibit]");
-            return ret;
+            return cli_result(CLI_RESULT_BAD_ARGS, "Usage: bmsok [status|release|inhibit]");
         }
     }
 
@@ -8325,25 +7760,40 @@ int bmsok_control(int argc, char *argv[])
              !data->hard_fault);
     ret |= cli_printline(cli, outline);
 
-    return ret;
+    return ret == HAL_OK ? outcome : ret;
 }
 
 int charger_power_control(int argc, char *argv[])
 {
     if((argc == 2) && !strcmp(argv[1], "off"))
     {
+        /* UART input normally takes the supervisor STOP bypass. Direct
+         * dispatch also inhibits immediately and requests the same stop. */
+        taskENTER_CRITICAL();
+        data->bms_output_inhibit = true;
+        data->charger_service_power_requested = false;
+        data->charger_service_power_expires_tick = 0u;
         set_bms(false);
-        return cli_printline(cli, "BMS_OK forced low; service request cleared");
+        cli->stop_requested = true;
+        cli->report_cancel = true;
+        cli->tx_discard_pending = true;
+        cli->rx_head = cli->rx_tail = cli->rx_count = 0u;
+        cli->msg_pending = false;
+        taskEXIT_CRITICAL();
+        return 0; /* Supervisor acknowledges STOP. */
     }
     if((argc == 1) || ((argc == 2) && !strcmp(argv[1], "status")))
-        return cli_printline(cli, "Cart power unavailable: observation-only image; BMS_OK compile-locked low");
-    cli_printline(cli, "REFUSED: cart power override removed; independently power charger for CAN testing");
-    return 1;
+        return cli_printline(cli, "Cart power override unavailable; use supervised state charge");
+    return cli_result(CLI_RESULT_REFUSED, "REFUSED: cart power override removed");
 }
 
 int balance_control(int argc, char *argv[])
 {
+    if(argc > 2)
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: balance [status|shadow|inhibit|release|clear]");
+
     int ret = 0;
+    int outcome = HAL_OK;
 
     if((argc >= 2) && (argv[1] != NULL))
     {
@@ -8395,38 +7845,37 @@ int balance_control(int argc, char *argv[])
         if(!strcmp(argv[1], "inhibit") || !strcmp(argv[1], "disable"))
         {
             data->balance_inhibit = true;
-            int clear_ret = cli_clear_balance_recorded();
+            outcome = cli_clear_balance_recorded();
             ret |= cli_printline(cli,
-                                 (clear_ret == 0) ?
+                                 (outcome == HAL_OK) ?
                                  "Balancing inhibited and PWM/DCC cleared" :
-                                 "Balancing inhibited; WARNING clear write failed");
+                                 "Balancing inhibited; PWM/DCC clear unverified");
         }
         else if(!strcmp(argv[1], "release") || !strcmp(argv[1], "enable"))
         {
 #if !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED
             data->balance_inhibit = true;
             (void)cli_clear_balance_recorded();
-            ret |= cli_printline(cli,
+            outcome = cli_result(CLI_RESULT_REFUSED,
                 "Balancing release REFUSED: build-profile source lock is immutable");
 #elif AMS_ENABLE_SERVICE_CLI
             data->balance_inhibit = false;
             ret |= cli_printline(cli, "Balancing release enabled; safety gates still apply");
 #else
-            ret |= cli_service_action_refused("balancing release");
+            outcome = cli_result(CLI_RESULT_REFUSED, "Balancing release refused: service CLI is compiled out");
 #endif
         }
         else if(!strcmp(argv[1], "clear"))
         {
-            int clear_ret = cli_clear_balance_recorded();
+            outcome = cli_clear_balance_recorded();
             ret |= cli_printline(cli,
-                                 (clear_ret == 0) ?
+                                 (outcome == HAL_OK) ?
                                  "Balancing PWM/DCC cleared" :
-                                 "WARNING balance clear write failed");
+                                 "PWM/DCC clear unverified");
         }
         else if(strcmp(argv[1], "status"))
         {
-            ret |= cli_printline(cli, "Usage: balance [status|shadow|inhibit|release|clear]");
-            return ret;
+            return cli_result(CLI_RESULT_BAD_ARGS, "Usage: balance [status|shadow|inhibit|release|clear]");
         }
     }
 
@@ -8436,7 +7885,9 @@ int balance_control(int argc, char *argv[])
              ams_state_to_str(data->state),
              data->balance_inhibit ? "set for resistor-ladder/bench bring-up" : "charge-state safety gates control PWM");
     ret |= cli_printline(cli, outline);
-    return ret;
+    snprintf(outline, CLI_LINESZ, "balance last_pwm_dcc_zero_verified:%d", data->adbms_balance_durable_zero_verified);
+    ret |= cli_printline(cli, outline);
+    return ret == HAL_OK ? outcome : ret;
 }
 
 int set_state(int argc, char *argv[])
@@ -8491,7 +7942,7 @@ int set_state(int argc, char *argv[])
         {
             snprintf(outline, CLI_LINESZ, "ERROR: unrecognized state: %s", argv[1]);
             cli_printline(cli, outline);
-            cli_printline(cli, "Usage: state [discharge|stop]");
+            cli_printline(cli, "Usage: state [charge|stop]");
             return 1;
         }
 
@@ -8512,6 +7963,14 @@ int set_state(int argc, char *argv[])
             taskEXIT_CRITICAL();
             return 1;
         }
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+        if(requested_state == STATE_CHARGE && data->state != STATE_CHARGE &&
+           !ams_charge_open_wire_entry_ready(data, transition_tick))
+        {
+            taskEXIT_CRITICAL();
+            return cli_result(CLI_RESULT_REFUSED, "Charge refused: run spi owc in START; require PASS and fresh normal voltage scan within 60 s");
+        }
+#endif
         set_bms(false);
         transition_result = ams_state_transition_begin(
             data,
@@ -8522,14 +7981,11 @@ int set_state(int argc, char *argv[])
         if((transition_result != AMS_STATE_TRANSITION_REJECTED) &&
            (requested_state == STATE_CHARGE))
         {
-#if (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) || \
-    AMS_CHARGE_REVIEW_C1_UNOBSERVED_CHARGE_ALLOWED
             /* A CLI state change must not fabricate charger freshness.  Force
              * the charge path to wait for a real charger status frame. */
             data->board.charger.last_rx_tick = 0u;
             data->board.charger.communication_fail = true;
             data->charger_fault = true;
-#endif
         }
         taskEXIT_CRITICAL();
 
@@ -8573,7 +8029,7 @@ int set_state(int argc, char *argv[])
     else
     {
         cli_printline(cli, "ERROR: too many arguments");
-        cli_printline(cli, "Usage: state [discharge|stop]");
+        cli_printline(cli, "Usage: state [charge|stop]");
         return 1;
     }
 

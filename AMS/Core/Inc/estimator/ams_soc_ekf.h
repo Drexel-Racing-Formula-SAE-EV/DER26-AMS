@@ -29,14 +29,14 @@ extern "C" {
 #define AMS_EKF_MAX_INSTANCES       10U
 #define AMS_EKF_ADAPT_WIN           10U
 
-#define AMS_EKF_PACK_SERIES_GROUPS  75U
+#define AMS_EKF_PACK_SERIES_GROUPS  AMS_PACK_SERIES_CELLS
 #define AMS_EKF_PACK_PARALLEL_CELLS 6.0f
 #define AMS_EKF_CELL_CAPACITY_AH    4.2f
 #define AMS_EKF_DEFAULT_DT_S        0.1f
 
 /* Temporary 27% startup prior from the earlier roughly 3.55 V/cell
  * rested-OCV estimate (Molicel P42A, near 25 C). Applies to both vehicle
- * configurations, including the five segment EKFs and the coulomb counter.
+ * configurations, including the four segment EKFs and the coulomb counter.
  * This is not a present measurement or a persisted SoC. */
 #define AMS_EKF_DEFAULT_SOC_INIT    0.27f
 #define AMS_EKF_DEFAULT_R0_INIT_OHM 0.0147f
@@ -284,8 +284,8 @@ typedef enum
 typedef struct
 {
     uint8_t  enabled;
-    uint16_t first_series_group;    /* 0..74 linear index across 5x15 groups */
-    uint16_t series_group_count;    /* 75 for pack, 15 for one segment, 7/8 for split */
+    uint16_t first_series_group;    /* 0..59 linear index across 4x15 groups */
+    uint16_t series_group_count;    /* 60 for pack, 15 for one segment, 7/8 for split */
     float    parallel_cell_count;   /* 6 for the DER pack */
     float    cell_capacity_Ah;      /* P42A nominal cell capacity */
     float    sample_time_s;
@@ -322,6 +322,7 @@ typedef struct
      * without reconstructing hidden prior covariance offline. */
     float innovation_variance_V2;
     float last_i_pack_A;
+    float last_voltage_sample_current_A;
     float last_v_meas_V;
     float last_t_surf_C;
     uint32_t step_count;
@@ -437,6 +438,22 @@ void ams_ekf_make_group_range_config(ams_ekf_config_t *cfg,
                                      uint16_t series_group_count);
 
 void ams_ekf_init(ams_ekf_instance_t *ekf, const ams_ekf_config_t *cfg);
+/* Interval current drives the state transition. Voltage-sample current
+ * drives the terminal-voltage equation and the resistance update. */
+bool ams_ekf_step_aligned(ams_ekf_instance_t *ekf,
+                          float interval_current_A,
+                          float voltage_sample_current_A,
+                          float v_meas_V,
+                          float t_surf_C,
+                          float dt_s,
+                          bool allow_r0_update,
+                          bool acquisition_constrained,
+                          ams_ekf_r0_update_result_t *r0_result);
+/* Propagate the electrical state and covariance through a missing
+ * observation. The result has no measurement validity for consumers. */
+bool ams_ekf_predict_without_measurement(ams_ekf_instance_t *ekf,
+                                         float interval_current_A,
+                                         float dt_s);
 bool ams_ekf_step(ams_ekf_instance_t *ekf,
                   float i_pack_A,
                   float v_meas_V,

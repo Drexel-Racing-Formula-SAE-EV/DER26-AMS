@@ -3,6 +3,8 @@
 **Tool:** `Tools/ams_incident_pack.py`
 **Incident schema:** 1
 
+The incident packer is referenced by older workflows and is absent from the supplied r3 ZIP. The capture steps below still apply. Save raw evidence locally even when packing or replay tooling is unavailable.
+
 ## Objective
 
 A bench or track shutdown is not considered fully closed when its immediate
@@ -25,15 +27,20 @@ that chain without changing vehicle safety behavior.
 For an incident, save one terminal capture containing, when possible:
 
 ```text
-version
+fault resetcause
+fault panic
+ver
 recorder status
 recorder header
 recorder dump
 ```
 
+For a reset with retention enabled, also collect `recorder previous` in a separate capture. Its boot and manifest are those of the failed run. The regular `recorder dump` is for the current boot.
+
 Also retain separately when available:
 
 - fault-log dump;
+- exact ELF, firmware image hash, and build provenance;
 - raw CAN logger/sniffer file;
 - bench configuration and wiring notes;
 - scope screenshots for hardware faults;
@@ -43,7 +50,7 @@ Do not clear the recorder or retained fault log until evidence has been copied.
 
 ## Packing an incident
 
-Example:
+Historical example, for checkouts that include a compatible incident packer:
 
 ```bash
 python3 Tools/ams_incident_pack.py session03.txt \

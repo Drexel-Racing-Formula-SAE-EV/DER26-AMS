@@ -1,5 +1,7 @@
 # One-SMB onboard ADBMS6822 bench build
 
+> Historical one-SMB variant. The active r3 archive has a separate [four-SMB profile 4 procedure](../README.md#profile-4-bench-bring-up).
+
 Firmware **0.5.41**, AMS bundle **2.6.38**. Clean-build **BENCH Validation 1-SMB Debug** and flash the generated `AMS/Bench1_Debug/DER26-AMS.elf`. This configuration selects **B/J2, PE4 CS_B**, one downstream SMB, **SPI Mode 3**, and periodic cell and automatic temperature mux acquisition. `AMS_SPI_LINK_DIAGNOSTIC_ONLY` is no longer defined by either 1-SMB CubeIDE configuration. The five-SMB BENCH Validation configurations also run automatic temperature scans. Both still compile-inhibit BMS_OK and balancing.
 
 The previously accepted five-SMB temperature validation is retained. This package does not assert that the newly ordered SMB has passed the same hardware test; this run checks its temperature path. The separate vehicle temperature pull-up and threshold release acknowledgements have not been changed.

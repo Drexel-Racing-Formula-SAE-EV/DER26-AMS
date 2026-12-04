@@ -43,6 +43,7 @@ static void cli_tx_kick(cli_device_t *d)
     if(d->tx_discard_pending && d->tx_active_len==0u)
     {
         d->tx_head=d->tx_tail=d->tx_used=0u;d->tx_discard_pending=false;
+        d->tx_start_blocked=false;
     }
     if(d->tx_active_len || !d->tx_used)return;
     uint16_t n=(uint16_t)(CLI_TX_QUEUE_BYTES-d->tx_tail);
@@ -54,8 +55,20 @@ static void cli_tx_kick(cli_device_t *d)
 #else
     if(HAL_UART_Transmit_IT(d->huart,&d->tx_queue[d->tx_tail],n)!=HAL_OK)
 #endif
-    {d->tx_active_len=0u;d->tx_errors++;}
-    else d->tx_start_tick=osKernelGetTickCount();
+    {
+        d->tx_active_len=0u;
+        d->tx_errors++;
+        if(!d->tx_start_blocked)
+        {
+            d->tx_start_blocked=true;
+            d->tx_start_blocked_tick=osKernelGetTickCount();
+        }
+    }
+    else
+    {
+        d->tx_start_blocked=false;
+        d->tx_start_tick=osKernelGetTickCount();
+    }
 }
 void cli_uart_tx_complete(cli_device_t *d)
 {
@@ -69,7 +82,12 @@ void cli_uart_service_tx(cli_device_t *d)
 {
     if(!d || !d->huart)return;
     uint32_t mask=cli_lock();
-    if(d->tx_used && (uint32_t)(osKernelGetTickCount()-d->tx_start_tick)>CLI_TX_STALL_MS)
+    uint32_t now=osKernelGetTickCount();
+    bool active_timeout=d->tx_active_len != 0u &&
+        (uint32_t)(now-d->tx_start_tick)>CLI_TX_STALL_MS;
+    bool start_timeout=d->tx_used != 0u && d->tx_active_len == 0u && d->tx_start_blocked &&
+        (uint32_t)(now-d->tx_start_blocked_tick)>CLI_TX_STALL_MS;
+    if(active_timeout || start_timeout)
     {
 #if AMS_CLI_UART_DMA
         if(cli_dma_stop(true)==HAL_OK) (void)HAL_UART_AbortTransmit(d->huart);
@@ -77,6 +95,10 @@ void cli_uart_service_tx(cli_device_t *d)
         (void)HAL_UART_AbortTransmit(d->huart);
 #endif
         d->tx_active_len=0u;d->tx_head=d->tx_tail=d->tx_used=0u;
+        d->tx_start_blocked=false;
+        if(active_timeout)d->tx_active_timeouts++;
+        else d->tx_start_timeouts++;
+        d->transport_failures++;
         d->tx_aborts++;d->report_cancel=true;
     }
     cli_tx_kick(d);cli_unlock(mask);
@@ -134,6 +156,8 @@ void cli_uart_note_error(cli_device_t *dev, uint32_t error_code)
         return;
     }
 
+    uint32_t mask=cli_lock();
+    dev->transport_failures++;
     dev->uart_error_count++;
     dev->uart_last_error = error_code;
 
@@ -161,6 +185,7 @@ void cli_uart_note_error(cli_device_t *dev, uint32_t error_code)
     {
         dev->uart_dma_count++;
     }
+    cli_unlock(mask);
 }
 
 HAL_StatusTypeDef cli_uart_start_rx(cli_device_t *dev)
@@ -189,10 +214,27 @@ HAL_StatusTypeDef cli_uart_start_rx(cli_device_t *dev)
     }
     else
     {
+        uint32_t mask=cli_lock();
         dev->rx_rearm_fail_count++;
+        dev->transport_failures++;
+        cli_unlock(mask);
     }
 
     return status;
+}
+
+void cli_uart_rx_complete(cli_device_t *dev)
+{
+    /* The HAL can call RxCplt before it handles a UART error. Rearming
+     * here would clear ErrorCode while HAL is still deciding how to recover.
+     * Do not dispatch the byte, especially if it is a line terminator. */
+    if(dev == NULL || dev->huart == NULL ||
+       HAL_UART_GetError(dev->huart) != HAL_UART_ERROR_NONE)
+    {
+        return;
+    }
+    cli_rx_byte(dev, dev->c);
+    (void)cli_uart_start_rx(dev);
 }
 
 HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev)
@@ -211,12 +253,12 @@ HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev)
     /* Preserve a completed command that is waiting for the CLI task, but
      * discard any partially received line because it may contain a damaged
      * byte from the UART fault. */
+    uint32_t recover_mask=cli_lock();
     dev->index = 0u;
     dev->line[0] = '\0';
     dev->rx_discard_line = true;
 
 #if AMS_CLI_UART_DMA
-    uint32_t recover_mask=cli_lock();
     if(cli_dma_stop(false)!=HAL_OK) {cli_unlock(recover_mask);return HAL_ERROR;}
 #endif
     abort_status = HAL_UART_AbortReceive(huart);
@@ -224,9 +266,8 @@ HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev)
     {
         dev->rx_last_status = abort_status;
         dev->rx_rearm_fail_count++;
-#if AMS_CLI_UART_DMA
+        dev->transport_failures++;
         cli_unlock(recover_mask);
-#endif
         return abort_status;
     }
 
@@ -245,9 +286,7 @@ HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev)
         dev->rx_recovery_count++;
     }
 
-#if AMS_CLI_UART_DMA
     cli_unlock(recover_mask);
-#endif
     return arm_status;
 }
 
@@ -352,14 +391,20 @@ int cli_printline(cli_device_t *dev, char *line)
                     dev->tx_queue[dev->tx_head]=(i<line_len)?(uint8_t)line[i]:(uint8_t)nl[i-line_len];
                     dev->tx_head=(uint16_t)((dev->tx_head+1u)%CLI_TX_QUEUE_BYTES);
                 }
-                if(dev->tx_used==0u)dev->tx_start_tick=osKernelGetTickCount();
                 dev->tx_used+=(uint16_t)(line_len+2u);
                 if(dev->tx_used>dev->tx_high_water)dev->tx_high_water=dev->tx_used;
                 cli_tx_kick(dev);cli_unlock(mask);break;
             }
             cli_unlock(mask);
             if((uint32_t)(osKernelGetTickCount()-start)>=CLI_TX_ENQUEUE_MS)
-            {dev->tx_dropped++;dev->report_cancel=true;return HAL_TIMEOUT;}
+            {
+                mask=cli_lock();
+                dev->tx_dropped++;
+                dev->transport_failures++;
+                dev->report_cancel=true;
+                cli_unlock(mask);
+                return HAL_TIMEOUT;
+            }
             osDelay(1u);
         }
 	}

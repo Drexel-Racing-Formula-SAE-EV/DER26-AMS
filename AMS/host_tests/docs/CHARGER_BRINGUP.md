@@ -1,8 +1,6 @@
 # Charger CAN Bring-Up Guide
 
-**This standalone project is inhibited. Follow `../../CHARGER_README.md` for
-its active build and CLI sequence. The enabled-charge examples below describe
-the protocol only; this image cannot enable charger output.**
+**Reference for a separate charger CAN bench.** Follow the [current r3 README](../../README.md) for build selection and the active commissioning procedure. Profile 4 is compile-inhibited. Profile 6 boots inhibited and has supervised charger authority. The examples below are protocol context, and this guide is outside the current UART-only bench.
 
 
 Authored by Mahad Faisal, 2026.

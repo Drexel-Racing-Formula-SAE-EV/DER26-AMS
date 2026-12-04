@@ -155,6 +155,10 @@ typedef struct
 void ams_flight_recorder_init(ams_flight_recorder_t *recorder,
                               uint32_t boot_sequence,
                               uint32_t runtime_manifest_crc);
+/* Return 0 or 1 for the immediately preceding warm-boot recording.
+ * A missing or invalid bank returns -1. */
+int ams_flight_recorder_previous_bank(const ams_flight_recorder_t banks[2],
+                                     uint32_t current_boot, bool warm_reset);
 void ams_flight_recorder_clear(ams_flight_recorder_t *recorder);
 
 /* First trigger wins. This function performs only bounded scalar writes and is

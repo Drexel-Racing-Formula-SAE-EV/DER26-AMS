@@ -26,6 +26,17 @@
 #define CLI_RX_QUEUE_DEPTH 4u
 #define CLI_TX_QUEUE_BYTES 4096u
 
+enum
+{
+    CLI_RESULT_REFUSED=-10,
+    CLI_RESULT_BUSY=-11,
+    CLI_RESULT_BAD_ARGS=-12,
+    CLI_RESULT_NOT_FOUND=-13,
+    CLI_RESULT_UNAVAILABLE=-14,
+    CLI_RESULT_TRUNCATED=-15,
+    CLI_RESULT_HW_ERROR=-16,
+};
+
 
 static inline size_t cli_bounded_strlen(const char *s, size_t max_len)
 {
@@ -64,6 +75,8 @@ typedef struct {
     uint8_t tx_queue[CLI_TX_QUEUE_BYTES];
     volatile uint16_t tx_head, tx_tail, tx_used, tx_active_len;
     volatile uint32_t tx_start_tick, tx_bytes, tx_dropped, tx_errors, tx_aborts, tx_high_water;
+    volatile uint32_t tx_start_blocked_tick, tx_start_timeouts, tx_active_timeouts;
+    volatile bool tx_start_blocked;
     volatile bool tx_discard_pending;
     volatile bool rx_dma_recover_pending;
     volatile uint32_t rx_dma_events, rx_dma_overruns;
@@ -90,6 +103,7 @@ typedef struct {
     volatile uint32_t rx_rearm_fail_count;
     volatile uint32_t rx_busy_count;
     volatile uint32_t rx_drop_count;
+    volatile uint32_t transport_failures;
     volatile HAL_StatusTypeDef rx_last_status;
 } cli_device_t;
 
@@ -98,11 +112,15 @@ typedef struct {
 static inline bool cli_stop_line(const char *s)
 {
     while(*s==' ' || *s=='\t')s++;
-    if(strncmp(s,"state",5u)!=0)return false;
-    s+=5; if(*s!=' ' && *s!='\t')return false;
+    const char *verb;
+    size_t len;
+    if(strncmp(s,"state",5u)==0) {s+=5; verb="stop"; len=4u;}
+    else if(strncmp(s,"chargerpower",12u)==0) {s+=12; verb="off"; len=3u;}
+    else return false;
+    if(*s!=' ' && *s!='\t')return false;
     while(*s==' ' || *s=='\t')s++;
-    if(strncmp(s,"stop",4u)!=0)return false;
-    s+=4; while(*s==' ' || *s=='\t')s++;
+    if(strncmp(s,verb,len)!=0)return false;
+    s+=len; while(*s==' ' || *s=='\t')s++;
     return *s=='\0';
 }
 static inline void cli_rx_byte(cli_device_t *d, uint8_t c)
@@ -147,6 +165,7 @@ typedef struct {
 
 void cli_device_init(cli_device_t *dev, UART_HandleTypeDef *huart);
 HAL_StatusTypeDef cli_uart_start_rx(cli_device_t *dev);
+void cli_uart_rx_complete(cli_device_t *dev);
 HAL_StatusTypeDef cli_uart_service_rx(cli_device_t *dev);
 HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev);
 void cli_uart_note_error(cli_device_t *dev, uint32_t error_code);

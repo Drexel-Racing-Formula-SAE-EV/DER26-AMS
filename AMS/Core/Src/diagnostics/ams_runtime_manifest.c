@@ -228,15 +228,16 @@ void ams_runtime_identity_refresh(struct app_data_t *data,
         return;
     }
 
-    if(data->flight_recorder.header.boot_sequence != 0u)
+    ams_flight_recorder_t *recorder = ams_app_recorder(data);
+    if(recorder->header.boot_sequence != 0u)
     {
-        boot_sequence = data->flight_recorder.header.boot_sequence;
+        boot_sequence = recorder->header.boot_sequence;
     }
 
     /* Identity changes intentionally start a new evidence epoch. Mixing
      * samples created under different calibration/configuration identities
      * behind one recorder-header manifest CRC would be ambiguous. */
-    ams_flight_recorder_init(&data->flight_recorder,
+    ams_flight_recorder_init(recorder,
                              boot_sequence,
                              data->runtime_manifest.manifest_crc);
 #else

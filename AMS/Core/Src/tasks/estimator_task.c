@@ -125,6 +125,8 @@ static bool collect_group_voltage_source(
 
     float sum_v = 0.0f;
     uint16_t count = 0U;
+    const uint32_t scan_age_limit_ms =
+        measurement->voltage_complete_tick - measurement->acquisition_start_tick;
     for (uint16_t n = 0U; n < cfg->series_group_count; n++)
     {
         uint16_t group = (uint16_t)(cfg->first_series_group + n);
@@ -155,7 +157,9 @@ static bool collect_group_voltage_source(
             source_mv = measurement->cell_mv[seg][cell];
         }
 
-        if(!source_valid)
+        /* A cached cell can remain usable for reporting after a missed read.
+         * It cannot correct an EKF with current from this scan. */
+        if(!source_valid || (measurement->cell_age_ms[seg][cell] > scan_age_limit_ms))
         {
             continue;
         }
@@ -371,7 +375,8 @@ static bool estimator_dt_from_ticks(uint32_t newer_tick,
 
 static bool estimator_step_with_soh(ams_estimator_t *est,
                                     uint8_t instance_index,
-                                    float i_pack_A,
+                                    float interval_current_A,
+                                    float voltage_sample_current_A,
                                     float v_meas_V,
                                     float t_surf_C,
                                     float dt_s,
@@ -393,8 +398,8 @@ static bool estimator_step_with_soh(ams_estimator_t *est,
     ams_resistance_soh_t *soh = &est->resistance_soh[instance_index];
     uint32_t reject_flags = ams_resistance_soh_gate(
         inst,
-        i_pack_A,
-        epoch_coherent,
+        voltage_sample_current_A,
+        epoch_coherent && (inst->valid != 0u),
         balance_recovered,
         current_calibration_confident);
     const bool acquisition_pending = !ams_ekf_acquisition_complete(inst);
@@ -404,28 +409,20 @@ static bool estimator_step_with_soh(ams_estimator_t *est,
     }
     ams_ekf_r0_update_result_t r0_result =
         AMS_EKF_R0_UPDATE_NOT_REQUESTED;
-    bool step_ok;
-    if(acquisition_pending)
-    {
-        step_ok = ams_ekf_step_acquiring_gated(inst,
-                                               i_pack_A,
-                                               v_meas_V,
-                                               t_surf_C,
-                                               dt_s,
-                                               &r0_result);
-    }
-    else
-    {
-        step_ok = ams_ekf_step_gated(inst,
-                                     i_pack_A,
-                                     v_meas_V,
-                                     t_surf_C,
-                                     dt_s,
-                                     reject_flags == AMS_SOH_REJECT_NONE,
-                                     &r0_result);
-    }
+    bool step_ok = ams_ekf_step_aligned(inst,
+                                        interval_current_A,
+                                        voltage_sample_current_A,
+                                        v_meas_V,
+                                        t_surf_C,
+                                        dt_s,
+                                        reject_flags == AMS_SOH_REJECT_NONE,
+                                        acquisition_pending,
+                                        &r0_result);
+    /* A quiet endpoint alone does not establish a quiet interval. */
+    const float acquisition_current_A = fmaxf(fabsf(interval_current_A),
+                                               fabsf(voltage_sample_current_A));
     ams_ekf_acquisition_observe(inst,
-                                i_pack_A,
+                                acquisition_current_A,
                                 acquisition_current_uncertainty_A,
                                 v_meas_V,
                                 t_surf_C,
@@ -935,6 +932,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
                         &data->estimator,
                         i,
                         hil_measurement.i_pack_A,
+                        hil_measurement.i_pack_A,
                         hil_measurement.v_pack_V,
                         hil_measurement.t_surf_C,
                         dt_s,
@@ -1093,17 +1091,12 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
                                                      charge_delta_As);
     }
 
-    float i_pack_A = measurement.current.average_A;
-    if(passive_ring_current_fallback)
-    {
-        i_pack_A = 0.0f;
-    }
-    if((data->estimator.last_consumed_measurement_sequence != 0u) &&
-       dt_valid && isfinite(charge_delta_As) &&
-       !passive_ring_current_fallback)
-    {
-        i_pack_A = (float)(charge_delta_As / (double)dt_s);
-    }
+    const float interval_current_A = dt_valid ?
+        (float)(charge_delta_As / (double)dt_s) : 0.0f;
+    /* The current window is closed at voltage completion. latest_A is
+     * the most recent valid current sample available at that boundary. */
+    const float voltage_sample_current_A = passive_ring_current_fallback ?
+        0.0f : measurement.current.latest_A;
 
     /* Estimator continuity is segment-local for voltage/temperature. A bad
      * cell/temperature in one segment must not force healthy segment EKFs to
@@ -1115,7 +1108,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         (((measurement.validity_flags & AMS_MEAS_VALID_CURRENT) != 0u) ||
          passive_ring_current_fallback) &&
         ((measurement.validity_flags & AMS_MEAS_BALANCE_RECOVERED) != 0u) &&
-        dt_valid && charge_valid && isfinite(i_pack_A);
+        dt_valid && charge_valid && isfinite(interval_current_A);
     const bool balance_recovered =
         ((measurement.validity_flags & AMS_MEAS_BALANCE_RECOVERED) != 0u);
     const bool current_calibration_confident =
@@ -1180,12 +1173,14 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         }
 #endif
 
-        if(hardware_inputs_ready && voltage_ok && temp_ok)
+        if(hardware_inputs_ready && isfinite(voltage_sample_current_A) &&
+           voltage_ok && temp_ok)
         {
             (void)estimator_step_with_soh(
                 &data->estimator,
                 i,
-                i_pack_A,
+                interval_current_A,
+                voltage_sample_current_A,
                 v_meas_V,
                 t_surf_C,
                 dt_s,
@@ -1199,13 +1194,20 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         }
         else
         {
-            inst->valid = 0u;
-            inst->fault_flags = dt_valid ? AMS_EKF_FAULT_BAD_INPUT :
-                                           AMS_EKF_FAULT_EPOCH_TIMING;
+            if(hardware_inputs_ready)
+            {
+                (void)ams_ekf_predict_without_measurement(inst, interval_current_A, dt_s);
+            }
+            else
+            {
+                inst->valid = 0u;
+                inst->fault_flags = dt_valid ? AMS_EKF_FAULT_BAD_INPUT :
+                                               AMS_EKF_FAULT_EPOCH_TIMING;
+            }
             estimator_record_unusable_soh_epoch(
                 &data->estimator,
                 i,
-                i_pack_A,
+                voltage_sample_current_A,
                 measurement.sequence,
                 measurement.voltage_complete_tick,
                 balance_recovered,

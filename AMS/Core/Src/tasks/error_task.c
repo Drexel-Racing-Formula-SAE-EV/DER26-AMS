@@ -234,7 +234,13 @@ static bool error_task_operating_inputs_ready(const app_data_t *data,
     }
 
     return data->voltage_valid &&
+           data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
            !data->voltage_fault &&
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+           ((data->state != STATE_CHARGE) ||
+            (ams_charge_voltage_fresh(data, now) &&
+             ams_charge_current_fresh(data, now))) &&
+#endif
            ams_temperature_authority_fresh(data, now) &&
            !data->temp_fault &&
            data->current_valid &&
@@ -302,7 +308,13 @@ static bool error_task_bms_ready(const app_data_t *data, uint32_t now)
            error_task_current_policy_matches_state(data) &&
            error_task_operating_inputs_ready(data, now) &&
            ((data->state != STATE_CHARGE) ||
-            (!data->temp_charge_stop && !data->charge_voltage_stop)) &&
+            (!data->temp_charge_stop && !data->charge_voltage_stop
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+             && data->charge_open_wire_passed
+             && charger_rx_fresh(&data->board.charger, now)
+             && !charger_status_inhibit(&data->board.charger)
+#endif
+            )) &&
            !data->hard_fault;
 }
 
@@ -497,13 +509,13 @@ static void error_task_flight_capture(app_data_t *data, uint32_t now)
     if((fault_mask & AMS_FLIGHT_FAULT_HARD) != 0u)
     {
         (void)ams_flight_recorder_trigger(
-            &data->flight_recorder,
+            ams_app_recorder(data),
             (uint16_t)AMS_FLIGHT_EVENT_HARD_FAULT,
             (uint16_t)(fault_mask & UINT16_MAX),
             now);
     }
 
-    (void)ams_flight_recorder_push(&data->flight_recorder, &record);
+    (void)ams_flight_recorder_push(ams_app_recorder(data), &record);
 }
 #endif
 
@@ -569,6 +581,8 @@ void error_task_update(app_data_t *data, uint32_t now)
         data->board.cli.stop_ack_pending=true;
         data->board.cli.stop_count++;
         data->board.cli.stop_applied_tick=now;
+        data->charger_service_power_requested=false;
+        data->charger_service_power_expires_tick=0u;
         data->bms_output_inhibit=true;
         set_bms(false);
         (void)ams_state_transition_begin(data,STATE_START,

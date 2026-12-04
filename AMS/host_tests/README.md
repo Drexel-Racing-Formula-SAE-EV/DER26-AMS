@@ -4,7 +4,13 @@ Host-side verification for DER26 AMS production logic. The harness compiles sele
 
 It complements target testing; it does **not** validate physical SPI/isoSPI timing, real sensor scaling, STM32 scheduling/WCET, EMI, wiring, or vehicle safety.
 
-## Vehicle main-branch CI (v0.5.57-r1)
+## Active 60S r3 host gate
+
+From `AMS/host_tests`, run `make -j4 charge-only-ci` on a supported host toolchain. For focused bench work use `make cli-async-test flight-recorder-test bounded-io-gate`. See [current results](../validation/README.md) and the [quickstart](docs/QUICKSTART.md). These are host logic tests and require no CAN adapter.
+
+The full repository and vehicle targets may assume older configurations or tools missing from this source archive. The inherited `flight-recorder-decode-test` and `incident-pack-test` recipes reference Python tools absent from this ZIP.
+
+## Historical vehicle main-branch CI (v0.5.57-r1)
 
 For the dedicated 1 Mbps vehicle firmware package, use:
 

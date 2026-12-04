@@ -12,7 +12,9 @@ AMS = Path(__file__).resolve().parents[2]
 SOURCE = AMS / "Middlewares/Third_Party/FreeRTOS/Source"
 TASK_H = SOURCE / "include/task.h"
 
-EXPECTED_TREE_SHA256 = "4393c390c3939c1ce11c713c9b862ec1b27cd9a3448e73a7a48c9c11dbdc3824"
+# Pin the 30-file tree supplied in AMS60-r3.zip. See FREERTOS_PROVENANCE.md
+# for the archive hash and the older freeze pin.
+EXPECTED_TREE_SHA256 = "556a53865ac8766d4830f40d7a1fa1f056115b7208b45576ee54974a44110007"
 EXPECTED_TASK_H_VERSION = "V10.2.0"
 EXPECTED_BANNER_VERSION = "V10.2.1"
 

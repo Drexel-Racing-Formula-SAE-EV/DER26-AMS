@@ -346,7 +346,8 @@ void current_fault_update(current_fault_state_t *state,
             break;
 
         case CURRENT_FAULT_MODE_CHARGE:
-            eval = discharge_current ? eval_discharge(state->abs_current_a) : eval_charge(state->abs_current_a);
+            /* A standalone charger must obey the charge limits in either direction. */
+            eval = eval_charge(state->abs_current_a);
             break;
 
         case CURRENT_FAULT_MODE_DRIVE:

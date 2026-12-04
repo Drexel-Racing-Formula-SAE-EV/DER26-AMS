@@ -67,6 +67,25 @@ bool ams_flight_recorder_header_valid(
            (header->header_crc32 == ams_flight_recorder_header_crc32(header));
 }
 
+int ams_flight_recorder_previous_bank(const ams_flight_recorder_t banks[2],
+                                     uint32_t current_boot, bool warm_reset)
+{
+    if(banks == NULL || !warm_reset || current_boot == 0u)
+        return -1;
+
+    uint32_t previous_boot = current_boot == 1u ? UINT32_MAX : current_boot - 1u;
+    for(int i = 0; i < 2; ++i)
+    {
+        const ams_flight_recorder_header_t *header = &banks[i].header;
+        if(header->boot_sequence == previous_boot &&
+           header->write_index < AMS_FLIGHT_RECORDER_CAPACITY &&
+           header->valid_count <= AMS_FLIGHT_RECORDER_CAPACITY &&
+           ams_flight_recorder_header_valid(header))
+            return i;
+    }
+    return -1;
+}
+
 static void flight_header_commit(ams_flight_recorder_header_t *header)
 {
     if(header == NULL)

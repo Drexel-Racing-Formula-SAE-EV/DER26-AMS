@@ -3,6 +3,7 @@
 #include "diagnostics/ams_perf.h"
 #include "main.h"
 #include <string.h>
+#define DWT_UNLOCK_KEY 0xC5ACCE55u
 #ifndef AMS_HOST_TEST
 #define AMS_HOST_TEST 0
 #endif
@@ -46,6 +47,9 @@ void ams_perf_init(void)
     if(!initialized) {
 #if !AMS_HOST_TEST
         CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        /* The F767 locks application writes to DWT after reset. Enable the
+         * cycle clock before the profiler and SPI timing code share it. */
+        DWT->LAR = DWT_UNLOCK_KEY;
         DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 #endif
         last=CLOCK(); initialized=true;

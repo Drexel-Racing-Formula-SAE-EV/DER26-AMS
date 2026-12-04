@@ -1,5 +1,7 @@
 # New AMS: onboard ADBMS6822 bring-up
 
+> Historical v0.5.33/v0.5.41 procedures. Use the [current r3 profile 4 procedure](../README.md#profile-4-bench-bring-up) for the four-SMB project.
+
 General guide for AMS bundle v2.6.30; firmware/CLI v0.5.33, 2026-10-05.
 For the current one-SMB bench build v0.5.41, start with
 [`ONE_SMB_BENCH.md`](ONE_SMB_BENCH.md). Its periodic cell and temperature scans run.

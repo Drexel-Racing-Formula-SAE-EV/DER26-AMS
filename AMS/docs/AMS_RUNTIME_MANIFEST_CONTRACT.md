@@ -68,7 +68,7 @@ record in that evidence epoch.
 
 ## CLI evidence
 
-`version` prints compact runtime identity lines:
+`ver` prints compact runtime identity lines:
 
 ```text
 runtime manifest crc:........ source:........ cal:........ valid:1
@@ -78,6 +78,8 @@ runtime contracts thresholds:........ can:........ topo:........ cal_id:...
 
 The existing long-form build/model revision output remains available for human
 mapping and release records.
+
+The r3 bench CLI also prints boot sequence and uptime. Headless builds include the source input hash and build type. For a captured fault, keep the exact ELF with the recorded artifact hashes.
 
 ## Integrity
 

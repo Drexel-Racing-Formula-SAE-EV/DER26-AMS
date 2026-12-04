@@ -8,10 +8,20 @@ The current AMS tree contains inconsistent upstream version labels:
 The firmware does **not** rewrite those vendor files to make the labels agree.
 Doing that would manufacture provenance rather than establish it.
 
-For the current baseline, the exact bundled `Middlewares/Third_Party/FreeRTOS/Source`
+For this r3 baseline, the exact bundled `Middlewares/Third_Party/FreeRTOS/Source`
 tree is pinned by the repository gate to:
 
-`SHA-256 4393c390c3939c1ce11c713c9b862ec1b27cd9a3448e73a7a48c9c11dbdc3824`
+`SHA-256 556a53865ac8766d4830f40d7a1fa1f056115b7208b45576ee54974a44110007`
+
+The pin was calculated from the 30 source files in the supplied `AMS60-r3.zip`
+(`SHA-256 5b88b6d16b489d235586973047de68563079cc3b4eacea699413ebd60b6c0b91`).
+The working tree matched the archive file for file and byte for byte. The task
+header and banner version checks still apply. No vendor source was changed.
+
+The older freeze manifest retains its original pin,
+`4393c390c3939c1ce11c713c9b862ec1b27cd9a3448e73a7a48c9c11dbdc3824`.
+That freeze record describes a different tree and does not prove that the r3
+bundle is identical to it.
 
 The hash is computed over every file in that directory in sorted relative-path
 order, including each relative path and file bytes. Run:

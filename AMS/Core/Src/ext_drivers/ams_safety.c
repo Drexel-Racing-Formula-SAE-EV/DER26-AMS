@@ -14,7 +14,7 @@ extern app_data_t app;
 #define AMS_NOINIT
 #endif
 
-static ams_panic_record_t g_panic_record AMS_NOINIT;
+static ams_panic_record_t g_panic_record AMS_NOINIT __attribute__((aligned(32)));
 static ams_fault_log_t g_fault_log AMS_NOINIT;
 static uint32_t g_reset_flags;
 static bool g_watchdog_hw_started;
@@ -579,13 +579,21 @@ static void ams_fault_log_event_raw_tick(uint32_t tick,
     g_fault_log.next_sequence = ams_fault_log_next_sequence(sequence);
 }
 
-void ams_safety_panic(ams_panic_reason_t reason)
+static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
+                                   uint32_t exception_return)
 {
     ams_safety_force_bms_low();
     ams_panic_record_init_if_needed_raw();
 
     g_panic_active = true;
     g_panic_record.panic_reason = (uint32_t)reason;
+    g_panic_record.boot_sequence = g_fault_log.boot_sequence;
+    g_panic_record.exception_sp = (uint32_t)sp;
+    g_panic_record.exception_return = exception_return;
+    g_panic_record.stacked_lr = 0u;
+    g_panic_record.stacked_pc = 0u;
+    g_panic_record.stacked_xpsr = 0u;
+    g_panic_record.frame_valid = 0u;
 #if AMS_HOST_TEST
     g_panic_record.cfsr = g_host_cfsr;
     g_panic_record.hfsr = g_host_hfsr;
@@ -596,6 +604,32 @@ void ams_safety_panic(ams_panic_reason_t reason)
     g_panic_record.hfsr = SCB->HFSR;
     g_panic_record.mmfar = SCB->MMFAR;
     g_panic_record.bfar = SCB->BFAR;
+
+    extern uint8_t _ams_ram_start, _estack;
+    const uintptr_t low = (uintptr_t)&_ams_ram_start;
+    const uintptr_t high = (uintptr_t)&_estack;
+    /* ARMv7-M permits basic and FP-extended frames on MSP or PSP (handler
+     * mode uses MSP). The eight core words start at SP in either layout.
+     * Reject stacking/unstacking or lazy FP stacking error indications. */
+    const uint32_t stack_faults = SCB_CFSR_MUNSTKERR_Msk | SCB_CFSR_MSTKERR_Msk |
+        SCB_CFSR_MLSPERR_Msk | SCB_CFSR_UNSTKERR_Msk | SCB_CFSR_STKERR_Msk |
+        SCB_CFSR_LSPERR_Msk;
+    const uint32_t basic_return = exception_return | 0x10u;
+    const uintptr_t frame_bytes = (exception_return & 0x10u) ? 32u : 104u;
+    if((basic_return == 0xFFFFFFF1u || basic_return == 0xFFFFFFF9u ||
+        basic_return == 0xFFFFFFFDu) &&
+       (g_panic_record.cfsr & stack_faults) == 0u &&
+       (sp & 3u) == 0u && sp >= low && sp < high && frame_bytes <= high - sp)
+    {
+        const volatile uint32_t *frame = (const volatile uint32_t *)sp;
+        /* Keep raw xPSR even for an invalid-state UsageFault. The frame
+         * can be readable while the saved execution state is invalid. */
+        g_panic_record.stacked_lr = frame[5];
+        g_panic_record.stacked_pc = frame[6];
+        g_panic_record.stacked_xpsr = frame[7];
+        __DMB();
+        g_panic_record.frame_valid = 1u;
+    }
 #endif
     g_panic_record.reset_count++;
 
@@ -606,6 +640,23 @@ void ams_safety_panic(ams_panic_reason_t reason)
                                  (uint16_t)reason,
                                  g_panic_record.cfsr,
                                  g_panic_record.hfsr);
+}
+
+void ams_safety_panic(ams_panic_reason_t reason)
+{
+    ams_safety_record_panic(reason, 0u, 0u);
+}
+
+void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp,
+                               uint32_t exception_return)
+{
+    ams_safety_record_panic(reason, sp, exception_return);
+#if !AMS_HOST_TEST
+    if((SCB->CCR & SCB_CCR_DC_Msk) != 0u)
+        SCB_CleanDCache_by_Addr((uint32_t *)&g_panic_record,sizeof(g_panic_record));
+    __DSB();
+#endif
+    for(;;) {}
 }
 
 bool ams_safety_panic_active(void)

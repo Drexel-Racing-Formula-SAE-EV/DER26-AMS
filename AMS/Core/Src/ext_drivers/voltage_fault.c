@@ -6,8 +6,8 @@
  *
  * Threshold basis:
  * - Molicel P42A charge voltage limit: 4.20 V/cell.
- * - Pack topology: 75s total, 15s per segment.
- * - Charger target is expected around 312 V, or 4.16 V/cell.
+ * - Pack topology: 60s total, 15s per segment.
+ * - Charger target is expected around 249.6 V, or 4.16 V/cell.
  *
  * HARD thresholds drop BMS_OK and latch. WARN/CHARGE_STOP are observable
  * states but do not pretend to be a second shutdown path.
@@ -327,6 +327,19 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
         state->undervoltage_fault = true;
         set_latched(state, VOLTAGE_FAULT_REASON_UV_HARD);
         return;
+    }
+
+    /* A valid Status-D OV on a populated channel is a hard stop, even
+     * when the software voltage image disagrees. UV remains a warning. */
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
+    {
+        if(state->hardware_ov_mask[seg] != 0u)
+        {
+            state->overvoltage_fault = true;
+            state->charge_stop = true;
+            set_latched(state, VOLTAGE_FAULT_REASON_OV_HARD);
+            return;
+        }
     }
 
     if(acc->max_voltage_mv >= CELL_CHARGE_STOP_MV)

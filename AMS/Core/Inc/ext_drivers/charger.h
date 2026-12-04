@@ -18,9 +18,15 @@
 
 #define CCS_CANBUS_ID      0x1806E5F4
 #define CHARGER_RX_ID      0x18FF50E5u
-/* Correct target for 75 physical cells; NOT a permission to charge. */
-#define CHARGE_MAX_VOLTAGE 312.0f
-#define CHARGE_MAX_CURRENT 10.0f
+/* 4.160 V/group, exact decivolt wire encoding. */
+#include "ams_pack_config.h"
+#define CHARGE_MAX_VOLTAGE_DECIV (AMS_PACK_SERIES_CELLS * 4160u / 100u)
+#define CHARGE_MAX_CURRENT_DECIA 100u
+#define CHARGE_MAX_VOLTAGE ((float)CHARGE_MAX_VOLTAGE_DECIV / 10.0f)
+#define CHARGE_MAX_CURRENT ((float)CHARGE_MAX_CURRENT_DECIA / 10.0f)
+#if CHARGE_MAX_VOLTAGE_DECIV != 2496u
+#error "Incorrect 60S charger target"
+#endif
 #define CHARGER_COMMAND_PERIOD_MS 1000u
 #define CHARGER_RX_TIMEOUT_MS     5000u
 #define CHARGER_SERVICE_POWER_TIMEOUT_MS 60000u
@@ -61,8 +67,9 @@ typedef struct {
     bool hardware_fail;
     bool overtemp_fail;
     bool input_volt_fail;
-    bool voltage_sense_fail;
-    bool communication_fail;
+    bool voltage_sense_fail; /* bit 3: starting/battery-detection inhibit; legacy name */
+    bool remote_communication_fail; /* bit 4: charger reports command timeout */
+    bool communication_fail; /* local receive timeout */
     /* CAN TX completion runs in ISR context. These scalar status/identity
      * fields are therefore explicitly volatile for ISR/task visibility.
      * Compound shutdown-request invariants are protected by the task critical
@@ -82,6 +89,21 @@ typedef struct {
     volatile uint32_t shutdown_tx_count;
     uint32_t shutdown_tx_fail_count;
 } charger_t;
+
+/* Until the installed charger's startup sequencing is verified, keep bit 3
+ * as an inhibit. BMS_OK is not proof of closed contactors. */
+static inline bool charger_status_inhibit(const charger_t *ccs)
+{
+    return ccs->hardware_fail || ccs->overtemp_fail || ccs->input_volt_fail ||
+           ccs->voltage_sense_fail || ccs->remote_communication_fail ||
+           ccs->communication_fail || ccs->tx_fail;
+}
+
+static inline bool charger_rx_fresh(const charger_t *ccs, uint32_t now)
+{
+    return ccs->last_rx_tick != 0u &&
+           (uint32_t)(now - ccs->last_rx_tick) <= CHARGER_RX_TIMEOUT_MS;
+}
 
 void charger_init(charger_t *dev, canbus_device_t *canbus);
 
