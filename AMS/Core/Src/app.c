@@ -415,6 +415,11 @@ void adbms_spi_lock(void)
 	(void)adbms_spi_acquire(AMS_ADBMS_MUTEX_TIMEOUT_TICKS, false);
 }
 
+bool adbms_spi_service_try_lock(uint32_t timeout_ms)
+{
+	return adbms_spi_acquire(pdMS_TO_TICKS(timeout_ms), true);
+}
+
 bool adbms_spi_cli_try_lock(void)
 {
 	/* A service request may arrive during a long, safety-owned scan. Report

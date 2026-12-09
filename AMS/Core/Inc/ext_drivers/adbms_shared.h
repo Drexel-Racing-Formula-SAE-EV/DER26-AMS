@@ -9,6 +9,7 @@
 #ifndef INC_EXT_DRIVERS_ADBMS_SHARED_H_
 #define INC_EXT_DRIVERS_ADBMS_SHARED_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define VR_SIZE 12              /*!< Bms ic number of Voltage Resister  */
@@ -68,6 +69,7 @@ uint16_t pec10_calc(uint8_t rx_cmd, int len, uint8_t *data);
 uint16_t pec10_calc_int(uint16_t remainder, uint8_t bit);
 uint16_t pec10_calc_modular(uint8_t * data, uint8_t PEC_Format);
 void adbms_spi_lock(void);
+bool adbms_spi_service_try_lock(uint32_t timeout_ms);
 void adbms_spi_unlock(void);
 
 /*!

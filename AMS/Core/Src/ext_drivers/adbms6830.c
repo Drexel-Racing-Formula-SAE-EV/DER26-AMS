@@ -359,6 +359,11 @@ static uint32_t adbms6830_runtime_time_us(const adbms6830_driver_t *dev)
     return HAL_GetTick() * 1000u;
 }
 
+static uint32_t adbms6830_spi_time_us(const void *context)
+{
+    return adbms6830_runtime_time_us(context);
+}
+
 static void adbms6830_link_forget(adbms6830_driver_t *dev)
 {
     dev->diagnostic_integrity_epoch++;
@@ -5050,6 +5055,8 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
     uint32_t minimum_bits;
     uint32_t spins = 0u;
     uint32_t spin_budget;
+    bool saw_busy = false;
+    bool ready_in_time = false;
     HAL_StatusTypeDef status;
 
     if(elapsed_us != NULL)
@@ -5071,7 +5078,7 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
 
     if(!adbms6830_topology_valid(dev) || (poll_cmd == NULL) ||
        (dev->htim == NULL) || (dev->htim->Instance == NULL) ||
-       (timeout_us == 0u))
+       (timeout_us == 0u) || (timeout_us > ADBMS6830_CONVERSION_POLL_TIMEOUT_US))
     {
         return HAL_ERROR;
     }
@@ -5090,9 +5097,24 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
     spin_budget = ADBMS6830_POLL_SPIN_MARGIN +
                   (timeout_us * ADBMS6830_DELAY_SPINS_PER_US);
 
-    adbms_spi_lock();
+    uint32_t command_timeout_ms = ams_spi6_frame_timeout_ms(dev->hspi, sizeof(cmd_frame));
+    uint32_t sample_timeout_ms = ams_spi6_frame_timeout_ms(dev->hspi, 1u);
+    /* Reserve one HAL tick for timeout granularity and CS cleanup. The
+     * conversion window itself remains measured from the end of the command. */
+    const ams_spi_deadline_t deadline = {
+        .now_us = adbms6830_spi_time_us, .context = dev,
+        .start_us = adbms6830_runtime_time_us(dev),
+        .budget_us = timeout_us + (command_timeout_ms + sample_timeout_ms + 1u) * 1000u,
+        .cleanup_reserve_us = 1000u
+    };
     ams_spi6_board_port_t port = adbms6830_spi_port(dev, true);
-    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    ams_spi_session_t bus = {
+        .ops = ams_spi6_board_operations(), .context = &port, .deadline = &deadline
+    };
+    uint32_t lock_budget_ms = ams_spi_session_budget_ms(&bus, UINT32_MAX);
+    /* Keep one millisecond available to start the command after admission. */
+    if(lock_budget_ms == 0u || !adbms_spi_service_try_lock(lock_budget_ms - 1u))
+        return HAL_TIMEOUT;
     ams_spi_status_t begin = ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true);
     if(begin != AMS_SPI_OK)
     {
@@ -5100,39 +5122,31 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
         return ams_spi6_to_hal(begin);
     }
     status = ams_spi6_to_hal(ams_spi_session_transfer(&bus, cmd_frame, NULL,
-                             sizeof(cmd_frame), ams_spi6_frame_timeout_ms(dev->hspi, sizeof(cmd_frame))));
+                             sizeof(cmd_frame), command_timeout_ms));
+    if(bus.result.wire == AMS_SPI_WIRE_COMPLETE) adbms6830_note_counter_increment(dev);
     if(status == HAL_OK)
     {
-        adbms6830_note_counter_increment(dev);
+        uint32_t poll_start_us = adbms6830_runtime_time_us(dev);
         __HAL_TIM_SET_COUNTER(dev->htim, 0u);
 
-        while(__HAL_TIM_GET_COUNTER(dev->htim) < timeout_us)
+        while(__HAL_TIM_GET_COUNTER(dev->htim) < timeout_us &&
+              adbms6830_runtime_time_us(dev) - poll_start_us < timeout_us)
         {
             status = ams_spi6_to_hal(ams_spi_session_transfer(&bus, &tx, &rx, 1u,
-                                      ams_spi6_frame_timeout_ms(dev->hspi, 1u)));
-            if(status != HAL_OK)
-            {
-                break;
-            }
+                                      sample_timeout_ms));
+            if(status != HAL_OK) break;
 
             bytes++;
+            if(__HAL_TIM_GET_COUNTER(dev->htim) >= timeout_us ||
+               adbms6830_runtime_time_us(dev) - poll_start_us >= timeout_us)
+                break;
             if((bytes * 8u) >= minimum_bits)
             {
                 bool ready = (rx & 0x01u) != 0u;
-
-                if(!ready)
+                if(!ready) saw_busy = true;
+                else if(saw_busy)
                 {
-                    if(observed_busy != NULL)
-                    {
-                        *observed_busy = true;
-                    }
-                }
-                else if((observed_busy != NULL) && *observed_busy)
-                {
-                    if(complete != NULL)
-                    {
-                        *complete = true;
-                    }
+                    ready_in_time = true;
                     break;
                 }
             }
@@ -5144,14 +5158,13 @@ static HAL_StatusTypeDef adbms6830_poll_conversion_checked(
             }
         }
 
-        if((status == HAL_OK) && (complete != NULL) && !(*complete))
-        {
-            status = HAL_TIMEOUT;
-        }
+        if(status == HAL_OK && !ready_in_time) status = HAL_TIMEOUT;
     }
     status = ams_spi6_to_hal(ams_spi_session_end(&bus, ams_spi6_from_hal(status)));
     adbms_spi_unlock();
 
+    if(observed_busy != NULL) *observed_busy = saw_busy;
+    if(complete != NULL) *complete = status == HAL_OK && ready_in_time;
     if(elapsed_us != NULL)
     {
         *elapsed_us = __HAL_TIM_GET_COUNTER(dev->htim);

@@ -2035,6 +2035,16 @@ static void canbus_process_rx_frame(canbus_device_t *dev,
     flags = frame->data[4];
 
     taskENTER_CRITICAL();
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    /* A status already queued when CHARGE was entered cannot satisfy the
+     * first-status interlock. Same-tick ordering is unknown at this resolution. */
+    if(data->state == STATE_CHARGE && ccs->last_rx_tick == 0u &&
+       (int32_t)(frame->tick - data->state_transition_last_tick) <= 0)
+    {
+        taskEXIT_CRITICAL();
+        return;
+    }
+#endif
     ccs->read_voltage = (float)v_raw * 0.1f;
     ccs->read_current = (float)i_raw * 0.1f;
     ccs->flags = flags;

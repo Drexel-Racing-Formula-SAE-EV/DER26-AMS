@@ -11,9 +11,19 @@ typedef struct {
     ams_spi_status_t close_status;
     ams_spi_result_t step;
     ams_spi_status_t close_cause;
+    uint32_t now_us;
+    uint32_t step_us;
+    uint32_t cleanup_us;
+    uint32_t timeout_ms;
     bool selected;
     bool own_cs;
 } fake_bus_t;
+
+static uint32_t now_us(const void *context)
+{
+    const fake_bus_t *bus = context;
+    return bus->now_us;
+}
 
 static void record(fake_bus_t *bus, char event)
 {
@@ -44,7 +54,9 @@ static ams_spi_result_t transfer(void *context, uint8_t *tx, uint8_t *rx,
 {
     fake_bus_t *bus = context;
     assert(bus->selected == bus->own_cs);
-    assert(length != 0u && timeout_ms == 3u);
+    assert(length != 0u && timeout_ms != 0u);
+    bus->timeout_ms = timeout_ms;
+    bus->now_us += bus->step_us;
     record(bus, rx ? 'R' : 'W');
     if(rx != NULL && bus->step.status == AMS_SPI_OK) rx[0] = tx[0];
     return bus->step;
@@ -56,6 +68,7 @@ static ams_spi_status_t close_bus(void *context, ams_spi_status_t cause)
     assert(!bus->selected);
     record(bus, 'E');
     bus->close_cause = cause;
+    bus->now_us += bus->cleanup_us;
     return bus->close_status;
 }
 
@@ -119,6 +132,31 @@ int main(void)
     assert(ams_spi_session_end(&bus, AMS_SPI_OK) == AMS_SPI_QUARANTINED);
     assert(bus.result.wire == AMS_SPI_WIRE_NONE && strcmp(fake.events, "NE") == 0);
 
-    puts("PASS portable SPI session ownership, held CS, wake edges, fault cutoff and cleanup");
+    ams_spi_deadline_t deadline = {
+        .now_us = now_us, .context = &fake, .start_us = UINT32_MAX - 500u,
+        .budget_us = 4000u, .cleanup_reserve_us = 1000u
+    };
+    bus.deadline = &deadline;
+    fake = (fake_bus_t){
+        .now_us = deadline.start_us + 500u, .step_us = 1200u,
+        .step = {AMS_SPI_OK, AMS_SPI_WIRE_COMPLETE}
+    };
+    assert(ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true) == AMS_SPI_OK);
+    assert(ams_spi_session_transfer(&bus, tx, NULL, 1u, 3u) == AMS_SPI_OK);
+    assert(fake.timeout_ms == 2u);
+    assert(ams_spi_session_transfer(&bus, tx, rx, 1u, 3u) == AMS_SPI_OK);
+    assert(fake.timeout_ms == 1u);
+    assert(ams_spi_session_transfer(&bus, tx, rx, 1u, 3u) == AMS_SPI_TIMEOUT);
+    assert(ams_spi_session_end(&bus, AMS_SPI_OK) == AMS_SPI_TIMEOUT);
+    assert(bus.result.wire == AMS_SPI_WIRE_COMPLETE && strcmp(fake.events, "N+WR-E") == 0);
+    assert(ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true) == AMS_SPI_TIMEOUT);
+
+    fake = (fake_bus_t){.now_us = deadline.start_us, .cleanup_us = 4000u};
+    assert(ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true) == AMS_SPI_OK);
+    assert(ams_spi_session_set_cs(&bus, true) == AMS_SPI_OK);
+    assert(ams_spi_session_end(&bus, AMS_SPI_OK) == AMS_SPI_TIMEOUT);
+    assert(bus.cleanup == AMS_SPI_TIMEOUT && strcmp(fake.events, "N+-E") == 0);
+
+    puts("PASS portable SPI session ownership, deadlines, held CS, fault cutoff and cleanup");
     return 0;
 }

@@ -7965,7 +7965,6 @@ int set_state(int argc, char *argv[])
             return 1;
         }
 
-        uint32_t transition_tick = osKernelGetTickCount();
         ams_state_transition_result_t transition_result;
 
         /* Publish the new policy and the in-progress gate atomically with the
@@ -7973,6 +7972,7 @@ int set_state(int argc, char *argv[])
          * cleanup, so the higher-priority supervisor cannot reassert BMS_OK
          * while bleed outputs are still being cleared. */
         taskENTER_CRITICAL();
+        uint32_t transition_tick = osKernelGetTickCount();
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
         data->charger_service_power_requested = false;
         data->charger_service_power_expires_tick = 0u;
@@ -7997,7 +7997,7 @@ int set_state(int argc, char *argv[])
             AMS_STATE_TRANSITION_SERVICE_COMMAND,
             transition_tick);
 
-        if((transition_result != AMS_STATE_TRANSITION_REJECTED) &&
+        if((transition_result == AMS_STATE_TRANSITION_APPLIED) &&
            (requested_state == STATE_CHARGE))
         {
             /* A CLI state change must not fabricate charger freshness.  Force

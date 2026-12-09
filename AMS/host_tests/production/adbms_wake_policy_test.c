@@ -51,11 +51,15 @@ static void timer_set(TIM_HandleTypeDef *h, uint32_t v){timer_base=(uint32_t)sim
 #define __HAL_TIM_GET_COUNTER(h) timer_read(h)
 #define __HAL_TIM_SET_COUNTER(h,v) timer_set(h,v)
 static unsigned test_lock_depth;
+static uint32_t test_lock_delay_us;
+static uint32_t test_lock_budget_ms;
 static bool poison_on_unlock;
 static bool poison_tx_on_acquire;
 static void test_spi_lock(void);
+static bool test_spi_service_try_lock(uint32_t timeout_ms);
 static void test_spi_unlock(void);
 #define adbms_spi_lock test_spi_lock
+#define adbms_spi_service_try_lock test_spi_service_try_lock
 #define adbms_spi_unlock test_spi_unlock
 /* Include the real source so static helpers are tested without exported APIs. */
 #include "Core/Src/ext_drivers/adbms6830.c"
@@ -66,6 +70,19 @@ static void test_spi_lock(void) {
     if(poison_tx_on_acquire && test_lock_depth==0u)
         memset(write_buf,0xcd,sizeof(write_buf));
     test_lock_depth++;
+}
+static bool test_spi_service_try_lock(uint32_t timeout_ms)
+{
+    test_lock_budget_ms = timeout_ms;
+    uint32_t wait_us = timeout_ms * 1000u;
+    if(test_lock_delay_us > wait_us)
+    {
+        sim_us += wait_us;
+        return false;
+    }
+    sim_us += test_lock_delay_us;
+    test_spi_lock();
+    return true;
 }
 static void test_spi_unlock(void) {
     CHECK(test_lock_depth > 0);
@@ -277,6 +294,18 @@ int main(void)
                                             &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
     CHECK(observed_busy && !complete && edge_count == initial_edges + 2u);
     CHECK(last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
+    /* This byte straddles the conversion window at /256 and reads ready. */
+    held_poll_ready_us = sim_us + 181u;
+    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 100u, &elapsed_us,
+                                            &clock_bytes, NULL, &complete) == HAL_TIMEOUT);
+    CHECK(!complete && last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
+    initial_edges = edge_count;
+    test_lock_delay_us = 8000u;
+    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 400u, &elapsed_us,
+                                            &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
+    test_lock_delay_us = 0u;
+    CHECK(test_lock_budget_ms == 5u && edge_count == initial_edges &&
+          clock_bytes == 0u && test_lock_depth == 0u);
     held_poll_ready_us = 0u;
     puts("PASS held-CS conversion poll edges, completion and timeout cleanup");
     /* No startup delay is skipped without a whole-chain REFON reply. */

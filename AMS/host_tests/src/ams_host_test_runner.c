@@ -12870,6 +12870,20 @@ static void test_charge_review_project(void)
     CHECK(set_state(2,(char *[]) {"state","charge"})==0);
     CHECK(app.state==STATE_CHARGE && app.charge_open_wire_passed);
     CHECK(app.board.charger.last_rx_tick==0u && app.board.charger.communication_fail);
+    canbus_rx_frame_t status_frame = {
+        .id = CHARGER_RX_ID, .ide = CAN_ID_EXT, .rtr = CAN_RTR_DATA, .dlc = 8u
+    };
+    status_frame.tick = app.state_transition_last_tick - 1u;
+    canbus_process_rx_frame(&app.board.canbus, &app, &status_frame);
+    CHECK(!charger_rx_fresh(&app.board.charger, fake_tick));
+    status_frame.tick = app.state_transition_last_tick;
+    canbus_process_rx_frame(&app.board.canbus, &app, &status_frame);
+    CHECK(!charger_rx_fresh(&app.board.charger, fake_tick));
+    status_frame.tick = ++fake_tick;
+    canbus_process_rx_frame(&app.board.canbus, &app, &status_frame);
+    CHECK(charger_rx_fresh(&app.board.charger, fake_tick));
+    CHECK(set_state(2,(char *[]) {"state","charge"})==0);
+    CHECK(charger_rx_fresh(&app.board.charger, fake_tick));
     CHECK(set_state(2,(char *[]) {"state","stop"})==0);
     CHECK(!app.charge_open_wire_passed);
     CHECK(set_state(2,(char *[]) {"state","charge"})==CLI_RESULT_REFUSED);
