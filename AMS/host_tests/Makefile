@@ -986,5 +986,5 @@ thermal-integration-test: | make-build-dir
 vehicle-ci: thermal-integration-test
 
 .PHONY: charge-only-ci
-charge-only-ci: charger-only-test charge-review-test spi6-transport-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
+charge-only-ci: charger-only-test charge-review-test ssa-diagnostics-test spi6-transport-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
 	measurement-integrity-test testday-lock-test can-tx-regression-test runtime-manifest-test cli-async-test

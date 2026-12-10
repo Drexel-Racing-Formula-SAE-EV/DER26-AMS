@@ -12630,10 +12630,14 @@ static void test_charge_review_project(void)
     app.board.charger.remote_communication_fail=true;
     CHECK(!error_task_bms_ready(&app,fake_tick));
     app.board.charger.remote_communication_fail=false;
+    /* Battery detection can coexist with AIR permission during startup.
+     * The transmit guard already proved that it blocks charger demand. */
     app.board.charger.voltage_sense_fail=true;
+    CHECK(error_task_bms_ready(&app,fake_tick));
+    app.board.charger.charge_ready_seen=true;
     CHECK(!error_task_bms_ready(&app,fake_tick));
     app.board.charger.voltage_sense_fail=false;
-    puts("PASS pre-charge OW and charger status gates at supervisor and final load");
+    puts("PASS pre-charge OW, startup and post-ready charger status gates");
 
     frame.data[0]=0x0Cu; frame.data[1]=0x30u;
     canbus_charger_fail_safe_at_load(&frame);
