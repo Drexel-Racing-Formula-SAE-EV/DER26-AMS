@@ -225,40 +225,39 @@ static bool error_task_can_startup_ready(const app_data_t *data)
            !data->can_busoff_hard_fault_latched;
 }
 
+static uint32_t error_task_operating_blockers(const app_data_t *data,
+                                             uint32_t now)
+{
+    uint32_t mask = 0u;
+    if(!data->voltage_valid || data->voltage_fault ||
+       data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS)
+        mask |= AMS_BMS_BLOCK_VOLTAGE;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(data->state == STATE_CHARGE)
+    {
+        if(!ams_charge_voltage_fresh(data, now)) mask |= AMS_BMS_BLOCK_VOLTAGE_FRESH;
+        if(!ams_charge_current_fresh(data, now)) mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
+    }
+#endif
+    if(!ams_temperature_authority_fresh(data, now) || data->temp_fault) mask |= AMS_BMS_BLOCK_TEMP;
+    if(!data->current_valid || data->current_fault) mask |= AMS_BMS_BLOCK_CURRENT;
+    if(data->adbms_diag_fault) mask |= AMS_BMS_BLOCK_ADBMS;
+    /* MUTE is transient. When balancing is inactive, require durable DCC/PWM zero. */
+    if(!data->adbms_balance_active && !data->adbms_balance_durable_zero_verified)
+        mask |= AMS_BMS_BLOCK_BALANCE;
+    if(data->task_heartbeat_fault) mask |= AMS_BMS_BLOCK_HEARTBEAT;
+    if(data->fuse_fault) mask |= AMS_BMS_BLOCK_FUSE;
+    if(data->charger_fault) mask |= AMS_BMS_BLOCK_CHARGER;
+    if(!error_task_air_feedback_ready(data, now)) mask |= AMS_BMS_BLOCK_AIR_FEEDBACK;
+    if(!data->imd_valid || !data->imd_ok || data->imd_fault) mask |= AMS_BMS_BLOCK_IMD;
+    if(data->hard_fault) mask |= AMS_BMS_BLOCK_HARD_FAULT;
+    return mask;
+}
+
 static bool error_task_operating_inputs_ready(const app_data_t *data,
                                               uint32_t now)
 {
-    if(data == NULL)
-    {
-        return false;
-    }
-
-    return data->voltage_valid &&
-           data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
-           !data->voltage_fault &&
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-           ((data->state != STATE_CHARGE) ||
-            (ams_charge_voltage_fresh(data, now) &&
-             ams_charge_current_fresh(data, now))) &&
-#endif
-           ams_temperature_authority_fresh(data, now) &&
-           !data->temp_fault &&
-           data->current_valid &&
-           !data->current_fault &&
-           !data->adbms_diag_fault &&
-           /* MUTE is the fast kill, but watchdog behavior makes it transient.
-            * Whenever balancing is not actively and successfully applied,
-            * BMS_OK requires verified persistent DCC/PWM zero state. */
-           (data->adbms_balance_active ||
-            data->adbms_balance_durable_zero_verified) &&
-           !data->task_heartbeat_fault &&
-           !data->fuse_fault &&
-           !data->charger_fault &&
-           error_task_air_feedback_ready(data, now) &&
-           data->imd_valid &&
-           data->imd_ok &&
-           !data->imd_fault &&
-           !data->hard_fault;
+    return data != NULL && error_task_operating_blockers(data, now) == 0u;
 }
 
 static bool error_task_current_policy_matches_state(const app_data_t *data)
@@ -284,38 +283,39 @@ static bool error_task_current_policy_matches_state(const app_data_t *data)
     }
 }
 
-static bool error_task_bms_ready(const app_data_t *data, uint32_t now)
+static bool error_task_bms_ready(app_data_t *data, uint32_t now)
 {
     if(data == NULL)
     {
         return false;
     }
 
+    uint32_t mask = error_task_operating_blockers(data, now);
 #if AMS_ENABLE_IWDG
     /* A compile-enabled hardware watchdog is part of the safety architecture,
      * not an optional diagnostic.  If its irreversible start handshake did
      * not complete, keep BMS_OK low. */
-    if(!ams_safety_watchdog_hw_started())
-    {
-        return false;
-    }
+    if(!ams_safety_watchdog_hw_started()) mask |= AMS_BMS_BLOCK_WATCHDOG;
 #endif
 
     /* Caller holds the short safety critical section. */
-    return ams_state_allows_bms_ok(data->state) &&
-           !data->state_transition_in_progress &&
-           !data->can_authority_refresh_pending &&
-           error_task_current_policy_matches_state(data) &&
-           error_task_operating_inputs_ready(data, now) &&
-           ((data->state != STATE_CHARGE) ||
-            (!data->temp_charge_stop && !data->charge_voltage_stop
+    if(!ams_state_allows_bms_ok(data->state)) mask |= AMS_BMS_BLOCK_MODE;
+    if(data->state_transition_in_progress) mask |= AMS_BMS_BLOCK_TRANSITION;
+    if(data->can_authority_refresh_pending) mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
+    if(!error_task_current_policy_matches_state(data)) mask |= AMS_BMS_BLOCK_CURRENT_POLICY;
+    if(data->state == STATE_CHARGE)
+    {
+        if(data->temp_charge_stop) mask |= AMS_BMS_BLOCK_TEMP_STOP;
+        if(data->charge_voltage_stop) mask |= AMS_BMS_BLOCK_VOLTAGE_STOP;
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-             && data->charge_open_wire_passed
-             && charger_rx_fresh(&data->board.charger, now)
-             && !charger_status_inhibit(&data->board.charger)
+        if(!AMS_CHARGE_OWC_OK(data)) mask |= AMS_BMS_BLOCK_CHARGE_DIAG;
+        if(charger_charge_air_inhibit(&data->board.charger, now)) mask |= AMS_BMS_BLOCK_CHARGER;
 #endif
-            )) &&
-           !data->hard_fault;
+    }
+    data->bms_supervisor_tick = now;
+    data->bms_supervisor_blockers = mask;
+    data->bms_supervisor_sampled = true;
+    return mask == 0u;
 }
 
 #if AMS_ENABLE_FLIGHT_RECORDER
@@ -544,6 +544,8 @@ void error_task_update(app_data_t *data, uint32_t now)
 {
     bool startup_transitioned = false;
     bool log_state_transition = false;
+    bool log_stop = false;
+    uint32_t stop_count = 0u;
     state_t transition_from = STATE_NULL;
     state_t transition_to = STATE_NULL;
     ams_state_transition_reason_t transition_reason = AMS_STATE_TRANSITION_BOOT;
@@ -580,6 +582,8 @@ void error_task_update(app_data_t *data, uint32_t now)
         data->board.cli.stop_requested=false;
         data->board.cli.stop_ack_pending=true;
         data->board.cli.stop_count++;
+        log_stop = true;
+        stop_count = data->board.cli.stop_count;
         data->board.cli.stop_applied_tick=now;
         data->charger_service_power_requested=false;
         data->charger_service_power_expires_tick=0u;
@@ -669,11 +673,26 @@ void error_task_update(app_data_t *data, uint32_t now)
     /* This task is the sole normal owner allowed to assert BMS_OK.
      * Measurement/communication tasks may still force the output low for
      * immediate response, but they cannot reassert it. */
-    data->bms_supervisor_ready = !startup_transitioned &&
-        error_task_bms_ready(data, now);
+    const bool was_high = data->bms_state;
+    const bool inputs_ready = error_task_bms_ready(data, now);
+    if(startup_transitioned) data->bms_supervisor_blockers |= AMS_BMS_BLOCK_TRANSITION;
+    data->bms_supervisor_ready = !startup_transitioned && inputs_ready;
     set_bms(data->bms_supervisor_ready);
 
+    const bool supervisor_drop = was_high && !data->bms_supervisor_ready;
+    const uint32_t blockers = data->bms_supervisor_blockers;
+    const bool can_drop = data->bms_can_drop_pending;
+    const uint32_t can_drop_tick = data->bms_can_drop_tick;
+    const uint16_t can_drop_reason = data->bms_can_drop_reason;
+    data->bms_can_drop_pending = false;
     taskEXIT_CRITICAL();
+
+    if(can_drop)
+        ams_fault_log_event_at(can_drop_tick, AMS_FAULT_LOG_BMS_CAN_ISR_DROP, can_drop_reason, 0u, 0u);
+    if(log_stop)
+        ams_fault_log_event(AMS_FAULT_LOG_BMS_STOP, 0u, stop_count, 0u);
+    if(supervisor_drop)
+        ams_fault_log_event(AMS_FAULT_LOG_BMS_SUPERVISOR_DROP, 0u, blockers, 0u);
 
     if(log_state_transition)
     {

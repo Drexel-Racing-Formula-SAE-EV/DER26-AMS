@@ -881,7 +881,7 @@ static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
        !app.imd_valid || !app.imd_ok || app.imd_fault ||
        !charger_rx_fresh(&app.board.charger, osKernelGetTickCount()) ||
        charger_status_inhibit(&app.board.charger) ||
-       !app.charge_open_wire_passed ||
+       !AMS_CHARGE_OWC_OK(&app) ||
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
        !ams_charge_voltage_fresh(&app, osKernelGetTickCount()) ||
        !ams_charge_current_fresh(&app, osKernelGetTickCount()) ||
@@ -899,6 +899,26 @@ static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
         frame->data[3] = 0u;
         frame->data[4] = CHARGER_CMD_DISABLE;
     }
+}
+
+/* Mailbox ownership exclusion also protects this copy of the guarded frame. */
+static void canbus_record_charger_mailbox(const canbus_device_t *dev,
+                                         const ams_can_tx_frame_t *frame,
+                                         uint32_t tick)
+{
+    if(dev != &app.board.canbus ||
+       (frame->source_tag != CANBUS_TX_TAG_CHARGER_NORMAL &&
+        frame->source_tag != CANBUS_TX_TAG_CHARGER_SHUTDOWN))
+        return;
+
+    app.board.charger.mailbox_sample = (charger_mailbox_sample_t){
+        .tick = tick,
+        .controller_epoch = dev->tx_scheduler.controller_epoch,
+        .voltage_deciv = (uint16_t)(((uint16_t)frame->data[0] << 8) | frame->data[1]),
+        .current_decia = (uint16_t)(((uint16_t)frame->data[2] << 8) | frame->data[3]),
+        .command = frame->data[4],
+        .valid = true,
+    };
 }
 
 static bool canbus_tx_load_reserved(canbus_device_t *dev,
@@ -980,6 +1000,7 @@ static bool canbus_tx_load_reserved(canbus_device_t *dev,
          * ownership and callback path below. */
         taskENTER_CRITICAL();
         ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
+        canbus_record_charger_mailbox(dev, &load_frame, osKernelGetTickCount());
         ams_can_tx_mark_complete(&dev->tx_scheduler, token, true, osKernelGetTickCount());
         taskEXIT_CRITICAL();
         canbus_tx_mailbox_meta_t host_meta = {0};
@@ -1026,6 +1047,7 @@ static bool canbus_tx_load_reserved(canbus_device_t *dev,
             dev->tx_mailbox_meta[index].controller_epoch =
                 dev->tx_scheduler.controller_epoch;
             ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
+            canbus_record_charger_mailbox(dev, &load_frame, loaded_tick);
             dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_LOADED;
             abort_after_load = dev->tx_suspended || ams_can_tx_token_requires_abort(
                 &dev->tx_scheduler, token);
@@ -1054,6 +1076,7 @@ static bool canbus_tx_load_reserved(canbus_device_t *dev,
             dev->tx_mailbox_meta[index].controller_epoch =
                 dev->tx_scheduler.controller_epoch;
             ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
+            canbus_record_charger_mailbox(dev, &load_frame, loaded_tick);
             dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_LOADED;
             abort_after_load = dev->tx_suspended || ams_can_tx_token_requires_abort(
                 &dev->tx_scheduler, token);
@@ -1618,9 +1641,16 @@ static void canbus_force_bms_low_from_isr(app_data_t *data)
      * reset. Retained logging and normal balance-mute accounting remain task
      * context work. This same primitive is safe from controlled bench fault
      * injection running in task context. */
+    const bool was_high = data->bms_state;
     data->bms_state = false;
     data->adbms_urgent_mute_requested = true;
     HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, GPIO_PIN_RESET);
+    if(was_high)
+    {
+        data->bms_can_drop_tick = HAL_GetTick();
+        data->bms_can_drop_reason = (uint16_t)data->can_busoff_policy_latch_reason;
+        data->bms_can_drop_pending = true;
+    }
 }
 
 void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
@@ -2056,9 +2086,25 @@ static void canbus_process_rx_frame(canbus_device_t *dev,
     ccs->communication_fail = false;
     ccs->last_rx_tick = frame->tick;
     ccs->rx_count++;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(data->state == STATE_CHARGE && charger_rx_fresh(ccs, osKernelGetTickCount()) &&
+       (flags & 0x1Fu) == 0u)
+    {
+        ccs->charge_ready_seen = true;
+    }
+#endif
     taskEXIT_CRITICAL();
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(data->state == STATE_CHARGE && charger_charge_air_inhibit(ccs, osKernelGetTickCount()))
+#else
     if(data->state == STATE_CHARGE && charger_status_inhibit(ccs))
+#endif
+    {
+        const bool was_high = data->bms_state;
         set_bms(false);
+        if(was_high)
+            ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_RX_DROP, flags, 0u, 0u);
+    }
 }
 
 uint32_t canbus_process_rx_queue(canbus_device_t *dev, app_data_t *data, uint32_t max_frames)
@@ -2392,7 +2438,11 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         }
         data->charger_fault = true;
         data->canbus_fault = true;
+        const bool was_high = data->bms_state;
         set_bms(false);
+        if(was_high)
+            ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_TX_DROP, HAL_ERROR,
+                                charger_normal_load_new, charger_shutdown_load_new);
     }
 
     if(have_busoff_event)

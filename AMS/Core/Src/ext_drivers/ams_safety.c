@@ -126,7 +126,7 @@ static bool ams_fault_log_entry_valid(const ams_fault_log_entry_t *entry)
            (entry->commit == AMS_FAULT_LOG_ENTRY_COMMIT) &&
            (entry->sequence != 0u) &&
            (entry->event >= (uint16_t)AMS_FAULT_LOG_BOOT) &&
-           (entry->event <= (uint16_t)AMS_FAULT_LOG_STATE_TRANSITION) &&
+           (entry->event < (uint16_t)AMS_FAULT_LOG_EVENT_COUNT) &&
            (entry->crc32 == ams_fault_log_entry_crc(entry));
 }
 
@@ -466,6 +466,14 @@ void ams_fault_log_event(ams_fault_log_event_t event,
     ams_safety_irq_restore(irq_state);
 }
 
+void ams_fault_log_event_at(uint32_t tick, ams_fault_log_event_t event,
+                            uint16_t reason, uint32_t arg0, uint32_t arg1)
+{
+    ams_irq_state_t irq_state = ams_safety_irq_save();
+    ams_fault_log_event_raw_tick(tick, event, reason, arg0, arg1);
+    ams_safety_irq_restore(irq_state);
+}
+
 bool ams_fault_log_snapshot(ams_fault_log_t *out)
 {
     ams_irq_state_t irq_state;
@@ -513,6 +521,14 @@ const char *ams_fault_log_event_str(uint16_t event)
     case AMS_FAULT_LOG_PANIC: return "PANIC";
     case AMS_FAULT_LOG_BMS_OK_ASSERTED: return "BMS_OK_ASSERTED";
     case AMS_FAULT_LOG_BMS_OK_DROPPED: return "BMS_OK_DROPPED";
+    case AMS_FAULT_LOG_BMS_INHIBIT: return "BMS_INHIBIT";
+    case AMS_FAULT_LOG_BMS_RELEASE: return "BMS_RELEASE";
+    case AMS_FAULT_LOG_BMS_STOP: return "BMS_STOP";
+    case AMS_FAULT_LOG_BMS_SUPERVISOR_DROP: return "BMS_SUPERVISOR_DROP";
+    case AMS_FAULT_LOG_BMS_CAN_ISR_DROP: return "BMS_CAN_ISR_DROP";
+    case AMS_FAULT_LOG_BMS_CHARGER_RX_DROP: return "BMS_CHARGER_RX_DROP";
+    case AMS_FAULT_LOG_BMS_CHARGER_TX_DROP: return "BMS_CHARGER_TX_DROP";
+    case AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP: return "BMS_CHARGER_POLICY_DROP";
     case AMS_FAULT_LOG_VOLTAGE_LATCH: return "VOLTAGE_LATCH";
     case AMS_FAULT_LOG_TEMP_LATCH: return "TEMP_LATCH";
     case AMS_FAULT_LOG_CURRENT_LATCH: return "CURRENT_LATCH";

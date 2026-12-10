@@ -10,6 +10,25 @@ From `AMS/host_tests`, run `make -j4 charge-only-ci` on a supported host toolcha
 
 The full repository and vehicle targets may assume older configurations or tools missing from this source archive. The inherited `flight-recorder-decode-test` and `incident-pack-test` recipes reference Python tools absent from this ZIP.
 
+## SSA diagnostics on a host that blocks local executables
+
+Run `make ssa-diagnostics-test` with a native host toolchain, or use the
+WebAssembly runner below with Python, GNU Make, Clang/LLD, and Node with WASI
+preview 1 and WebAssembly exception handling. The runner was tested with
+Clang 23, Node 26, and the WASI SDK 32 sysroot and compiler runtime archives
+from the [official release](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-32).
+
+From `AMS/host_tests`:
+
+```text
+python tools/run_ssa_diagnostics_wasi.py --sysroot <wasi-sysroot-dir> --builtins <wasip1-libclang_rt.builtins.a>
+```
+
+Supply `--make <path>` if GNU Make is not on PATH. Add
+`--suite cli-async-test` to run the UART cancellation suite the same way. The
+runner compiles the existing Make recipe for WASI and runs the resulting module
+with no filesystem preopens or hardware access. It does not program an STM32.
+
 ## Historical vehicle main-branch CI (v0.5.57-r1)
 
 For the dedicated 1 Mbps vehicle firmware package, use:

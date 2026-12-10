@@ -26,6 +26,7 @@ void charger_init(charger_t *dev, canbus_device_t *canbus)
     dev->voltage_sense_fail = false;
     dev->remote_communication_fail = false;
     dev->communication_fail = false;
+    dev->charge_ready_seen   = false;
     dev->tx_fail            = false;
     dev->shutdown_pending   = false;
     dev->shutdown_frames_remaining = 0u;
@@ -41,4 +42,5 @@ void charger_init(charger_t *dev, canbus_device_t *canbus)
     dev->shutdown_tx_count = 0u;
     dev->shutdown_tx_fail_count = 0u;
     dev->flags              = 0;
+    dev->mailbox_sample     = (charger_mailbox_sample_t){0};
 }

@@ -709,6 +709,10 @@ void app_create(void)
 #endif
 	app.bms_output_block_count = 0u;
 	app.bms_supervisor_ready = false;
+	app.bms_supervisor_sampled = false;
+	app.bms_supervisor_blockers = 0u;
+	app.bms_supervisor_tick = 0u;
+	app.bms_can_drop_pending = false;
 #if AMS_HW_BRINGUP_BALANCE_INHIBIT_DEFAULT
 	app.balance_inhibit = true;
 #else

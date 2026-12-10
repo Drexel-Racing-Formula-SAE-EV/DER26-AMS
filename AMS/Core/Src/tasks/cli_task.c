@@ -17,6 +17,7 @@
 
 #include "tasks/cli_task.h"
 #include "tasks/adbms_task.h"
+#include "tasks/error_task.h"
 #include "main.h"
 #include <errno.h>
 #include <limits.h>
@@ -60,6 +61,7 @@ int get_air_diag(int argc, char *argv[]);
 int get_estimator_diag(int argc, char *argv[]);
 int get_power_diag(int argc, char *argv[]);
 int get_charger(int argc, char *argv[]);
+static int get_shutdown_log(int argc, char *argv[]);
 int get_can_diag(int argc, char *argv[]);
 int watchdog_control(int argc, char *argv[]);
 int get_rtos_diag(int argc, char *argv[]);
@@ -269,7 +271,8 @@ command_t cmds[] =
 	{"air", &get_air_diag, "RTM/AIR inputs, read only: air [status]"},
 		{"estimator", &get_estimator_diag, "estimator timing and advisory R0/SoH confidence"},
 		{"power", &get_power_diag, "predictive SoP/SoH limits, bindings and freshness"},
-	{"charger", &get_charger, "gets charger CAN command/status/debug state"},
+	{"charger", &get_charger, "charger CAN status: charger [watch [seconds]]"},
+	{"shutdown", &get_shutdown_log, "shutdown history: shutdown log [count]"},
 	{"can", &get_can_diag, "CAN diagnostics: can [diag|recover]"},
 	{"wdg", &watchdog_control, "watchdog diagnostics/control: wdg [status|enable]"},
 	{"perf", &get_perf_diag, "passive task cycles/IRQ/unblock latency: perf [clear]"},
@@ -281,7 +284,7 @@ command_t cmds[] =
 	{"apm", &get_apm_debug, "ADBMS2950 diagnostics: apm help"},
 #endif
 	{"bringup", &get_bringup, "bench bring-up summaries: bringup [help|board|adbms6830|apm2950|charger-lv|charger-battery|ready|snapshot|evidence]"},
-	{"bmsok", &bmsok_control, "BMS_OK control: bmsok [status|release|inhibit]"},
+	{"bmsok", &bmsok_control, "BMS_OK control: bmsok [status|why|release|inhibit]"},
 	{"chargerpower", &charger_power_control, "cart power unavailable: chargerpower [status|off]"},
 	{"balance", &balance_control, "balancing control: balance [status|shadow|inhibit|release|clear]"},
 	{"state", &set_state, "charger CAN state [charge|stop]; pack charging inhibited"},
@@ -7167,8 +7170,77 @@ int get_rtos_diag(int argc, char *argv[])
     return ret;
 }
 
+static int charger_watch(int argc, char *argv[])
+{
+    int seconds = 5;
+    if(argc > 3 || (argc == 3 && !cli_parse_int_range(argv[2], 1, 30, &seconds)))
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: charger watch [seconds:1-30]");
+
+    const int samples = seconds * 5;
+    int ret = cli_printline(cli, "CHGW schema:1 period_ms:200 rx_none:4294967295 mailbox_values:dV,dA");
+    for(int sample = 0; sample < samples && ret == HAL_OK && !cli->report_cancel; ++sample)
+    {
+        uint32_t now, age, rx_count, tx_count, tx_fail_count;
+        uint16_t disable_mask;
+        uint8_t flags;
+        bool rx_fail, tx_fail, starting, remote_timeout;
+        float voltage, current;
+        charger_mailbox_sample_t mailbox;
+        const charger_t *ccs = &data->board.charger;
+
+        taskENTER_CRITICAL();
+        now = osKernelGetTickCount();
+        age = (ccs->last_rx_tick == 0u) ? UINT32_MAX : now - ccs->last_rx_tick;
+        rx_count = ccs->rx_count;
+        tx_count = ccs->tx_count;
+        tx_fail_count = ccs->tx_fail_count;
+        disable_mask = ccs->disable_reason_mask;
+        flags = ccs->flags;
+        rx_fail = ccs->communication_fail;
+        tx_fail = ccs->tx_fail;
+        starting = ccs->voltage_sense_fail;
+        remote_timeout = ccs->remote_communication_fail;
+        voltage = ccs->read_voltage;
+        current = ccs->read_current;
+        mailbox = ccs->mailbox_sample;
+        taskEXIT_CRITICAL();
+
+        int volts, volts_tenth, amps, amps_tenth;
+        cli_fixed1(voltage, &volts, &volts_tenth);
+        cli_fixed1(current, &amps, &amps_tenth);
+        snprintf(outline, CLI_LINESZ, "CHGW rx n:%d tick:%lu count:%lu age_ms:%lu flags:0x%02X rx_fail:%d V:%d.%01d A:%d.%01d",
+                 sample, (unsigned long)now, (unsigned long)rx_count,
+                 (unsigned long)age, flags, rx_fail, volts, volts_tenth, amps, amps_tenth);
+        ret = cli_printline(cli, outline);
+        if(ret != HAL_OK || cli->report_cancel) break;
+        snprintf(outline, CLI_LINESZ, "CHGW tx n:%d completed:%lu failed:%lu tx_fail:%d disable:0x%04X start:%d remote:%d",
+                 sample, (unsigned long)tx_count, (unsigned long)tx_fail_count, tx_fail, disable_mask,
+                 starting, remote_timeout);
+        ret = cli_printline(cli, outline);
+        if(ret != HAL_OK || cli->report_cancel) break;
+        snprintf(outline, CLI_LINESZ, "CHGW load n:%d valid:%d tick:%lu epoch:%lu cmd:%u dV:%u dA:%u",
+                 sample, mailbox.valid, (unsigned long)mailbox.tick,
+                 (unsigned long)mailbox.controller_epoch, (unsigned)mailbox.command,
+                 (unsigned)mailbox.voltage_deciv, (unsigned)mailbox.current_decia);
+        ret = cli_printline(cli, outline);
+
+        /* Give STOP a chance to cancel during an interval, without holding a
+         * lock or waiting on a peripheral. */
+        if(sample + 1 < samples && ret == HAL_OK)
+        {
+            while(!cli->report_cancel && (uint32_t)(osKernelGetTickCount() - now) < 200u)
+                osDelay(20u);
+        }
+    }
+    if(cli->report_cancel) return CLI_RESULT_BUSY;
+    return ret == HAL_OK ? cli_printline(cli, "CHGW end") : ret;
+}
+
 int get_charger(int argc, char *argv[])
 {
+    if(argc >= 2 && argv[1] != NULL && !strcmp(argv[1], "watch"))
+        return charger_watch(argc, argv);
+
     int ret = 0;
     int whole = 0;
     int decimal = 0;
@@ -7719,6 +7791,155 @@ int get_version(int argc, char *argv[])
 	return ret;
 }
 
+static int bmsok_why(void)
+{
+    static const struct { uint32_t mask; const char *name; } reasons[] = {
+        {AMS_BMS_BLOCK_MODE, "mode"}, {AMS_BMS_BLOCK_TRANSITION, "transition"},
+        {AMS_BMS_BLOCK_CAN_RECOVERY, "can_recovery"}, {AMS_BMS_BLOCK_CURRENT_POLICY, "current_policy"},
+        {AMS_BMS_BLOCK_VOLTAGE, "voltage"}, {AMS_BMS_BLOCK_VOLTAGE_FRESH, "voltage_freshness"},
+        {AMS_BMS_BLOCK_CURRENT, "current"}, {AMS_BMS_BLOCK_CURRENT_FRESH, "current_freshness"},
+        {AMS_BMS_BLOCK_TEMP, "temperature"}, {AMS_BMS_BLOCK_ADBMS, "adbms"},
+        {AMS_BMS_BLOCK_BALANCE, "balance_state"}, {AMS_BMS_BLOCK_HEARTBEAT, "heartbeat"},
+        {AMS_BMS_BLOCK_FUSE, "fuse"}, {AMS_BMS_BLOCK_CHARGER, "charger"},
+        {AMS_BMS_BLOCK_AIR_FEEDBACK, "air_feedback"}, {AMS_BMS_BLOCK_IMD, "imd"},
+        {AMS_BMS_BLOCK_HARD_FAULT, "hard_fault"}, {AMS_BMS_BLOCK_WATCHDOG, "watchdog"},
+        {AMS_BMS_BLOCK_TEMP_STOP, "temp_charge_stop"}, {AMS_BMS_BLOCK_VOLTAGE_STOP, "voltage_charge_stop"},
+        {AMS_BMS_BLOCK_CHARGE_DIAG, "charge_diagnostic"},
+    };
+    uint32_t mask, tick, voltage_age, current_age, temp_age, sample_age;
+    unsigned cells, updated, current_mode, mode;
+    bool ready, sampled, inhibit, commanded, pin, panic, owner;
+    bool charger_ready_seen, charger_fresh, charger_inhibiting, charger_rx_seen, shutdown_pending;
+
+    taskENTER_CRITICAL();
+    tick = osKernelGetTickCount();
+    mask = data->bms_supervisor_blockers;
+    sample_age = tick - data->bms_supervisor_tick;
+    sampled = data->bms_supervisor_sampled;
+    ready = data->bms_supervisor_ready;
+    inhibit = data->bms_output_inhibit;
+    commanded = data->bms_state;
+    pin = HAL_GPIO_ReadPin(BMS_OK_GPIO_Port, BMS_OK_Pin) == GPIO_PIN_SET;
+    panic = ams_safety_panic_active();
+    owner = data->error_task != NULL;
+    mode = (unsigned)data->state;
+    cells = data->voltage_usable_cell_count;
+    updated = data->voltage_updated_cell_count;
+    current_mode = (unsigned)data->current_fault_mode;
+    voltage_age = tick - data->adbms_c_last_valid_tick;
+    current_age = tick - data->current_sample_tick;
+    temp_age = tick - data->temp_authority_oldest_tick;
+    const charger_t *ccs = &data->board.charger;
+    charger_ready_seen = ccs->charge_ready_seen;
+    charger_rx_seen = ccs->last_rx_tick != 0u;
+    charger_fresh = charger_rx_fresh(ccs, tick);
+    charger_inhibiting = charger_status_inhibit(ccs);
+    shutdown_pending = ccs->shutdown_pending;
+    taskEXIT_CRITICAL();
+
+    snprintf(outline, CLI_LINESZ, "BMSWHY schema:1 tick:%lu mode:%s sampled:%d sample_age_ms:%lu ready:%d",
+             (unsigned long)tick, ams_state_to_str((state_t)mode), sampled,
+             (unsigned long)(sampled ? sample_age : 0u), ready);
+    int ret = cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ, "BMSWHY output inhibit:%d cmd:%d pe0:%d profile_lock:%d panic:%d owner_present:%d",
+             inhibit, commanded, pin, !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED, panic, owner);
+    ret |= cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ, "BMSWHY inputs cells:%u/%u updated:%u v_age:%lu i_age:%lu t_age:%lu current_mode:%u",
+             cells, (unsigned)AMS_PACK_SERIES_CELLS, updated, (unsigned long)voltage_age,
+             (unsigned long)current_age, (unsigned long)temp_age, current_mode);
+    ret |= cli_printline(cli, outline);
+    const char *phase = "inactive";
+    if(mode == STATE_CHARGE)
+    {
+        if(charger_ready_seen)
+        {
+            if(!charger_fresh) phase = "status_lost_after_ready";
+            else phase = charger_inhibiting ? "status_inhibit_after_ready" : "ready_seen";
+        }
+        else phase = charger_rx_seen ? "waiting_for_ready_status" : "waiting_for_first_status";
+    }
+    snprintf(outline, CLI_LINESZ, "BMSWHY charger phase:%s fresh:%d status_inhibit:%d shutdown_pending:%d",
+             phase, charger_fresh, charger_inhibiting, shutdown_pending);
+    ret |= cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ, "BMSWHY supervisor_mask:0x%08lX", (unsigned long)mask);
+    ret |= cli_printline(cli, outline);
+    for(size_t i = 0u; i < sizeof(reasons) / sizeof(reasons[0]) &&
+                       ret == HAL_OK && !cli->report_cancel; ++i)
+    {
+        if(sampled && (mask & reasons[i].mask) != 0u)
+        {
+            snprintf(outline, CLI_LINESZ, "BMSWHY blocker:%s", reasons[i].name);
+            ret = cli_printline(cli, outline);
+        }
+    }
+    return cli->report_cancel ? CLI_RESULT_BUSY : ret;
+}
+
+static bool shutdown_log_event(uint16_t event)
+{
+    switch(event)
+    {
+    case AMS_FAULT_LOG_BOOT:
+    case AMS_FAULT_LOG_PANIC:
+    case AMS_FAULT_LOG_BMS_OK_ASSERTED:
+    case AMS_FAULT_LOG_BMS_OK_DROPPED:
+    case AMS_FAULT_LOG_VOLTAGE_LATCH:
+    case AMS_FAULT_LOG_TEMP_LATCH:
+    case AMS_FAULT_LOG_CURRENT_LATCH:
+    case AMS_FAULT_LOG_ADBMS_DIAG_FAIL:
+    case AMS_FAULT_LOG_AIR_FAULT_LATCH:
+    case AMS_FAULT_LOG_WATCHDOG_FEED_STOPPED:
+    case AMS_FAULT_LOG_CAN_BUS_OFF:
+    case AMS_FAULT_LOG_CAN_RECOVERED:
+    case AMS_FAULT_LOG_STATE_TRANSITION:
+    case AMS_FAULT_LOG_BMS_INHIBIT:
+    case AMS_FAULT_LOG_BMS_RELEASE:
+    case AMS_FAULT_LOG_BMS_STOP:
+    case AMS_FAULT_LOG_BMS_SUPERVISOR_DROP:
+    case AMS_FAULT_LOG_BMS_CAN_ISR_DROP:
+    case AMS_FAULT_LOG_BMS_CHARGER_RX_DROP:
+    case AMS_FAULT_LOG_BMS_CHARGER_TX_DROP:
+    case AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static int get_shutdown_log(int argc, char *argv[])
+{
+    int limit = 16;
+    if(argc < 2 || argc > 3 || argv[1] == NULL || strcmp(argv[1], "log") ||
+       (argc == 3 && !cli_parse_int_range(argv[2], 1, AMS_FAULT_LOG_DEPTH, &limit)))
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: shutdown log [count:1-32]");
+
+    static ams_fault_log_t snapshot;
+    if(!ams_fault_log_snapshot(&snapshot)) return CLI_RESULT_HW_ERROR;
+    const uint32_t oldest = (snapshot.write_index + AMS_FAULT_LOG_DEPTH - snapshot.count) % AMS_FAULT_LOG_DEPTH;
+    uint32_t matching = 0u;
+    for(uint32_t i = 0u; i < snapshot.count; ++i)
+        if(shutdown_log_event(snapshot.entry[(oldest + i) % AMS_FAULT_LOG_DEPTH].event)) ++matching;
+
+    const uint32_t skip = matching > (uint32_t)limit ? matching - (uint32_t)limit : 0u;
+    snprintf(outline, CLI_LINESZ, "SHUTLOG schema:1 clock:hal_ms boot:%lu matching:%lu shown:%lu partial:%d",
+             (unsigned long)snapshot.boot_sequence, (unsigned long)matching,
+             (unsigned long)(matching - skip), skip != 0u || snapshot.next_sequence != snapshot.count + 1u);
+    int ret = cli_printline(cli, outline);
+    matching = 0u;
+    for(uint32_t i = 0u; i < snapshot.count && ret == HAL_OK && !cli->report_cancel; ++i)
+    {
+        const ams_fault_log_entry_t *e = &snapshot.entry[(oldest + i) % AMS_FAULT_LOG_DEPTH];
+        if(!shutdown_log_event(e->event) || matching++ < skip) continue;
+        snprintf(outline, CLI_LINESZ, "SHUTLOG boot:%lu seq:%lu tick:%lu %s r:%u %s:%08lX a1:%08lX",
+                 (unsigned long)e->boot_sequence, (unsigned long)e->sequence, (unsigned long)e->tick,
+                 ams_fault_log_event_str(e->event), (unsigned)e->reason,
+                 e->event == AMS_FAULT_LOG_BMS_SUPERVISOR_DROP ? "mask" : "a0",
+                 (unsigned long)e->arg0, (unsigned long)e->arg1);
+        ret = cli_printline(cli, outline);
+    }
+    return cli->report_cancel ? CLI_RESULT_BUSY : ret;
+}
+
 int bmsok_control(int argc, char *argv[])
 {
     if(argc > 2)
@@ -7728,6 +7949,11 @@ int bmsok_control(int argc, char *argv[])
 
     if((argc >= 2) && (argv[1] != NULL))
     {
+        if(!strcmp(argv[1], "why"))
+        {
+            if(argc != 2) return cli_result(CLI_RESULT_BAD_ARGS, "Usage: bmsok why");
+            return bmsok_why();
+        }
         if(!strcmp(argv[1], "release") || !strcmp(argv[1], "enable"))
         {
 #if !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED
@@ -7739,8 +7965,10 @@ int bmsok_control(int argc, char *argv[])
             taskENTER_CRITICAL();
             if(cli->stop_requested || cli->command_stop_count!=cli->stop_count)
             {taskEXIT_CRITICAL();return CLI_RESULT_REFUSED;}
+            const bool was_inhibited = data->bms_output_inhibit;
             data->bms_output_inhibit = false;
             taskEXIT_CRITICAL();
+            if(was_inhibited) ams_fault_log_event(AMS_FAULT_LOG_BMS_RELEASE, 0u, 0u, 0u);
             ret |= cli_printline(cli, "BMS_OK output release enabled; safety gates still apply");
 #else
             ret |= cli_service_action_refused("BMS_OK release");
@@ -7748,8 +7976,10 @@ int bmsok_control(int argc, char *argv[])
         }
         else if(!strcmp(argv[1], "inhibit") || !strcmp(argv[1], "disable"))
         {
+            const bool already_low = data->bms_output_inhibit && !data->bms_state;
             data->bms_output_inhibit = true;
             set_bms(0);
+            if(!already_low) ams_fault_log_event(AMS_FAULT_LOG_BMS_INHIBIT, 0u, 0u, 0u);
             ret |= cli_printline(cli, "BMS_OK output inhibited and forced low");
         }
         else if(strcmp(argv[1], "status"))
@@ -7987,7 +8217,7 @@ int set_state(int argc, char *argv[])
            !ams_charge_open_wire_entry_ready(data, transition_tick))
         {
             taskEXIT_CRITICAL();
-            return cli_result(CLI_RESULT_REFUSED, "Charge refused: run spi owc in START; require PASS and fresh normal voltage scan within 60 s");
+            return cli_result(CLI_RESULT_REFUSED, AMS_CHARGE_REQUIRE_OPEN_WIRE ? "Charge refused: run spi owc in START; require PASS and fresh normal voltage scan within 60 s" : "Charge refused: voltage not valid/healthy");
         }
 #endif
         set_bms(false);
@@ -8004,7 +8234,13 @@ int set_state(int argc, char *argv[])
              * the charge path to wait for a real charger status frame. */
             data->board.charger.last_rx_tick = 0u;
             data->board.charger.communication_fail = true;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+            data->board.charger.charge_ready_seen = false;
+            data->charger_fault =
+                charger_charge_air_inhibit(&data->board.charger, transition_tick);
+#else
             data->charger_fault = true;
+#endif
         }
         taskEXIT_CRITICAL();
 

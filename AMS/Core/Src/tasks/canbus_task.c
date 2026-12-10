@@ -1195,7 +1195,7 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     if(!charger_rx_fresh(&data->board.charger, osKernelGetTickCount()))
         reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    if(!data->charge_open_wire_passed)
+    if(!AMS_CHARGE_OWC_OK(data))
         reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
 #endif
     if(data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS)
@@ -2629,11 +2629,35 @@ static HAL_StatusTypeDef canbus_run_periodic_charger_command(
     uint16_t disable_reasons = charger_disable_reasons(data, charger_hw_fault);
     bool disable_charge = (disable_reasons != CHARGER_DISABLE_REASON_NONE);
     ccs->disable_reason_mask = disable_reasons;
-    data->charger_fault = charger_hw_fault;
-    if(charger_disable_reasons_force_bms_low(disable_reasons))
+    uint16_t air_disable_reasons = disable_reasons;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    data->charger_fault = charger_charge_air_inhibit(ccs, osKernelGetTickCount());
+    if(!data->charger_fault)
     {
-        set_bms(false);
+        air_disable_reasons &= (uint16_t)~CHARGER_DISABLE_REASON_HW_FAULT;
     }
+#else
+    data->charger_fault = charger_hw_fault;
+#endif
+    if(charger_disable_reasons_force_bms_low(air_disable_reasons))
+    {
+        const bool was_high = data->bms_state;
+        set_bms(false);
+        if(was_high)
+            ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP, air_disable_reasons, 0u, 0u);
+    }
+
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    /* A charger that has not started may also be unable to acknowledge CAN.
+     * Hold zero demand and wait for status before normal periodic traffic.
+     * The separate STOP/exit disable path remains active. */
+    if(ccs->last_rx_tick == 0u)
+    {
+        ccs->target_voltage = 0.0f;
+        ccs->target_current = 0.0f;
+        return HAL_OK;
+    }
+#endif
 
     HAL_StatusTypeDef status = canbus_publish_charger_command(
         canbus, 0u,
@@ -2647,7 +2671,11 @@ static HAL_StatusTypeDef canbus_run_periodic_charger_command(
         ccs->disable_reason_mask |= CHARGER_DISABLE_REASON_TX_FAIL;
         canbus_saturating_increment(&ccs->tx_fail_count);
         data->charger_fault = true;
+        const bool was_high = data->bms_state;
         set_bms(false);
+        if(was_high)
+            ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_TX_DROP, (uint16_t)status,
+                                ccs->disable_reason_mask, 0u);
     }
     /* Successful publication is not a wire ACK/completion. The mailbox
      * completion callback owns tx_count and clears tx_fail on actual success. */

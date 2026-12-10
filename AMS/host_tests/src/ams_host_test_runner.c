@@ -227,7 +227,10 @@ HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *htim, uint32_t channel)
 HAL_StatusTypeDef HAL_TIM_IC_Start(TIM_HandleTypeDef *htim, uint32_t channel){ (void)channel; return htim ? fake_tim_ic_start_status : HAL_ERROR; }
 uint32_t HAL_TIM_ReadCapturedValue(const TIM_HandleTypeDef *htim, uint32_t channel){ (void)htim; return channel == TIM_CHANNEL_1 ? fake_tim_total_capture : fake_tim_high_capture; }
 uint32_t HAL_GetTick(void){ return fake_tick; }
-GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *port, uint16_t pin){ (void)port; (void)pin; return GPIO_PIN_SET; }
+GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *port, uint16_t pin)
+{
+    return port == BMS_OK_GPIO_Port && pin == BMS_OK_Pin ? bms_pin_state : GPIO_PIN_SET;
+}
 void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state){ (void)port; (void)pin; bms_pin_state = state; }
 void HAL_GPIO_TogglePin(GPIO_TypeDef *port, uint16_t pin){ (void)port; (void)pin; bms_pin_state = !bms_pin_state; }
 void HAL_GPIO_Init(GPIO_TypeDef *port, GPIO_InitTypeDef *init){ (void)port; (void)init; }
@@ -13034,7 +13037,233 @@ static void test_thermal_shadow_adapter(void)
     puts("PASS thermal adapter: five segments, RMS/per-cell scaling, no repeat fusion, gap rejection, no estimator/power mutation");
 }
 
+#if defined(AMS_HOST_SSA_DIAGNOSTICS_TEST)
+static void ssa_publish_nominal_smbs(void)
+{
+    for(unsigned smb = 0u; smb < NSMBS; ++smb)
+        for(unsigned cell = 0u; cell < NCELLS; ++cell)
+            app.acc.smb_ics[smb].cell.c_codes[cell] = code_for_volts(3.700f);
+    host_mark_updated_cells(&app);
+    accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+    voltage_fault_update(&app.voltage_fault_state, &app.acc);
+    for(unsigned smb = 0u; smb < NSMBS; ++smb)
+    {
+        app.acc.smb.temp_capture_tick_valid_mask[smb] = (UINT32_C(1) << NTEMPS) - 1u;
+        for(unsigned sensor = 0u; sensor < NTEMPS; ++sensor)
+        {
+            app.acc.smb.temp_capture_tick_ms[smb][sensor] = fake_tick;
+            ++app.acc.smb.temp_sample_generation[smb][sensor];
+        }
+    }
+    sil_set_all_temps(&app, 25.0f, (1UL << NTEMPS) - 1UL);
+    adbms_task_publish_voltage_state(&app, &app.voltage_fault_state, &app.acc);
+    adbms_task_publish_temperature_state(&app, &app.temp_fault_state, &app.acc);
+    app.adbms_c_last_valid_tick = fake_tick;
+    CHECK(app.voltage_valid && app.voltage_updated_cell_count == 60u &&
+          app.voltage_usable_cell_count == 60u);
+    if(!app.temp_authority_valid || app.acc.usable_temp_count != 96u)
+        fprintf(stderr, "SSA temp valid:%d usable:%u updated:%u full:%d read_fault:%d oldest:%lu\n",
+                app.temp_valid, (unsigned)app.acc.usable_temp_count,
+                (unsigned)app.acc.updated_temp_count, app.acc.temp_full_usable,
+                app.temp_read_fault, (unsigned long)app.acc.temp_oldest_required_age_ms);
+    CHECK(app.temp_authority_valid && app.acc.usable_temp_count == 96u);
+}
+
+static void test_ssa_unplugged_charger_setup(void)
+{
+    static CAN_HandleTypeDef hcan;
+    init_fake_app();
+    sil_prepare_cli_capture();
+    charger_init(&app.board.charger, &app.board.canbus);
+    app.board.canbus.hcan = &hcan;
+    app.current = 0.0f;
+    app.bms_output_inhibit = true;
+    fake_tick = 100u;
+    tx_count = 0u;
+    tx_free_level = 3u;
+    ssa_publish_nominal_smbs();
+
+    CHECK(app.state == STATE_START);
+    CHECK(app.imd_valid && app.imd_ok && !app.imd_fault); /* Host IMD fixture. */
+    CHECK(!app.charge_open_wire_passed); /* This fixture runs no open-wire command. */
+    CHECK(cli_handle_cmd(2, (char *[]){"state", "charge"}) == HAL_OK);
+    CHECK(app.state == STATE_CHARGE && app.bms_output_inhibit);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == HAL_OK);
+    CHECK(!app.bms_output_inhibit && bms_pin_state == GPIO_PIN_RESET);
+
+    sil_mark_all_heartbeats_alive(&app);
+    error_task_update(&app, fake_tick);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK((app.bms_supervisor_blockers & AMS_BMS_BLOCK_CURRENT_FRESH) != 0u);
+    puts("PASS SSA setup: CHARGE and release with no charger CAN; PE0 stays low until the Hall sample is valid");
+
+    sil_attach_current_adcs(&app);
+    const uint32_t charge_entry_tick = app.state_transition_last_tick;
+    for(unsigned i = 0u; i <= CHARGER_RX_TIMEOUT_MS / 100u + 5u; ++i)
+    {
+        fake_tick += 100u;
+        ssa_publish_nominal_smbs();
+        sil_run_current_sample(&app, 0.0f);
+        CHECK(app.current_valid && fabsf(app.current) < 0.2f);
+        CHECK(app.current_fault_mode == CURRENT_FAULT_MODE_CHARGE);
+        sil_mark_all_heartbeats_alive(&app);
+        error_task_update(&app, fake_tick);
+        CHECK(app.bms_supervisor_ready && app.bms_state && bms_pin_state == GPIO_PIN_SET);
+        CHECK(app.bms_supervisor_blockers == 0u);
+        if(i % 10u == 0u)
+        {
+            uint16_t charger_div = CAN_CHARGER_DIV - 1u;
+            CHECK(canbus_run_periodic_charger_command(&app, &app.board.canbus,
+                  &app.board.charger, &charger_div, false,
+                  CHARGE_MAX_VOLTAGE_DECIV, CHARGE_MAX_CURRENT_DECIA) == HAL_OK);
+            CHECK(app.bms_state && app.board.charger.target_current == 0.0f);
+        }
+    }
+    CHECK(fake_tick - charge_entry_tick > CHARGER_RX_TIMEOUT_MS);
+    CHECK(app.board.charger.rx_count == 0u && app.board.charger.last_rx_tick == 0u);
+    CHECK(!app.charge_open_wire_passed && tx_count == 0u);
+    printf("PASS SSA setup: PE0 high with 60/60 cells, 96/96 temperatures, near-zero Hall current, "
+           "IMD OK and zero charger frames after %lu ms, with zero charger TX\n",
+           (unsigned long)(fake_tick - charge_entry_tick));
+
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "inhibit"}) == HAL_OK);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == HAL_OK);
+    sil_mark_all_heartbeats_alive(&app);
+    error_task_update(&app, fake_tick);
+    CHECK(app.bms_state && bms_pin_state == GPIO_PIN_SET);
+    app.imd_ok = false;
+    app.imd_fault = true;
+    error_task_update(&app, fake_tick);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK((app.bms_supervisor_blockers & AMS_BMS_BLOCK_IMD) != 0u);
+    puts("PASS SSA setup: inhibit drops PE0, valid release restores it, and IMD fault drops it again");
+}
+
+static void ssa_cancel_watch(void)
+{
+    for(const char *c = "state stop\r"; *c; ++c)
+        cli_rx_byte(cli, (uint8_t)*c);
+}
+
+static void test_ssa_diagnostics(void)
+{
+    init_fake_app();
+    sil_prepare_cli_capture();
+    app.state = STATE_CHARGE;
+    app.bms_output_inhibit = true;
+    app.board.charger.communication_fail = true;
+    app.voltage_usable_cell_count = 59u;
+    CHECK(!error_task_bms_ready(&app, ++fake_tick));
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "why"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "inhibit:1 cmd:0 pe0:0") != NULL);
+    CHECK(strstr(cli_capture, "cells:59/60") != NULL);
+    CHECK(strstr(cli_capture, "blocker:voltage\n") != NULL);
+    CHECK(strstr(cli_capture, "blocker:current_policy\n") != NULL);
+    CHECK(strstr(cli_capture, "phase:waiting_for_first_status") != NULL);
+    CHECK(strstr(cli_capture, "blocker:charger\n") == NULL);
+    app.board.charger.charge_ready_seen = true;
+    CHECK(!error_task_bms_ready(&app, fake_tick));
+    cli_capture_clear();
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "why"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "phase:status_lost_after_ready") != NULL);
+    CHECK(strstr(cli_capture, "blocker:charger\n") != NULL);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "status"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "BMS_OK state:0 inhibit:1 supervisor_ready:0") != NULL);
+
+    app.voltage_valid = true;
+    app.voltage_usable_cell_count = AMS_PACK_SERIES_CELLS;
+    app.voltage_updated_cell_count = AMS_PACK_SERIES_CELLS;
+    app.adbms_c_last_valid_tick = fake_tick;
+    app.temp_fault = app.temp_read_fault = false;
+    app.temp_valid = app.temp_authority_valid = true;
+    app.temp_authority_oldest_tick = fake_tick;
+    app.current_valid = true;
+    app.current_fault_mode = CURRENT_FAULT_MODE_CHARGE;
+    app.current_sample_sequence = 1u;
+    app.current_sample_tick = fake_tick;
+    app.board.charger.charge_ready_seen = false;
+    CHECK(error_task_bms_ready(&app, fake_tick));
+    CHECK(app.bms_supervisor_blockers == 0u);
+    CHECK(!error_task_bms_ready(&app, fake_tick + AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS + 1u));
+    CHECK(app.bms_supervisor_blockers == AMS_BMS_BLOCK_CURRENT_FRESH);
+
+    static CAN_HandleTypeDef hcan;
+    charger_init(&app.board.charger, &app.board.canbus);
+    app.board.canbus.hcan = &hcan;
+    tx_count = 0u;
+    tx_free_level = 3u;
+    CHECK(canbus_publish_charger_command(&app.board.canbus, 0u, CANBUS_TX_TAG_CHARGER_NORMAL,
+          CHARGE_MAX_VOLTAGE_DECIV, CHARGE_MAX_CURRENT_DECIA, false) == HAL_OK);
+    CHECK(tx_count == 1u && tx_log[0].data[4] == CHARGER_CMD_DISABLE);
+    CHECK(app.board.charger.mailbox_sample.valid);
+    CHECK(app.board.charger.mailbox_sample.command == CHARGER_CMD_DISABLE);
+    CHECK(app.board.charger.mailbox_sample.voltage_deciv == 0u);
+    CHECK(app.board.charger.mailbox_sample.current_decia == 0u);
+    cli_capture_clear();
+    const uint32_t watch_start = fake_tick;
+    CHECK(cli_handle_cmd(3, (char *[]){"charger", "watch", "1"}) == HAL_OK);
+    CHECK(fake_tick - watch_start == 800u);
+    CHECK(tx_count == 1u);
+    CHECK(strstr(cli_capture, "CHGW load n:4 valid:1") != NULL);
+    CHECK(strstr(cli_capture, "cmd:1 dV:0 dA:0") != NULL);
+    CHECK(strstr(cli_capture, "CHGW end") != NULL);
+    CHECK(cli_handle_cmd(3, (char *[]){"charger", "watch", "31"}) == CLI_RESULT_BAD_ARGS);
+    delay_test_hook = ssa_cancel_watch;
+    cli_capture_clear();
+    const uint32_t cancel_start = fake_tick;
+    CHECK(cli_handle_cmd(2, (char *[]){"charger", "watch"}) == CLI_RESULT_BUSY);
+    CHECK(fake_tick - cancel_start == 20u);
+    CHECK(cli->stop_requested && cli->tx_discard_pending);
+    CHECK(strstr(cli_capture, "CHGW end") == NULL);
+    cli->stop_requested = false;
+    cli->tx_discard_pending = false;
+    cli->report_cancel = false;
+    delay_test_hook = NULL;
+    CHECK(cli_handle_cmd(1, (char *[]){"charger"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "Charger counts tx:") != NULL);
+
+    ams_fault_log_clear();
+    app.bms_output_inhibit = false;
+    app.bms_state = true;
+    bms_pin_state = GPIO_PIN_SET;
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "inhibit"}) == HAL_OK);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == HAL_OK);
+    CHECK(bms_pin_state == GPIO_PIN_RESET);
+    app.bms_state = true;
+    bms_pin_state = GPIO_PIN_SET;
+    const uint32_t edge_tick = ++fake_tick;
+    canbus_record_busoff_event(&app.board.canbus, &app, edge_tick, STATE_CHARGE);
+    CHECK(!app.bms_state && app.bms_can_drop_pending && bms_pin_state == GPIO_PIN_RESET);
+    error_task_update(&app, ++fake_tick);
+    CHECK(!app.bms_can_drop_pending);
+    cli->stop_requested = true;
+    error_task_update(&app, ++fake_tick);
+
+    cli_capture_clear();
+    CHECK(cli_handle_cmd(2, (char *[]){"shutdown", "log"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "BMS_INHIBIT") != NULL);
+    CHECK(strstr(cli_capture, "BMS_RELEASE") != NULL);
+    char expected[64];
+    snprintf(expected, sizeof(expected), "tick:%lu BMS_CAN_ISR_DROP", (unsigned long)edge_tick);
+    CHECK(strstr(cli_capture, expected) != NULL);
+    CHECK(strstr(cli_capture, "BMS_STOP") != NULL);
+    cli_capture_clear();
+    CHECK(cli_handle_cmd(3, (char *[]){"shutdown", "log", "1"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "shown:1 partial:1") != NULL);
+    CHECK(strstr(cli_capture, "BMS_RELEASE") == NULL);
+    CHECK(cli_handle_cmd(3, (char *[]){"shutdown", "log", "33"}) == CLI_RESULT_BAD_ARGS);
+    puts("PASS SSA supervisor reasons, guarded mailbox watch, cancellation and shutdown history");
+}
+#endif
+
 int main(void){
+#if defined(AMS_HOST_SSA_DIAGNOSTICS_TEST)
+    test_ssa_diagnostics();
+    test_ssa_unplugged_charger_setup();
+    return 0;
+#endif
 #if defined(AMS_HOST_THERMAL_INTEGRATION_TEST)
     test_thermal_shadow_adapter(); return 0;
 #endif

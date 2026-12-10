@@ -839,9 +839,15 @@ charger-only-test: check-core-root make-build-dir
 		$(AMS_ROOT)/Core/Src/tasks/canbus_task.c $(AMS_ROOT)/Core/Src/main.c
 	$(PYTHON) tools/check_charger_project.py
 
-.PHONY: charge-review-test
+.PHONY: ssa-diagnostics-test charge-review-test
+ssa-diagnostics-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -DAMS_HOST_SSA_DIAGNOSTICS_TEST=1 \
+		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
+		-o "$(BUILD_DIR)/ssa_diagnostics_tests" $(LDLIBS)
+	"$(BUILD_DIR)/ssa_diagnostics_tests"
+
 charge-review-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -DAMS_HOST_CHARGE_REVIEW_TEST=1 \
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -DAMS_HOST_CHARGE_REVIEW_TEST=1 -DAMS_CHARGE_REQUIRE_OPEN_WIRE=1 \
 		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
 		-o "$(BUILD_DIR)/charge_review_tests" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_tests"

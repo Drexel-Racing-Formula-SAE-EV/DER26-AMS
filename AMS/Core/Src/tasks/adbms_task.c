@@ -578,9 +578,10 @@ static bool adbms_open_wire_auto_allowed(const app_data_t *data)
 #endif
 }
 
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) && \
+#if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
-static HAL_StatusTypeDef adbms_task_refresh_bench_timer(accumulator_t *acc)
+static HAL_StatusTypeDef adbms_task_refresh_disabled_discharge_timer(accumulator_t *acc)
 {
     const uint32_t refresh_period_ms = 30000u;
     adbms6830_driver_t *smb = &acc->smb;
@@ -600,7 +601,7 @@ static HAL_StatusTypeDef adbms_task_refresh_bench_timer(accumulator_t *acc)
         return HAL_OK;
     }
 
-    /* The bench ASICs read back a counting DCTO about a minute after a
+    /* The SMBs read back a counting DCTO about a minute after a
      * verified zero write. Refresh before that point, under the scan's SPI
      * lock. A failed initial config check never reaches this function. */
     HAL_StatusTypeDef status = adbms6830_verify_balance_readback(smb);
@@ -747,11 +748,12 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
         uint32_t now;
 
         status = adbms6830_verify_config_readback(smb);
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) && \
+#if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
         if(status == HAL_OK)
         {
-            status = adbms_task_refresh_bench_timer(acc);
+            status = adbms_task_refresh_disabled_discharge_timer(acc);
         }
 #endif
         health = adbms6830_diag_health_get(smb);

@@ -9,10 +9,10 @@ canbus = (ROOT / "Core/Src/ext_drivers/canbus.c").read_text()
 msp = (ROOT / "Core/Src/stm32f7xx_hal_msp.c").read_text()
 it_c = (ROOT / "Core/Src/stm32f7xx_it.c").read_text()
 it_h = (ROOT / "Core/Inc/stm32f7xx_it.h").read_text()
-ioc_files = list(ROOT.glob("*.ioc"))
-if len(ioc_files) != 1:
-    raise SystemExit(f"FAIL expected one CubeMX .ioc, found {len(ioc_files)}")
-ioc = ioc_files[0].read_text()
+ioc_files = sorted(ROOT.glob("*.ioc"))
+if not ioc_files:
+    raise SystemExit("FAIL no CubeMX .ioc found")
+ioc_configs = {path.name: path.read_text() for path in ioc_files}
 rtos = (ROOT / "Core/Inc/FreeRTOSConfig.h").read_text()
 
 def priority_limit(name):
@@ -48,10 +48,11 @@ for vector in required_vectors:
     priority, subpriority = map(int, priorities[0])
     if not ceiling <= priority <= lowest or subpriority != 0:
         raise SystemExit(f"FAIL {irq} priority violates FreeRTOS ISR API contract")
-    setting = re.search(rf"^NVIC\.{irq}=(.*)$", ioc, re.M)
-    fields = setting.group(1).replace("\\:", ":").split(":") if setting else []
-    if fields[:3] != ["true", str(priority), str(subpriority)]:
-        raise SystemExit(f"FAIL {irq} CubeMX priority differs from generated HAL")
+    for name, ioc in ioc_configs.items():
+        setting = re.search(rf"^NVIC\.{irq}=(.*)$", ioc, re.M)
+        fields = setting.group(1).replace("\\:", ":").split(":") if setting else []
+        if fields[:3] != ["true", str(priority), str(subpriority)]:
+            raise SystemExit(f"FAIL {name}: {irq} enable/priority differs from generated HAL")
     if f"HAL_NVIC_EnableIRQ({irq});" not in msp:
         raise SystemExit(f"FAIL {irq} is not enabled in HAL_CAN_MspInit")
     if f"HAL_NVIC_DisableIRQ({irq});" not in msp:
@@ -61,8 +62,6 @@ for vector in required_vectors:
     block = re.search(rf"void\s+{handler}\s*\(void\)\s*\{{(.*?)\n\}}", it_c, re.S)
     if not block or "canbus_irq_handler(&hcan1);" not in block.group(1):
         raise SystemExit(f"FAIL {handler} bypasses deferred CAN mailbox refill")
-    if f"NVIC.{irq}=true" not in ioc:
-        raise SystemExit(f"FAIL CubeMX .ioc does not persist enabled {irq}")
 
 # RX1 is intentionally unused because no FIFO1 notification is activated.
 if "HAL_CAN_IRQHandler(hcan);" not in canbus:
@@ -70,4 +69,4 @@ if "HAL_CAN_IRQHandler(hcan);" not in canbus:
 if "CAN_IT_RX_FIFO1" in canbus:
     raise SystemExit("FAIL FIFO1 notification introduced without extending IRQ contract")
 
-print("PASS CAN1 RX0/TX/SCE interrupt coverage matches enabled HAL notifications")
+print("PASS CAN1 RX0/TX/SCE interrupt coverage matches HAL and " + ", ".join(ioc_configs))

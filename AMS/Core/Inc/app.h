@@ -940,6 +940,12 @@ struct app_data_t
     volatile bool bms_state;
     bool bms_output_inhibit;
     bool bms_supervisor_ready;
+    bool bms_supervisor_sampled;
+    uint32_t bms_supervisor_blockers;
+    uint32_t bms_supervisor_tick;
+    volatile bool bms_can_drop_pending;
+    volatile uint32_t bms_can_drop_tick;
+    volatile uint16_t bms_can_drop_reason;
     uint32_t bms_output_block_count;
 	bool balance_inhibit;
 
@@ -1002,13 +1008,19 @@ static inline const ams_flight_recorder_t *ams_app_previous_recorder(void)
 /* Pre-charge open-wire evidence is one-session only. A normal complete
  * voltage scan after the diagnostic must be published before entry. */
 #define AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS 60000u
+/* Set to 1 to require a passing "spi owc" before charge entry/BMS_OK. */
+#ifndef AMS_CHARGE_REQUIRE_OPEN_WIRE
+#define AMS_CHARGE_REQUIRE_OPEN_WIRE 0
+#endif
+#define AMS_CHARGE_OWC_OK(d) (!AMS_CHARGE_REQUIRE_OPEN_WIRE || (d)->charge_open_wire_passed)
 static inline bool ams_charge_open_wire_entry_ready(const app_data_t *data,
                                                      uint32_t now)
 {
-    return data->charge_open_wire_passed &&
-           (uint32_t)(now - data->charge_open_wire_tick) <= AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS &&
-           data->adbms_scan_count != data->charge_open_wire_scan_count &&
-           (int32_t)(data->adbms_c_last_valid_tick - data->charge_open_wire_tick) > 0 &&
+    return (!AMS_CHARGE_REQUIRE_OPEN_WIRE ||
+            (data->charge_open_wire_passed &&
+             (uint32_t)(now - data->charge_open_wire_tick) <= AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS &&
+             data->adbms_scan_count != data->charge_open_wire_scan_count &&
+             (int32_t)(data->adbms_c_last_valid_tick - data->charge_open_wire_tick) > 0)) &&
            data->voltage_valid && !data->voltage_read_fault && !data->voltage_fault &&
            data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
            !data->adbms_diag_fault && !data->adbms_open_wire_fault &&

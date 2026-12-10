@@ -108,6 +108,15 @@ typedef enum
     AMS_FAULT_LOG_ADBMS_STATE_TRANSITION,
     AMS_FAULT_LOG_ADBMS_DEVICE_RESET,
     AMS_FAULT_LOG_ADBMS_FAULT_INJECTION,
+    AMS_FAULT_LOG_BMS_INHIBIT,
+    AMS_FAULT_LOG_BMS_RELEASE,
+    AMS_FAULT_LOG_BMS_STOP,
+    AMS_FAULT_LOG_BMS_SUPERVISOR_DROP,
+    AMS_FAULT_LOG_BMS_CAN_ISR_DROP,
+    AMS_FAULT_LOG_BMS_CHARGER_RX_DROP,
+    AMS_FAULT_LOG_BMS_CHARGER_TX_DROP,
+    AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP,
+    AMS_FAULT_LOG_EVENT_COUNT,
 } ams_fault_log_event_t;
 
 typedef struct
@@ -179,6 +188,8 @@ void ams_fault_log_event(ams_fault_log_event_t event,
                          uint16_t reason,
                          uint32_t arg0,
                          uint32_t arg1);
+void ams_fault_log_event_at(uint32_t tick, ams_fault_log_event_t event,
+                            uint16_t reason, uint32_t arg0, uint32_t arg1);
 bool ams_fault_log_snapshot(ams_fault_log_t *out);
 const ams_fault_log_t *ams_fault_log_get(void);
 void ams_fault_log_clear(void);
