@@ -22,6 +22,7 @@ static uint32_t injected_busoff_tick;
 static const uint32_t empty_mask = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2;
 
 uint32_t osKernelGetTickCount(void) { return tick; }
+uint32_t HAL_GetTick(void) { return tick; }
 void vPortEnterCritical(void) {}
 void vPortExitCritical(void)
 {
