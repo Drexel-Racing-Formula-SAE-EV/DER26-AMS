@@ -723,7 +723,7 @@
 #ifndef AMS_BUILD_GIT_COMMIT
 #error "Vehicle profile requires an explicit immutable source commit in the build manifest"
 #endif
-#ifndef AMS_CURRENT_CALIBRATION_REVISION
+#if !defined(AMS_CURRENT_CALIBRATION_REVISION) && !AMS_WHEELS_UP_60S
 #error "Vehicle profile requires an explicit current-calibration revision"
 #endif
 #ifndef AMS_CAN_CONTRACT_REVISION
@@ -961,7 +961,11 @@
 #define AMS_BUILD_GIT_COMMIT AMS_SOURCE_REVISION
 #endif
 #ifndef AMS_CURRENT_CALIBRATION_REVISION
+#if AMS_WHEELS_UP_60S
+#define AMS_CURRENT_CALIBRATION_REVISION "unspecified"
+#else
 #define AMS_CURRENT_CALIBRATION_REVISION "DHAB-unvalidated-v0"
+#endif
 #endif
 
 /* Fans are absent on the one-SMB bench and this TESTDAY vehicle setup.

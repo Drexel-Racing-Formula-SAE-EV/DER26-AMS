@@ -27,6 +27,23 @@ case "$AMS_BUILD_PROFILE" in
   *) echo "Select profile 4, 6 or wheels-up-60s" >&2; exit 2 ;;
 esac
 
+# Accept individual target attestations only for the physical 60S build.
+# Record exactly what the operator supplied. Never infer calibration, CAN
+# acceptance or overall release approval from a hardware test.
+target_flags=()
+for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
+    AMS_CURRENT_POLARITY_VALIDATED AMS_TEMP_PULLUPS_TARGET_VALIDATED \
+    AMS_TEMP_THRESHOLDS_VALIDATED AMS_FUSE_MODEL_VALIDATED \
+    AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED; do
+  if [[ -v "$name" ]]; then
+    if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^[01]$ ]]; then
+      echo "$name requires wheels-up-60s and a value of 0 or 1" >&2
+      exit 2
+    fi
+    target_flags+=("-D$name=${!name}")
+  fi
+done
+
 # The calibration identity is independent of the vehicle validation flags.
 calibration_revision="${AMS_CURRENT_CALIBRATION_REVISION:-}"
 if [[ -n "$calibration_revision" ]]; then
@@ -137,7 +154,8 @@ echo "Build artifacts: $BUILD_DIR"
   echo "source_date_epoch=${SOURCE_DATE_EPOCH:-unset}"
   echo "source_input_tree_sha256=$SOURCE_INPUT_TREE_SHA256"
   if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
-    echo "current_calibration_revision=${calibration_revision:-unset}"
+    echo "current_calibration_revision=${calibration_revision:-unspecified}"
+    echo "target_attestations=${target_flags[*]}"
   fi
   echo "compiler=$(arm-none-eabi-gcc --version | head -n 1)"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/Core/Inc/ams_version.h")"
@@ -179,6 +197,9 @@ CFLAGS=(
   -DDER26_CAN_BITRATE_KBPS="$can_bitrate_kbps"
 )
 
+if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+  CFLAGS+=("${target_flags[@]}")
+fi
 if [[ -n "$calibration_revision" ]]; then
   CFLAGS+=("-DAMS_CURRENT_CALIBRATION_REVISION=\"$calibration_revision\"")
 fi
