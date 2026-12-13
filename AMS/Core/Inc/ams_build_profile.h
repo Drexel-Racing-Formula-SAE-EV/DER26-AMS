@@ -58,7 +58,9 @@
  * TESTDAY and BENCH_VALIDATION are observation/bring-up images and cannot
  * acquire BMS_OK or balancing authority through the service CLI. */
 /* Full 60-cell observation; profile 4 remains compile-time inhibited. */
-#define AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+#define AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED \
+    ((AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
+     (AMS_WHEELS_UP_60S && AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE))
 #define AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED \
     (((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BALANCE_RELEASE_ALLOWED) && \
      ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BALANCE_RELEASE_ALLOWED) && \
@@ -630,9 +632,6 @@
 
 #if AMS_WHEELS_UP_60S
 #define AMS_BUILD_PROFILE_NAME "wheels-up-60s-1m"
-#if !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED
-#error "Physical 60S vehicle output authority unavailable in this AMS release"
-#endif
 #else
 #define AMS_BUILD_PROFILE_NAME "vehicle"
 #endif

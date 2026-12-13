@@ -1027,6 +1027,10 @@ void set_bms(bool state)
 	}
 
 	if(state && (!assertion_owner ||
+#if AMS_WHEELS_UP_60S
+	             app.state != STATE_DISCARGE ||
+	             !app.bms_supervisor_ready ||
+#endif
 	             app.bms_output_inhibit ||
 	             ams_safety_panic_active()))
 	{
