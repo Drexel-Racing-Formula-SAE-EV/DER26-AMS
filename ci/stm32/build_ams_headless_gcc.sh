@@ -27,6 +27,15 @@ case "$AMS_BUILD_PROFILE" in
   *) echo "Select profile 4, 6 or wheels-up-60s" >&2; exit 2 ;;
 esac
 
+# The calibration identity is independent of the vehicle validation flags.
+calibration_revision="${AMS_CURRENT_CALIBRATION_REVISION:-}"
+if [[ -n "$calibration_revision" ]]; then
+  if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "$calibration_revision" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "AMS_CURRENT_CALIBRATION_REVISION requires wheels-up-60s and a revision identifier" >&2
+    exit 2
+  fi
+fi
+
 AMS_ECU_CAN_BENCH="${AMS_ECU_CAN_BENCH:-0}"
 can_bitrate_kbps=250
 if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
@@ -127,6 +136,9 @@ echo "Build artifacts: $BUILD_DIR"
   echo "warnings_as_errors=$AMS_WARNINGS_AS_ERRORS"
   echo "source_date_epoch=${SOURCE_DATE_EPOCH:-unset}"
   echo "source_input_tree_sha256=$SOURCE_INPUT_TREE_SHA256"
+  if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+    echo "current_calibration_revision=${calibration_revision:-unset}"
+  fi
   echo "compiler=$(arm-none-eabi-gcc --version | head -n 1)"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/Core/Inc/ams_version.h")"
   "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
@@ -166,6 +178,10 @@ CFLAGS=(
   -DAMS_SPI6_REGISTER_POLL="$AMS_SPI6_REGISTER_POLL"
   -DDER26_CAN_BITRATE_KBPS="$can_bitrate_kbps"
 )
+
+if [[ -n "$calibration_revision" ]]; then
+  CFLAGS+=("-DAMS_CURRENT_CALIBRATION_REVISION=\"$calibration_revision\"")
+fi
 
 # A dirty input tree has no corresponding immutable Git commit. Its hash
 # remains in the provenance record and the vehicle commit check stays active.
