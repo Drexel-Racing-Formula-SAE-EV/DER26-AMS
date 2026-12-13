@@ -61,6 +61,9 @@ int get_air_diag(int argc, char *argv[]);
 int get_estimator_diag(int argc, char *argv[]);
 int get_power_diag(int argc, char *argv[]);
 int get_charger(int argc, char *argv[]);
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+static int set_charge_output(int argc, char *argv[]);
+#endif
 static int get_shutdown_log(int argc, char *argv[]);
 int get_can_diag(int argc, char *argv[]);
 int watchdog_control(int argc, char *argv[]);
@@ -272,6 +275,9 @@ command_t cmds[] =
 		{"estimator", &get_estimator_diag, "estimator timing and advisory R0/SoH confidence"},
 		{"power", &get_power_diag, "predictive SoP/SoH limits, bindings and freshness"},
 	{"charger", &get_charger, "charger CAN status: charger [watch [seconds]]"},
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+	{"charge", &set_charge_output, "charge output [status|enable|disable]"},
+#endif
 	{"shutdown", &get_shutdown_log, "shutdown history: shutdown log [count]"},
 	{"can", &get_can_diag, "CAN diagnostics: can [diag|recover]"},
 	{"wdg", &watchdog_control, "watchdog diagnostics/control: wdg [status|enable]"},
@@ -6811,7 +6817,7 @@ int get_can_diag(int argc, char *argv[])
 
     snprintf(outline, CLI_LINESZ, "CAN tuning shed:%lu recovery_wait:%d refresh_wait:%d",
              (unsigned long)sched->detail_tuning_shed,
-             cdev->tx_recovery_pending, cdev->tx_refresh_pending);
+             cdev->tx_phase == CANBUS_TX_SETTLING, cdev->tx_phase == CANBUS_TX_REFRESH);
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,
@@ -6859,21 +6865,40 @@ int get_can_diag(int argc, char *argv[])
              (unsigned long)cdev->tx_pump_kick_count,
              (unsigned long)cdev->tx_pump_deferred_kick_count,
              (unsigned long)sched->controller_epoch,
-             cdev->tx_suspended,
+             cdev->tx_phase != CANBUS_TX_RUNNING,
              cdev->tx_latched_inhibit);
     ret |= cli_printline(cli, outline);
 
-    snprintf(outline, CLI_LINESZ,
-             "CAN pending req:%u adv:%u detail:%u detail_recovery_drop:%lu",
-             (unsigned)ams_can_tx_pending_count(sched,
-                 AMS_CAN_TX_CLASS_PROTECTED_REQUIRED),
-             (unsigned)ams_can_tx_pending_count(sched,
-                 AMS_CAN_TX_CLASS_PROTECTED_ADVISORY),
-             (unsigned)ams_can_tx_pending_count(sched,
-                 AMS_CAN_TX_CLASS_DETAIL),
-             (unsigned long)sched->detail_discarded_on_recovery);
+    snprintf(outline, CLI_LINESZ, "CAN stall:%lu service:%d settlement_timeout:%lu max_mb_ms:%lu",
+             (unsigned long)cdev->tx_stall_count, cdev->tx_phase == CANBUS_TX_SERVICE_REQUIRED,
+             (unsigned long)cdev->tx_settlement_timeout_count,
+             (unsigned long)cdev->tx_max_residence_ms);
     ret |= cli_printline(cli, outline);
 
+    taskENTER_CRITICAL();
+    uint16_t required = ams_can_tx_pending_count(sched, AMS_CAN_TX_CLASS_PROTECTED_REQUIRED);
+    uint16_t advisory = ams_can_tx_pending_count(sched, AMS_CAN_TX_CLASS_PROTECTED_ADVISORY);
+    uint16_t detail = ams_can_tx_pending_count(sched, AMS_CAN_TX_CLASS_DETAIL);
+    uint16_t critical = ams_can_tx_pending_count(sched, AMS_CAN_TX_CLASS_CRITICAL);
+    taskEXIT_CRITICAL();
+    snprintf(outline, CLI_LINESZ, "CAN pending req:%u adv:%u detail:%u detail_recovery_drop:%lu",
+             (unsigned)required, (unsigned)advisory, (unsigned)detail,
+             (unsigned long)sched->detail_discarded_on_recovery);
+    ret |= cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ, "CAN critical_pending:%u expired:%lu detail_failed:%lu",
+             (unsigned)critical, (unsigned long)cdev->tx_authority_expiry_count,
+             (unsigned long)sched->detail_failed);
+    ret |= cli_printline(cli, outline);
+
+    snprintf(outline, CLI_LINESZ,
+             "CAN link local_ready:%u peer_recent:%u peer_fresh:%u peer_power:%u",
+             (unsigned)data->can_authority_ready,
+             (unsigned)(feedback_age <= 1500u && cdev->ecu_feedback_version == AMS_ECU_DIAG_FEEDBACK_VERSION),
+             (unsigned)(feedback_age <= 1500u && cdev->ecu_feedback_version == AMS_ECU_DIAG_FEEDBACK_VERSION &&
+                        (cdev->ecu_feedback_flags & 1u)),
+             (unsigned)(feedback_age <= 1500u && cdev->ecu_feedback_version == AMS_ECU_DIAG_FEEDBACK_VERSION &&
+                        (cdev->ecu_feedback_flags & 2u)));
+    ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "CAN ECUfb ver:%u prot_seq:%u snap:%u flags:0x%02X rxdiag:%u",
              (unsigned)cdev->ecu_feedback_version,
@@ -7235,6 +7260,49 @@ static int charger_watch(int argc, char *argv[])
     if(cli->report_cancel) return CLI_RESULT_BUSY;
     return ret == HAL_OK ? cli_printline(cli, "CHGW end") : ret;
 }
+
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+static int set_charge_output(int argc, char *argv[])
+{
+    if(argc != 3 || strcmp(argv[1], "output"))
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: charge output [status|enable|disable]");
+
+    if(!strcmp(argv[2], "status"))
+        return cli_printline(cli, data->charger_output_enabled ?
+                             "Charge output permission: enabled" :
+                             "Charge output permission: disabled");
+
+    if(!strcmp(argv[2], "disable"))
+    {
+        taskENTER_CRITICAL();
+        data->charger_output_enabled = false;
+        taskEXIT_CRITICAL();
+        return cli_printline(cli, "Charge output disabled; disable frame on next charger CAN cycle");
+    }
+
+    if(strcmp(argv[2], "enable"))
+        return cli_result(CLI_RESULT_BAD_ARGS, "Usage: charge output [status|enable|disable]");
+
+    taskENTER_CRITICAL();
+    const charger_t *ccs = &data->board.charger;
+    const uint32_t now = osKernelGetTickCount();
+    const bool ready = !cli->stop_requested && cli->command_stop_count == cli->stop_count &&
+                       data->state == STATE_CHARGE && !data->state_transition_in_progress &&
+                       data->bms_state && !data->bms_output_inhibit &&
+                       data->bms_supervisor_ready && !data->hard_fault &&
+                       !ams_safety_panic_active() &&
+                       HAL_GPIO_ReadPin(BMS_OK_GPIO_Port, BMS_OK_Pin) == GPIO_PIN_SET &&
+                       ccs->charge_ready_seen && charger_rx_fresh(ccs, now) &&
+                       !charger_status_inhibit(ccs) && !ccs->shutdown_pending;
+    if(ready)
+        data->charger_output_enabled = true;
+    taskEXIT_CRITICAL();
+
+    if(!ready)
+        return cli_result(CLI_RESULT_REFUSED, "Charge output refused; see bmsok why and charger");
+    return cli_printline(cli, "Charge output permission enabled; existing safety gates apply");
+}
+#endif
 
 int get_charger(int argc, char *argv[])
 {

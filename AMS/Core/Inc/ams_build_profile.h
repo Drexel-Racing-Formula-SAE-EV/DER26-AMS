@@ -11,7 +11,16 @@
 #ifndef INC_AMS_BUILD_PROFILE_H_
 #define INC_AMS_BUILD_PROFILE_H_
 
+#ifndef AMS_ECU_CAN_BENCH
+#define AMS_ECU_CAN_BENCH 0
+#endif
+#if AMS_ECU_CAN_BENCH == 1
+#include "ams_ecu_can_bench_project.h"
+#elif AMS_ECU_CAN_BENCH == 0
 #include "ams_charger_project.h"
+#else
+#error "AMS_ECU_CAN_BENCH must be zero or one"
+#endif
 #include "ams_version.h"
 
 #define AMS_PROFILE_BENCH   1
@@ -466,10 +475,14 @@
 
 #elif AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY
 
-/* Five-segment acquisition/tuning image for controlled track/bench testing.
+/* Acquisition image for controlled bench testing.
  * All real measurement paths execute at their intended rate, but physical
  * BMS permission and balancing remain source-owned inhibited. */
+#if AMS_ECU_CAN_BENCH
+#define AMS_BUILD_PROFILE_NAME "ecu-can-bench-60s-1m"
+#else
 #define AMS_BUILD_PROFILE_NAME "charger-lv-60s-250"
+#endif
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
 #endif

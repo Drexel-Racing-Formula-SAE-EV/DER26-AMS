@@ -737,6 +737,7 @@ void app_create(void)
 	app.imd_last_valid_tick = 0u;
 
 	app.fan_state = false;
+	app.charger_output_enabled = false;
 	app.charger_service_power_requested = false;
 	app.charger_service_power_expires_tick = 0u;
 	app.fan_command_percent = 0.0f;
@@ -967,6 +968,7 @@ void set_bms(bool state)
 /* A low request from any caller always wins and revokes obsolete service state. */
     if(!state)
     {
+        app.charger_output_enabled = false;
         app.charger_service_power_requested = false;
         app.charger_service_power_expires_tick = 0u;
     }
@@ -1030,6 +1032,7 @@ void set_bms(bool state)
 	{
 		app.bms_output_block_count++;
 		app.bms_state = false;
+		app.charger_output_enabled = false;
 		HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, GPIO_PIN_RESET);
 		if(previous)
 		{
@@ -1039,6 +1042,8 @@ void set_bms(bool state)
 	}
 
 	app.bms_state = state;
+	if(!state)
+		app.charger_output_enabled = false;
 	HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, state ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
 	if(state && !previous)

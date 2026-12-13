@@ -179,9 +179,6 @@ void CAN1_RX0_IRQHandler(void)
 void CAN1_SCE_IRQHandler(void)
 {
   ams_perf_irq_enter();
-  /* Capture physical BOFF identity before HAL mutates/accumulates its sticky
-   * ErrorCode. Generic error decoding and flag clearing still belong to HAL. */
-  canbus_sce_irq_note(&hcan1);
   canbus_irq_handler(&hcan1);
 
   ams_perf_irq_exit();

@@ -22,6 +22,15 @@ static bool g_watchdog_runtime_enabled;
 static bool g_watchdog_stop_feed_test;
 static bool g_panic_active;
 
+#if AMS_ENABLE_IWDG && !AMS_HOST_TEST
+static enum
+{
+    IWDG_START_IDLE,
+    IWDG_START_WAIT_CLOCK,
+    IWDG_START_WAIT_UPDATE,
+} g_iwdg_start_phase;
+#endif
+
 typedef uint32_t ams_irq_state_t;
 
 #if AMS_HOST_TEST
@@ -844,26 +853,36 @@ static bool watchdog_start_hw(void)
     }
     reload -= 1u;
 
-    IWDG->KR = 0x5555u;
-    IWDG->PR = prescaler_code;
-    IWDG->RLR = reload;
-
-    uint32_t timeout = 0u;
-    while(((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) &&
-          (timeout < 100000u))
+    /* The update crosses into the LSI clock domain. Leave it pending
+     * between calls so a retry cannot restart or rewrite the handshake. */
+    const uint32_t update_mask = IWDG_SR_PVU | IWDG_SR_RVU | IWDG_SR_WVU;
+    const ams_irq_state_t irq = ams_safety_irq_save();
+    if(g_iwdg_start_phase == IWDG_START_IDLE)
     {
-        __NOP();
-        timeout++;
+        IWDG->KR = 0xCCCCu;
+        g_iwdg_start_phase = IWDG_START_WAIT_CLOCK;
     }
-    if((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u)
+
+    if(g_iwdg_start_phase == IWDG_START_WAIT_CLOCK &&
+       (RCC->CSR & RCC_CSR_LSIRDY) != 0u && (IWDG->SR & update_mask) == 0u)
     {
+        IWDG->KR = 0x5555u;
+        IWDG->PR = prescaler_code;
+        IWDG->RLR = reload;
+        g_iwdg_start_phase = IWDG_START_WAIT_UPDATE;
+        ams_safety_irq_restore(irq);
         return false;
     }
 
-    IWDG->KR = 0xCCCCu;
-    IWDG->KR = 0xAAAAu;
-    g_watchdog_hw_started = true;
-    return true;
+    if(!g_watchdog_hw_started && g_iwdg_start_phase == IWDG_START_WAIT_UPDATE &&
+       (IWDG->SR & update_mask) == 0u &&
+       IWDG->PR == prescaler_code && IWDG->RLR == reload)
+    {
+        IWDG->KR = 0xAAAAu;
+        g_watchdog_hw_started = true;
+    }
+    ams_safety_irq_restore(irq);
+    return g_watchdog_hw_started;
 #endif
 #endif
 }
@@ -893,7 +912,11 @@ void ams_safety_watchdog_enable_runtime(app_data_t *data, bool enable)
         g_watchdog_runtime_enabled = true;
         (void)watchdog_start_hw();
     }
-    else if(!g_watchdog_hw_started)
+    else if(!g_watchdog_hw_started
+#if !AMS_HOST_TEST
+            && g_iwdg_start_phase == IWDG_START_IDLE
+#endif
+    )
     {
         g_watchdog_runtime_enabled = false;
     }

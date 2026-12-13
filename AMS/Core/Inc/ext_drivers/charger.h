@@ -54,7 +54,8 @@ typedef enum {
     CHARGER_DISABLE_REASON_CURRENT_INVALID = (1u << 8),
     CHARGER_DISABLE_REASON_BMS_NOT_OK = (1u << 9),
     CHARGER_DISABLE_REASON_TX_FAIL = (1u << 10),
-    CHARGER_DISABLE_REASON_STATE_EXIT = (1u << 11)
+    CHARGER_DISABLE_REASON_STATE_EXIT = (1u << 11),
+    CHARGER_DISABLE_REASON_OPERATOR = (1u << 12)
 } charger_disable_reason_t;
 
 typedef struct

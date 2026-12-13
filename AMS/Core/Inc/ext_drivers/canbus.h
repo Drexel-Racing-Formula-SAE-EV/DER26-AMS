@@ -90,6 +90,13 @@ typedef struct {
     uint32_t controller_epoch;
 } canbus_tx_mailbox_meta_t;
 
+typedef enum {
+    CANBUS_TX_RUNNING = 0,
+    CANBUS_TX_SETTLING,
+    CANBUS_TX_REFRESH,
+    CANBUS_TX_SERVICE_REQUIRED
+} canbus_tx_phase_t;
+
 typedef struct {
     bool active;
     canbus_tx_build_kind_t kind;
@@ -99,7 +106,7 @@ typedef struct {
     uint16_t source_tag;
     uint32_t request_id;
     uint16_t frame_count;
-    ams_can_tx_frame_t frames[CANBUS_TX_BUILD_MAX_FRAMES];
+    uint32_t controller_epoch;
 } canbus_tx_builder_t;
 
 typedef struct {
@@ -138,16 +145,20 @@ typedef struct {
     canbus_tx_mailbox_meta_t tx_mailbox_meta[3];
     volatile bool tx_pump_busy;
     volatile bool tx_kick_pending;
-    volatile bool tx_suspended;
-    volatile bool tx_recovery_pending;
-    volatile bool tx_refresh_pending;
+    volatile canbus_tx_phase_t tx_phase;
+    uint32_t settlement_start_tick;
+    bool settlement_timed;
+    uint32_t tx_stall_count;
+    uint32_t tx_settlement_timeout_count;
+    uint32_t tx_max_residence_ms;
+    uint32_t tx_authority_expiry_count;
     volatile bool tx_latched_inhibit;
     volatile bool error_isr_pending;
     volatile uint32_t error_isr_code;
     /* First physical BOFF event is timestamped and state-classified in the
      * ISR. Task-side polling consumes this metadata; it must never invent the
      * safety deadline from a later 10 Hz observation time. */
-    /* Physical BOFF events are sequenced at the SCE interrupt boundary.
+    /* Physical BOFF events are sequenced at shared CAN IRQ entry.
      * Task code consumes the sequence delta, so clustered BOFF transitions
      * cannot collapse into one pending boolean. */
     volatile uint32_t busoff_event_sequence;

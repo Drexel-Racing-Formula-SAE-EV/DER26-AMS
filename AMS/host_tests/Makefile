@@ -886,6 +886,30 @@ vehicle-variant-test: check-core-root make-build-dir
 		$(AMS_ROOT)/Core/Src/ext_drivers/canbus.c $(AMS_ROOT)/Core/Src/ext_drivers/cli.c \
 		$(AMS_ROOT)/Core/Src/stm32f7xx_it.c $(AMS_ROOT)/Core/Src/tasks/adbms_task.c $(AMS_ROOT)/Core/Src/main.c
 
+.PHONY: ecu-can-bench-test wheels-up-sil-build
+wheels-up-sil-build: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 \
+		-DAMS_HOST_WHEELS_UP_SIL=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
+		-o "$(BUILD_DIR)/ams_wheels_up_sil" $(LDLIBS)
+
+SIL_COMMON ?= ../../STM32-SIL
+ifneq ($(filter wheels-up-stm32-sil,$(MAKECMDGOALS)),)
+include $(SIL_COMMON)/arm.mk
+endif
+.PHONY: wheels-up-stm32-sil
+wheels-up-stm32-sil: check-core-root make-build-dir
+	$(SIL_CC) $(filter-out -O0,$(CFLAGS_COMMON)) $(SIL_ARM_FLAGS) -Werror \
+		-DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 -DAMS_HOST_WHEELS_UP_SIL=1 \
+		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) "$(SIL_COMMON)/startup.c" \
+		$(SIL_LINK_FLAGS) -Wl,-Map,"$(BUILD_DIR)/DER26-AMS-60S-WHEELS-UP-SIL.map" \
+		-o "$(BUILD_DIR)/DER26-AMS-60S-WHEELS-UP-SIL.elf" $(LDLIBS)
+
+ecu-can-bench-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 \
+		-DAMS_HOST_VEHICLE_VARIANT_TEST=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
+		-o "$(BUILD_DIR)/ecu_can_bench_tests" $(LDLIBS)
+	"$(BUILD_DIR)/ecu_can_bench_tests"
+
 .PHONY: vehicle-project-check
 vehicle-project-check: make-build-dir
 	$(PYTHON) tools/check_vehicle_variant.py

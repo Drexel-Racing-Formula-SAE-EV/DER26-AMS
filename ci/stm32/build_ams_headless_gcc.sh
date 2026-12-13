@@ -20,6 +20,18 @@ case "$AMS_BUILD_PROFILE" in
   *) echo "Select profile 4 or 6" >&2; exit 2 ;;
 esac
 
+AMS_ECU_CAN_BENCH="${AMS_ECU_CAN_BENCH:-0}"
+can_bitrate_kbps=250
+case "$AMS_ECU_CAN_BENCH" in
+  0) ;;
+  1)
+    [[ "$AMS_BUILD_PROFILE" == 4 ]] || { echo "ECU CAN bench requires profile 4" >&2; exit 2; }
+    AMS_BUILD_PROFILE_NAME="ecu-can-bench-60s-1m"
+    can_bitrate_kbps=1000
+    ;;
+  *) echo "AMS_ECU_CAN_BENCH must be zero or one" >&2; exit 2 ;;
+esac
+
 AMS_FLIGHT_RECORDER_RETAINED="${AMS_FLIGHT_RECORDER_RETAINED:-0}"
 case "$AMS_FLIGHT_RECORDER_RETAINED" in
   0) ;;
@@ -93,6 +105,8 @@ echo "Build artifacts: $BUILD_DIR"
   echo "build_type=$AMS_BUILD_TYPE"
   echo "build_profile=$AMS_BUILD_PROFILE"
   echo "build_profile_name=$AMS_BUILD_PROFILE_NAME"
+  echo "ecu_can_bench=$AMS_ECU_CAN_BENCH"
+  echo "can_bitrate_kbps=$can_bitrate_kbps"
   echo "flight_recorder_retained=$AMS_FLIGHT_RECORDER_RETAINED"
   echo "bench_validation_single_smb=$AMS_BENCH_VALIDATION_SINGLE_SMB"
   echo "adbms_spi_dma=$AMS_ADBMS_SPI_DMA"
@@ -130,6 +144,7 @@ CFLAGS=(
   -DUSE_HAL_DRIVER
   -DSTM32F767xx
   -DAMS_BUILD_PROFILE="$AMS_BUILD_PROFILE"
+  -DAMS_ECU_CAN_BENCH="$AMS_ECU_CAN_BENCH"
   -DAMS_FLIGHT_RECORDER_RETAINED="$AMS_FLIGHT_RECORDER_RETAINED"
   "-DAMS_BUILD_INPUT_SHA256=\"$SOURCE_INPUT_TREE_SHA256\""
   "-DAMS_BUILD_TYPE_NAME=\"$AMS_BUILD_TYPE\""
@@ -138,7 +153,7 @@ CFLAGS=(
   -DAMS_ADBMS_SPI_PRESCALER_DIV="$AMS_ADBMS_SPI_PRESCALER_DIV"
   -DAMS_SPI6_CHECKED="$AMS_SPI6_CHECKED"
   -DAMS_SPI6_REGISTER_POLL="$AMS_SPI6_REGISTER_POLL"
-  -DDER26_CAN_BITRATE_KBPS=250
+  -DDER26_CAN_BITRATE_KBPS="$can_bitrate_kbps"
 )
 
 INCLUDES=(

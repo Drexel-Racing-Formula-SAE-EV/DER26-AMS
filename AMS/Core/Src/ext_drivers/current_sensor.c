@@ -8,6 +8,7 @@
 
 #include <ext_drivers/current_sensor.h>
 #include <ext_drivers/stm32f767z.h>
+#include "ams_build_profile.h"
 #include <math.h>
 
 #define CURRENT_ADC_NOMINAL_VREF_V              3.3f
@@ -610,6 +611,13 @@ float current_sensor_convert(current_sensor_t *dev)
         dev->current_50a -= dev->zero_offset_50a;
         dev->current_800a -= dev->zero_offset_800a;
     }
+
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW || AMS_ECU_CAN_BENCH
+    /* The fitted 60S pack's DHAB voltage rises with current into the pack.
+     * Convert both ranges to discharge-positive after subtracting native offsets. */
+    dev->current_50a = -dev->current_50a;
+    dev->current_800a = -dev->current_800a;
+#endif
 
     dev->current_50a = current_sensor_apply_deadband(dev->current_50a, CURRENT_50A_DEADBAND_A);
     dev->current_800a = current_sensor_apply_deadband(dev->current_800a, CURRENT_800A_DEADBAND_A);

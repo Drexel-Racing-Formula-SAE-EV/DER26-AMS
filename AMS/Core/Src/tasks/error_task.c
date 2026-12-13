@@ -135,9 +135,7 @@ static bool error_task_can_recovered_before_discharge_deadline(
                         !data->can_recover_pending &&
                         (canbus->busoff_event_sequence ==
                          canbus->busoff_event_consumed_sequence) &&
-                        !canbus->tx_recovery_pending &&
-                        !canbus->tx_refresh_pending &&
-                        !canbus->tx_suspended &&
+                        canbus->tx_phase == CANBUS_TX_RUNNING &&
                         !canbus->tx_latched_inhibit &&
                         !data->can_busoff_hard_fault_latched;
     baseline = data->can_authority_complete_generation_baseline;
@@ -217,6 +215,10 @@ static bool error_task_can_startup_ready(const app_data_t *data)
     }
 
     return data->can_authority_ready &&
+           data->board.canbus.tx_phase == CANBUS_TX_RUNNING &&
+           (uint32_t)(osKernelGetTickCount() -
+               data->board.canbus.tx_scheduler.protected_required_last_complete_tick)
+               <= AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS &&
            !data->can_busoff_recovery_active &&
            !data->can_authority_refresh_pending &&
            !data->can_busoff_fault &&
@@ -302,6 +304,14 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
     if(!ams_state_allows_bms_ok(data->state)) mask |= AMS_BMS_BLOCK_MODE;
     if(data->state_transition_in_progress) mask |= AMS_BMS_BLOCK_TRANSITION;
     if(data->can_authority_refresh_pending) mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
+#if !AMS_CHARGER_ONLY_BUILD
+    /* Also cover expiry between two CAN task iterations. */
+    if(data->state == STATE_DISCARGE &&
+       data->board.canbus.tx_scheduler.protected_required_last_complete_generation != 0u &&
+       (uint32_t)(osKernelGetTickCount() - data->board.canbus.tx_scheduler.protected_required_last_complete_tick)
+           > AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS)
+        mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
+#endif
     if(!error_task_current_policy_matches_state(data)) mask |= AMS_BMS_BLOCK_CURRENT_POLICY;
     if(data->state == STATE_CHARGE)
     {

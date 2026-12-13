@@ -66,6 +66,10 @@ for vector in required_vectors:
 # RX1 is intentionally unused because no FIFO1 notification is activated.
 if "HAL_CAN_IRQHandler(hcan);" not in canbus:
     raise SystemExit("FAIL CAN IRQ wrapper does not dispatch HAL callbacks")
+# Shared error dispatch relies on BOFF as the sole enabled ERRI source.
+for source in ("CAN_IT_ERROR_WARNING", "CAN_IT_ERROR_PASSIVE", "CAN_IT_LAST_ERROR_CODE"):
+    if source in canbus:
+        raise SystemExit(f"FAIL shared ERRI decoding must handle {source} before enabling it")
 if "CAN_IT_RX_FIFO1" in canbus:
     raise SystemExit("FAIL FIFO1 notification introduced without extending IRQ contract")
 

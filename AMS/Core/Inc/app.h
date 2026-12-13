@@ -820,6 +820,8 @@ struct app_data_t
     uint32_t fan_last_update_tick;
 
 	bool charger_fault;
+	/* Explicit charger current permission for CHARGE_REVIEW. */
+	bool charger_output_enabled;
 	/* CHARGE_REVIEW only: bounded permission to energize the cart while every
 	 * charger frame remains zero-demand/disabled. The error task owns BMS_OK. */
 	bool charger_service_power_requested;

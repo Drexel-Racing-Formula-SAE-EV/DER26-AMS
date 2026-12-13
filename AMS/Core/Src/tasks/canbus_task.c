@@ -1195,6 +1195,8 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     if(!charger_rx_fresh(&data->board.charger, osKernelGetTickCount()))
         reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(!data->charger_output_enabled)
+        reasons |= CHARGER_DISABLE_REASON_OPERATOR;
     if(!AMS_CHARGE_OWC_OK(data))
         reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
 #endif
@@ -1486,7 +1488,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     logger_put_u16(payload, 2u, sat_u16_u32(canbus->tx_scheduler.detail_superseded));
     logger_put_u16(payload, 4u, sat_u16_u32(canbus->tx_scheduler.detail_discarded_on_recovery));
     payload[6] = sat_u8_u32(canbus->tx_scheduler.protected_superseded);
-    payload[7] = logger_bool_bit(canbus->tx_suspended, 0u) |
+    payload[7] = logger_bool_bit(canbus->tx_phase != CANBUS_TX_RUNNING, 0u) |
                  logger_bool_bit(canbus->tx_latched_inhibit, 1u) |
                  logger_bool_bit(data->can_busoff_fault, 2u) |
                  logger_bool_bit(data->can_recover_pending, 3u) |
@@ -2910,8 +2912,7 @@ static void canbus_update_authority_from_wire_completion(
     if((canbus->hcan == NULL) || !canbus->started ||
        !canbus->notification_active || hardware_busoff || data->canbus_fault ||
        data->can_busoff_fault || data->can_recover_pending ||
-       canbus->tx_latched_inhibit || canbus->tx_recovery_pending ||
-       canbus->tx_refresh_pending || canbus->tx_suspended ||
+       canbus->tx_latched_inhibit || canbus->tx_phase != CANBUS_TX_RUNNING ||
        data->can_busoff_hard_fault_latched)
     {
         data->can_authority_ready = false;
@@ -2933,6 +2934,22 @@ static void canbus_update_authority_from_wire_completion(
         canbus->tx_scheduler.protected_required_last_complete_generation;
     completed_tick =
         canbus->tx_scheduler.protected_required_last_complete_tick;
+    if(completed_generation == 0u ||
+       (uint32_t)(osKernelGetTickCount() - completed_tick) > AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS)
+    {
+        if(data->can_authority_ready)
+        {
+            canbus_saturating_increment(&canbus->tx_authority_expiry_count);
+        }
+        /* An expired completed generation requires a newer complete set.
+         * Keep the independent bus-off hard deadline and startup policy. */
+        if(completed_generation != 0u && data->state == STATE_DISCARGE)
+            data->can_authority_refresh_pending = true;
+        data->can_authority_ready = false;
+        data->can_authority_complete_generation_baseline = completed_generation;
+        taskEXIT_CRITICAL();
+        return;
+    }
     if((completed_generation != 0u) &&
        (completed_generation !=
         data->can_authority_complete_generation_baseline))
@@ -3039,7 +3056,7 @@ void canbus_task_fn(void *arg)
         }
 
         /* State-exit charger disable retains absolute software priority. */
-        if(canbus->tx_refresh_pending)
+        if(canbus->tx_phase == CANBUS_TX_REFRESH)
         {
             /* Force a fresh charger decision this cycle before resumed TX. */
             charger_div = CAN_CHARGER_DIV;
@@ -3113,7 +3130,7 @@ void canbus_task_fn(void *arg)
 #endif
         task_status |= protected_status;
 
-        if(canbus->tx_refresh_pending && (task_status == HAL_OK))
+        if(canbus->tx_phase == CANBUS_TX_REFRESH && (task_status == HAL_OK))
         {
             canbus_tx_resume_after_refresh(canbus);
         }
