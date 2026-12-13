@@ -314,7 +314,7 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
 #endif
     if(!error_task_current_policy_matches_state(data)) mask |= AMS_BMS_BLOCK_CURRENT_POLICY;
 #if AMS_WHEELS_UP_60S
-    if(data->state == STATE_DISCHARGE &&
+    if(data->state == STATE_DISCARGE &&
        (data->current_sample_sequence == 0u ||
         (uint32_t)(now - data->current_sample_tick) > AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS))
         mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
