@@ -112,13 +112,10 @@ static void current_task_publish_fault_state(app_data_t *app_data,
     /* The supervisor runs at a higher priority. Publish the scalar safety
      * fields in one short critical section so it cannot combine two samples. */
     taskENTER_CRITICAL();
-#if AMS_WHEELS_UP_60S
-    /* Keep raw samples available to diagnostics. A physical discharge permit
-     * requires a qualified record as well as a valid sensor reading. */
-    app_data->current_valid = sensor->current_valid && calibration_record_confident;
-#else
+    /* Current supervision uses the validated sensor sample with the active
+     * coefficients, including the nominal defaults at startup. Power
+     * authority uses the separate calibration metadata published above. */
     app_data->current_valid = sensor->current_valid;
-#endif
     app_data->current_selected_range = sensor->selected_range;
     app_data->current_meas_reason = sensor->reason;
     app_data->current = published_current;
