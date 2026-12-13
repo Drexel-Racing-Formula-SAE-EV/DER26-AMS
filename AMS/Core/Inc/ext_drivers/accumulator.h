@@ -93,8 +93,7 @@ static inline bool ams_temperature_age_fresh(uint32_t age, uint32_t elapsed)
 #define HVEN1 GPO1
 #define HVEN2 GPO2
 
-/* The single-SMB bench image remains the default. Host/SIL builds may
- * override NSMBS explicitly to exercise the production five-segment topology. */
+/* The pack configuration owns both storage and physical chain length. */
 #ifndef NSMBS
 #define NSMBS AMS_PACK_SEGMENTS
 #endif
@@ -102,7 +101,7 @@ static inline bool ams_temperature_age_fresh(uint32_t age, uint32_t elapsed)
 #define ACCUMULATOR_PHYSICAL_CHAIN_COUNT NSMBS
 #endif
 #if NSMBS != AMS_PACK_SEGMENTS || ACCUMULATOR_PHYSICAL_CHAIN_COUNT != AMS_PACK_SEGMENTS
-#error "60S charging project requires exactly four SMBs"
+#error "Logical and physical SMB counts must match the configured pack"
 #endif
 #ifndef ACCUMULATOR_SMB_STRING
 #if AMS_ENABLE_APM_2950 && !AMS_APM_STANDALONE_EVAL_BENCH
@@ -110,8 +109,7 @@ static inline bool ams_temperature_age_fresh(uint32_t age, uint32_t elapsed)
  * addressed independently from String B. */
 #define ACCUMULATOR_SMB_STRING STRING_A
 #else
-/* SMB-only bench: use the validated onboard CS_B path for both one
- * and five SMBs. This host port choice does not reverse the SMB chain. */
+/* The four-SMB pack uses the onboard CS_B path without reversing the chain. */
 #define ACCUMULATOR_SMB_STRING STRING_B
 #endif
 #endif
@@ -123,14 +121,16 @@ static inline uint16_t accumulator_required_cell_count(void)
     return n;
 }
 
-/* The physical DER26 accumulator is five 15s segments.  The single-SMB
- * release is intentionally a bench image, but a vehicle build must never be
- * able to inherit that one-device storage topology by accident. */
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && (NSMBS != 5)
-#error "Vehicle profile requires NSMBS=5 for the five physical accumulator segments"
+/* The 60S vehicle variant has four 15-cell SMBs. Keep the separate
+ * five-segment vehicle contract for other configurations. */
+#if AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE
+#if AMS_WHEELS_UP_60S
+#if NSMBS != 4 || ACCUMULATOR_PHYSICAL_CHAIN_COUNT != 4 || AMS_PACK_CELLS_PER_SEGMENT != 15 || AMS_PACK_TEMPS_PER_SEGMENT != 24
+#error "60S wheels-up requires four physical SMBs with 15 cells and 24 temperatures each"
 #endif
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) &&     (ACCUMULATOR_PHYSICAL_CHAIN_COUNT != 5)
-#error "Vehicle variant requires five physical SMBs"
+#elif NSMBS != 5 || ACCUMULATOR_PHYSICAL_CHAIN_COUNT != 5
+#error "Standard vehicle profile requires five logical and physical SMBs"
+#endif
 #endif
 #if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && AMS_ENABLE_APM_2950
 #error "Vehicle variant excludes the ADBMS2950/APM"

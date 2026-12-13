@@ -612,7 +612,7 @@ float current_sensor_convert(current_sensor_t *dev)
         dev->current_800a -= dev->zero_offset_800a;
     }
 
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW || AMS_ECU_CAN_BENCH
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW || AMS_ECU_CAN_BENCH || AMS_WHEELS_UP_60S
     /* The fitted 60S pack's DHAB voltage rises with current into the pack.
      * Convert both ranges to discharge-positive after subtracting native offsets. */
     dev->current_50a = -dev->current_50a;

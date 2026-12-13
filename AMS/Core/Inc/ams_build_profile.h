@@ -14,7 +14,14 @@
 #ifndef AMS_ECU_CAN_BENCH
 #define AMS_ECU_CAN_BENCH 0
 #endif
-#if AMS_ECU_CAN_BENCH == 1
+#ifndef AMS_WHEELS_UP_60S
+#define AMS_WHEELS_UP_60S 0
+#endif
+#if AMS_WHEELS_UP_60S == 1
+#include "ams_wheels_up_60s_project.h"
+#elif AMS_WHEELS_UP_60S != 0
+#error "Invalid AMS wheels-up selection"
+#elif AMS_ECU_CAN_BENCH == 1
 #include "ams_ecu_can_bench_project.h"
 #elif AMS_ECU_CAN_BENCH == 0
 #include "ams_charger_project.h"
@@ -300,6 +307,24 @@
 #endif
 #ifndef AMS_ADBMS_S_DIAGNOSTIC_PERIOD_MS
 #define AMS_ADBMS_S_DIAGNOSTIC_PERIOD_MS 100u
+#endif
+
+/* Revisions identify the compiled contract and models. Vehicle release
+ * validation is tracked by separate flags. */
+#ifndef AMS_CAN_CONTRACT_REVISION
+#define AMS_CAN_CONTRACT_REVISION "DER26-CAN-V4-1M-TXSCHED1-LOGGER3-POWER2-CURRENT2"
+#endif
+#ifndef AMS_THRESHOLD_REVISION
+#define AMS_THRESHOLD_REVISION "DER26-SOP-system-v2"
+#endif
+#ifndef AMS_ESTIMATOR_MODEL_REVISION
+#define AMS_ESTIMATOR_MODEL_REVISION "P42A-HPPC-v1"
+#endif
+#ifndef AMS_SOP_MODEL_REVISION
+#define AMS_SOP_MODEL_REVISION "P42A-robust-FHPE-v3-strategy"
+#endif
+#ifndef AMS_SOH_MODEL_REVISION
+#define AMS_SOH_MODEL_REVISION "rest-anchor-capacity-R0-v3"
 #endif
 
 #ifndef AMS_VEHICLE_PROFILE_REVIEWED
@@ -603,7 +628,14 @@
 
 #elif AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE
 
+#if AMS_WHEELS_UP_60S
+#define AMS_BUILD_PROFILE_NAME "wheels-up-60s-1m"
+#if !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED
+#error "Physical 60S vehicle output authority unavailable in this AMS release"
+#endif
+#else
 #define AMS_BUILD_PROFILE_NAME "vehicle"
+#endif
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
 #endif
@@ -931,21 +963,6 @@
 #endif
 #ifndef AMS_CURRENT_CALIBRATION_REVISION
 #define AMS_CURRENT_CALIBRATION_REVISION "DHAB-unvalidated-v0"
-#endif
-#ifndef AMS_CAN_CONTRACT_REVISION
-#define AMS_CAN_CONTRACT_REVISION "DER26-CAN-V4-1M-TXSCHED1-LOGGER3-POWER2-CURRENT2"
-#endif
-#ifndef AMS_THRESHOLD_REVISION
-#define AMS_THRESHOLD_REVISION "DER26-SOP-system-v2"
-#endif
-#ifndef AMS_ESTIMATOR_MODEL_REVISION
-#define AMS_ESTIMATOR_MODEL_REVISION "P42A-HPPC-v1"
-#endif
-#ifndef AMS_SOP_MODEL_REVISION
-#define AMS_SOP_MODEL_REVISION "P42A-robust-FHPE-v3-strategy"
-#endif
-#ifndef AMS_SOH_MODEL_REVISION
-#define AMS_SOH_MODEL_REVISION "rest-anchor-capacity-R0-v3"
 #endif
 
 /* Fans are absent on the one-SMB bench and this TESTDAY vehicle setup.

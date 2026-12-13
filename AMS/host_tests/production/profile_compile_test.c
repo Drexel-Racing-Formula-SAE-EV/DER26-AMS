@@ -162,9 +162,15 @@ _Static_assert(AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED == 1,
                "vehicle BMS hardware writer must remain available behind runtime gates");
 _Static_assert(AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED == 1,
                "vehicle balancing must remain available behind runtime gates");
-_Static_assert(NSMBS == 5, "vehicle profile requires five SMBs");
-_Static_assert(ACCUMULATOR_PHYSICAL_CHAIN_COUNT == 5,
-               "vehicle profile requires five physical SMB devices");
+#if AMS_WHEELS_UP_60S
+_Static_assert(NSMBS == 4 && ACCUMULATOR_PHYSICAL_CHAIN_COUNT == 4,
+               "60S vehicle requires four logical and physical SMBs");
+_Static_assert(AMS_PACK_SERIES_CELLS == 60 && NSMBS * AMS_PACK_TEMPS_PER_SEGMENT == 96,
+               "60S vehicle telemetry coverage");
+#else
+_Static_assert(NSMBS == 5 && ACCUMULATOR_PHYSICAL_CHAIN_COUNT == 5,
+               "standard vehicle requires five logical and physical SMBs");
+#endif
 _Static_assert(AMS_ENABLE_APM_2950 == 0,
                "vehicle profile excludes APM2950 hardware");
 #else

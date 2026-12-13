@@ -14,14 +14,24 @@ esac
 
 # Same profiles as CubeIDE. Default to the inhibited LV diagnostic build.
 AMS_BUILD_PROFILE="${AMS_BUILD_PROFILE:-4}"
+AMS_WHEELS_UP_60S=0
 case "$AMS_BUILD_PROFILE" in
+  wheels-up-60s)
+    AMS_BUILD_PROFILE=3
+    AMS_WHEELS_UP_60S=1
+    AMS_BUILD_PROFILE_NAME="wheels-up-60s-1m"
+    default_spi_dma=0
+    ;;
   4) AMS_BUILD_PROFILE_NAME="charger-lv-60s-250"; default_spi_dma=1 ;;
   6) AMS_BUILD_PROFILE_NAME="charger-60s-250"; default_spi_dma=0 ;;
-  *) echo "Select profile 4 or 6" >&2; exit 2 ;;
+  *) echo "Select profile 4, 6 or wheels-up-60s" >&2; exit 2 ;;
 esac
 
 AMS_ECU_CAN_BENCH="${AMS_ECU_CAN_BENCH:-0}"
 can_bitrate_kbps=250
+if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+  can_bitrate_kbps=1000
+fi
 case "$AMS_ECU_CAN_BENCH" in
   0) ;;
   1)
@@ -145,6 +155,7 @@ CFLAGS=(
   -DSTM32F767xx
   -DAMS_BUILD_PROFILE="$AMS_BUILD_PROFILE"
   -DAMS_ECU_CAN_BENCH="$AMS_ECU_CAN_BENCH"
+  -DAMS_WHEELS_UP_60S="$AMS_WHEELS_UP_60S"
   -DAMS_FLIGHT_RECORDER_RETAINED="$AMS_FLIGHT_RECORDER_RETAINED"
   "-DAMS_BUILD_INPUT_SHA256=\"$SOURCE_INPUT_TREE_SHA256\""
   "-DAMS_BUILD_TYPE_NAME=\"$AMS_BUILD_TYPE\""
@@ -155,6 +166,18 @@ CFLAGS=(
   -DAMS_SPI6_REGISTER_POLL="$AMS_SPI6_REGISTER_POLL"
   -DDER26_CAN_BITRATE_KBPS="$can_bitrate_kbps"
 )
+
+# A dirty input tree has no corresponding immutable Git commit. Its hash
+# remains in the provenance record and the vehicle commit check stays active.
+if [[ "$AMS_WHEELS_UP_60S" == 1 ]] &&
+   git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
+   source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
+     AMS/Core AMS/Drivers AMS/Middlewares AMS/STM32F767ZITX_FLASH.ld \
+     AMS/DER26-AMS.ioc AMS/.cproject ci/stm32/build_ams_headless_gcc.sh)" &&
+   [[ -z "$source_status" ]]; then
+  source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
+  CFLAGS+=("-DAMS_BUILD_GIT_COMMIT=\"$source_commit\"")
+fi
 
 INCLUDES=(
   -I"$AMS_DIR/Core/Inc"
