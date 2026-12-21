@@ -109,6 +109,15 @@ static void current_task_publish_fault_state(app_data_t *app_data,
                               calibration_record_confident,
                               calibration_id);
 
+#if AMS_WHEELS_UP_60S
+    ams_current_window_set_sensor_metadata(&app_data->can_current_window,
+        current_task_selected_uncertainty_mA(sensor), (uint8_t)sensor->selected_range);
+    ams_current_window_update(&app_data->can_current_window, sample_tick,
+        published_current, sensor->current_filtered,
+        sensor->current_valid && !fault->sensor_fault,
+        calibration_record_confident, calibration_id);
+#endif
+
     /* The supervisor runs at a higher priority. Publish the scalar safety
      * fields in one short critical section so it cannot combine two samples. */
     taskENTER_CRITICAL();
@@ -161,6 +170,46 @@ TaskHandle_t current_task_start(app_data_t *data)
     return current_task_handle;
 }
 
+#if AMS_WHEELS_UP_60S
+/* Measured DHAB calibration, compiled in from the build inputs. */
+static current_sensor_calibration_record_t g_dhab_boot_record = {
+    .calibration_id = (uint32_t)(AMS_DHAB_CAL_ID),
+    .capture_time_s = (uint32_t)(AMS_DHAB_CAL_CAPTURE_TIME_S),
+    .zero_offset_50a_mA = (int32_t)(AMS_DHAB_CAL_ZERO_OFFSET_50A_MA),
+    .zero_offset_800a_mA = (int32_t)(AMS_DHAB_CAL_ZERO_OFFSET_800A_MA),
+    .adc_vref_uV = (uint32_t)(AMS_DHAB_CAL_ADC_VREF_UV),
+    .sensor_supply_uV = (uint32_t)(AMS_DHAB_CAL_SUPPLY_UV),
+    .calibration_temp_deci_c = (int16_t)(AMS_DHAB_CAL_TEMP_DECI_C),
+    .uncertainty_50a_mA = (uint16_t)(AMS_DHAB_CAL_UNCERTAINTY_50A_MA),
+    .uncertainty_800a_mA = (uint16_t)(AMS_DHAB_CAL_UNCERTAINTY_800A_MA),
+};
+static bool g_dhab_boot_record_sealed;
+static bool g_dhab_boot_record_ok;
+
+/* Apply only in START with BMS_OK low: the shutdown loop is open, so the
+ * AIRs are open and pack current is physically zero. apply() also refuses a
+ * record whose zero offsets disagree with the live zero beyond the recorded
+ * uncertainty. Runs after the fault update so a rejected attempt's reason is
+ * cleared by the next conversion before fault evaluation sees it. */
+static void current_task_try_boot_calibration(app_data_t *app_data,
+                                              current_sensor_t *sensor)
+{
+    if(!g_dhab_boot_record_sealed)
+    {
+        g_dhab_boot_record_ok =
+            current_sensor_calibration_record_seal(&g_dhab_boot_record);
+        g_dhab_boot_record_sealed = true;
+    }
+    if(!g_dhab_boot_record_ok || sensor->calibration_loaded_from_record ||
+       (app_data->state != STATE_START) || app_data->bms_state ||
+       !sensor->current_valid)
+    {
+        return;
+    }
+    (void)current_sensor_calibration_apply(sensor, &g_dhab_boot_record, true);
+}
+#endif
+
 void current_task_fn(void *argument)
 {
     app_data_t *app_data = (app_data_t *) argument;
@@ -205,6 +254,9 @@ void current_task_fn(void *argument)
                                          current_sensor,
                                          published_current,
                                          sample_tick);
+#if AMS_WHEELS_UP_60S
+        current_task_try_boot_calibration(app_data, current_sensor);
+#endif
         ams_current_window_unlock();
 
         if(app_data->current_fault_latched &&

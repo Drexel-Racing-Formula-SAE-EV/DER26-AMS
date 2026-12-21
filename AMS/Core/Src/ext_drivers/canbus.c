@@ -31,6 +31,22 @@
 #define CANBUS_ISR_TICK() ((uint32_t)xTaskGetTickCountFromISR())
 #endif
 
+/* Same clock as the supervisor/fault log (ams_safety_tick_now): RTOS tick
+ * once the scheduler runs, HAL tick before. Safe from ISR and task context. */
+static uint32_t canbus_supervisor_tick(void)
+{
+#if AMS_HOST_TEST
+    return osKernelGetTickCount();
+#else
+    if(xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED)
+    {
+        return HAL_GetTick();
+    }
+    return (__get_IPSR() != 0u) ? (uint32_t)xTaskGetTickCountFromISR()
+                                : (uint32_t)xTaskGetTickCount();
+#endif
+}
+
 #if CANBUS_BUSOFF_WINDOW_SLOTS != AMS_CAN_BUSOFF_REPEAT_LIMIT
 #error "CAN bus-off sliding-window storage must match repeat policy limit"
 #endif
@@ -1708,7 +1724,7 @@ static void canbus_force_bms_low_from_isr(app_data_t *data)
     HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, GPIO_PIN_RESET);
     if(was_high)
     {
-        data->bms_can_drop_tick = HAL_GetTick();
+        data->bms_can_drop_tick = canbus_supervisor_tick();
         data->bms_can_drop_reason = (uint16_t)data->can_busoff_policy_latch_reason;
         data->bms_can_drop_pending = true;
     }

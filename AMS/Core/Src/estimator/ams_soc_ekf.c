@@ -646,6 +646,57 @@ static ams_ekf_acquisition_reason_t acquisition_build_candidate(
     return AMS_EKF_ACQ_REASON_COLLECTING_RELAXATION;
 }
 
+#if AMS_EKF_ACQ_RESTED_FAST_PATH
+/* Wheels-up only: a pack that has sat at low current long enough to be
+ * electrically relaxed shows a flat terminal voltage, so its OCV is the mean
+ * of a short window. Accept that only if the window is flat; a pack still
+ * relaxing from load drifts and falls through to the full 20 s fixed-basis
+ * fit unchanged. */
+static bool acquisition_try_rested_candidate(ams_ekf_instance_t *ekf)
+{
+    ams_ekf_acquisition_t *acq = &ekf->acquisition;
+    if((acq->sample_count < AMS_EKF_ACQ_RESTED_MIN_SAMPLES) ||
+       ((uint32_t)(acq->last_sample_tick - acq->start_tick) <
+        AMS_EKF_ACQ_RESTED_MIN_SPAN_MS) ||
+       (acq->xtx00 < 1.0f))
+    {
+        return false;
+    }
+    const float n = acq->xtx00;
+    const float mean = acq->xty0 / n;
+    float var = (acq->y2_sum / n) - (mean * mean);
+    if(!isfinite(var))
+    {
+        return false;
+    }
+    if(var < 0.0f)
+    {
+        var = 0.0f;
+    }
+    const float rms_mV_cell = 1000.0f * sqrtf(var);
+    if(!isfinite(rms_mV_cell) ||
+       (rms_mV_cell > AMS_EKF_ACQ_RESTED_MAX_RMS_MV_CELL))
+    {
+        return false;
+    }
+    const float ocv = mean + acq->voltage_reference_cell_V;
+    const float t_avg = acq->temperature_sum_C / n;
+    float soc_anchor = NAN;
+    if(!isfinite(ocv) || !soc_from_ocv(ocv, t_avg, &soc_anchor))
+    {
+        return false;
+    }
+    acq->fit_rmse_mV_cell = rms_mV_cell;
+    acq->candidate_soc = soc_anchor;
+    acq->candidate_ocv_cell_V = ocv;
+    acq->candidate_vp1_finish_V = 0.0f;
+    acq->candidate_vp2_finish_V = 0.0f;
+    acq->candidate_ready = 1u;
+    acq->reason = AMS_EKF_ACQ_REASON_COLLECTING_RELAXATION;
+    return true;
+}
+#endif
+
 void ams_ekf_make_pack_config(ams_ekf_config_t *cfg)
 {
     if (cfg == NULL)
@@ -1349,6 +1400,13 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
     {
         return;
     }
+
+#if AMS_EKF_ACQ_RESTED_FAST_PATH
+    if(acquisition_try_rested_candidate(ekf))
+    {
+        return;
+    }
+#endif
 
     if((uint32_t)(measurement_tick - acq->start_tick) < AMS_EKF_ACQ_WINDOW_MS)
     {

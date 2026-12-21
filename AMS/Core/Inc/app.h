@@ -971,6 +971,10 @@ struct app_data_t
 	ams_tuning_store_t tuning_store;
 	ams_mission_request_state_t mission_request;
 	ams_current_window_accumulator_t current_window;
+#if AMS_WHEELS_UP_60S
+    /* Same DHAB samples, separate CAN and estimator publication clocks. */
+    ams_current_window_accumulator_t can_current_window;
+#endif
 	ams_measurement_store_t measurement_store;
     ams_runtime_manifest_t runtime_manifest;
 #if AMS_ENABLE_FLIGHT_RECORDER && !AMS_FLIGHT_RECORDER_RETAINED

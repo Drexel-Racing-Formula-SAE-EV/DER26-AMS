@@ -52,7 +52,7 @@ void board_init(board_t *board)
 #endif
 
 
-	canbus_device_init(&board->canbus, board->stm32f767z.hcan1);
+    /* CAN hardware starts in canbus_task_fn after FreeRTOS starts. */
 	charger_init(&board->charger, &board->canbus);
 #if AMS_ENABLE_CLI
 	cli_device_init(&board->cli, board->stm32f767z.huart3);

@@ -243,6 +243,12 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
 #endif
     if(!ams_temperature_authority_fresh(data, now) || data->temp_fault) mask |= AMS_BMS_BLOCK_TEMP;
     if(!data->current_valid || data->current_fault) mask |= AMS_BMS_BLOCK_CURRENT;
+#if AMS_WHEELS_UP_60S
+    /* Hold START (and BMS_OK) until the DHAB record is applied at zero
+     * current; otherwise SoP would publish zero authority indefinitely. */
+    if(!data->board.current_sensor.calibration_loaded_from_record)
+        mask |= AMS_BMS_BLOCK_CURRENT;
+#endif
     if(data->adbms_diag_fault) mask |= AMS_BMS_BLOCK_ADBMS;
     /* MUTE is transient. When balancing is inactive, require durable DCC/PWM zero. */
     if(!data->adbms_balance_active && !data->adbms_balance_durable_zero_verified)
@@ -251,7 +257,9 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
     if(data->fuse_fault) mask |= AMS_BMS_BLOCK_FUSE;
     if(data->charger_fault) mask |= AMS_BMS_BLOCK_CHARGER;
     if(!error_task_air_feedback_ready(data, now)) mask |= AMS_BMS_BLOCK_AIR_FEEDBACK;
+#if !AMS_IMD_PWM_IGNORED
     if(!data->imd_valid || !data->imd_ok || data->imd_fault) mask |= AMS_BMS_BLOCK_IMD;
+#endif
     if(data->hard_fault) mask |= AMS_BMS_BLOCK_HARD_FAULT;
     return mask;
 }
@@ -383,7 +391,9 @@ static uint32_t error_task_flight_fault_mask(const app_data_t *data)
        data->current_overcurrent_fault)
         mask |= AMS_FLIGHT_FAULT_CURRENT;
     if(data->fuse_fault) mask |= AMS_FLIGHT_FAULT_FUSE;
+#if !AMS_IMD_PWM_IGNORED
     if(data->imd_fault) mask |= AMS_FLIGHT_FAULT_IMD;
+#endif
     if(data->charger_fault) mask |= AMS_FLIGHT_FAULT_CHARGER;
     if(data->adbms_diag_fault) mask |= AMS_FLIGHT_FAULT_ADBMS;
     if(data->can_busoff_hard_fault_latched) mask |= AMS_FLIGHT_FAULT_CAN_HARD;
@@ -637,7 +647,7 @@ void error_task_update(app_data_t *data, uint32_t now)
                         error_task_air_feedback_fault(data, now) ||
                         data->temp_fault ||
                         data->voltage_fault ||
-                        data->imd_fault ||
+                        (data->imd_fault && !AMS_IMD_PWM_IGNORED) ||
                         data->charger_fault ||
                         data->adbms_diag_fault ||
                         data->task_heartbeat_fault ||
@@ -735,6 +745,16 @@ void error_task_fn(void *arg)
     }
 
 
+#if AMS_WHEELS_UP_60S && !AMS_HOST_TEST && (configSUPPORT_DYNAMIC_ALLOCATION == 1)
+    /* heap_4 initializes free/min counters on its first allocation.
+     * Static tasks otherwise leave both at zero. Keep the malloc-failure
+     * hook and the regular low-water threshold intact. */
+    void *heap_probe = pvPortMalloc(1u);
+    if(heap_probe != NULL)
+    {
+        vPortFree(heap_probe);
+    }
+#endif
     uint32_t entry;
 
     for(;;)

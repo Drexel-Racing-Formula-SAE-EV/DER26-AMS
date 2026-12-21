@@ -1493,6 +1493,34 @@ static void test_current_sensor_calibration_record_integrity(void)
     EXPECT_TRUE(restored.calibration_loaded_from_record);
     EXPECT_TRUE(restored.calibration_restore_count == 1u);
     EXPECT_TRUE(restored.calibration_id == metadata.calibration_id);
+
+    /* Wheels-up build path: a record assembled from measured build inputs
+     * and sealed (no live capture) must equal the created record and apply
+     * the same way. */
+    current_sensor_calibration_record_t sealed = {
+        .calibration_id = record.calibration_id,
+        .capture_time_s = record.capture_time_s,
+        .zero_offset_50a_mA = record.zero_offset_50a_mA,
+        .zero_offset_800a_mA = record.zero_offset_800a_mA,
+        .adc_vref_uV = record.adc_vref_uV,
+        .sensor_supply_uV = record.sensor_supply_uV,
+        .calibration_temp_deci_c = record.calibration_temp_deci_c,
+        .uncertainty_50a_mA = record.uncertainty_50a_mA,
+        .uncertainty_800a_mA = record.uncertainty_800a_mA,
+    };
+    EXPECT_TRUE(current_sensor_calibration_record_seal(&sealed));
+    EXPECT_TRUE(sealed.crc32 == record.crc32);
+    current_sensor_t sealed_target;
+    current_sensor_init(&sealed_target, NULL, NULL, 0u, 0u);
+    sealed_target.count_high = source.count_high;
+    sealed_target.count_low = source.count_low;
+    unit_current_sensor_mark_fresh(&sealed_target);
+    (void)current_sensor_convert(&sealed_target);
+    EXPECT_TRUE(current_sensor_calibration_apply(&sealed_target, &sealed, true));
+    EXPECT_TRUE(sealed_target.calibration_loaded_from_record);
+    current_sensor_calibration_record_t sealed_bad = sealed;
+    sealed_bad.calibration_id = 0u;
+    EXPECT_FALSE(current_sensor_calibration_record_seal(&sealed_bad));
     EXPECT_TRUE(restored.calibration_capture_time_s ==
                 metadata.capture_time_s);
     EXPECT_TRUE(restored.calibration_temp_deci_c ==
@@ -1774,6 +1802,106 @@ static void test_voltage_fault_thresholds_latch_and_reset(void)
     unit_fill_voltage_acc(&v_acc, CELL_UV_SEVERE_MV, 4100u, true, true, true);
     voltage_fault_update(&vf, &v_acc);
     EXPECT_TRUE(vf.latched_reason == VOLTAGE_FAULT_REASON_UV_SEVERE);
+}
+
+/* Filtered UV policy (voltage_fault_update_at): load-sag ride-through at the
+ * data-sheet minimum, fast confirmation at rest and below SEVERE, recovery
+ * hysteresis, read-fault scans keep the timer running, tick wrap. */
+static void test_voltage_fault_uv_persistence_policy(void)
+{
+    static accumulator_t acc;
+    voltage_fault_state_t vf;
+    uint32_t t = 0xFFFFFF00u; /* crosses the 32-bit tick wrap */
+
+    /* Under load: 400 ms below 2.50 V does not trip, ~500 ms does. */
+    voltage_fault_init(&vf);
+    unit_fill_voltage_acc(&acc, CELL_UV_HARD_MV - 50u, 4000u, true, true, true);
+    for(int i = 0; i < 5; i++, t += 100u)
+    {
+        voltage_fault_update_at(&vf, &acc, t, true);
+        EXPECT_FALSE(vf.latched);
+        EXPECT_TRUE(vf.warning);
+        EXPECT_TRUE(vf.reason == VOLTAGE_FAULT_REASON_UV_HARD_PENDING);
+    }
+    voltage_fault_update_at(&vf, &acc, t, true);
+    EXPECT_TRUE(vf.latched);
+    EXPECT_TRUE(vf.latched_reason == VOLTAGE_FAULT_REASON_UV_HARD);
+
+    /* Pulsed load bouncing 2.45 <-> 2.52 V (inside the 2.55 V recovery band)
+     * still accumulates and trips. */
+    voltage_fault_init(&vf);
+    for(int i = 0; i < 8; i++, t += 100u)
+    {
+        unit_fill_voltage_acc(&acc, (i & 1) ? 2520u : 2450u, 4000u, true, true, true);
+        voltage_fault_update_at(&vf, &acc, t, true);
+    }
+    EXPECT_TRUE(vf.latched_reason == VOLTAGE_FAULT_REASON_UV_HARD);
+
+    /* A real recovery (>= 2.55 V) resets the timer: 300 ms dips separated by
+     * recovery never trip. */
+    voltage_fault_init(&vf);
+    for(int k = 0; k < 6; k++)
+    {
+        unit_fill_voltage_acc(&acc, 2400u, 4000u, true, true, true);
+        for(int i = 0; i < 3; i++, t += 100u) voltage_fault_update_at(&vf, &acc, t, true);
+        unit_fill_voltage_acc(&acc, 2700u, 4000u, true, true, true);
+        voltage_fault_update_at(&vf, &acc, t, true); t += 100u;
+    }
+    EXPECT_FALSE(vf.latched);
+
+    /* At rest (terminal ~= OCV): two consecutive scans at 2.50 V trip. */
+    voltage_fault_init(&vf);
+    unit_fill_voltage_acc(&acc, CELL_UV_HARD_MV, 4000u, true, true, true);
+    voltage_fault_update_at(&vf, &acc, t, false); t += 100u;
+    EXPECT_FALSE(vf.latched);
+    voltage_fault_update_at(&vf, &acc, t, false); t += 100u;
+    EXPECT_TRUE(vf.latched_reason == VOLTAGE_FAULT_REASON_UV_HARD);
+
+    /* SEVERE trips after two scans even under load; one sample does not. */
+    voltage_fault_init(&vf);
+    unit_fill_voltage_acc(&acc, CELL_UV_SEVERE_MV, 4000u, true, true, true);
+    voltage_fault_update_at(&vf, &acc, t, true); t += 100u;
+    EXPECT_FALSE(vf.latched);
+    voltage_fault_update_at(&vf, &acc, t, true); t += 100u;
+    EXPECT_TRUE(vf.latched_reason == VOLTAGE_FAULT_REASON_UV_SEVERE);
+
+    /* Read-fault scans keep the timer running: 200 ms low, 400 ms of partial
+     * scans, then one valid low scan trips at once. */
+    voltage_fault_init(&vf);
+    unit_fill_voltage_acc(&acc, 2450u, 4000u, true, true, true);
+    voltage_fault_update_at(&vf, &acc, t, true); t += 200u;
+    unit_fill_voltage_acc(&acc, 2450u, 4000u, true, false, false);
+    for(int i = 0; i < 4; i++, t += 100u) voltage_fault_update_at(&vf, &acc, t, true);
+    EXPECT_FALSE(vf.latched);
+    unit_fill_voltage_acc(&acc, 2450u, 4000u, true, true, true);
+    voltage_fault_update_at(&vf, &acc, t, true);
+    EXPECT_TRUE(vf.latched_reason == VOLTAGE_FAULT_REASON_UV_HARD);
+
+    /* low, bad, low is not two consecutive scans (severe and at rest). */
+    const uint16_t streak_mv[2] = {CELL_UV_SEVERE_MV, CELL_UV_HARD_MV};
+    for(int k = 0; k < 2; k++)
+    {
+        const bool load = (k == 0);
+        voltage_fault_init(&vf);
+        unit_fill_voltage_acc(&acc, streak_mv[k], 4000u, true, true, true);
+        voltage_fault_update_at(&vf, &acc, t, load); t += 100u;
+        unit_fill_voltage_acc(&acc, streak_mv[k], 4000u, true, false, false);
+        voltage_fault_update_at(&vf, &acc, t, load); t += 100u;
+        unit_fill_voltage_acc(&acc, streak_mv[k], 4000u, true, true, true);
+        voltage_fault_update_at(&vf, &acc, t, load); t += 100u;
+        EXPECT_FALSE(vf.latched);
+        voltage_fault_update_at(&vf, &acc, t, load); t += 100u;
+        EXPECT_TRUE(vf.latched);
+    }
+
+    /* Healthy cells: no UV state at all; reason string exists. */
+    voltage_fault_init(&vf);
+    unit_fill_voltage_acc(&acc, 3600u, 4000u, true, true, true);
+    voltage_fault_update_at(&vf, &acc, t, true);
+    EXPECT_FALSE(vf.latched);
+    EXPECT_FALSE(vf.uv_hard_timing);
+    EXPECT_TRUE(strcmp(voltage_fault_reason_str(VOLTAGE_FAULT_REASON_UV_HARD_PENDING),
+                       "uv_hard_pending") == 0);
 }
 
 static void test_voltage_fault_read_failure_precedence_and_strings(void)
@@ -5106,6 +5234,7 @@ int main(void)
     run_test("coulomb count baseline", test_coulomb_count_baseline);
     run_test("voltage fault thresholds/latch", test_voltage_fault_thresholds_latch_and_reset);
     run_test("voltage fault read failure/strings", test_voltage_fault_read_failure_precedence_and_strings);
+    run_test("voltage fault UV persistence policy", test_voltage_fault_uv_persistence_policy);
     run_test("voltage hardware Status-D crosscheck", test_voltage_fault_hardware_status_crosscheck);
     run_test("parallel connection observer advisory", test_parallel_connection_observer_advisory);
     run_test("main fuse plausibility/controlled clear", test_main_fuse_monitor_plausibility_and_clear);

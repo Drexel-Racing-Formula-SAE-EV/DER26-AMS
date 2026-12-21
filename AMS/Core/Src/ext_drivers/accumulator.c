@@ -820,7 +820,9 @@ int accumulator_run_c_open_wire_diagnostic(
     dev->apm_full_ring_awake_token = (restore_result == 0) && dev->apm_ready;
     adbms_spi_unlock();
 
-    accumulator_update_voltage_stats_at(dev, HAL_GetTick());
+    /* Same clock as the scan path (adbms_task: osKernelGetTickCount): a HAL
+     * stamp here made cell ages wrap negative (huge) in the next snapshot. */
+    accumulator_update_voltage_stats_at(dev, osKernelGetTickCount());
     if(result != NULL)
     {
         *result = local;

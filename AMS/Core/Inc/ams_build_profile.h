@@ -332,6 +332,12 @@
 #ifndef AMS_VEHICLE_PROFILE_REVIEWED
 #define AMS_VEHICLE_PROFILE_REVIEWED 0
 #endif
+#ifndef AMS_IMD_PWM_IGNORED
+#define AMS_IMD_PWM_IGNORED 0
+#endif
+#if AMS_IMD_PWM_IGNORED && !AMS_WHEELS_UP_60S
+#error "AMS_IMD_PWM_IGNORED is only allowed on the 60S wheels-up build"
+#endif
 #ifndef AMS_IMD_TARGET_VALIDATED
 #define AMS_IMD_TARGET_VALIDATED 0
 #endif
@@ -662,8 +668,15 @@
 #ifndef AMS_ENABLE_AUTO_TEMP_MUX_SCAN
 #define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 1
 #endif
+/* 60S wheels-up: automatic C-path open-wire scanning is off (operator
+ * decision, 2026-12-13); open-wire is checked manually with `spi owc`.
+ * Re-enabling it requires AMS_C_OPEN_WIRE_TARGET_VALIDATED=1 below. */
 #ifndef AMS_ENABLE_AUTO_C_OPEN_WIRE
+#if AMS_WHEELS_UP_60S
+#define AMS_ENABLE_AUTO_C_OPEN_WIRE 0
+#else
 #define AMS_ENABLE_AUTO_C_OPEN_WIRE 1
+#endif
 #endif
 #ifndef AMS_ENABLE_ADBMS_FAULT_INJECTION
 #define AMS_ENABLE_ADBMS_FAULT_INJECTION 0
@@ -686,6 +699,22 @@
 #endif
 #if !AMS_CURRENT_CALIBRATION_VALIDATED
 #error "Vehicle profile requires a validated DHAB calibration and uncertainty procedure"
+#endif
+/* 60S wheels-up: the measured DHAB calibration record is compiled in and
+ * applied at boot (current_task.c). Without it the current is never
+ * "calibrated", SoP returns zero authority and the ECU never gets torque. */
+#if AMS_WHEELS_UP_60S
+#if !defined(AMS_DHAB_CAL_ID) || !defined(AMS_DHAB_CAL_CAPTURE_TIME_S) || \
+    !defined(AMS_DHAB_CAL_ZERO_OFFSET_50A_MA) || \
+    !defined(AMS_DHAB_CAL_ZERO_OFFSET_800A_MA) || \
+    !defined(AMS_DHAB_CAL_ADC_VREF_UV) || !defined(AMS_DHAB_CAL_SUPPLY_UV) || \
+    !defined(AMS_DHAB_CAL_TEMP_DECI_C) || \
+    !defined(AMS_DHAB_CAL_UNCERTAINTY_50A_MA) || \
+    !defined(AMS_DHAB_CAL_UNCERTAINTY_800A_MA)
+#error "Wheels-up requires the measured DHAB calibration record (AMS_DHAB_CAL_*); without it SoP never authorizes discharge"
+#elif (AMS_DHAB_CAL_ID) == 0
+#error "AMS_DHAB_CAL_ID must be nonzero"
+#endif
 #endif
 #if AMS_WHEELS_UP_60S && (AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED || \
     !AMS_PROFILE_BALANCE_INHIBIT_DEFAULT || AMS_ENABLE_ADBMS_DISCHARGE_TIMER)

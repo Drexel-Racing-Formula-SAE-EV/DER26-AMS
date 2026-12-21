@@ -598,6 +598,9 @@ void app_create(void)
 	ams_mission_request_init(&app.mission_request);
 	app.power_limit_fault = true;
 	ams_current_window_init(&app.current_window, osKernelGetTickCount());
+#if AMS_WHEELS_UP_60S
+    ams_current_window_init(&app.can_current_window, osKernelGetTickCount());
+#endif
 	ams_measurement_store_init(&app.measurement_store);
 
 	app.charger_fault = false;
@@ -781,15 +784,6 @@ void app_create(void)
     }
 #endif
     ams_runtime_identity_refresh(&app, true);
-	if(app.board.canbus.init_status != HAL_OK)
-	{
-		app.canbus_fault = true;
-		app.can_recover_pending = true;
-		app.can_error_code = app.board.canbus.started ?
-			HAL_CAN_ERROR_NOT_READY : HAL_CAN_ERROR_NOT_STARTED;
-		app.can_error_count = 1u;
-		app.can_last_error_tick = osKernelGetTickCount();
-	}
 	for(uint8_t fan_index = 0u; fan_index < NFANS; fan_index++)
 	{
 		if(!app.board.fans[fan_index].initialized)
@@ -1046,6 +1040,10 @@ void set_bms(bool state)
 	}
 
 	app.bms_state = state;
+#if AMS_WHEELS_UP_60S
+	if(state)
+		estimator_invalidate_fuse_checkpoint();
+#endif
 	if(!state)
 		app.charger_output_enabled = false;
 	HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, state ? GPIO_PIN_SET : GPIO_PIN_RESET);

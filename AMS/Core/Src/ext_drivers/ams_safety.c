@@ -5,6 +5,10 @@
 
 #include "app.h"
 #include "main.h"
+#if !AMS_HOST_TEST
+#include "FreeRTOS.h"
+#include "task.h"
+#endif
 
 extern app_data_t app;
 
@@ -438,13 +442,27 @@ static void ams_fault_log_event_raw_tick(uint32_t tick,
                                          uint32_t arg0,
                                          uint32_t arg1);
 
-static uint32_t ams_safety_now_tick(void)
+/* One clock for the supervisor: heartbeat kicks and boot_tick are RTOS
+ * ticks, so the startup grace, heartbeat ages and fault-log stamps must be
+ * too. HAL_GetTick() ran a few ms (pre-kernel duration) ahead of the RTOS
+ * tick and only worked by accident. Pre-kernel (no RTOS tick yet) falls back
+ * to HAL time, like ams_rtos_now_tick_safe(). ISR- and task-safe. */
+uint32_t ams_safety_tick_now(void)
 {
 #if AMS_HOST_TEST
     return osKernelGetTickCount();
 #else
+    if(xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+    {
+        return osKernelGetTickCount();
+    }
     return HAL_GetTick();
 #endif
+}
+
+static uint32_t ams_safety_now_tick(void)
+{
+    return ams_safety_tick_now();
 }
 
 void ams_safety_force_bms_low(void)

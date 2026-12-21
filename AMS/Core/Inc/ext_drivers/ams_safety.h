@@ -180,6 +180,8 @@ void ams_safety_format_reset_flags(uint32_t flags, char *buf, size_t len);
 bool ams_safety_watchdog_ok(const app_data_t *data);
 void ams_safety_watchdog_boot_arm(app_data_t *data);
 void ams_safety_watchdog_task_update(app_data_t *data);
+/* Supervisor clock: RTOS tick once the scheduler runs, HAL tick before. */
+uint32_t ams_safety_tick_now(void);
 void ams_safety_watchdog_enable_runtime(app_data_t *data, bool enable);
 bool ams_safety_watchdog_hw_started(void);
 const char *ams_safety_watchdog_block_reason_str(uint32_t reason);

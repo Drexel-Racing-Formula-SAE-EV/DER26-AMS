@@ -101,6 +101,11 @@ void voltage_fault_reset_latch(voltage_fault_state_t *state)
 
     state->latched = false;
     state->latched_reason = VOLTAGE_FAULT_REASON_NONE;
+    state->uv_hard_timing = false;
+    state->uv_hard_rest_streak = 0u;
+    state->uv_severe_streak = 0u;
+    state->uv_hard_since_ms = 0u;
+    state->uv_hard_pending_ms = 0u;
     if(state->confirmed)
     {
         state->confirmed = false;
@@ -108,7 +113,64 @@ void voltage_fault_reset_latch(voltage_fault_state_t *state)
     }
 }
 
-void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc)
+static void uv_track(voltage_fault_state_t *state,
+                     uint16_t min_mv,
+                     uint32_t now_ms,
+                     bool load_present)
+{
+    if(min_mv <= CELL_UV_SEVERE_MV)
+    {
+        if(state->uv_severe_streak != UINT8_MAX)
+        {
+            state->uv_severe_streak++;
+        }
+    }
+    else
+    {
+        state->uv_severe_streak = 0u;
+    }
+
+    if(min_mv <= CELL_UV_HARD_MV)
+    {
+        if(!state->uv_hard_timing)
+        {
+            state->uv_hard_timing = true;
+            state->uv_hard_since_ms = now_ms;
+        }
+        if(load_present)
+        {
+            state->uv_hard_rest_streak = 0u;
+        }
+        else if(state->uv_hard_rest_streak != UINT8_MAX)
+        {
+            state->uv_hard_rest_streak++;
+        }
+    }
+    else
+    {
+        state->uv_hard_rest_streak = 0u;
+        if(min_mv >= CELL_UV_RECOVER_MV)
+        {
+            state->uv_hard_timing = false;
+        }
+    }
+    state->uv_hard_pending_ms = state->uv_hard_timing ?
+        (uint32_t)(now_ms - state->uv_hard_since_ms) : 0u;
+}
+
+static bool uv_hard_due(const voltage_fault_state_t *state, uint16_t min_mv)
+{
+    return state->uv_hard_timing &&
+           (min_mv <= CELL_UV_HARD_MV) &&
+           ((state->uv_hard_pending_ms >= CELL_UV_HARD_PERSIST_MS) ||
+            (state->uv_hard_rest_streak >= CELL_UV_CONFIRM_SCANS));
+}
+
+static void voltage_fault_update_impl(voltage_fault_state_t *state,
+                                      const accumulator_t *acc,
+                                      bool uv_filtered,
+                                      uint32_t now_ms,
+                                      bool load_present)
 {
     if(state == NULL)
     {
@@ -117,6 +179,14 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
 
     bool had_previous_valid_scan = state->voltage_valid;
     clear_non_latched(state);
+
+    /* Confirmation streaks count strictly consecutive usable scans: any early
+     * return below leaves them at zero. uv_hard_since_ms is untouched, so the
+     * CELL_UV_HARD_PERSIST_MS timer still runs through bad scans. */
+    const uint8_t previous_rest_streak = state->uv_hard_rest_streak;
+    const uint8_t previous_severe_streak = state->uv_severe_streak;
+    state->uv_hard_rest_streak = 0u;
+    state->uv_severe_streak = 0u;
 
     if(acc == NULL)
     {
@@ -301,6 +371,13 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
         }
     }
 
+    if(uv_filtered)
+    {
+        state->uv_hard_rest_streak = previous_rest_streak;
+        state->uv_severe_streak = previous_severe_streak;
+        uv_track(state, acc->min_voltage_mv, now_ms, load_present);
+    }
+
     if(acc->max_voltage_mv >= CELL_OV_SEVERE_MV)
     {
         state->overvoltage_fault = true;
@@ -308,7 +385,8 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
         return;
     }
 
-    if(acc->min_voltage_mv <= CELL_UV_SEVERE_MV)
+    if(uv_filtered ? (state->uv_severe_streak >= CELL_UV_CONFIRM_SCANS) :
+                     (acc->min_voltage_mv <= CELL_UV_SEVERE_MV))
     {
         state->undervoltage_fault = true;
         set_latched(state, VOLTAGE_FAULT_REASON_UV_SEVERE);
@@ -322,7 +400,8 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
         return;
     }
 
-    if(acc->min_voltage_mv <= CELL_UV_HARD_MV)
+    if(uv_filtered ? uv_hard_due(state, acc->min_voltage_mv) :
+                     (acc->min_voltage_mv <= CELL_UV_HARD_MV))
     {
         state->undervoltage_fault = true;
         set_latched(state, VOLTAGE_FAULT_REASON_UV_HARD);
@@ -347,6 +426,15 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
         state->charge_stop = true;
         state->warning = true;
         state->reason = VOLTAGE_FAULT_REASON_CHARGE_STOP;
+        return;
+    }
+
+    if(uv_filtered && state->uv_hard_timing &&
+       (acc->min_voltage_mv <= CELL_UV_HARD_MV))
+    {
+        /* Below the data-sheet minimum, inside the load-sag window. */
+        state->warning = true;
+        state->reason = VOLTAGE_FAULT_REASON_UV_HARD_PENDING;
         return;
     }
 
@@ -387,6 +475,21 @@ void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc
     state->reason = VOLTAGE_FAULT_REASON_NONE;
 }
 
+void voltage_fault_update(voltage_fault_state_t *state, const accumulator_t *acc)
+{
+    /* Legacy immediate policy (single-scan UV latch), kept for existing
+     * unit tests. Production uses voltage_fault_update_at(). */
+    voltage_fault_update_impl(state, acc, false, 0u, false);
+}
+
+void voltage_fault_update_at(voltage_fault_state_t *state,
+                             const accumulator_t *acc,
+                             uint32_t now_ms,
+                             bool load_present)
+{
+    voltage_fault_update_impl(state, acc, true, now_ms, load_present);
+}
+
 const char *voltage_fault_reason_str(voltage_fault_reason_t reason)
 {
     switch(reason)
@@ -408,6 +511,7 @@ const char *voltage_fault_reason_str(voltage_fault_reason_t reason)
         case VOLTAGE_FAULT_REASON_UV_SEVERE:           return "uv_severe";
         case VOLTAGE_FAULT_REASON_HW_STATUS_DISAGREEMENT: return "hw_status_disagreement";
         case VOLTAGE_FAULT_REASON_HW_STATUS_WARNING:   return "hw_status_warning";
+        case VOLTAGE_FAULT_REASON_UV_HARD_PENDING:     return "uv_hard_pending";
         default:                                       return "unknown";
     }
 }

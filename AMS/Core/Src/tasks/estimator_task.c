@@ -13,6 +13,7 @@
 
 #include "estimator/ams_soc_ekf.h"
 #include "estimator/ams_estimator_lut.h"
+#include "ext_drivers/ams_safety.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -27,6 +28,120 @@ void estimator_task_fn(void *argument);
 #define ESTIMATOR_HW_MAX_TEMP_C     120.0f
 #define ESTIMATOR_EPOCH_MIN_DT_MS    1U
 #define ESTIMATOR_EPOCH_MAX_DT_MS    1000U
+
+#if AMS_WHEELS_UP_60S
+#define FUSE_CHECKPOINT_MAGIC 0x46555331u
+#define FUSE_CHECKPOINT_IDLE_MS 2000u
+#define FUSE_CHECKPOINT_CACHE_LINE 32u
+
+/* Reserve an entire cache line so writeback cannot retain unrelated data. */
+typedef struct
+{
+    uint32_t magic;
+    uint32_t utilization_bits;
+    uint32_t utilization_inverse;
+    uint32_t flags;
+    uint32_t flags_inverse;
+    uint32_t reserved[3];
+} fuse_checkpoint_t;
+
+_Static_assert(sizeof(fuse_checkpoint_t) == FUSE_CHECKPOINT_CACHE_LINE,
+               "Fuse checkpoint must occupy one cache line");
+static volatile fuse_checkpoint_t fuse_checkpoint
+    __attribute__((section(".noinit.fuse_checkpoint"),
+                   aligned(FUSE_CHECKPOINT_CACHE_LINE)));
+
+static void fuse_checkpoint_writeback(void)
+{
+    __DMB();
+    SCB_CleanDCache_by_Addr((uint32_t *)(uintptr_t)&fuse_checkpoint,
+                           sizeof(fuse_checkpoint));
+    __DSB();
+}
+
+void estimator_invalidate_fuse_checkpoint(void)
+{
+    if(fuse_checkpoint.magic != 0u)
+    {
+        fuse_checkpoint.magic = 0u;
+        fuse_checkpoint_writeback();
+    }
+}
+
+static void estimator_restore_fuse_checkpoint(ams_power_state_t *power)
+{
+    const uint32_t reset = ams_safety_reset_flags();
+    const uint32_t warm = RCC_CSR_SFTRSTF | RCC_CSR_PINRSTF;
+    const uint32_t reject = RCC_CSR_PORRSTF | RCC_CSR_BORRSTF |
+        RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF | RCC_CSR_LPWRRSTF;
+    const uint32_t magic = fuse_checkpoint.magic;
+    const uint32_t bits = fuse_checkpoint.utilization_bits;
+    const uint32_t flags = fuse_checkpoint.flags;
+    const bool intact = (bits == ~fuse_checkpoint.utilization_inverse) &&
+                        (flags == ~fuse_checkpoint.flags_inverse);
+    estimator_invalidate_fuse_checkpoint();
+
+    float utilization;
+    memcpy(&utilization, &bits, sizeof(utilization));
+    if((reset & warm) == 0u || (reset & reject) != 0u ||
+       magic != FUSE_CHECKPOINT_MAGIC || !intact || flags > 3u ||
+       !isfinite(utilization) || utilization < 0.0f ||
+       utilization > power->fuse_config.maximum_state_multiple ||
+       (utilization >= 1.0f && (flags & 1u) == 0u) ||
+       ((flags & 2u) != 0u && (flags & 1u) == 0u))
+    {
+        return;
+    }
+
+    /* Preserve the exhausted latch and take no cooling credit across reset. */
+    power->fuse.thermal_utilization = utilization;
+    power->fuse.thermal_state_initialized = 1u;
+    power->fuse.budget_exhausted = (uint8_t)(flags & 1u);
+    power->fuse.initial_state_conservative = (uint8_t)((flags >> 1) & 1u);
+}
+
+static void estimator_checkpoint_parked_fuse(const app_data_t *data,
+                                             bool new_fuse_sample,
+                                             uint32_t now)
+{
+    static uint32_t quiescent_since;
+    static bool quiescent;
+    const ams_power_state_t *power = &data->power_state;
+
+    taskENTER_CRITICAL();
+    const bool eligible = new_fuse_sample &&
+        data->state == STATE_START && !data->bms_state &&
+        !data->charger_output_enabled && !data->hard_fault &&
+        power->fuse_result.authority_valid &&
+        power->fuse_result.effective_current_a <=
+            power->fuse_config.quiescent_current_a;
+
+    if(!eligible)
+    {
+        quiescent = false;
+    }
+    else if(!quiescent)
+    {
+        quiescent_since = now;
+        quiescent = true;
+    }
+    else if((now - quiescent_since) >= FUSE_CHECKPOINT_IDLE_MS)
+    {
+        uint32_t bits;
+        memcpy(&bits, &power->fuse.thermal_utilization, sizeof(bits));
+        const uint32_t flags = power->fuse.budget_exhausted |
+            ((uint32_t)power->fuse.initial_state_conservative << 1);
+        fuse_checkpoint.utilization_bits = bits;
+        fuse_checkpoint.utilization_inverse = ~bits;
+        fuse_checkpoint.flags = flags;
+        fuse_checkpoint.flags_inverse = ~flags;
+        fuse_checkpoint_writeback();
+        fuse_checkpoint.magic = FUSE_CHECKPOINT_MAGIC;
+        fuse_checkpoint_writeback();
+    }
+    taskEXIT_CRITICAL();
+}
+#endif
 
 static StaticTask_t estimator_task_tcb;
 static StackType_t estimator_task_stack[ESTIMATOR_STACK_WORDS];
@@ -1242,6 +1357,9 @@ void estimator_task_fn(void *argument)
 
     ams_estimator_init_default(&data->estimator);
     ams_power_state_init(&data->power_state);
+#if AMS_WHEELS_UP_60S
+    estimator_restore_fuse_checkpoint(&data->power_state);
+#endif
     ams_thermal_default_config(&data->thermal_config);
     /* Keep thermal parameters aligned with the existing per-cell SoP model. */
     data->thermal_config.cc=data->power_state.sop_config.core_thermal_capacity_j_per_k;
@@ -1260,7 +1378,16 @@ void estimator_task_fn(void *argument)
         float cc_dt_s = (float)(entry - last_entry) / 1000.0f;
         last_entry = entry;
 
+#if AMS_WHEELS_UP_60S
+        estimator_invalidate_fuse_checkpoint();
+        const uint32_t previous_fuse_update = data->power_state.fuse.update_count;
+#endif
         (void)estimator_task_update(data, entry, cc_dt_s);
+#if AMS_WHEELS_UP_60S
+        estimator_checkpoint_parked_fuse(
+            data, data->power_state.fuse.update_count != previous_fuse_update,
+            entry);
+#endif
         ams_heartbeat_kick(data, AMS_HEARTBEAT_ESTIMATOR,
                            osKernelGetTickCount());
         ams_task_delay_until(entry + (1000U / ESTIMATOR_FREQ));

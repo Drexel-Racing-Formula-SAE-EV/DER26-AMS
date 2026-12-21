@@ -3009,6 +3009,18 @@ void canbus_task_fn(void *arg)
     }
 
     canbus_device_t *canbus = &data->board.canbus;
+    /* RX can interrupt immediately on a live bus. Its FromISR timestamp
+     * requires the priority checks initialized by xPortStartScheduler. */
+    if(canbus_device_init(canbus, data->board.stm32f767z.hcan1) != HAL_OK)
+    {
+        data->canbus_fault = true;
+        data->can_recover_pending = true;
+        data->can_error_code = canbus->started ?
+            HAL_CAN_ERROR_NOT_READY : HAL_CAN_ERROR_NOT_STARTED;
+        data->can_error_count = 1u;
+        data->can_last_error_tick = osKernelGetTickCount();
+    }
+
     charger_t *ccs = &data->board.charger;
     uint8_t ecu_sequence = 0u;
     uint8_t logger_sequence = 0u;
@@ -3032,6 +3044,19 @@ void canbus_task_fn(void *arg)
         have_measurement = have_measurement &&
             ((uint32_t)(entry - canbus_measurement_cache.publication_tick) <=
              CAN_MEASUREMENT_TIMEOUT_MS);
+#if AMS_WHEELS_UP_60S
+        /* Close a private CAN window on the TX cadence. Never re-date a
+         * previous average. Preserve the acquisition validity gate and pair
+         * the electrical frame with its own age, quality and sequence. */
+        ams_current_window_lock();
+        bool can_current_ok = ams_current_window_rotate(&data->can_current_window,
+            osKernelGetTickCount(), &canbus_measurement_cache.current);
+        ams_current_window_unlock();
+        if(!can_current_ok)
+        {
+            canbus_measurement_cache.validity_flags &= ~AMS_MEAS_VALID_CURRENT;
+        }
+#endif
         can_measurement_view_t measurement_view;
         can_measurement_view_build(
             data,

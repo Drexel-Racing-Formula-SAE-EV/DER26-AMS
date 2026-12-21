@@ -9,7 +9,25 @@
  */
 
 #include <tasks/adbms_task.h>
+#include <math.h>
 #include <string.h>
+
+/* Under-voltage load context: IR-drop sag only excuses a brief dip below the
+ * data-sheet minimum while real discharge current flows. Charging, regen and
+ * invalid, faulted or stale current count as no load, which selects the fast confirmation. */
+static bool adbms_task_uv_load_present(const app_data_t *data)
+{
+    bool present;
+    taskENTER_CRITICAL();
+    present = data->current_valid &&
+              !data->current_sensor_fault &&
+              ((uint32_t)(osKernelGetTickCount() - data->current_sample_tick) <=
+               AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS) &&
+              isfinite(data->current) &&
+              (data->current > CELL_UV_LOAD_CURRENT_A) /* + = discharge */;
+    taskEXIT_CRITICAL();
+    return present;
+}
 
 #define ADBMS_STATUS_DIAG_PERIOD_MS            1000u
 #define ADBMS_CONFIG_DIAG_PERIOD_MS            6000u
@@ -579,7 +597,7 @@ static bool adbms_open_wire_auto_allowed(const app_data_t *data)
 }
 
 #if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
-     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)) && \
+     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_WHEELS_UP_60S) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
 static HAL_StatusTypeDef adbms_task_refresh_disabled_discharge_timer(accumulator_t *acc)
 {
@@ -749,7 +767,7 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
 
         status = adbms6830_verify_config_readback(smb);
 #if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
-     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)) && \
+     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_WHEELS_UP_60S) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
         if(status == HAL_OK)
         {
@@ -803,7 +821,8 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
             restore_tick, data->adbms_open_wire_next_due_tick,
             ADBMS_OPEN_WIRE_DIAG_PERIOD_MS);
         post_ow_voltage_fault = data->voltage_fault_state;
-        voltage_fault_update(&post_ow_voltage_fault, acc);
+        voltage_fault_update_at(&post_ow_voltage_fault, acc, restore_tick,
+                                adbms_task_uv_load_present(data));
         adbms_task_publish_voltage_state(data,
                                          &post_ow_voltage_fault,
                                          acc);
@@ -1838,7 +1857,8 @@ void adbms_task_fn(void *argument)
 	    ams_current_window_unlock();
 
         voltage_fault_state_t next_voltage_fault = data->voltage_fault_state;
-        voltage_fault_update(&next_voltage_fault, acc);
+        voltage_fault_update_at(&next_voltage_fault, acc, voltage_complete_tick,
+                                adbms_task_uv_load_present(data));
         adbms_task_publish_voltage_state(data, &next_voltage_fault, acc);
 
         taskENTER_CRITICAL();

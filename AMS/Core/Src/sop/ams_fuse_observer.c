@@ -146,6 +146,11 @@ void ams_fuse_observer_init(ams_fuse_observer_t *observer)
     }
 }
 
+/* Cold-boot fuse thermal utilization (fraction of the fuse budget). */
+#ifndef AMS_FUSE_COLD_START_UTILIZATION
+#define AMS_FUSE_COLD_START_UTILIZATION 0.5f
+#endif
+
 bool ams_fuse_observer_init_conservative(
     ams_fuse_observer_t *observer,
     const ams_fuse_observer_config_t *cfg)
@@ -156,10 +161,23 @@ bool ams_fuse_observer_init_conservative(
     }
 
     memset(observer, 0, sizeof(*observer));
-    observer->thermal_utilization = cfg->maximum_state_multiple;
+    /* Cold boot: start from AMS_FUSE_COLD_START_UTILIZATION, not the 4.0
+     * saturation clamp (cfg->maximum_state_multiple, still the thermal-state
+     * ceiling). At <= 0.5 the budget opens on the first update; a valid
+     * warm-retention checkpoint still overrides this after resets. */
+    float cold = AMS_FUSE_COLD_START_UTILIZATION;
+    if(!isfinite(cold) || (cold > cfg->maximum_state_multiple))
+    {
+        cold = cfg->maximum_state_multiple;   /* invalid: fully conservative */
+    }
+    if(cold < 0.0f)
+    {
+        cold = 0.0f;
+    }
+    observer->thermal_utilization = cold;
     observer->thermal_state_initialized = 1u;
-    observer->budget_exhausted = 1u;
-    observer->initial_state_conservative = 1u;
+    observer->budget_exhausted = (cold >= 1.0f) ? 1u : 0u;
+    observer->initial_state_conservative = (cold > 0.50f) ? 1u : 0u;
     return true;
 }
 

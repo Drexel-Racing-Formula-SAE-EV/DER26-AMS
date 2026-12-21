@@ -823,6 +823,21 @@ bool current_sensor_calibration_record_valid(
     return record->crc32 == current_cal_record_crc(record);
 }
 
+bool current_sensor_calibration_record_seal(
+    current_sensor_calibration_record_t *record)
+{
+    if(record == NULL)
+    {
+        return false;
+    }
+    record->magic = CURRENT_SENSOR_CALIBRATION_MAGIC;
+    record->schema = CURRENT_SENSOR_CALIBRATION_SCHEMA;
+    record->size = CURRENT_SENSOR_CALIBRATION_RECORD_SIZE;
+    record->reserved = 0u;
+    record->crc32 = current_cal_record_crc(record);
+    return current_sensor_calibration_record_valid(record);
+}
+
 bool current_sensor_calibration_apply(
     current_sensor_t *dev,
     const current_sensor_calibration_record_t *record,

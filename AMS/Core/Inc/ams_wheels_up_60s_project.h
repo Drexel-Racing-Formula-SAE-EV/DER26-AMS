@@ -12,6 +12,17 @@
 #if DER26_CAN_BITRATE_KBPS != 1000
 #error "Physical wheels-up requires 1 Mbit/s vehicle CAN"
 #endif
+/* Use C for voltage decisions. Keep S diagnostics and vehicle review gate. */
+#ifndef AMS_VOLTAGE_MODE
+#define AMS_VOLTAGE_MODE AMS_VOLTAGE_MODE_C_ONLY_MVP
+#endif
+/* IMD PWM is not used for AMS readiness on the wheels-up build: the IMD task
+ * still measures and publishes it, but it no longer blocks START->DISCHARGE,
+ * BMS_OK (AIR permission) or raises an AMS hard fault. The hardwired IMD
+ * latch in the shutdown circuit is the IMD protection. */
+#ifndef AMS_IMD_PWM_IGNORED
+#define AMS_IMD_PWM_IGNORED 1
+#endif
 #define AMS_VEHICLE_ONLY_BUILD 1
 #define AMS_CHARGER_ONLY_BUILD 0
 #define AMS_ENABLE_APM_2950 0

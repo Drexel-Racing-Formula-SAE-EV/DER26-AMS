@@ -86,6 +86,7 @@ static void MX_TIM1_Init(void);
 void StartDefaultTask(void *argument);
 
 /* USER CODE BEGIN PFP */
+void pre_kernel_mask_irqs(void);
 
 /* USER CODE END PFP */
 
@@ -127,6 +128,10 @@ int main(void)
 
   /* USER CODE BEGIN SysInit */
   ams_perf_init();
+  /* No IRQ may run before the scheduler: mask explicitly instead of relying
+   * on the SPI6 DMA semaphore's side effect. HAL timeouts keep working via
+   * the DWT-backed HAL_GetTick() in pre_kernel_tick.c. */
+  pre_kernel_mask_irqs();
 
   /* USER CODE END SysInit */
 

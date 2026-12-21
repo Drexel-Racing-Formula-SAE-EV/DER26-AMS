@@ -36,7 +36,9 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
     AMS_SOP_MODEL_VALIDATED AMS_SOP_CALIBRATION_VALIDATED \
     AMS_TEMP_PULLUPS_TARGET_VALIDATED \
     AMS_TEMP_THRESHOLDS_VALIDATED AMS_FUSE_MODEL_VALIDATED \
-    AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED; do
+    AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED \
+    AMS_VEHICLE_PROFILE_REVIEWED AMS_CAN_VEHICLE_CONTRACT_VALIDATED \
+    AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED; do
   if [[ -v "$name" ]]; then
     if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^[01]$ ]]; then
       echo "$name requires wheels-up-60s and a value of 0 or 1" >&2
@@ -44,6 +46,21 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
     fi
     target_flags+=("-D$name=${!name}")
   fi
+done
+
+# Measured DHAB calibration record (wheels-up only). Integers in the units
+# named by each input; compiled in and applied at boot with AIRs open.
+dhab_flags=()
+for name in AMS_DHAB_CAL_ID AMS_DHAB_CAL_CAPTURE_TIME_S \
+    AMS_DHAB_CAL_ZERO_OFFSET_50A_MA AMS_DHAB_CAL_ZERO_OFFSET_800A_MA \
+    AMS_DHAB_CAL_ADC_VREF_UV AMS_DHAB_CAL_SUPPLY_UV AMS_DHAB_CAL_TEMP_DECI_C \
+    AMS_DHAB_CAL_UNCERTAINTY_50A_MA AMS_DHAB_CAL_UNCERTAINTY_800A_MA; do
+  [[ -v "$name" ]] || continue
+  if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^-?[0-9]{1,10}$ ]]; then
+    echo "$name requires wheels-up-60s and an integer value" >&2
+    exit 2
+  fi
+  dhab_flags+=("-D$name=${!name}")
 done
 
 # The calibration identity is independent of the vehicle validation flags.
@@ -158,6 +175,7 @@ echo "Build artifacts: $BUILD_DIR"
   if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
     echo "current_calibration_revision=${calibration_revision:-unspecified}"
     echo "target_attestations=${target_flags[*]}"
+    echo "dhab_calibration_record=${dhab_flags[*]}"
   fi
   echo "compiler=$(arm-none-eabi-gcc --version | head -n 1)"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/Core/Inc/ams_version.h")"
@@ -201,6 +219,7 @@ CFLAGS=(
 
 if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
   CFLAGS+=("${target_flags[@]}")
+  CFLAGS+=("${dhab_flags[@]}")
 fi
 if [[ -n "$calibration_revision" ]]; then
   CFLAGS+=("-DAMS_CURRENT_CALIBRATION_REVISION=\"$calibration_revision\"")
@@ -299,6 +318,12 @@ LDFLAGS=(
   -lm
   -lnosys
 )
+# Bench/charger profiles carry the service CLI, which formats floats; newlib-nano
+# prints %f as empty unless float printf is linked. The vehicle profile (3) has
+# no CLI, so it stays without the extra ~15 KB.
+if [[ "$AMS_BUILD_PROFILE" != 3 ]]; then
+  LDFLAGS+=(-u _printf_float)
+fi
 
 echo "Linking DER26-AMS.elf..."
 
