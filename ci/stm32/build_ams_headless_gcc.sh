@@ -6,26 +6,92 @@ AMS_DIR="$ROOT_DIR/AMS"
 AMS_BUILD_TYPE="${AMS_BUILD_TYPE:-Debug}"
 case "$AMS_BUILD_TYPE" in
   Debug) MODE_FLAGS=(-O0 -g3 -DDEBUG) ;;
-  # Match the CubeIDE Release configuration: size optimization and no debug
-  # information. Build type is deliberately independent of the authority
-  # profile selected below.
-  Release) MODE_FLAGS=(-Os -g0) ;;
+  # Keep the optimized Release ELF symbolized for incident decoding. The
+  # authority profile and optimization are independent of debug information.
+  Release) MODE_FLAGS=(-Os -g3) ;;
   *) echo "AMS_BUILD_TYPE must be Debug or Release" >&2; exit 2 ;;
 esac
 
-# The checked-in CubeIDE configurations use BENCH_VALIDATION (5). Keep the
-# headless path behaviorally identical by default, but make the selected
-# authority profile explicit in both compiler flags and provenance. Callers
-# may select another valid profile intentionally (for example VEHICLE=3 once
-# all compile-time release gates are supplied).
-AMS_BUILD_PROFILE="${AMS_BUILD_PROFILE:-5}"
+# Same profiles as CubeIDE. Default to the inhibited LV diagnostic build.
+AMS_BUILD_PROFILE="${AMS_BUILD_PROFILE:-4}"
+AMS_WHEELS_UP_60S=0
 case "$AMS_BUILD_PROFILE" in
-  1) AMS_BUILD_PROFILE_NAME="bench" ;;
-  2) AMS_BUILD_PROFILE_NAME="hil" ;;
-  3) AMS_BUILD_PROFILE_NAME="vehicle" ;;
-  4) AMS_BUILD_PROFILE_NAME="testday" ;;
-  5) AMS_BUILD_PROFILE_NAME="bench_validation" ;;
-  *) echo "AMS_BUILD_PROFILE must be one of 1,2,3,4,5" >&2; exit 2 ;;
+  wheels-up-60s)
+    AMS_BUILD_PROFILE=3
+    AMS_WHEELS_UP_60S=1
+    AMS_BUILD_PROFILE_NAME="wheels-up-60s-1m"
+    default_spi_dma=0
+    ;;
+  4) AMS_BUILD_PROFILE_NAME="charger-lv-60s-250"; default_spi_dma=1 ;;
+  6) AMS_BUILD_PROFILE_NAME="charger-60s-250"; default_spi_dma=0 ;;
+  *) echo "Select profile 4, 6 or wheels-up-60s" >&2; exit 2 ;;
+esac
+
+# Accept individual target attestations only for the physical 60S build.
+# Record exactly what the operator supplied. Never infer calibration, CAN
+# acceptance or overall release approval from a hardware test.
+target_flags=()
+for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
+    AMS_CURRENT_POLARITY_VALIDATED AMS_CURRENT_CALIBRATION_VALIDATED \
+    AMS_SOP_MODEL_VALIDATED AMS_SOP_CALIBRATION_VALIDATED \
+    AMS_TEMP_PULLUPS_TARGET_VALIDATED \
+    AMS_TEMP_THRESHOLDS_VALIDATED AMS_FUSE_MODEL_VALIDATED \
+    AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED \
+    AMS_VEHICLE_PROFILE_REVIEWED AMS_CAN_VEHICLE_CONTRACT_VALIDATED \
+    AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED; do
+  if [[ -v "$name" ]]; then
+    if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^[01]$ ]]; then
+      echo "$name requires wheels-up-60s and a value of 0 or 1" >&2
+      exit 2
+    fi
+    target_flags+=("-D$name=${!name}")
+  fi
+done
+
+# Measured DHAB calibration record (wheels-up only). Integers in the units
+# named by each input; compiled in and applied at boot with AIRs open.
+dhab_flags=()
+for name in AMS_DHAB_CAL_ID AMS_DHAB_CAL_CAPTURE_TIME_S \
+    AMS_DHAB_CAL_ZERO_OFFSET_50A_MA AMS_DHAB_CAL_ZERO_OFFSET_800A_MA \
+    AMS_DHAB_CAL_ADC_VREF_UV AMS_DHAB_CAL_SUPPLY_UV AMS_DHAB_CAL_TEMP_DECI_C \
+    AMS_DHAB_CAL_UNCERTAINTY_50A_MA AMS_DHAB_CAL_UNCERTAINTY_800A_MA; do
+  [[ -v "$name" ]] || continue
+  if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^-?[0-9]{1,10}$ ]]; then
+    echo "$name requires wheels-up-60s and an integer value" >&2
+    exit 2
+  fi
+  dhab_flags+=("-D$name=${!name}")
+done
+
+# The calibration identity is independent of the vehicle validation flags.
+calibration_revision="${AMS_CURRENT_CALIBRATION_REVISION:-}"
+if [[ -n "$calibration_revision" ]]; then
+  if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "$calibration_revision" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "AMS_CURRENT_CALIBRATION_REVISION requires wheels-up-60s and a revision identifier" >&2
+    exit 2
+  fi
+fi
+
+AMS_ECU_CAN_BENCH="${AMS_ECU_CAN_BENCH:-0}"
+can_bitrate_kbps=250
+if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+  can_bitrate_kbps=1000
+fi
+case "$AMS_ECU_CAN_BENCH" in
+  0) ;;
+  1)
+    [[ "$AMS_BUILD_PROFILE" == 4 ]] || { echo "ECU CAN bench requires profile 4" >&2; exit 2; }
+    AMS_BUILD_PROFILE_NAME="ecu-can-bench-60s-1m"
+    can_bitrate_kbps=1000
+    ;;
+  *) echo "AMS_ECU_CAN_BENCH must be zero or one" >&2; exit 2 ;;
+esac
+
+AMS_FLIGHT_RECORDER_RETAINED="${AMS_FLIGHT_RECORDER_RETAINED:-0}"
+case "$AMS_FLIGHT_RECORDER_RETAINED" in
+  0) ;;
+  1) [[ "$AMS_BUILD_PROFILE" == 4 ]] || { echo "Retained recorder is a profile 4 bench option" >&2; exit 2; } ;;
+  *) echo "AMS_FLIGHT_RECORDER_RETAINED must be 0 or 1" >&2; exit 2 ;;
 esac
 
 AMS_BENCH_VALIDATION_SINGLE_SMB="${AMS_BENCH_VALIDATION_SINGLE_SMB:-0}"
@@ -33,7 +99,25 @@ case "$AMS_BENCH_VALIDATION_SINGLE_SMB" in
   0|1) ;;
   *) echo "AMS_BENCH_VALIDATION_SINGLE_SMB must be 0 or 1" >&2; exit 2 ;;
 esac
+AMS_ADBMS_SPI_DMA="${AMS_ADBMS_SPI_DMA:-$default_spi_dma}"
+case "$AMS_ADBMS_SPI_DMA" in
+  0|1) ;;
+  *) echo "AMS_ADBMS_SPI_DMA must be 0 or 1" >&2; exit 2 ;;
+esac
 # Explicit opt-in, independent of optimization and authority profile.
+AMS_ADBMS_SPI_PRESCALER_DIV="${AMS_ADBMS_SPI_PRESCALER_DIV:-256}"
+case "$AMS_ADBMS_SPI_PRESCALER_DIV" in
+  64|128|256) ;;
+  *) echo "Select SPI6 prescaler 64, 128 or 256" >&2; exit 2 ;;
+esac
+AMS_SPI6_CHECKED="${AMS_SPI6_CHECKED:-0}"
+AMS_SPI6_REGISTER_POLL="${AMS_SPI6_REGISTER_POLL:-0}"
+for value in "$AMS_SPI6_CHECKED" "$AMS_SPI6_REGISTER_POLL"; do
+  case "$value" in
+    0|1) ;;
+    *) echo "SPI6 candidate options must be zero or one" >&2; exit 2 ;;
+  esac
+done
 AMS_WARNINGS_AS_ERRORS="${AMS_WARNINGS_AS_ERRORS:-0}"
 case "$AMS_WARNINGS_AS_ERRORS" in
   0|1) ;;
@@ -50,8 +134,9 @@ fi
 for tool in arm-none-eabi-gcc arm-none-eabi-size arm-none-eabi-objcopy arm-none-eabi-objdump sha256sum awk find sort; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 2; }
 done
-command -v python3 >/dev/null || { echo "Missing required tool: python3" >&2; exit 2; }
-python3 "$AMS_DIR/host_tests/tools/check_freertos_provenance.py"
+PYTHON3="${PYTHON3:-python3}"
+command -v "$PYTHON3" >/dev/null || { echo "Missing required tool: $PYTHON3" >&2; exit 2; }
+"$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py"
 
 # Hash the actual compile/link input tree, independent of archive filename or
 # working-directory metadata. This remains available even when the release ZIP
@@ -75,14 +160,26 @@ echo "Build artifacts: $BUILD_DIR"
   echo "build_type=$AMS_BUILD_TYPE"
   echo "build_profile=$AMS_BUILD_PROFILE"
   echo "build_profile_name=$AMS_BUILD_PROFILE_NAME"
+  echo "ecu_can_bench=$AMS_ECU_CAN_BENCH"
+  echo "can_bitrate_kbps=$can_bitrate_kbps"
+  echo "flight_recorder_retained=$AMS_FLIGHT_RECORDER_RETAINED"
   echo "bench_validation_single_smb=$AMS_BENCH_VALIDATION_SINGLE_SMB"
+  echo "adbms_spi_dma=$AMS_ADBMS_SPI_DMA"
+  echo "adbms_spi_prescaler_div=$AMS_ADBMS_SPI_PRESCALER_DIV"
+  echo "spi6_checked=$AMS_SPI6_CHECKED"
+  echo "spi6_register_poll=$AMS_SPI6_REGISTER_POLL"
   echo "mode_flags=${MODE_FLAGS[*]}"
   echo "warnings_as_errors=$AMS_WARNINGS_AS_ERRORS"
   echo "source_date_epoch=${SOURCE_DATE_EPOCH:-unset}"
   echo "source_input_tree_sha256=$SOURCE_INPUT_TREE_SHA256"
+  if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+    echo "current_calibration_revision=${calibration_revision:-unspecified}"
+    echo "target_attestations=${target_flags[*]}"
+    echo "dhab_calibration_record=${dhab_flags[*]}"
+  fi
   echo "compiler=$(arm-none-eabi-gcc --version | head -n 1)"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/Core/Inc/ams_version.h")"
-  python3 "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
+  "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
   echo "linker_script_sha256=$(sha256sum "$AMS_DIR/STM32F767ZITX_FLASH.ld" | awk '{print $1}')"
   echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/DER26-AMS.ioc" | awk '{print $1}')"
   echo "cubeide_cproject_sha256=$(sha256sum "$AMS_DIR/.cproject" | awk '{print $1}')"
@@ -107,9 +204,38 @@ CFLAGS=(
   -DUSE_HAL_DRIVER
   -DSTM32F767xx
   -DAMS_BUILD_PROFILE="$AMS_BUILD_PROFILE"
+  -DAMS_ECU_CAN_BENCH="$AMS_ECU_CAN_BENCH"
+  -DAMS_WHEELS_UP_60S="$AMS_WHEELS_UP_60S"
+  -DAMS_FLIGHT_RECORDER_RETAINED="$AMS_FLIGHT_RECORDER_RETAINED"
+  "-DAMS_BUILD_INPUT_SHA256=\"$SOURCE_INPUT_TREE_SHA256\""
+  "-DAMS_BUILD_TYPE_NAME=\"$AMS_BUILD_TYPE\""
   -DAMS_BENCH_VALIDATION_SINGLE_SMB="$AMS_BENCH_VALIDATION_SINGLE_SMB"
-  -DDER26_CAN_BITRATE_KBPS=1000
+  -DAMS_ADBMS_SPI_DMA="$AMS_ADBMS_SPI_DMA"
+  -DAMS_ADBMS_SPI_PRESCALER_DIV="$AMS_ADBMS_SPI_PRESCALER_DIV"
+  -DAMS_SPI6_CHECKED="$AMS_SPI6_CHECKED"
+  -DAMS_SPI6_REGISTER_POLL="$AMS_SPI6_REGISTER_POLL"
+  -DDER26_CAN_BITRATE_KBPS="$can_bitrate_kbps"
 )
+
+if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+  CFLAGS+=("${target_flags[@]}")
+  CFLAGS+=("${dhab_flags[@]}")
+fi
+if [[ -n "$calibration_revision" ]]; then
+  CFLAGS+=("-DAMS_CURRENT_CALIBRATION_REVISION=\"$calibration_revision\"")
+fi
+
+# A dirty input tree has no corresponding immutable Git commit. Its hash
+# remains in the provenance record and the vehicle commit check stays active.
+if [[ "$AMS_WHEELS_UP_60S" == 1 ]] &&
+   git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
+   source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
+     AMS/Core AMS/Drivers AMS/Middlewares AMS/STM32F767ZITX_FLASH.ld \
+     AMS/DER26-AMS.ioc AMS/.cproject ci/stm32/build_ams_headless_gcc.sh)" &&
+   [[ -z "$source_status" ]]; then
+  source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
+  CFLAGS+=("-DAMS_BUILD_GIT_COMMIT=\"$source_commit\"")
+fi
 
 INCLUDES=(
   -I"$AMS_DIR/Core/Inc"
@@ -192,6 +318,12 @@ LDFLAGS=(
   -lm
   -lnosys
 )
+# Bench/charger profiles carry the service CLI, which formats floats; newlib-nano
+# prints %f as empty unless float printf is linked. The vehicle profile (3) has
+# no CLI, so it stays without the extra ~15 KB.
+if [[ "$AMS_BUILD_PROFILE" != 3 ]]; then
+  LDFLAGS+=(-u _printf_float)
+fi
 
 echo "Linking DER26-AMS.elf..."
 

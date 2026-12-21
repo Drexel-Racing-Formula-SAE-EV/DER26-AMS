@@ -24,6 +24,42 @@
 
 app_data_t app = {0};
 
+#if AMS_FLIGHT_RECORDER_RETAINED
+static ams_flight_recorder_t recorder_banks[2]
+    __attribute__((section(".noinit"), aligned(8)));
+static unsigned recorder_live_bank;
+static int recorder_previous_bank = -1;
+
+static void ams_app_select_recorder_bank(uint32_t boot_sequence, uint32_t flags)
+{
+    const uint32_t warm = RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF | RCC_CSR_SFTRSTF;
+    const uint32_t cold = RCC_CSR_PORRSTF | RCC_CSR_BORRSTF;
+    recorder_previous_bank = ams_flight_recorder_previous_bank(
+        recorder_banks, boot_sequence, (flags & warm) != 0u && (flags & cold) == 0u);
+    if(recorder_previous_bank < 0)
+    {
+        recorder_banks[0].header.commit = 0u;
+        recorder_banks[1].header.commit = 0u;
+        recorder_live_bank = 0u;
+    }
+    else
+    {
+        recorder_live_bank = 1u - (unsigned)recorder_previous_bank;
+    }
+}
+
+ams_flight_recorder_t *ams_app_recorder(app_data_t *data)
+{
+    (void)data;
+    return &recorder_banks[recorder_live_bank];
+}
+
+const ams_flight_recorder_t *ams_app_previous_recorder(void)
+{
+    return recorder_previous_bank < 0 ? NULL : &recorder_banks[recorder_previous_bank];
+}
+#endif
+
 const ams_build_manifest_t ams_build_manifest = {
     .magic = AMS_BUILD_MANIFEST_MAGIC,
     .schema = AMS_BUILD_MANIFEST_SCHEMA,
@@ -297,7 +333,7 @@ uint16_t ams_heartbeat_update(app_data_t *data, uint32_t now)
 	return stale;
 }
 
-void adbms_spi_lock(void)
+static bool adbms_spi_acquire(uint32_t timeout_ticks, bool cli_request)
 {
 	uint32_t wait_start;
 	uint32_t acquired_tick;
@@ -305,12 +341,26 @@ void adbms_spi_lock(void)
 
 	if(adbms_spi_mutex == NULL)
 	{
+		if(cli_request)
+		{
+			return false;
+		}
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_ACQUIRE_FAILED);
 	}
 
 	wait_start = osKernelGetTickCount();
-	if(osMutexAcquire(adbms_spi_mutex, AMS_ADBMS_MUTEX_TIMEOUT_TICKS) != osOK)
+	if(osMutexAcquire(adbms_spi_mutex, timeout_ticks) != osOK)
 	{
+		if(cli_request)
+		{
+			taskENTER_CRITICAL();
+			if(app.adbms_spi_cli_busy_count != UINT32_MAX)
+			{
+				app.adbms_spi_cli_busy_count++;
+			}
+			taskEXIT_CRITICAL();
+			return false;
+		}
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_ACQUIRE_FAILED);
 	}
 
@@ -357,6 +407,24 @@ void adbms_spi_lock(void)
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_ACQUIRE_FAILED);
 	}
 	taskEXIT_CRITICAL();
+	return true;
+}
+
+void adbms_spi_lock(void)
+{
+	(void)adbms_spi_acquire(AMS_ADBMS_MUTEX_TIMEOUT_TICKS, false);
+}
+
+bool adbms_spi_service_try_lock(uint32_t timeout_ms)
+{
+	return adbms_spi_acquire(pdMS_TO_TICKS(timeout_ms), true);
+}
+
+bool adbms_spi_cli_try_lock(void)
+{
+	/* A service request may arrive during a long, safety-owned scan. Report
+	 * busy to the CLI instead of panicking the whole AMS for a diagnostic. */
+	return adbms_spi_acquire(AMS_ADBMS_CLI_MUTEX_TIMEOUT_TICKS, true);
 }
 
 void adbms_spi_unlock(void)
@@ -501,6 +569,10 @@ void app_create(void)
 	app.voltage_read_fault = true;
 	app.voltage_warning = false;
 	app.charge_voltage_stop = false;
+	app.charge_complete_latched = false;
+    app.charge_open_wire_passed = false;
+    app.charge_open_wire_tick = 0u;
+    app.charge_open_wire_scan_count = 0u;
 	app.overvoltage_fault = false;
 	app.undervoltage_fault = false;
 	app.voltage_fault_latched = false;
@@ -526,6 +598,9 @@ void app_create(void)
 	ams_mission_request_init(&app.mission_request);
 	app.power_limit_fault = true;
 	ams_current_window_init(&app.current_window, osKernelGetTickCount());
+#if AMS_WHEELS_UP_60S
+    ams_current_window_init(&app.can_current_window, osKernelGetTickCount());
+#endif
 	ams_measurement_store_init(&app.measurement_store);
 
 	app.charger_fault = false;
@@ -541,6 +616,12 @@ void app_create(void)
 	       sizeof(app.adbms_sense_path_open_sticky_mask));
 	app.adbms_balance_write_fault = false;
     app.adbms_urgent_mute_requested = false;
+    app.adbms_urgent_mute_edge = false;
+    app.adbms_urgent_mute_generation = 0u;
+    app.adbms_urgent_mute_fail_streak = 0u;
+    app.adbms_urgent_mute_retry_tick = 0u;
+    app.adbms_urgent_mute_deferred_count = 0u;
+    app.adbms_diag_schedule_initialized = false;
     app.adbms_mute_asserted = false;
     app.adbms_balance_durable_zero_verified = false;
     app.adbms_balance_inhibit_reason = ACCUMULATOR_BALANCE_INHIBIT_NONE;
@@ -613,6 +694,7 @@ void app_create(void)
 	app.adbms_balance_apply_tick = 0u;
 	app.adbms_spi_lock_acquire_count = 0u;
 	app.adbms_spi_lock_contention_count = 0u;
+	app.adbms_spi_cli_busy_count = 0u;
 	app.adbms_spi_lock_max_wait_ticks = 0u;
 	app.adbms_spi_lock_max_hold_ticks = 0u;
 	app.adbms_spi_lock_violation_count = 0u;
@@ -630,6 +712,10 @@ void app_create(void)
 #endif
 	app.bms_output_block_count = 0u;
 	app.bms_supervisor_ready = false;
+	app.bms_supervisor_sampled = false;
+	app.bms_supervisor_blockers = 0u;
+	app.bms_supervisor_tick = 0u;
+	app.bms_can_drop_pending = false;
 #if AMS_HW_BRINGUP_BALANCE_INHIBIT_DEFAULT
 	app.balance_inhibit = true;
 #else
@@ -654,6 +740,9 @@ void app_create(void)
 	app.imd_last_valid_tick = 0u;
 
 	app.fan_state = false;
+	app.charger_output_enabled = false;
+	app.charger_service_power_requested = false;
+	app.charger_service_power_expires_tick = 0u;
 	app.fan_command_percent = 0.0f;
 	app.fan_control_reason = 0u;
 	app.fan_set_fail_count = 0u;
@@ -678,15 +767,23 @@ void app_create(void)
 	app.current_meas_reason = CURRENT_SENSOR_REASON_ADC_READ;
 
 	board_init(&app.board);
-	if(app.board.canbus.init_status != HAL_OK)
-	{
-		app.canbus_fault = true;
-		app.can_recover_pending = true;
-		app.can_error_code = app.board.canbus.started ?
-			HAL_CAN_ERROR_NOT_READY : HAL_CAN_ERROR_NOT_STARTED;
-		app.can_error_count = 1u;
-		app.can_last_error_tick = osKernelGetTickCount();
-	}
+#if AMS_ENABLE_FLIGHT_RECORDER
+    {
+        uint32_t recorder_boot_sequence = 1u;
+        const ams_fault_log_t *fault_log = ams_fault_log_get();
+        if((fault_log != NULL) && (fault_log->boot_sequence != 0u))
+        {
+            recorder_boot_sequence = fault_log->boot_sequence;
+        }
+#if AMS_FLIGHT_RECORDER_RETAINED
+        ams_app_select_recorder_bank(recorder_boot_sequence, app.reset_flags);
+#endif
+        ams_flight_recorder_init(ams_app_recorder(&app),
+                                 recorder_boot_sequence,
+                                 0u);
+    }
+#endif
+    ams_runtime_identity_refresh(&app, true);
 	for(uint8_t fan_index = 0u; fan_index < NFANS; fan_index++)
 	{
 		if(!app.board.fans[fan_index].initialized)
@@ -787,7 +884,11 @@ void app_create(void)
 #else
 	app.cli_task = NULL;
 #endif
+#if AMS_ENABLE_FAN_TASK
 	app.fan_task = fan_task_start(&app);
+#else
+	app.fan_task = NULL;
+#endif
 	app.error_task = error_task_start(&app);
 	app.canbus_task = canbus_task_start(&app);
 #if AMS_ENABLE_AIR_AUX_FEEDBACK
@@ -810,7 +911,9 @@ void app_create(void)
 #if AMS_ENABLE_CLI
 	   (app.cli_task == NULL) ||
 #endif
+#if AMS_ENABLE_FAN_TASK
 	   (app.fan_task == NULL) ||
+#endif
 	   (app.error_task == NULL) ||
 	   (app.canbus_task == NULL) ||
 #if AMS_ENABLE_AIR_AUX_FEEDBACK
@@ -838,6 +941,12 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
 #if AMS_ENABLE_IMD
 	if((htim != NULL) && (htim == app.board.imd.htim))
 	{
+		/* TIM2 can capture an edge during board_init, before FreeRTOS
+		 * sets up its ISR priority checks and starts its tick epoch. */
+		if(xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED)
+		{
+			return;
+		}
 		imd_capture_event(&app.board.imd, osKernelGetTickCount());
 	}
 #else
@@ -849,6 +958,15 @@ void set_bms(bool state)
 {
 	bool previous = app.bms_state;
 	bool assertion_owner = false;
+
+/* A low request from any caller always wins and revokes obsolete service state. */
+    if(!state)
+    {
+        app.charger_output_enabled = false;
+        app.charger_service_power_requested = false;
+        app.charger_service_power_expires_tick = 0u;
+    }
+
 
 #if !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED
     /* Observation profiles are immutable no-authority images. This final hardware writer
@@ -866,18 +984,36 @@ void set_bms(bool state)
     }
 #endif
 
-    /* Any fail-low BMS_OK decision also requests the ASIC-native fast balance
-     * kill.  The ADBMS task services this flag at interruptible wait boundaries
+    /* Fail-low requests the ASIC-native balance kill whenever hardware-off
+     * proof is missing, balancing is active, or the output was asserted. Once
+     * MUTE and durable zero are proven, repeated low decisions need no new
+     * request. The ADBMS task services this flag at interruptible wait boundaries
      * while it owns the recursive transport mutex; high-priority safety tasks
      * never block waiting for SPI ownership. */
-    if(!state && !app.adbms_urgent_mute_requested)
+    taskENTER_CRITICAL();
+    bool mute_needed = previous || app.adbms_balance_active ||
+                       !app.adbms_mute_asserted ||
+                       !app.adbms_balance_durable_zero_verified ||
+                       app.adbms_balance_write_fault;
+    if(!state && mute_needed)
     {
-        app.adbms_urgent_mute_requested = true;
-        if(app.adbms_urgent_mute_request_count != UINT32_MAX)
+        if(!app.adbms_urgent_mute_requested)
         {
-            app.adbms_urgent_mute_request_count++;
+            app.adbms_urgent_mute_requested = true;
+            if(app.adbms_urgent_mute_request_count != UINT32_MAX)
+            {
+                app.adbms_urgent_mute_request_count++;
+            }
+        }
+        if(previous || app.adbms_balance_active)
+        {
+            /* A new physical edge must survive completion of an older attempt.
+             * Shadow state is examined by its SPI owner at scan entry. */
+            app.adbms_urgent_mute_edge = true;
+            app.adbms_urgent_mute_generation++;
         }
     }
+    taskEXIT_CRITICAL();
 
 	if(state && (app.error_task != NULL))
 	{
@@ -885,11 +1021,16 @@ void set_bms(bool state)
 	}
 
 	if(state && (!assertion_owner ||
+#if AMS_WHEELS_UP_60S
+	             app.state != STATE_DISCARGE ||
+	             !app.bms_supervisor_ready ||
+#endif
 	             app.bms_output_inhibit ||
 	             ams_safety_panic_active()))
 	{
 		app.bms_output_block_count++;
 		app.bms_state = false;
+		app.charger_output_enabled = false;
 		HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, GPIO_PIN_RESET);
 		if(previous)
 		{
@@ -899,6 +1040,12 @@ void set_bms(bool state)
 	}
 
 	app.bms_state = state;
+#if AMS_WHEELS_UP_60S
+	if(state)
+		estimator_invalidate_fuse_checkpoint();
+#endif
+	if(!state)
+		app.charger_output_enabled = false;
 	HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, state ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
 	if(state && !previous)

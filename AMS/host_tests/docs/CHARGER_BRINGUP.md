@@ -1,5 +1,7 @@
 # Charger CAN Bring-Up Guide
 
+**Reference for a separate charger CAN bench.** Follow the [current r3 README](../../README.md) for build selection and the active commissioning procedure. Profile 4 is compile-inhibited. Profile 6 boots inhibited and has supervised charger authority. The examples below are protocol context, and this guide is outside the current UART-only bench.
+
 
 Authored by Mahad Faisal, 2026.
 This guide is for low-voltage bench validation of the plug-in charger CAN path.
@@ -69,7 +71,7 @@ polarity.
    ```
 10. Return to a safe non-charge state when finished:
     ```text
-    state discharge
+    state stop
     bmsok inhibit
     charger
     ```

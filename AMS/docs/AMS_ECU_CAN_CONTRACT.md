@@ -1,5 +1,7 @@
 # AMS to ECU CAN Contract
 
+> Vehicle communications reference. The current r3 charger project disables mission CAN and the active bench is UART-only. Future ECU–AMS validation requires the paired real vehicle images and their matching CAN contract.
+
 This document is the bench-test CAN contract for the DER26 AMS compact telemetry frames.
 It is written for firmware members who need to understand what the ECU can safely consume
 from AMS without parsing the full legacy cell/temperature telemetry stream.

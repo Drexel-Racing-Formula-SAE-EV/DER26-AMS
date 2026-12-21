@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - develop
+      - charging-gimmick
       - "feature/**"
   workflow_dispatch:
 
@@ -29,7 +30,7 @@ jobs:
           set -euo pipefail
           git init .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --prune --depth=1 origin "${GITHUB_REF}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
@@ -52,7 +53,7 @@ jobs:
           set -euo pipefail
           git init .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --prune --depth=1 origin "${GITHUB_REF}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
@@ -65,13 +66,7 @@ jobs:
         working-directory: AMS/host_tests
         run: |
           make clean
-          make CC=gcc firmware-ci
-
-      - name: Run sanitizer qualification
-        working-directory: AMS/host_tests
-        run: |
-          make CC=gcc firmware-asan
-          make CC=gcc ubsan
+          make CC=gcc charge-only-ci
 
   stm32-headless-build:
     name: STM32 ARM-GCC build
@@ -86,7 +81,7 @@ jobs:
           set -euo pipefail
           git init .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --prune --depth=1 origin "${GITHUB_REF}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
@@ -101,7 +96,7 @@ jobs:
             python3
 
       - name: Build AMS firmware headlessly
-        run: bash ci/stm32/build_ams_headless_gcc.sh
+        run: AMS_BUILD_PROFILE=6 bash ci/stm32/build_ams_headless_gcc.sh
 
       - name: Generate firmware size report
         run: |

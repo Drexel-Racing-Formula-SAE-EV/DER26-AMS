@@ -178,6 +178,12 @@ __attribute__((weak)) void adbms_spi_lock(void)
 {
 }
 
+__attribute__((weak)) bool adbms_spi_service_try_lock(uint32_t timeout_ms)
+{
+    (void)timeout_ms;
+    return false;
+}
+
 __attribute__((weak)) void adbms_spi_unlock(void)
 {
 }

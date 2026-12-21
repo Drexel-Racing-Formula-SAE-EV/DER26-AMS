@@ -11,6 +11,23 @@
 #ifndef INC_AMS_BUILD_PROFILE_H_
 #define INC_AMS_BUILD_PROFILE_H_
 
+#ifndef AMS_ECU_CAN_BENCH
+#define AMS_ECU_CAN_BENCH 0
+#endif
+#ifndef AMS_WHEELS_UP_60S
+#define AMS_WHEELS_UP_60S 0
+#endif
+#if AMS_WHEELS_UP_60S == 1
+#include "ams_wheels_up_60s_project.h"
+#elif AMS_WHEELS_UP_60S != 0
+#error "Invalid AMS wheels-up selection"
+#elif AMS_ECU_CAN_BENCH == 1
+#include "ams_ecu_can_bench_project.h"
+#elif AMS_ECU_CAN_BENCH == 0
+#include "ams_charger_project.h"
+#else
+#error "AMS_ECU_CAN_BENCH must be zero or one"
+#endif
 #include "ams_version.h"
 
 #define AMS_PROFILE_BENCH   1
@@ -18,6 +35,7 @@
 #define AMS_PROFILE_VEHICLE 3
 #define AMS_PROFILE_TESTDAY 4
 #define AMS_PROFILE_BENCH_VALIDATION 5
+#define AMS_PROFILE_CHARGE_REVIEW 6
 
 /* TESTDAY is an observation/bring-up image. Generic service CLI must never
  * turn it into an authority image at runtime. A future evidenced release gets
@@ -39,16 +57,32 @@
  * These are intentionally compile-time expressions, not mutable app flags.
  * TESTDAY and BENCH_VALIDATION are observation/bring-up images and cannot
  * acquire BMS_OK or balancing authority through the service CLI. */
+/* Full 60-cell observation; profile 4 remains compile-time inhibited. */
 #define AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED \
-    (((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BMS_RELEASE_ALLOWED) && \
-     ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BMS_RELEASE_ALLOWED))
+    ((AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
+     (AMS_WHEELS_UP_60S && AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE))
 #define AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED \
     (((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BALANCE_RELEASE_ALLOWED) && \
-     ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BALANCE_RELEASE_ALLOWED))
-#define AMS_BUILD_CONFIG_FINGERPRINT 0xA5051405u
+     ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BALANCE_RELEASE_ALLOWED) && \
+     (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) && !AMS_WHEELS_UP_60S)
+#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055860u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_SPI6_CHECKED ? 0x10000000u : 0u) ^ (AMS_SPI6_REGISTER_POLL ? 0x20000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u))
 
 #ifndef AMS_BUILD_PROFILE
 #define AMS_BUILD_PROFILE AMS_PROFILE_BENCH
+#endif
+
+/* Muad'Dib lessons-transfer diagnostics. Stage A is ordinary SRAM only;
+ * retained .noinit placement is deliberately disabled until map/headroom and
+ * torn-write reset recovery are target-validated. The recorder is passive and
+ * must never participate in BMS authority decisions. */
+#ifndef AMS_ENABLE_FLIGHT_RECORDER
+#define AMS_ENABLE_FLIGHT_RECORDER 1
+#endif
+#ifndef AMS_FLIGHT_RECORDER_RETAINED
+#define AMS_FLIGHT_RECORDER_RETAINED 0
+#endif
+#ifndef AMS_ENABLE_SERVICE_RECORDER_DUMP
+#define AMS_ENABLE_SERVICE_RECORDER_DUMP AMS_ENABLE_SERVICE_CLI
 #endif
 
 /* Passive five-SMB ring observer used for LV bench characterization when the
@@ -81,6 +115,7 @@
 
 #ifndef AMS_VOLTAGE_MODE
 #if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
     (AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION)
 #define AMS_VOLTAGE_MODE AMS_VOLTAGE_MODE_C_ONLY_MVP
 #else
@@ -117,11 +152,76 @@
 #define AMS_ADBMS_COOPERATIVE_WAIT_MIN_US 1000u
 #endif
 
+/* ADBMS6822 Rev B table 7 and ADBMS6830B Rev 0 tables 7/9:
+ * tREADY <=10 us; tWAKE <=500 us; tIDLE >=4300 us; tSLEEP >=1.8 s.
+ * A 50 us warm edge interval covers both controller and chain propagation.
+ * Cold wake retains the established 1 ms intervals. Warm proof expires at
+ * 1 s and is withdrawn on any transport/counter failure or path change. */
+#define AMS_ADBMS_WARM_WAKE_EDGE_US 50u
+#define AMS_ADBMS_CORE_PROOF_MAX_AGE_MS 1000u
+#define AMS_ADBMS_WAKE_EDGE_MAX_US 3000u
+
 /* SPI6 is 108 MHz on the reviewed clock tree.  Keep /256 as the conservative
  * default until /128 or /64 is proven on the complete AMS->6822->6830 chain.
  * The code and CI support all three so the hardware A/B is a build-only change. */
 #ifndef AMS_ADBMS_SPI_PRESCALER_DIV
 #define AMS_ADBMS_SPI_PRESCALER_DIV 256
+#endif
+
+/* SPI6 DMA is validated on the inhibited bench profile. Charge review may
+ * opt in to the same transport for isolated bench qualification. */
+#ifndef AMS_ADBMS_SPI_DMA
+#define AMS_ADBMS_SPI_DMA 0
+#endif
+#if AMS_ADBMS_SPI_DMA != 0 && AMS_ADBMS_SPI_DMA != 1
+#error "AMS_ADBMS_SPI_DMA must be 0 or 1"
+#endif
+/* Opt-in bench candidates. Retain the reference transport by default. */
+#ifndef AMS_SPI6_CHECKED
+#define AMS_SPI6_CHECKED 0
+#endif
+#ifndef AMS_SPI6_REGISTER_POLL
+#define AMS_SPI6_REGISTER_POLL 0
+#endif
+#if (AMS_SPI6_CHECKED != 0 && AMS_SPI6_CHECKED != 1) || \
+    (AMS_SPI6_REGISTER_POLL != 0 && AMS_SPI6_REGISTER_POLL != 1)
+#error "SPI6 candidate options must be zero or one"
+#endif
+#if AMS_SPI6_CHECKED && !AMS_ADBMS_SPI_DMA
+#error "The checked SPI6 transport requires the project DMA backend"
+#endif
+#if AMS_SPI6_REGISTER_POLL && !AMS_SPI6_CHECKED
+#error "Register polling requires the checked SPI6 transport"
+#endif
+
+#if AMS_ADBMS_SPI_DMA && (AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) && \
+    (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW)
+#error "SPI DMA is supported only in TESTDAY and CHARGE_REVIEW profiles"
+#endif
+
+#ifndef AMS_CURRENT_TIMER_TRIGGER
+#define AMS_CURRENT_TIMER_TRIGGER 0
+#endif
+#if AMS_CURRENT_TIMER_TRIGGER && (!AMS_CURRENT_PAIRED_START || AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY)
+#error "Timer ADC requires inhibited paired-start bench configuration"
+#endif
+/* Independently selectable, inhibited bench experiments. */
+#ifndef AMS_CLI_UART_DMA
+#define AMS_CLI_UART_DMA 0
+#endif
+#ifndef AMS_CURRENT_PAIRED_START
+#define AMS_CURRENT_PAIRED_START 0
+#endif
+#ifndef AMS_ADBMS_READY_POLL
+#define AMS_ADBMS_READY_POLL 0
+#endif
+#if (AMS_CLI_UART_DMA != 0 && AMS_CLI_UART_DMA != 1) || \
+    (AMS_CURRENT_PAIRED_START != 0 && AMS_CURRENT_PAIRED_START != 1) || \
+    (AMS_ADBMS_READY_POLL != 0 && AMS_ADBMS_READY_POLL != 1)
+#error "Stage 4 experiment flags must be 0 or 1"
+#endif
+#if (AMS_CLI_UART_DMA || AMS_CURRENT_PAIRED_START || AMS_ADBMS_READY_POLL) && AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY
+#error "Stage 4 experiments require inhibited TESTDAY communications profile"
 #endif
 
 /* Enable the silicon measurement/diagnostic products without allowing them to
@@ -136,10 +236,20 @@
 #define AMS_ENABLE_ADBMS_FILTERED_VOLTAGE 1
 #endif
 #ifndef AMS_ENABLE_ADBMS_STARTUP_POST
+/* Bench bring-up: omit active POST stimulus; retain identity, config and
+ * diagnostic baseline checks. Vehicle profiles keep startup POST enabled. */
+#if (AMS_BUILD_PROFILE == AMS_PROFILE_BENCH) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+#define AMS_ENABLE_ADBMS_STARTUP_POST 0
+#else
 #define AMS_ENABLE_ADBMS_STARTUP_POST 1
+#endif
 #endif
 #ifndef AMS_ENABLE_ADBMS_AUX2_REDUNDANCY
 #if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
     (AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION)
 #define AMS_ENABLE_ADBMS_AUX2_REDUNDANCY 0
 #else
@@ -148,6 +258,7 @@
 #endif
 #ifndef AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG
 #if (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
     (AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION)
 #define AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG 0
 #else
@@ -200,8 +311,32 @@
 #define AMS_ADBMS_S_DIAGNOSTIC_PERIOD_MS 100u
 #endif
 
+/* Revisions identify the compiled contract and models. Vehicle release
+ * validation is tracked by separate flags. */
+#ifndef AMS_CAN_CONTRACT_REVISION
+#define AMS_CAN_CONTRACT_REVISION "DER26-CAN-V4-1M-TXSCHED1-LOGGER3-POWER2-CURRENT2"
+#endif
+#ifndef AMS_THRESHOLD_REVISION
+#define AMS_THRESHOLD_REVISION "DER26-SOP-system-v2"
+#endif
+#ifndef AMS_ESTIMATOR_MODEL_REVISION
+#define AMS_ESTIMATOR_MODEL_REVISION "P42A-HPPC-v1"
+#endif
+#ifndef AMS_SOP_MODEL_REVISION
+#define AMS_SOP_MODEL_REVISION "P42A-robust-FHPE-v3-strategy"
+#endif
+#ifndef AMS_SOH_MODEL_REVISION
+#define AMS_SOH_MODEL_REVISION "rest-anchor-capacity-R0-v3"
+#endif
+
 #ifndef AMS_VEHICLE_PROFILE_REVIEWED
 #define AMS_VEHICLE_PROFILE_REVIEWED 0
+#endif
+#ifndef AMS_IMD_PWM_IGNORED
+#define AMS_IMD_PWM_IGNORED 0
+#endif
+#if AMS_IMD_PWM_IGNORED && !AMS_WHEELS_UP_60S
+#error "AMS_IMD_PWM_IGNORED is only allowed on the 60S wheels-up build"
 #endif
 #ifndef AMS_IMD_TARGET_VALIDATED
 #define AMS_IMD_TARGET_VALIDATED 0
@@ -256,8 +391,8 @@
 #ifndef AMS_C_OPEN_WIRE_TARGET_VALIDATED
 #define AMS_C_OPEN_WIRE_TARGET_VALIDATED 0
 #endif
-/* Current SMB Rev5 boards have unvalidated 100-ohm GPIO4/GPIO5 pull-ups.
- * Firmware timing changes cannot make that electrical load acceptable. */
+/* Vehicle release evidence for installed SMB pull-ups is tracked separately
+ * from the already validated five-SMB bench temperature acquisition. */
 #ifndef AMS_TEMP_PULLUPS_TARGET_VALIDATED
 #define AMS_TEMP_PULLUPS_TARGET_VALIDATED 0
 #endif
@@ -329,11 +464,10 @@
 
 #elif AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION
 
-/* Hardware-validation bench image. This deliberately runs the production-rate
- * physical measurement/CAN paths needed to validate the assembled system, but
- * BMS_OK and balancing are compile-time locked off. IMD is enabled for LV
- * bench verification; intrusive automatic open-wire/thermistor diagnostics and
- * fault injection remain disabled. */
+/* Hardware-validation bench image. Run physical cell and temperature scans
+ * at production rate; prior five-SMB temperature validation is retained.
+ * BMS_OK and balancing remain compile-time inhibited. Automatic open-wire and
+ * thermistor open-wire diagnostics and fault injection remain disabled. */
 #define AMS_BUILD_PROFILE_NAME "bench_validation"
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
@@ -360,7 +494,7 @@
 #define AMS_ENABLE_IWDG 0
 #endif
 #ifndef AMS_ENABLE_AUTO_TEMP_MUX_SCAN
-#define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 0
+#define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 1
 #endif
 #ifndef AMS_ENABLE_AUTO_C_OPEN_WIRE
 #define AMS_ENABLE_AUTO_C_OPEN_WIRE 0
@@ -374,10 +508,55 @@
 
 #elif AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY
 
-/* Five-segment acquisition/tuning image for controlled track/bench testing.
+/* Acquisition image for controlled bench testing.
  * All real measurement paths execute at their intended rate, but physical
  * BMS permission and balancing remain source-owned inhibited. */
-#define AMS_BUILD_PROFILE_NAME "testday"
+#if AMS_ECU_CAN_BENCH
+#define AMS_BUILD_PROFILE_NAME "ecu-can-bench-60s-1m"
+#else
+#define AMS_BUILD_PROFILE_NAME "charger-lv-60s-250"
+#endif
+#ifndef AMS_HW_BRINGUP
+#define AMS_HW_BRINGUP 0
+#endif
+#ifndef AMS_HIL_REPLACE_ADBMS
+#define AMS_HIL_REPLACE_ADBMS 0
+#endif
+#ifndef AMS_ENABLE_HIL_CAN
+#define AMS_ENABLE_HIL_CAN 0
+#endif
+#ifndef AMS_ENABLE_MISSION_CAN
+#define AMS_ENABLE_MISSION_CAN 1
+#endif
+#ifndef AMS_ENABLE_SERVICE_CLI
+#define AMS_ENABLE_SERVICE_CLI 1
+#endif
+#ifndef AMS_ENABLE_CLI
+#define AMS_ENABLE_CLI 1
+#endif
+#ifndef AMS_ENABLE_IMD
+#define AMS_ENABLE_IMD 1
+#endif
+#ifndef AMS_ENABLE_IWDG
+#define AMS_ENABLE_IWDG 1
+#endif
+#ifndef AMS_ENABLE_AUTO_TEMP_MUX_SCAN
+#define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 1
+#endif
+#ifndef AMS_ENABLE_AUTO_C_OPEN_WIRE
+#define AMS_ENABLE_AUTO_C_OPEN_WIRE 0
+#endif
+#ifndef AMS_ENABLE_ADBMS_FAULT_INJECTION
+#define AMS_ENABLE_ADBMS_FAULT_INJECTION 0
+#endif
+#define AMS_PROFILE_BMS_OUTPUT_INHIBIT_DEFAULT 1
+#define AMS_PROFILE_BALANCE_INHIBIT_DEFAULT 1
+#define AMS_SOP_AUTHORITY_REQUIRED 0
+
+#elif AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+
+/* Full-observation standalone charge profile. */
+#define AMS_BUILD_PROFILE_NAME "charger-60s-250"
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
 #endif
@@ -400,7 +579,7 @@
 #define AMS_ENABLE_IMD 1
 #endif
 #ifndef AMS_ENABLE_IWDG
-#define AMS_ENABLE_IWDG 0
+#define AMS_ENABLE_IWDG 1
 #endif
 #ifndef AMS_ENABLE_AUTO_TEMP_MUX_SCAN
 #define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 1
@@ -457,7 +636,11 @@
 
 #elif AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE
 
+#if AMS_WHEELS_UP_60S
+#define AMS_BUILD_PROFILE_NAME "wheels-up-60s-1m"
+#else
 #define AMS_BUILD_PROFILE_NAME "vehicle"
+#endif
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
 #endif
@@ -485,14 +668,21 @@
 #ifndef AMS_ENABLE_AUTO_TEMP_MUX_SCAN
 #define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 1
 #endif
+/* 60S wheels-up: automatic C-path open-wire scanning is off (operator
+ * decision, 2026-12-13); open-wire is checked manually with `spi owc`.
+ * Re-enabling it requires AMS_C_OPEN_WIRE_TARGET_VALIDATED=1 below. */
 #ifndef AMS_ENABLE_AUTO_C_OPEN_WIRE
+#if AMS_WHEELS_UP_60S
+#define AMS_ENABLE_AUTO_C_OPEN_WIRE 0
+#else
 #define AMS_ENABLE_AUTO_C_OPEN_WIRE 1
+#endif
 #endif
 #ifndef AMS_ENABLE_ADBMS_FAULT_INJECTION
 #define AMS_ENABLE_ADBMS_FAULT_INJECTION 0
 #endif
 #define AMS_PROFILE_BMS_OUTPUT_INHIBIT_DEFAULT 0
-#define AMS_PROFILE_BALANCE_INHIBIT_DEFAULT 0
+#define AMS_PROFILE_BALANCE_INHIBIT_DEFAULT AMS_WHEELS_UP_60S
 #define AMS_SOP_AUTHORITY_REQUIRED 1
 
 #if !AMS_VEHICLE_PROFILE_REVIEWED
@@ -510,7 +700,27 @@
 #if !AMS_CURRENT_CALIBRATION_VALIDATED
 #error "Vehicle profile requires a validated DHAB calibration and uncertainty procedure"
 #endif
-#if !AMS_BALANCE_TARGET_VALIDATED
+/* 60S wheels-up: the measured DHAB calibration record is compiled in and
+ * applied at boot (current_task.c). Without it the current is never
+ * "calibrated", SoP returns zero authority and the ECU never gets torque. */
+#if AMS_WHEELS_UP_60S
+#if !defined(AMS_DHAB_CAL_ID) || !defined(AMS_DHAB_CAL_CAPTURE_TIME_S) || \
+    !defined(AMS_DHAB_CAL_ZERO_OFFSET_50A_MA) || \
+    !defined(AMS_DHAB_CAL_ZERO_OFFSET_800A_MA) || \
+    !defined(AMS_DHAB_CAL_ADC_VREF_UV) || !defined(AMS_DHAB_CAL_SUPPLY_UV) || \
+    !defined(AMS_DHAB_CAL_TEMP_DECI_C) || \
+    !defined(AMS_DHAB_CAL_UNCERTAINTY_50A_MA) || \
+    !defined(AMS_DHAB_CAL_UNCERTAINTY_800A_MA)
+#error "Wheels-up requires the measured DHAB calibration record (AMS_DHAB_CAL_*); without it SoP never authorizes discharge"
+#elif (AMS_DHAB_CAL_ID) == 0
+#error "AMS_DHAB_CAL_ID must be nonzero"
+#endif
+#endif
+#if AMS_WHEELS_UP_60S && (AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED || \
+    !AMS_PROFILE_BALANCE_INHIBIT_DEFAULT || AMS_ENABLE_ADBMS_DISCHARGE_TIMER)
+#error "60S wheels-up requires balancing inhibited and discharge timer disabled"
+#endif
+#if AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_BALANCE_TARGET_VALIDATED
 #error "Vehicle profile requires measured balance current/on-time/thermal validation"
 #endif
 #if !AMS_CAN_VEHICLE_CONTRACT_VALIDATED
@@ -546,7 +756,7 @@
 #ifndef AMS_BUILD_GIT_COMMIT
 #error "Vehicle profile requires an explicit immutable source commit in the build manifest"
 #endif
-#ifndef AMS_CURRENT_CALIBRATION_REVISION
+#if !defined(AMS_CURRENT_CALIBRATION_REVISION) && !AMS_WHEELS_UP_60S
 #error "Vehicle profile requires an explicit current-calibration revision"
 #endif
 #ifndef AMS_CAN_CONTRACT_REVISION
@@ -573,7 +783,7 @@
 #endif
 
 #else
-#error "AMS_BUILD_PROFILE must be BENCH, HIL, TESTDAY, BENCH_VALIDATION or VEHICLE"
+#error "AMS_BUILD_PROFILE must be BENCH, HIL, TESTDAY, BENCH_VALIDATION, CHARGE_REVIEW or VEHICLE"
 #endif
 
 /* DER26-CAN-V4 publication policy. Safety/status/power authority remains at
@@ -722,6 +932,18 @@
 #if (AMS_ENABLE_CLI != 0) && (AMS_ENABLE_CLI != 1)
 #error "AMS_ENABLE_CLI must be 0 or 1"
 #endif
+#if (AMS_ENABLE_FLIGHT_RECORDER != 0) && (AMS_ENABLE_FLIGHT_RECORDER != 1)
+#error "AMS_ENABLE_FLIGHT_RECORDER must be 0 or 1"
+#endif
+#if (AMS_FLIGHT_RECORDER_RETAINED != 0) && (AMS_FLIGHT_RECORDER_RETAINED != 1)
+#error "AMS_FLIGHT_RECORDER_RETAINED must be 0 or 1"
+#endif
+#if AMS_FLIGHT_RECORDER_RETAINED && !AMS_ENABLE_FLIGHT_RECORDER
+#error "Retained flight recorder requires AMS_ENABLE_FLIGHT_RECORDER=1"
+#endif
+#if AMS_ENABLE_SERVICE_RECORDER_DUMP && !AMS_ENABLE_CLI
+#error "Recorder CLI dump requires CLI transport"
+#endif
 #if AMS_ENABLE_SERVICE_CLI && !AMS_ENABLE_CLI
 #error "Service CLI mutation requires the diagnostic CLI task/UART"
 #endif
@@ -743,6 +965,7 @@
 #ifndef AMS_ESTIMATOR_DEFAULT_TOPOLOGY
 #if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) || \
     (AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+    (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
     ((AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION) && !AMS_BENCH_VALIDATION_SINGLE_SMB)
 #define AMS_ESTIMATOR_DEFAULT_TOPOLOGY AMS_ESTIMATOR_TOPOLOGY_SEGMENTS
 #else
@@ -771,22 +994,64 @@
 #define AMS_BUILD_GIT_COMMIT AMS_SOURCE_REVISION
 #endif
 #ifndef AMS_CURRENT_CALIBRATION_REVISION
+#if AMS_WHEELS_UP_60S
+#define AMS_CURRENT_CALIBRATION_REVISION "unspecified"
+#else
 #define AMS_CURRENT_CALIBRATION_REVISION "DHAB-unvalidated-v0"
 #endif
-#ifndef AMS_CAN_CONTRACT_REVISION
-#define AMS_CAN_CONTRACT_REVISION "DER26-CAN-V4-1M-TXSCHED1-LOGGER3-POWER2-CURRENT2"
-#endif
-#ifndef AMS_THRESHOLD_REVISION
-#define AMS_THRESHOLD_REVISION "DER26-SOP-system-v2"
-#endif
-#ifndef AMS_ESTIMATOR_MODEL_REVISION
-#define AMS_ESTIMATOR_MODEL_REVISION "P42A-HPPC-v1"
-#endif
-#ifndef AMS_SOP_MODEL_REVISION
-#define AMS_SOP_MODEL_REVISION "P42A-robust-FHPE-v3-strategy"
-#endif
-#ifndef AMS_SOH_MODEL_REVISION
-#define AMS_SOH_MODEL_REVISION "rest-anchor-capacity-R0-v3"
 #endif
 
+/* Fans are absent on the one-SMB bench and this TESTDAY vehicle setup.
+ * Omit their task and required heartbeat in those profiles. */
+#ifndef AMS_ENABLE_FAN_TASK
+#define AMS_ENABLE_FAN_TASK \
+    (!((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
+       (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
+       ((AMS_BUILD_PROFILE == AMS_PROFILE_BENCH_VALIDATION) && \
+        AMS_BENCH_VALIDATION_SINGLE_SMB)))
+#endif
+
+/* Shared acquisition cadence: driver freshness and task scheduling must use
+ * the same compile-time period, including hardware-bringup overrides. */
+#ifndef AMS_ADBMS_SCAN_HZ
+#if AMS_HW_BRINGUP
+#define AMS_ADBMS_SCAN_HZ 1u
+#else
+#define AMS_ADBMS_SCAN_HZ 10u
+#endif
+#endif
+#if (AMS_ADBMS_SCAN_HZ == 0u) || (AMS_ADBMS_SCAN_HZ > 1000u)
+#error "AMS_ADBMS_SCAN_HZ must be between 1 and 1000 Hz"
+#endif
+
+
+/* Independent opt-in benchmark. Never enable D-cache implicitly. */
+#ifndef AMS_BENCHMARK_ICACHE
+#define AMS_BENCHMARK_ICACHE 0
+#endif
+#if (AMS_BENCHMARK_ICACHE != 0) && (AMS_BENCHMARK_ICACHE != 1)
+#error "AMS_BENCHMARK_ICACHE must be 0 or 1"
+#endif
+
+/* Explicit bench-only D-cache experiment; DMA buffers already own full cache lines. */
+#ifndef AMS_BENCHMARK_DCACHE
+#define AMS_BENCHMARK_DCACHE 0
+#endif
+#if AMS_BENCHMARK_DCACHE != 0 && AMS_BENCHMARK_DCACHE != 1
+#error "AMS_BENCHMARK_DCACHE must be 0 or 1"
+#endif
+#if AMS_BENCHMARK_DCACHE && AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY
+#error "D-cache benchmark requires inhibited profile 4"
+#endif
+#if AMS_FLIGHT_RECORDER_RETAINED && AMS_BENCHMARK_DCACHE
+#error "Retained flight recorder requires uncached RAM (disable the D-cache benchmark)"
+#endif
+
+/* RAW-only telemetry decimation; selected AVG8/IIR estimators remain full-rate. */
+#ifndef AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR
+#define AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR 5u
+#endif
+#if AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR < 1 || AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR > 10
+#error "Optional product divisor must be 1..10"
+#endif
 #endif /* INC_AMS_BUILD_PROFILE_H_ */

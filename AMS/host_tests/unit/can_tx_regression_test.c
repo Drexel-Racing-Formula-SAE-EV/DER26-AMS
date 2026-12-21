@@ -22,6 +22,7 @@ static uint32_t injected_busoff_tick;
 static const uint32_t empty_mask = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2;
 
 uint32_t osKernelGetTickCount(void) { return tick; }
+uint32_t HAL_GetTick(void) { return tick; }
 void vPortEnterCritical(void) {}
 void vPortExitCritical(void)
 {
@@ -38,6 +39,24 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
 void ams_fault_log_event(ams_fault_log_event_t event, uint16_t detail,
                          uint32_t a, uint32_t b)
 { (void)event; (void)detail; (void)a; (void)b; }
+
+/* COFF linkers can retain unused RX sections even with --gc-sections. */
+HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *can, const CAN_FilterTypeDef *filter)
+{
+    (void)can;
+    (void)filter;
+    return HAL_ERROR;
+}
+
+HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo,
+                                       CAN_RxHeaderTypeDef *header, uint8_t data[])
+{
+    (void)can;
+    (void)fifo;
+    (void)header;
+    (void)data;
+    return HAL_ERROR;
+}
 
 HAL_CAN_StateTypeDef HAL_CAN_GetState(const CAN_HandleTypeDef *can)
 {
@@ -92,6 +111,11 @@ static void finish(unsigned i, uint32_t result)
 void HAL_CAN_IRQHandler(CAN_HandleTypeDef *can)
 {
     uint32_t snapshot = can->Instance->TSR;
+    if(can->Instance->IER & CAN_IT_ERROR)
+    {
+        /* The bundled HAL clears ERRI regardless of which vector ran. */
+        can->Instance->MSR &= ~CAN_MSR_ERRI;
+    }
     if((can->Instance->IER & CAN_IT_TX_MAILBOX_EMPTY) == 0u) return;
     void (*complete[3])(CAN_HandleTypeDef *) = {
         HAL_CAN_TxMailbox0CompleteCallback, HAL_CAN_TxMailbox1CompleteCallback,
@@ -163,8 +187,8 @@ static void verify_no_early_refill(void)
     canbus_device_t *dev = &app.board.canbus;
     CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_FREE);
     CHECK(dev->tx_mailbox_meta[1].token.frame_index == 1u);
-    CHECK(dev->tx_scheduler.detail_active.state[1] == AMS_CAN_TX_FRAME_LOADED);
-    CHECK(dev->tx_scheduler.detail_active.state[3] == AMS_CAN_TX_FRAME_PENDING);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[1] == AMS_CAN_TX_FRAME_LOADED);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[3] == AMS_CAN_TX_FRAME_PENDING);
 }
 
 static void test_coalesced_completions(void)
@@ -183,11 +207,11 @@ static void test_coalesced_completions(void)
     CHECK(dev->tx_complete_count == 2u);
     CHECK(dev->tx_mailbox_meta[0].token.frame_index == 3u);
     CHECK(dev->tx_mailbox_meta[1].token.frame_index == 4u);
-    CHECK(dev->tx_scheduler.detail_active.state[0] == AMS_CAN_TX_FRAME_COMPLETE);
-    CHECK(dev->tx_scheduler.detail_active.state[1] == AMS_CAN_TX_FRAME_COMPLETE);
-    CHECK(dev->tx_scheduler.detail_active.state[3] == AMS_CAN_TX_FRAME_LOADED);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[0] == AMS_CAN_TX_FRAME_COMPLETE);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[1] == AMS_CAN_TX_FRAME_COMPLETE);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[3] == AMS_CAN_TX_FRAME_LOADED);
     CHECK(dev->tx_mailbox_meta[2].token.frame_index == 2u);
-    CHECK(dev->tx_scheduler.detail_active.state[2] == AMS_CAN_TX_FRAME_LOADED);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[2] == AMS_CAN_TX_FRAME_LOADED);
     CHECK(dev->tx_unexpected_callback_count == 0u);
 }
 
@@ -218,7 +242,7 @@ static void test_terminal_error_settles_owner(void)
     publish(CANBUS_TX_BUILD_DETAIL, 4u, 0u);
     finish(0u, CAN_TSR_TERR0);
     canbus_irq_handler(&hcan);
-    CHECK(dev->tx_scheduler.detail_active.state[0] == AMS_CAN_TX_FRAME_DISCARDED);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[0] == AMS_CAN_TX_FRAME_DISCARDED);
     CHECK(dev->tx_mailbox_meta[0].token.frame_index == 3u);
     CHECK(dev->tx_complete_count == 0u);
 }
@@ -233,7 +257,7 @@ static void test_rx_irq_respects_masked_tx_transaction(void)
     canbus_irq_handler(&hcan);
     CHECK(regs.IER == 0u);
     CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_FREE);
-    CHECK(dev->tx_scheduler.detail_active.state[0] == AMS_CAN_TX_FRAME_PENDING);
+    CHECK(dev->tx_scheduler.detail[dev->tx_scheduler.active_slot].state[0] == AMS_CAN_TX_FRAME_PENDING);
 }
 
 static void test_busoff_settlement_and_freshness(void)
@@ -247,7 +271,7 @@ static void test_busoff_settlement_and_freshness(void)
     canbus_sce_irq_note(&hcan);
     regs.MSR &= ~CAN_MSR_ERRI;
     HAL_CAN_ErrorCallback(&hcan);
-    CHECK(dev->tx_suspended);
+    CHECK(dev->tx_phase != CANBUS_TX_RUNNING);
     CHECK(abort_mask == 7u);
     canbus_poll_errors(dev, &app);
     CHECK(app.can_busoff_count == 1u);
@@ -266,7 +290,7 @@ static void test_busoff_settlement_and_freshness(void)
     canbus_poll_errors(dev, &app);
     CHECK(app.can_recover_count == 1u);
     CHECK(dev->tx_scheduler.controller_epoch == 2u);
-    CHECK(dev->tx_suspended && dev->tx_refresh_pending);
+    CHECK(dev->tx_phase != CANBUS_TX_RUNNING && dev->tx_phase == CANBUS_TX_REFRESH);
     CHECK(!dev->tx_scheduler.critical_active.valid);
     CHECK(!dev->tx_scheduler.protected_active.valid);
     canbus_tx_kick(dev);
@@ -275,7 +299,7 @@ static void test_busoff_settlement_and_freshness(void)
     publish(CANBUS_TX_BUILD_PROTECTED, 8u, 0u);
     CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_FREE);
     canbus_tx_resume_after_refresh(dev);
-    CHECK(!dev->tx_suspended);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
     CHECK(dev->tx_mailbox_meta[0].request_id == 42u);
     CHECK(regs.sTxMailBox[0].TIR ==
         ((CCS_CANBUS_ID << CAN_TI0R_EXID_Pos) | CAN_ID_EXT | CAN_TI0R_TXRQ));
@@ -303,7 +327,7 @@ static void test_busoff_latch_counts_once(void)
     CHECK(app.can_recover_count == 3u);
     CHECK(dev->busoff_window_count == 3u);
     canbus_tx_resume_after_refresh(dev);
-    CHECK(dev->tx_suspended);
+    CHECK(dev->tx_phase != CANBUS_TX_RUNNING);
 }
 
 static void inject_physical_equivalent_busoff_without_sticky_hw(void)
@@ -439,7 +463,7 @@ static void test_recovery_commit_rejects_new_busoff_sequence(void)
     CHECK(app.can_recover_pending);
     CHECK(app.can_busoff_fault);
     CHECK(app.canbus_fault);
-    CHECK(dev->tx_recovery_pending);
+    CHECK(dev->tx_phase == CANBUS_TX_SETTLING);
 }
 
 static void test_service_recovery_cannot_clear_new_busoff(void)
@@ -465,7 +489,7 @@ static void test_service_recovery_cannot_clear_new_busoff(void)
     CHECK(dev->busoff_event_sequence == 4u);
     CHECK(dev->tx_latched_inhibit);
     CHECK(dev->busoff_window_count == 3u);
-    CHECK(dev->tx_recovery_pending);
+    CHECK(dev->tx_phase == CANBUS_TX_SETTLING);
 }
 
 static void test_post_commit_busoff_survives_service_recovery(void)
@@ -506,7 +530,7 @@ static void test_post_commit_busoff_survives_service_recovery(void)
     CHECK(app.can_busoff_recovery_start_tick == 6010u);
     CHECK(app.can_busoff_recovery_state == (uint8_t)STATE_DISCARGE);
     CHECK(!app.can_authority_ready);
-    CHECK(dev->tx_suspended);
+    CHECK(dev->tx_phase != CANBUS_TX_RUNNING);
 }
 
 static void test_shutdown_identity_and_supersession(void)
@@ -602,9 +626,9 @@ static void test_base_survives_tuning_and_full_capacity(void)
     CHECK(ams_can_tx_publish_tuning(&s, 1u, 0u, frames, 1u));
     CHECK(ams_can_tx_publish_detail(&s, 2u, 1u, frames, AMS_CAN_TX_DETAIL_MAX_FRAMES));
     CHECK(ams_can_tx_publish_tuning(&s, 3u, 2u, frames, 1u));
-    CHECK(s.detail_pending.generation == 2u);
+    CHECK(s.detail[s.pending_slot].generation == 2u);
     CHECK(s.detail_tuning_shed == 1u);
-    CHECK(s.detail_pending.frames[191].id == frames[191].id);
+    CHECK(s.detail[s.pending_slot].frames[191].id == frames[191].id);
     ams_can_tx_token_t tok;
     ams_can_tx_frame_t f;
     unsigned count = 0u;
@@ -684,8 +708,101 @@ static void test_isr_diagnostic_watermark_preserves_post_snapshot_increment(void
     CHECK(app.can_error_count == 2u);
 }
 
+static void test_irq_order_and_error_settlement(void)
+{
+    canbus_device_t *dev = reset();
+    app.state = STATE_DISCARGE;
+    regs.IER |= CAN_IT_BUSOFF | CAN_IT_ERROR;
+    regs.MSR = CAN_MSR_ERRI;
+    regs.ESR = CAN_ESR_BOFF;
+    canbus_irq_handler(&hcan); /* TX or RX delivered first. */
+    canbus_irq_handler(&hcan); /* Delayed SCE vector. */
+    CHECK(dev->busoff_event_sequence == 1u && (regs.IER & CAN_IT_ERROR));
+    canbus_poll_errors(dev, &app);
+    regs.ESR = 0u;
+    canbus_poll_errors(dev, &app);
+    CHECK(app.can_busoff_count == 1u && dev->tx_phase == CANBUS_TX_REFRESH);
+    canbus_tx_resume_after_refresh(dev);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
+
+    dev = reset();
+    ams_can_tx_frame_t frame = {.tx_class = AMS_CAN_TX_CLASS_PROTECTED_REQUIRED};
+    canbus_note_hal_load_error_locked(dev, &frame);
+    hal_error = HAL_CAN_ERROR_TX_TERR0;
+    canbus_poll_errors(dev, &app);
+    CHECK(dev->tx_phase == CANBUS_TX_REFRESH && !app.can_authority_ready);
+    canbus_tx_resume_after_refresh(dev);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
+}
+
+static void test_stalled_mailbox_and_abort_encoding(void)
+{
+    for(uint32_t mask = 1u; mask <= 7u; ++mask)
+    {
+        uint32_t command = canbus_abort_command(mask);
+        CHECK((command & ~(CAN_TSR_ABRQ0 | CAN_TSR_ABRQ1 | CAN_TSR_ABRQ2)) == 0u);
+        for(unsigned i = 0u; i < 3u; ++i)
+            CHECK(!!(command & (CAN_TSR_ABRQ0 << (8u * i))) == !!(mask & (1u << i)));
+    }
+    canbus_device_t *dev = reset();
+    tick = UINT32_MAX - 100u;
+    publish(CANBUS_TX_BUILD_DETAIL, 1u, 0u);
+    tick += AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS - 1u;
+    canbus_poll_errors(dev, &app);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
+    tick++;
+    canbus_poll_errors(dev, &app);
+    CHECK(dev->tx_phase == CANBUS_TX_SETTLING && dev->tx_stall_count == 1u);
+    CHECK(app.canbus_fault && !app.can_authority_ready);
+    tick += AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS;
+    canbus_poll_errors(dev, &app);
+    CHECK(dev->tx_phase == CANBUS_TX_SERVICE_REQUIRED);
+    finish(0u, 0u);
+    canbus_irq_handler(&hcan);
+    canbus_poll_errors(dev, &app);
+    CHECK(dev->tx_phase == CANBUS_TX_SERVICE_REQUIRED && app.canbus_fault);
+    CHECK(dev->tx_settlement_timeout_count == 1u);
+}
+
+static void test_random_irq_order(void)
+{
+    uint32_t seed = 0x26cafeu;
+    for(unsigned trial = 0u; trial < 512u; ++trial)
+    {
+        canbus_device_t *dev = reset();
+        regs.IER |= CAN_IT_BUSOFF | CAN_IT_ERROR;
+        app.state = STATE_DISCARGE;
+        publish(CANBUS_TX_BUILD_DETAIL, 6u, 0u);
+        seed = seed * 1664525u + 1013904223u;
+        unsigned start = (seed >> 8u) % 3u;
+        unsigned before = (seed >> 12u) % 4u;
+        for(unsigned n = 0u; n < before; ++n)
+            finish((start + n) % 3u, CAN_TSR_TXOK0);
+        regs.MSR |= CAN_MSR_ERRI;
+        regs.ESR = (seed & 1u) ? CAN_ESR_BOFF : 0u;
+        canbus_irq_handler(&hcan);
+        CHECK(dev->busoff_event_sequence == 1u && dev->tx_complete_count == before);
+        CHECK(dev->tx_phase == CANBUS_TX_SETTLING);
+        canbus_poll_errors(dev, &app);
+        regs.ESR = 0u;
+        for(unsigned n = before; n < 3u; ++n)
+        {
+            finish((start + n) % 3u, (seed & (2u << n)) ? CAN_TSR_TXOK0 : 0u);
+            if(seed & (16u << n)) canbus_irq_handler(&hcan);
+        }
+        canbus_irq_handler(&hcan);
+        canbus_poll_errors(dev, &app);
+        CHECK(dev->tx_phase == CANBUS_TX_REFRESH && dev->tx_scheduler.controller_epoch == 2u);
+        CHECK(dev->tx_complete_count + dev->tx_abort_complete_count == 3u);
+        CHECK(dev->tx_unexpected_callback_count == 0u && app.can_busoff_count == 1u);
+    }
+}
+
 int main(void)
 {
+    test_random_irq_order();
+    test_irq_order_and_error_settlement();
+    test_stalled_mailbox_and_abort_encoding();
     test_interleaved_required_frames();
     test_epoch_uses_publication_order();
     test_base_survives_tuning_and_full_capacity();
@@ -705,6 +822,6 @@ int main(void)
     test_service_recovery_cannot_clear_new_busoff();
     test_post_commit_busoff_survives_service_recovery();
     test_shutdown_identity_and_supersession();
-    puts("PASS 19 focused CAN scheduler/transport regressions");
+    puts("PASS 22 focused CAN scheduler/transport regressions");
     return 0;
 }

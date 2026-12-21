@@ -355,13 +355,17 @@ static bool seed_states(ams_fuse_observer_t *prod,
     fuse_ref_state_init(ref);
     if(policy->kind == FUSE_REPLAY_INIT_CONSERVATIVE_UNKNOWN)
     {
+        /* Seed the reference with the firmware's cold-boot utilization
+         * (AMS_FUSE_COLD_START_UTILIZATION, clamped by the firmware) so the
+         * replay checks the thermal model, not the cold-start choice. */
         if(!ams_fuse_observer_init_conservative(prod, pcfg) ||
            !fuse_ref_state_seed_utilization(
-               ref, rcfg, rcfg->maximum_state_multiple))
+               ref, rcfg, (long double)prod->thermal_utilization))
         {
             return false;
         }
-        ref->initial_state_conservative = 1u;
+        ref->budget_exhausted = prod->budget_exhausted;
+        ref->initial_state_conservative = prod->initial_state_conservative;
         return true;
     }
     if(policy->kind == FUSE_REPLAY_INIT_COLD_SOAK)

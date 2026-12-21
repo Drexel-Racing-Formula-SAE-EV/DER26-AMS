@@ -23,6 +23,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app.h"
+#include "diagnostics/ams_perf.h"
+#include "ext_drivers/ams_spi6_transport.h"
 #include "ext_drivers/ams_safety.h"
 /* USER CODE END Includes */
 
@@ -84,65 +86,41 @@ void NMI_Handler(void)
   /* USER CODE END NonMaskableInt_IRQn 1 */
 }
 
-/**
-  * @brief This function handles Hard fault interrupt.
-  */
-void HardFault_Handler(void)
-{
-  /* USER CODE BEGIN HardFault_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_HARDFAULT);
-  /* USER CODE END HardFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_HardFault_IRQn 0 */
-    /* USER CODE END W1_HardFault_IRQn 0 */
-  }
-}
+/* Preserve the pre-entry frame address and EXC_RETURN before any C
+ * prologue. Panic handling uses a separate aligned MSP in case the
+ * original stack was involved in the fault. The C path never returns. */
+#define AMS_EXCEPTION_STACK_BYTES 1024
+#define AMS_ASM_STRING_(x) #x
+#define AMS_ASM_STRING(x) AMS_ASM_STRING_(x)
+static uint8_t ams_exception_stack[AMS_EXCEPTION_STACK_BYTES]
+    __attribute__((used, aligned(8)));
 
-/**
-  * @brief This function handles Memory management fault.
-  */
-void MemManage_Handler(void)
-{
-  /* USER CODE BEGIN MemoryManagement_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_MEMMANAGE);
-  /* USER CODE END MemoryManagement_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_MemoryManagement_IRQn 0 */
-    /* USER CODE END W1_MemoryManagement_IRQn 0 */
-  }
-}
+#define AMS_EXCEPTION_HANDLER(handler, reason)                            \
+    __attribute__((naked)) void handler(void)                              \
+    {                                                                     \
+        __asm volatile ("cpsid i\n"                                       \
+                        "mov r2, lr\n"                                    \
+                        "tst r2, #4\n"                                    \
+                        "ite eq\n"                                        \
+                        "mrseq r1, msp\n"                                 \
+                        "mrsne r1, psp\n"                                 \
+                        "ldr r3, =ams_exception_stack + "                 \
+                            AMS_ASM_STRING(AMS_EXCEPTION_STACK_BYTES) "\n"\
+                        "msr msp, r3\n"                                   \
+                        "movs r0, %0\n"                                   \
+                        "b ams_safety_exception_panic\n"                  \
+                        : : "I" (reason) : "memory");                     \
+    }
 
-/**
-  * @brief This function handles Pre-fetch fault, memory access fault.
-  */
-void BusFault_Handler(void)
-{
-  /* USER CODE BEGIN BusFault_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_BUSFAULT);
-  /* USER CODE END BusFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_BusFault_IRQn 0 */
-    /* USER CODE END W1_BusFault_IRQn 0 */
-  }
-}
+AMS_EXCEPTION_HANDLER(HardFault_Handler, AMS_PANIC_HARDFAULT)
+AMS_EXCEPTION_HANDLER(MemManage_Handler, AMS_PANIC_MEMMANAGE)
+AMS_EXCEPTION_HANDLER(BusFault_Handler, AMS_PANIC_BUSFAULT)
+AMS_EXCEPTION_HANDLER(UsageFault_Handler, AMS_PANIC_USAGEFAULT)
 
-/**
-  * @brief This function handles Undefined instruction or illegal state.
-  */
-void UsageFault_Handler(void)
-{
-  /* USER CODE BEGIN UsageFault_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_USAGEFAULT);
-  /* USER CODE END UsageFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_UsageFault_IRQn 0 */
-    /* USER CODE END W1_UsageFault_IRQn 0 */
-  }
-}
+#undef AMS_EXCEPTION_HANDLER
+#undef AMS_ASM_STRING
+#undef AMS_ASM_STRING_
+#undef AMS_EXCEPTION_STACK_BYTES
 
 /**
   * @brief This function handles Debug monitor.
@@ -169,10 +147,13 @@ void DebugMon_Handler(void)
   */
 void CAN1_TX_IRQHandler(void)
 {
+  ams_perf_irq_enter();
   /* TX-mailbox-empty notifications are enabled by canbus.c so the
    * asynchronous scheduler can retire mailbox tokens and pump the next
    * protected/detail frame without polling. */
   canbus_irq_handler(&hcan1);
+
+  ams_perf_irq_exit();
 }
 
 /**
@@ -180,6 +161,7 @@ void CAN1_TX_IRQHandler(void)
   */
 void CAN1_RX0_IRQHandler(void)
 {
+  ams_perf_irq_enter();
   /* USER CODE BEGIN CAN1_RX0_IRQn 0 */
 
   /* USER CODE END CAN1_RX0_IRQn 0 */
@@ -187,6 +169,8 @@ void CAN1_RX0_IRQHandler(void)
   /* USER CODE BEGIN CAN1_RX0_IRQn 1 */
 
   /* USER CODE END CAN1_RX0_IRQn 1 */
+
+  ams_perf_irq_exit();
 }
 
 /**
@@ -194,10 +178,10 @@ void CAN1_RX0_IRQHandler(void)
   */
 void CAN1_SCE_IRQHandler(void)
 {
-  /* Capture physical BOFF identity before HAL mutates/accumulates its sticky
-   * ErrorCode. Generic error decoding and flag clearing still belong to HAL. */
-  canbus_sce_irq_note(&hcan1);
+  ams_perf_irq_enter();
   canbus_irq_handler(&hcan1);
+
+  ams_perf_irq_exit();
 }
 
 /**
@@ -205,6 +189,7 @@ void CAN1_SCE_IRQHandler(void)
   */
 void TIM2_IRQHandler(void)
 {
+  ams_perf_irq_enter();
   /* USER CODE BEGIN TIM2_IRQn 0 */
 
   /* USER CODE END TIM2_IRQn 0 */
@@ -212,6 +197,8 @@ void TIM2_IRQHandler(void)
   /* USER CODE BEGIN TIM2_IRQn 1 */
 
   /* USER CODE END TIM2_IRQn 1 */
+
+  ams_perf_irq_exit();
 }
 
 /**
@@ -219,6 +206,7 @@ void TIM2_IRQHandler(void)
   */
 void USART3_IRQHandler(void)
 {
+  ams_perf_irq_enter();
   /* USER CODE BEGIN USART3_IRQn 0 */
 
   /* USER CODE END USART3_IRQn 0 */
@@ -228,6 +216,8 @@ void USART3_IRQHandler(void)
   /* USER CODE BEGIN USART3_IRQn 1 */
 
   /* USER CODE END USART3_IRQn 1 */
+
+  ams_perf_irq_exit();
 }
 
 /**
@@ -235,6 +225,7 @@ void USART3_IRQHandler(void)
   */
 void TIM7_IRQHandler(void)
 {
+  ams_perf_irq_enter();
   /* USER CODE BEGIN TIM7_IRQn 0 */
 
   /* USER CODE END TIM7_IRQn 0 */
@@ -242,6 +233,8 @@ void TIM7_IRQHandler(void)
   /* USER CODE BEGIN TIM7_IRQn 1 */
 
   /* USER CODE END TIM7_IRQn 1 */
+
+  ams_perf_irq_exit();
 }
 
 /* USER CODE BEGIN 1 */
@@ -249,54 +242,43 @@ void TIM7_IRQHandler(void)
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
     cli_device_t *cli = &app.board.cli;
-    uint8_t c;
 
     if((huart == NULL) || (cli->huart == NULL) || (huart->Instance != cli->huart->Instance))
     {
         return;
     }
 
-    c = cli->c;
-
-    if(cli->msg_pending)
-    {
-        /* Keep a completed command intact until the CLI task copies it. Bytes
-         * received meanwhile are intentionally dropped and counted. */
-        cli->index = 0u;
-        cli->rx_drop_count++;
-        (void)cli_uart_start_rx(cli);
-        return;
-    }
-
-    if((c == '\r') || (c == '\n'))
-    {
-        if(cli->index > 0u)
-        {
-            cli->line[cli->index] = '\0';
-            cli->index = 0u;
-            cli->msg_count++;
-            cli->msg_pending = true;
-        }
-    }
-    else if((c == '\b') || (c == 127u))
-    {
-        if(cli->index > 0u)
-        {
-            cli->index--;
-        }
-    }
-    else if(cli->index < (CLI_LINESZ - 1u))
-    {
-        cli->line[cli->index++] = (char)c;
-    }
-    else
-    {
-        cli->rx_drop_count++;
-    }
-
+#if AMS_CLI_UART_DMA
+    cli_uart_dma_rx_event(cli);
+    return;
+#endif
     /* RX ISR only receives bytes and re-arms RX. All CLI output happens from
      * the CLI task through cli_printline(). */
-    (void)cli_uart_start_rx(cli);
+    cli_uart_rx_complete(cli);
+}
+
+#if AMS_CLI_UART_DMA
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart,uint16_t size)
+{
+    (void)size;
+    cli_device_t *cli=&app.board.cli;
+    if(huart && cli->huart && huart==cli->huart) cli_uart_dma_rx_event(cli);
+}
+void DMA1_Stream1_IRQHandler(void)
+{
+    ams_perf_irq_enter();cli_uart_dma_irq(&app.board.cli);ams_perf_irq_exit();
+}
+void DMA1_Stream3_IRQHandler(void)
+{
+    ams_perf_irq_enter();cli_uart_dma_tx_irq(&app.board.cli);ams_perf_irq_exit();
+}
+#endif
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
+{
+    cli_device_t *cli=&app.board.cli;
+    if(huart && cli->huart && huart->Instance==cli->huart->Instance)
+        cli_uart_tx_complete(cli);
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
@@ -310,16 +292,22 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
         return;
     }
 
+#if AMS_CLI_UART_DMA
+    /* HAL may already be aborting RX DMA asynchronously. Task service owns
+     * reinitialization; never start another DMA inside that error callback. */
+    cli->rx_dma_recover_pending=true;
+    cli->index=0;cli->rx_discard_line=true;
+    cli_uart_note_error(cli,HAL_UART_GetError(huart));
+    return;
+#endif
     error_code = HAL_UART_GetError(huart);
     cli_uart_note_error(cli, error_code);
 
     /* Preserve a completed pending command, but discard a partial command
      * because a framing/noise/overrun event may have corrupted it. */
-    if(cli->msg_pending == false)
-    {
-        cli->index = 0u;
-        cli->line[0] = '\0';
-    }
+    cli->index = 0u;
+    cli->line[0] = '\0';
+    cli->rx_discard_line = true;
 
     __HAL_UART_CLEAR_FLAG(huart,
                           UART_CLEAR_OREF | UART_CLEAR_NEF |
@@ -341,4 +329,16 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     }
 }
 #endif /* AMS_ENABLE_CLI */
+
+#if AMS_ADBMS_SPI_DMA
+void DMA2_Stream5_IRQHandler(void) {
+  ams_perf_irq_enter(); ams_spi6_dma_irq(); 
+  ams_perf_irq_exit();
+}
+void DMA2_Stream6_IRQHandler(void) {
+  ams_perf_irq_enter(); ams_spi6_dma_irq(); 
+  ams_perf_irq_exit();
+}
+#endif
+
 /* USER CODE END 1 */

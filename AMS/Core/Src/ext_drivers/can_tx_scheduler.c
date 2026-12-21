@@ -25,6 +25,13 @@ void ams_can_tx_scheduler_init(ams_can_tx_scheduler_t *sched)
     }
     memset(sched, 0, sizeof(*sched));
     sched->controller_epoch = 1u;
+    sched->pending_slot = 1u;
+    sched->staging_slot = 2u;
+}
+
+ams_can_tx_frame_t *ams_can_tx_staging(ams_can_tx_scheduler_t *sched)
+{
+    return sched->detail[sched->staging_slot].frames;
 }
 
 static bool states_done(const ams_can_tx_frame_state_t *state, uint16_t count)
@@ -53,23 +60,7 @@ static bool protected_required_done(const ams_can_tx_protected_generation_t *gen
         return false;
     }
 
-    /* Required authority is considered delivered only if every required
-     * frame actually completed on the wire. DISCARDED is terminal for
-     * bookkeeping, but it is not a successful protected delivery. */
-    uint16_t required = 0u;
-    for(uint16_t i = 0u; i < gen->frame_count; i++)
-    {
-        if(gen->frames[i].tx_class != AMS_CAN_TX_CLASS_PROTECTED_REQUIRED)
-        {
-            continue;
-        }
-        required++;
-        if(gen->state[i] != AMS_CAN_TX_FRAME_COMPLETE)
-        {
-            return false;
-        }
-    }
-    return required == gen->required_count;
+    return gen->required_completed == gen->required_count;
 }
 
 static void reset_states(ams_can_tx_frame_state_t *state, uint16_t count)
@@ -131,19 +122,16 @@ static void promote_protected(ams_can_tx_scheduler_t *sched)
 
 static void promote_detail(ams_can_tx_scheduler_t *sched)
 {
-    if((sched == NULL) || !sched->detail_active.valid ||
-       !states_done(sched->detail_active.state, sched->detail_active.frame_count))
+    ams_can_tx_detail_generation_t *active = &sched->detail[sched->active_slot];
+    if(!active->valid || active->remaining != 0u)
     {
         return;
     }
-
-    sat_inc(&sched->detail_completed);
-    memset(&sched->detail_active, 0, sizeof(sched->detail_active));
-    if(sched->detail_pending.valid)
-    {
-        sched->detail_active = sched->detail_pending;
-        memset(&sched->detail_pending, 0, sizeof(sched->detail_pending));
-    }
+    sat_inc(active->failed ? &sched->detail_failed : &sched->detail_completed);
+    active->valid = false;
+    uint8_t retired = sched->active_slot;
+    sched->active_slot = sched->pending_slot;
+    sched->pending_slot = retired;
 }
 
 static void promote_all(ams_can_tx_scheduler_t *sched)
@@ -233,7 +221,7 @@ bool ams_can_tx_publish_protected(ams_can_tx_scheduler_t *sched,
                                   uint32_t *stale_generation_out)
 {
     ams_can_tx_protected_generation_t next;
-    bool stale_boundary = false;
+
 
     if(stale_generation_out != NULL)
     {
@@ -295,12 +283,12 @@ bool ams_can_tx_publish_protected(ams_can_tx_scheduler_t *sched,
     if((uint32_t)(publish_tick - sched->protected_active.publish_tick) >=
        AMS_CAN_TX_PROTECTED_PERIOD_MS)
     {
-        stale_boundary = true;
-        sched->protected_active.stale = true;
-        if(!protected_required_done(&sched->protected_active))
+
+        if(!sched->protected_active.stale && !protected_required_done(&sched->protected_active))
         {
             sat_inc(&sched->protected_deadline_miss);
         }
+        sched->protected_active.stale = true;
         discard_not_loaded(sched->protected_active.state,
                            sched->protected_active.frame_count);
         if(stale_generation_out != NULL)
@@ -319,7 +307,6 @@ bool ams_can_tx_publish_protected(ams_can_tx_scheduler_t *sched,
      * software-pending frames completed it immediately and the latest PENDING
      * generation can become ACTIVE now. */
     promote_protected(sched);
-    (void)stale_boundary;
     return true;
 }
 
@@ -330,7 +317,7 @@ static bool publish_detail(ams_can_tx_scheduler_t *sched,
                                uint16_t frame_count,
                                bool is_tuning)
 {
-    ams_can_tx_detail_generation_t *next;
+    uint8_t *destination;
 
     if((sched == NULL) || (frames == NULL) || (frame_count == 0u) ||
        (frame_count > AMS_CAN_TX_DETAIL_MAX_FRAMES))
@@ -341,15 +328,15 @@ static bool publish_detail(ams_can_tx_scheduler_t *sched,
     sat_inc(&sched->detail_generated);
 
     promote_detail(sched);
-    if(!sched->detail_active.valid)
+    if(!sched->detail[sched->active_slot].valid)
     {
-        next = &sched->detail_active;
+        destination = &sched->active_slot;
     }
     else
     {
-        if(sched->detail_pending.valid)
+        if(sched->detail[sched->pending_slot].valid)
         {
-            if(is_tuning && !sched->detail_pending.is_tuning)
+            if(is_tuning && !sched->detail[sched->pending_slot].is_tuning)
             {
                 /* Intentional telemetry shedding, not a transport fault. */
                 sat_inc(&sched->detail_tuning_shed);
@@ -357,17 +344,27 @@ static bool publish_detail(ams_can_tx_scheduler_t *sched,
             }
             sat_inc(&sched->detail_superseded);
         }
-        next = &sched->detail_pending;
+        destination = &sched->pending_slot;
     }
-    /* Caller serializes publication against ISR promotion. Write directly to
-     * the owned slot: a full-generation local exceeds the CAN task stack. */
+    ams_can_tx_detail_generation_t *next = &sched->detail[sched->staging_slot];
+    if(frames != next->frames)
+    {
+        memcpy(next->frames, frames, (size_t)frame_count * sizeof(frames[0]));
+        reset_states(next->state, frame_count);
+    }
     next->valid = true;
     next->is_tuning = is_tuning;
+    next->failed = false;
+    next->cursor = 0u;
+    next->remaining = frame_count;
+    next->queued = frame_count;
     next->generation = generation;
     next->publish_tick = publish_tick;
     next->frame_count = frame_count;
-    memcpy(next->frames, frames, (size_t)frame_count * sizeof(frames[0]));
-    reset_states(next->state, frame_count);
+    uint8_t retired = *destination;
+    *destination = sched->staging_slot;
+    sched->staging_slot = retired;
+    sched->detail[retired].valid = false;
     return true;
 }
 
@@ -491,14 +488,14 @@ bool ams_can_tx_reserve_next(ams_can_tx_scheduler_t *sched,
         }
     }
 
-    if(sched->detail_active.valid &&
-       reserve_from_generation(sched->detail_active.frames,
-                               sched->detail_active.state,
-                               0u, sched->detail_active.frame_count,
-                               AMS_CAN_TX_STREAM_DETAIL,
-                               sched->detail_active.generation,
+    ams_can_tx_detail_generation_t *detail = &sched->detail[sched->active_slot];
+    if(detail->valid &&
+       reserve_from_generation(detail->frames, detail->state,
+                               detail->cursor, detail->frame_count,
+                               AMS_CAN_TX_STREAM_DETAIL, detail->generation,
                                sched->controller_epoch, token, frame))
     {
+        detail->cursor = token->frame_index + 1u;
         return true;
     }
 
@@ -533,11 +530,11 @@ static ams_can_tx_frame_state_t *find_state(ams_can_tx_scheduler_t *sched,
         }
         break;
     case AMS_CAN_TX_STREAM_DETAIL:
-        if(sched->detail_active.valid &&
-           (sched->detail_active.generation == token->generation) &&
-           (token->frame_index < sched->detail_active.frame_count))
+        if(sched->detail[sched->active_slot].valid &&
+           (sched->detail[sched->active_slot].generation == token->generation) &&
+           (token->frame_index < sched->detail[sched->active_slot].frame_count))
         {
-            return &sched->detail_active.state[token->frame_index];
+            return &sched->detail[sched->active_slot].state[token->frame_index];
         }
         break;
     default:
@@ -557,6 +554,11 @@ void ams_can_tx_load_failed(ams_can_tx_scheduler_t *sched,
     }
     if(*state == AMS_CAN_TX_FRAME_RESERVED)
     {
+        ams_can_tx_detail_generation_t *detail = &sched->detail[sched->active_slot];
+        if(token->stream == AMS_CAN_TX_STREAM_DETAIL && token->frame_index < detail->cursor)
+        {
+            detail->cursor = token->frame_index;
+        }
         *state = ams_can_tx_token_requires_abort(sched, token) ?
             AMS_CAN_TX_FRAME_DISCARDED : AMS_CAN_TX_FRAME_PENDING;
         promote_all(sched);
@@ -570,6 +572,8 @@ void ams_can_tx_mark_loaded(ams_can_tx_scheduler_t *sched,
     if((state != NULL) && (*state == AMS_CAN_TX_FRAME_RESERVED))
     {
         *state = AMS_CAN_TX_FRAME_LOADED;
+        if(token->stream == AMS_CAN_TX_STREAM_DETAIL)
+            sched->detail[sched->active_slot].queued--;
     }
 }
 
@@ -620,9 +624,21 @@ void ams_can_tx_mark_complete(ams_can_tx_scheduler_t *sched,
         *state = completed_on_wire ? AMS_CAN_TX_FRAME_COMPLETE :
                                      AMS_CAN_TX_FRAME_DISCARDED;
 
+        if(token->stream == AMS_CAN_TX_STREAM_DETAIL)
+        {
+            sched->detail[sched->active_slot].remaining--;
+            sched->detail[sched->active_slot].failed |= !completed_on_wire;
+        }
+        if(token->stream == AMS_CAN_TX_STREAM_PROTECTED && completed_on_wire &&
+           sched->protected_active.frames[token->frame_index].tx_class == AMS_CAN_TX_CLASS_PROTECTED_REQUIRED)
+        {
+            sched->protected_active.required_completed++;
+        }
+
         if((token->stream == AMS_CAN_TX_STREAM_PROTECTED) &&
            sched->protected_active.valid &&
            (sched->protected_active.generation == token->generation) &&
+           !sched->protected_active.stale &&
            !sched->protected_active.required_complete_recorded &&
            protected_required_done(&sched->protected_active))
         {
@@ -703,11 +719,11 @@ bool ams_can_tx_generation_has_loaded(const ams_can_tx_scheduler_t *sched,
         }
         break;
     case AMS_CAN_TX_STREAM_DETAIL:
-        if(sched->detail_active.valid &&
-           (sched->detail_active.generation == generation))
+        if(sched->detail[sched->active_slot].valid &&
+           (sched->detail[sched->active_slot].generation == generation))
         {
-            state = sched->detail_active.state;
-            count = sched->detail_active.frame_count;
+            state = sched->detail[sched->active_slot].state;
+            count = sched->detail[sched->active_slot].frame_count;
         }
         break;
     default:
@@ -736,6 +752,7 @@ static void protected_reset_to_pending(ams_can_tx_protected_generation_t *gen)
         return;
     }
     gen->stale = false;
+    gen->required_completed = 0u;
     gen->required_complete_recorded = false;
     reset_states(gen->state, gen->frame_count);
 }
@@ -778,12 +795,12 @@ void ams_can_tx_controller_epoch_reset(ams_can_tx_scheduler_t *sched)
     memset(&sched->protected_pending, 0, sizeof(sched->protected_pending));
     protected_reset_to_pending(&sched->protected_active);
 
-    if(sched->detail_active.valid || sched->detail_pending.valid)
+    if(sched->detail[sched->active_slot].valid || sched->detail[sched->pending_slot].valid)
     {
         sat_inc(&sched->detail_discarded_on_recovery);
     }
-    memset(&sched->detail_active, 0, sizeof(sched->detail_active));
-    memset(&sched->detail_pending, 0, sizeof(sched->detail_pending));
+    sched->detail[sched->active_slot].valid = false;
+    sched->detail[sched->pending_slot].valid = false;
 }
 
 static uint16_t count_class_in_generation(const ams_can_tx_frame_t *frames,
@@ -825,11 +842,21 @@ uint16_t ams_can_tx_pending_count(const ams_can_tx_scheduler_t *sched,
             sched->protected_active.frames, sched->protected_active.state,
             sched->protected_active.frame_count, tx_class));
     }
-    if(sched->detail_active.valid)
+    if(sched->critical_pending.valid && tx_class == AMS_CAN_TX_CLASS_CRITICAL)
+        count += sched->critical_pending.frame_count;
+    if(sched->protected_pending.valid)
     {
-        count = (uint16_t)(count + count_class_in_generation(
-            sched->detail_active.frames, sched->detail_active.state,
-            sched->detail_active.frame_count, tx_class));
+        if(tx_class == AMS_CAN_TX_CLASS_PROTECTED_REQUIRED)
+            count += sched->protected_pending.required_count;
+        if(tx_class == AMS_CAN_TX_CLASS_PROTECTED_ADVISORY)
+            count += sched->protected_pending.frame_count - sched->protected_pending.required_count;
+    }
+    if(tx_class == AMS_CAN_TX_CLASS_DETAIL)
+    {
+        const ams_can_tx_detail_generation_t *active = &sched->detail[sched->active_slot];
+        const ams_can_tx_detail_generation_t *pending = &sched->detail[sched->pending_slot];
+        if(active->valid) count += active->queued;
+        if(pending->valid) count += pending->queued;
     }
     return count;
 }

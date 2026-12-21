@@ -14,7 +14,7 @@ threshold policy.
 | Early BMS_OK low | BMS_OK is forced low immediately after `HAL_Init()` using the same direct GPIO path, before the normal GPIO init sequence. |
 | CPU fault enables | MemManage, BusFault, and UsageFault traps are enabled after HAL init. |
 | Reset cause | RCC reset flags are recorded at boot and cleared after capture. |
-| Panic record | A `.noinit` RAM record keeps the last panic reason plus CFSR/HFSR/MMFAR/BFAR and a panic counter. |
+| Panic record | A `.noinit` RAM record keeps the last panic reason, fault registers and panic counter. In the updated r3 build, a guarded CPU exception can also supply its boot sequence, stack pointer, EXC_RETURN, PC, LR and xPSR. See the [bench crash notes](../../docs/BENCH_CLI_RELIABILITY_NOTES.md). |
 | Watchdog | Optional IWDG support is compile-time gated by `AMS_ENABLE_IWDG`; runtime feed is controlled by the error task only. |
 | Watchdog gate | Feeding is blocked during startup grace, panic, hard faults, stale heartbeat, invalid/faulted voltage, invalid/faulted current, invalid/faulted temperature, charger fault, fuse fault, or ADBMS diagnostic fault. |
 | CAN bus-off | CAN HAL errors are polled, bus-off is counted, recovery is delayed, failed recovery is throttled, and CAN is restarted through Stop/ResetError/Start/ActivateNotification. In ADBMS-image HIL mode, bus-off/recovery-pending also holds the ADBMS diagnostic fault so stale injected images cannot briefly reassert BMS_OK. |

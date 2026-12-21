@@ -37,6 +37,7 @@ ENTRY(Reset_Handler)
 
 /* Highest address of the user mode stack */
 _estack = ORIGIN(RAM) + LENGTH(RAM); /* end of "RAM" Ram type memory */
+_ams_ram_start = ORIGIN(RAM);
 
 _Min_Heap_Size = 0x200; /* required amount of heap */
 _Min_Stack_Size = 0x400; /* required amount of stack */
@@ -44,13 +45,16 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 /* Memories definition */
 MEMORY
 {
-  RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 512K
+  SPI_DMA (xrw) : ORIGIN = 0x2007F000, LENGTH = 4K
+  RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 508K
   FLASH    (rx)    : ORIGIN = 0x8000000,   LENGTH = 2048K
 }
 
 /* Sections */
 SECTIONS
 {
+  .spi_dma (NOLOAD) : { . = ALIGN(32); *(.spi_dma) . = ALIGN(32); } >SPI_DMA
+  ASSERT(SIZEOF(.spi_dma) <= 4096, "SPI DMA bank overflow")
   /* The startup code into "FLASH" Rom type memory */
   .isr_vector :
   {

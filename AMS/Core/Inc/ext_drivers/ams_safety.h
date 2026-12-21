@@ -20,7 +20,7 @@
 #define AMS_IWDG_TIMEOUT_MS 5000u
 #endif
 
-#define AMS_PANIC_RECORD_MAGIC 0x414D5350u /* 'AMSP' */
+#define AMS_PANIC_RECORD_MAGIC 0x414D5351u /* v2 includes exception context */
 #define AMS_FAULT_LOG_MAGIC    0x414D534Cu /* 'AMSL' */
 #define AMS_FAULT_LOG_VERSION  2u
 #define AMS_FAULT_LOG_ENTRY_COMMIT 0xC04D17EDu
@@ -108,6 +108,15 @@ typedef enum
     AMS_FAULT_LOG_ADBMS_STATE_TRANSITION,
     AMS_FAULT_LOG_ADBMS_DEVICE_RESET,
     AMS_FAULT_LOG_ADBMS_FAULT_INJECTION,
+    AMS_FAULT_LOG_BMS_INHIBIT,
+    AMS_FAULT_LOG_BMS_RELEASE,
+    AMS_FAULT_LOG_BMS_STOP,
+    AMS_FAULT_LOG_BMS_SUPERVISOR_DROP,
+    AMS_FAULT_LOG_BMS_CAN_ISR_DROP,
+    AMS_FAULT_LOG_BMS_CHARGER_RX_DROP,
+    AMS_FAULT_LOG_BMS_CHARGER_TX_DROP,
+    AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP,
+    AMS_FAULT_LOG_EVENT_COUNT,
 } ams_fault_log_event_t;
 
 typedef struct
@@ -119,6 +128,13 @@ typedef struct
     uint32_t mmfar;
     uint32_t bfar;
     uint32_t reset_count;
+    uint32_t boot_sequence;
+    uint32_t exception_sp;
+    uint32_t exception_return;
+    uint32_t stacked_lr;
+    uint32_t stacked_pc;
+    uint32_t stacked_xpsr;
+    uint32_t frame_valid;
 } ams_panic_record_t;
 
 typedef struct
@@ -147,6 +163,8 @@ typedef struct
 } ams_fault_log_t;
 
 void ams_safety_force_bms_low(void);
+__attribute__((noreturn))
+void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp, uint32_t exception_return);
 void ams_safety_panic(ams_panic_reason_t reason);
 void ams_safety_unexpected_irq_panic_loop(void);
 bool ams_safety_panic_active(void);
@@ -162,6 +180,8 @@ void ams_safety_format_reset_flags(uint32_t flags, char *buf, size_t len);
 bool ams_safety_watchdog_ok(const app_data_t *data);
 void ams_safety_watchdog_boot_arm(app_data_t *data);
 void ams_safety_watchdog_task_update(app_data_t *data);
+/* Supervisor clock: RTOS tick once the scheduler runs, HAL tick before. */
+uint32_t ams_safety_tick_now(void);
 void ams_safety_watchdog_enable_runtime(app_data_t *data, bool enable);
 bool ams_safety_watchdog_hw_started(void);
 const char *ams_safety_watchdog_block_reason_str(uint32_t reason);
@@ -170,6 +190,8 @@ void ams_fault_log_event(ams_fault_log_event_t event,
                          uint16_t reason,
                          uint32_t arg0,
                          uint32_t arg1);
+void ams_fault_log_event_at(uint32_t tick, ams_fault_log_event_t event,
+                            uint16_t reason, uint32_t arg0, uint32_t arg1);
 bool ams_fault_log_snapshot(ams_fault_log_t *out);
 const ams_fault_log_t *ams_fault_log_get(void);
 void ams_fault_log_clear(void);

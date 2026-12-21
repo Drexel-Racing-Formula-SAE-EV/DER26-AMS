@@ -9,6 +9,7 @@
 #ifndef INC_EXT_DRIVERS_ADBMS_SHARED_H_
 #define INC_EXT_DRIVERS_ADBMS_SHARED_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define VR_SIZE 12              /*!< Bms ic number of Voltage Resister  */
@@ -45,7 +46,7 @@
  * exceed the 4.4 ms worst-case reference wake time. The documented redundant
  * C-ADC/S-ADC sequence takes 8 ms to 16 ms depending on synchronization with
  * the running C-ADC; use one additional millisecond of margin. */
-#define ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US 3000u
+#define ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US 4500u
 #define ADBMS6830_REDUNDANT_CONVERSION_WAIT_US    17000u
 #define SPI_TIMEOUT 500
 #define BUFSZ 512
@@ -68,6 +69,7 @@ uint16_t pec10_calc(uint8_t rx_cmd, int len, uint8_t *data);
 uint16_t pec10_calc_int(uint16_t remainder, uint8_t bit);
 uint16_t pec10_calc_modular(uint8_t * data, uint8_t PEC_Format);
 void adbms_spi_lock(void);
+bool adbms_spi_service_try_lock(uint32_t timeout_ms);
 void adbms_spi_unlock(void);
 
 /*!

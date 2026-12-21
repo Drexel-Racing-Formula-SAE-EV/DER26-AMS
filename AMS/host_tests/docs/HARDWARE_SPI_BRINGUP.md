@@ -1,3 +1,5 @@
+> Historical SPI guide for older EVAL, five-SMB, and APM ring configurations. Use the [current r3 profile 4 procedure](../../README.md#profile-4-bench-bring-up) for the four-SMB bench. [Onboard 6822 bring-up](../../docs/ONBOARD_6822_BRINGUP.md) describes a separate historical variant.
+
 # AMS Hardware SPI Bring-Up Guide
 
 

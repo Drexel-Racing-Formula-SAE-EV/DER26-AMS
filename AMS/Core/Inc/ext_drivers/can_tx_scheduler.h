@@ -71,6 +71,7 @@ typedef struct {
     uint32_t publish_tick;
     uint16_t frame_count;
     uint16_t required_count;
+    uint16_t required_completed;
     bool required_complete_recorded;
     ams_can_tx_frame_t frames[AMS_CAN_TX_PROTECTED_MAX_FRAMES];
     ams_can_tx_frame_state_t state[AMS_CAN_TX_PROTECTED_MAX_FRAMES];
@@ -79,6 +80,10 @@ typedef struct {
 typedef struct {
     bool valid;
     bool is_tuning;
+    bool failed;
+    uint16_t cursor;
+    uint16_t remaining;
+    uint16_t queued;
     uint32_t generation;
     uint32_t publish_tick;
     uint16_t frame_count;
@@ -93,8 +98,11 @@ typedef struct {
     ams_can_tx_critical_generation_t critical_pending;
     ams_can_tx_protected_generation_t protected_active;
     ams_can_tx_protected_generation_t protected_pending;
-    ams_can_tx_detail_generation_t detail_active;
-    ams_can_tx_detail_generation_t detail_pending;
+    /* Producer writes only staging. ISR can exchange active and pending. */
+    ams_can_tx_detail_generation_t detail[3];
+    uint8_t active_slot;
+    uint8_t pending_slot;
+    uint8_t staging_slot;
 
     uint32_t critical_generated;
     uint32_t critical_superseded;
@@ -116,6 +124,7 @@ typedef struct {
     uint32_t protected_required_latency_over_50ms;
     uint32_t detail_generated;
     uint32_t detail_completed;
+    uint32_t detail_failed;
     uint32_t detail_superseded;
     uint32_t detail_tuning_shed;
     uint32_t detail_discarded_on_recovery;
@@ -123,6 +132,7 @@ typedef struct {
     uint32_t unexpected_completions;
 } ams_can_tx_scheduler_t;
 
+ams_can_tx_frame_t *ams_can_tx_staging(ams_can_tx_scheduler_t *sched);
 void ams_can_tx_scheduler_init(ams_can_tx_scheduler_t *sched);
 bool ams_can_generation_is_newer(uint32_t a, uint32_t b);
 

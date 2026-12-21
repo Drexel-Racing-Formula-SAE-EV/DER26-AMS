@@ -29,12 +29,16 @@ extern "C" {
 #define AMS_EKF_MAX_INSTANCES       10U
 #define AMS_EKF_ADAPT_WIN           10U
 
-#define AMS_EKF_PACK_SERIES_GROUPS  75U
+#define AMS_EKF_PACK_SERIES_GROUPS  AMS_PACK_SERIES_CELLS
 #define AMS_EKF_PACK_PARALLEL_CELLS 6.0f
 #define AMS_EKF_CELL_CAPACITY_AH    4.2f
 #define AMS_EKF_DEFAULT_DT_S        0.1f
 
-#define AMS_EKF_DEFAULT_SOC_INIT    1.0f
+/* Temporary 27% startup prior from the earlier roughly 3.55 V/cell
+ * rested-OCV estimate (Molicel P42A, near 25 C). Applies to both vehicle
+ * configurations, including the four segment EKFs and the coulomb counter.
+ * This is not a present measurement or a persisted SoC. */
+#define AMS_EKF_DEFAULT_SOC_INIT    0.27f
 #define AMS_EKF_DEFAULT_R0_INIT_OHM 0.0147f
 
 #define AMS_HIL_CAN_ID_MEAS         0x200U
@@ -97,6 +101,19 @@ extern "C" {
 #define AMS_EKF_ACQ_MAX_FIT_RMSE_MV_CELL          5.0f
 #define AMS_EKF_ACQ_MAX_ABS_VP_STATE_V             0.15f
 #define AMS_EKF_ACQ_MAX_ABS_TOTAL_POLARIZATION_V   0.20f
+/* Wheels-up rested-pack fast path (see acquisition_try_rested_candidate).
+ * 5 samples / >=4 s span, flat to 1 mV/cell RMS (a linear drift of ~3.5 mV
+ * over the window). Off for every other build. */
+#ifndef AMS_EKF_ACQ_RESTED_FAST_PATH
+#if defined(AMS_WHEELS_UP_60S) && AMS_WHEELS_UP_60S
+#define AMS_EKF_ACQ_RESTED_FAST_PATH 1
+#else
+#define AMS_EKF_ACQ_RESTED_FAST_PATH 0
+#endif
+#endif
+#define AMS_EKF_ACQ_RESTED_MIN_SAMPLES               5u
+#define AMS_EKF_ACQ_RESTED_MIN_SPAN_MS            4000u
+#define AMS_EKF_ACQ_RESTED_MAX_RMS_MV_CELL          1.0f
 #define AMS_EKF_ACQ_CONSENSUS_SOC_DEVIATION        0.015f
 #define AMS_EKF_ACQ_MIN_CONSENSUS_SEGMENTS           3u
 #define AMS_EKF_ACQ_MAX_SOC_CORRECTION              0.30f
@@ -280,8 +297,8 @@ typedef enum
 typedef struct
 {
     uint8_t  enabled;
-    uint16_t first_series_group;    /* 0..74 linear index across 5x15 groups */
-    uint16_t series_group_count;    /* 75 for pack, 15 for one segment, 7/8 for split */
+    uint16_t first_series_group;    /* 0..59 linear index across 4x15 groups */
+    uint16_t series_group_count;    /* 60 for pack, 15 for one segment, 7/8 for split */
     float    parallel_cell_count;   /* 6 for the DER pack */
     float    cell_capacity_Ah;      /* P42A nominal cell capacity */
     float    sample_time_s;
@@ -318,6 +335,7 @@ typedef struct
      * without reconstructing hidden prior covariance offline. */
     float innovation_variance_V2;
     float last_i_pack_A;
+    float last_voltage_sample_current_A;
     float last_v_meas_V;
     float last_t_surf_C;
     uint32_t step_count;
@@ -433,6 +451,22 @@ void ams_ekf_make_group_range_config(ams_ekf_config_t *cfg,
                                      uint16_t series_group_count);
 
 void ams_ekf_init(ams_ekf_instance_t *ekf, const ams_ekf_config_t *cfg);
+/* Interval current drives the state transition. Voltage-sample current
+ * drives the terminal-voltage equation and the resistance update. */
+bool ams_ekf_step_aligned(ams_ekf_instance_t *ekf,
+                          float interval_current_A,
+                          float voltage_sample_current_A,
+                          float v_meas_V,
+                          float t_surf_C,
+                          float dt_s,
+                          bool allow_r0_update,
+                          bool acquisition_constrained,
+                          ams_ekf_r0_update_result_t *r0_result);
+/* Propagate the electrical state and covariance through a missing
+ * observation. The result has no measurement validity for consumers. */
+bool ams_ekf_predict_without_measurement(ams_ekf_instance_t *ekf,
+                                         float interval_current_A,
+                                         float dt_s);
 bool ams_ekf_step(ams_ekf_instance_t *ekf,
                   float i_pack_A,
                   float v_meas_V,
@@ -484,6 +518,9 @@ void ams_resistance_soh_record(ams_resistance_soh_t *soh,
 void ams_estimator_init_default(ams_estimator_t *est);
 bool ams_estimator_configure_pack(ams_estimator_t *est);
 bool ams_estimator_configure_segments(ams_estimator_t *est);
+/* Core experiments only: 2 groups/SMB, respecting TESTDAY missing C1.
+ * Live five-segment SoP/tuning contracts are not extended by this API. */
+bool ams_estimator_configure_subsegments(ams_estimator_t *est);
 bool ams_estimator_configure_even_split(ams_estimator_t *est, uint8_t instance_count);
 void ams_estimator_cc_reset(ams_estimator_t *est, float soc_init);
 bool ams_estimator_cc_step(ams_estimator_t *est, float i_pack_A, float dt_s);

@@ -158,6 +158,10 @@ bool current_sensor_calibration_record_create(
     current_sensor_calibration_record_t *record);
 bool current_sensor_calibration_record_valid(
     const current_sensor_calibration_record_t *record);
+/* Fill magic/schema/size/reserved and the CRC of a record whose measured
+ * fields are already set. Returns current_sensor_calibration_record_valid(). */
+bool current_sensor_calibration_record_seal(
+    current_sensor_calibration_record_t *record);
 bool current_sensor_calibration_apply(
     current_sensor_t *dev,
     const current_sensor_calibration_record_t *record,

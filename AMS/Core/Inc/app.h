@@ -27,6 +27,9 @@
 #include "ext_drivers/ams_safety.h"
 #include "ext_drivers/ams_tuning_telemetry.h"
 #include "measurement/ams_measurement.h"
+#include "estimator/ams_thermal_observer.h"
+#include "diagnostics/ams_flight_recorder.h"
+#include "diagnostics/ams_runtime_manifest.h"
 #include "sop/ams_power_state.h"
 
 #define VER_MAJOR AMS_VERSION_MAJOR
@@ -37,7 +40,7 @@
  * safety-correct at 250 kbps; 1 Mbit/s is the DER26 vehicle configuration. The
  * STM32F767 clock tree derives CAN1 from the 54-MHz HSE/PLL path. */
 #ifndef DER26_CAN_BITRATE_KBPS
-#define DER26_CAN_BITRATE_KBPS 1000u
+#define DER26_CAN_BITRATE_KBPS 250u
 #endif
 
 /* Tuning/validation telemetry is a system-wide build feature used by both
@@ -70,7 +73,7 @@
 
 
 #define AMS_BUILD_MANIFEST_MAGIC 0x414D5342u /* 'AMSB' */
-#define AMS_BUILD_MANIFEST_SCHEMA 6u
+#define AMS_BUILD_MANIFEST_SCHEMA 7u
 
 #define AMS_BUILD_FEATURE_HIL_CAN      (1u << 0u)
 #define AMS_BUILD_FEATURE_HIL_ADBMS    (1u << 1u)
@@ -83,6 +86,7 @@
 #define AMS_BUILD_FEATURE_MISSION_CAN  (1u << 8u)
 #define AMS_BUILD_FEATURE_FUSE_MODEL   (1u << 9u)
 #define AMS_BUILD_FEATURE_CLI          (1u << 10u)
+#define AMS_BUILD_FEATURE_FLIGHT_RECORDER (1u << 11u)
 
 #define AMS_BUILD_FEATURE_FLAGS_VALUE ( \
     (AMS_ENABLE_HIL_CAN ? AMS_BUILD_FEATURE_HIL_CAN : 0u) | \
@@ -95,7 +99,8 @@
     (AMS_HW_BRINGUP ? AMS_BUILD_FEATURE_HW_BRINGUP : 0u) | \
     (AMS_ENABLE_MISSION_CAN ? AMS_BUILD_FEATURE_MISSION_CAN : 0u) | \
     (AMS_FUSE_MODEL_VALIDATED ? AMS_BUILD_FEATURE_FUSE_MODEL : 0u) | \
-    (AMS_ENABLE_CLI ? AMS_BUILD_FEATURE_CLI : 0u))
+    (AMS_ENABLE_CLI ? AMS_BUILD_FEATURE_CLI : 0u) | \
+    (AMS_ENABLE_FLIGHT_RECORDER ? AMS_BUILD_FEATURE_FLIGHT_RECORDER : 0u))
 
 #ifndef AMS_HW_BRINGUP
 #define AMS_HW_BRINGUP 0
@@ -253,12 +258,24 @@
  * target.  A bounded wait is essential here: the caller's panic path drops
  * BMS_OK, whereas osWaitForever could leave it asserted after a deadlock. */
 #define AMS_ADBMS_MUTEX_TIMEOUT_TICKS 500u
+#define AMS_ADBMS_MUTE_FAST_RETRIES 3u
+#define AMS_ADBMS_MUTE_BACKOFF_MS 1000u
+#define AMS_ADBMS_CLI_MUTEX_TIMEOUT_TICKS 50u
 #define AMS_CURRENT_WINDOW_MUTEX_TIMEOUT_TICKS 20u
 
-/* FreeRTOS priority policy: larger number means higher priority.
- * Safety supervisor stays highest. Blocking bench/service CLI stays below all
- * measurement/control tasks so long UART prints cannot starve ADBMS/current/CAN.
- */
+/* Isolate the onboard 6822/one-SMB link for an LV-only CLI bench test.
+ * No periodic ADBMS traffic or measurement authority is published. */
+#ifndef AMS_SPI_LINK_DIAGNOSTIC_ONLY
+#define AMS_SPI_LINK_DIAGNOSTIC_ONLY 0
+#endif
+#if AMS_SPI_LINK_DIAGNOSTIC_ONLY && \
+    ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || \
+     !AMS_BENCH_VALIDATION_SINGLE_SMB || AMS_ENABLE_APM_2950)
+#error "SPI link diagnostic requires one-SMB bench validation with APM disabled"
+#endif
+
+/* Larger number means higher priority. CLI yields below safety, acquisition,
+ * CAN, estimator and IMD in every profile. */
 #define ERR_PRIO    17
 #define CUR_PRIO    12
 #define ADBMS_PRIO  11
@@ -272,7 +289,7 @@
 /* Static FreeRTOS task stack sizes are in StackType_t words, not bytes.
  * Cortex-M7 uses 32-bit StackType_t, so multiply by 4 for bytes.
  */
-#define AMS_STACK_ERROR_WORDS       256u
+#define AMS_STACK_ERROR_WORDS       512u
 #define AMS_STACK_CURRENT_WORDS     256u
 #define AMS_STACK_ADBMS_WORDS      1536u
 #define AMS_STACK_CAN_WORDS        1536u
@@ -407,6 +424,11 @@ static inline bool ams_state_is_valid(state_t state)
 
 static inline bool ams_state_allows_bms_ok(state_t state)
 {
+#if AMS_VEHICLE_ONLY_BUILD
+    return state == STATE_DISCARGE || state == STATE_BALANCE;
+#elif AMS_CHARGER_ONLY_BUILD
+    return state == STATE_CHARGE;
+#else
 	switch(state)
 	{
 	case STATE_CHARGE:
@@ -419,6 +441,7 @@ static inline bool ams_state_allows_bms_ok(state_t state)
 	default:
 		return false;
 	}
+#endif
 }
 
 static inline bool ams_state_transition_allowed(
@@ -431,18 +454,37 @@ static inline bool ams_state_transition_allowed(
 		return false;
 	}
 
+#if AMS_VEHICLE_ONLY_BUILD
+    if(target == STATE_CHARGE)return false;
+#endif
+#if AMS_CHARGER_ONLY_BUILD
+    if((target == STATE_DISCARGE) || (target == STATE_BALANCE))
+    {
+        return false;
+    }
+#endif
+
 	switch(reason)
 	{
 	case AMS_STATE_TRANSITION_STARTUP_READY:
 		return (previous == STATE_START) && (target == STATE_DISCARGE);
 
 	case AMS_STATE_TRANSITION_SERVICE_COMMAND:
+#if AMS_CHARGER_ONLY_BUILD
+        return ((previous == STATE_START) || (previous == STATE_CHARGE)) &&
+               ((target == STATE_CHARGE) || (target == STATE_START));
+#elif AMS_VEHICLE_ONLY_BUILD
+        return ((previous == STATE_START) || (previous == STATE_DISCARGE) ||
+                (previous == STATE_BALANCE)) &&
+               ((target == STATE_START) || (target == STATE_DISCARGE));
+#else
 		return ((previous == STATE_START) ||
 		        (previous == STATE_CHARGE) ||
 		        (previous == STATE_DISCARGE) ||
 		        (previous == STATE_BALANCE)) &&
 		       ((target == STATE_CHARGE) ||
 		        (target == STATE_DISCARGE));
+#endif
 
 	case AMS_STATE_TRANSITION_CORRUPT_CURRENT_STATE:
 	case AMS_STATE_TRANSITION_INVALID_REQUEST:
@@ -565,10 +607,11 @@ typedef enum
                                    AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_CURRENT) | \
                                    AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_TEMP) | \
                                    AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_CAN) | \
-                                   AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_FAN) | \
+                                   (AMS_ENABLE_FAN_TASK ? AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_FAN) : 0u) | \
                                    (AMS_SOP_AUTHORITY_REQUIRED ? AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_ESTIMATOR) : 0u) | \
                                    (AMS_ENABLE_IMD ? AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_IMD) : 0u))
-#define AMS_HEARTBEAT_LOGGER_MASK AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_LOGGER)
+/* No CAN logger is present on the standalone charger bus. */
+#define AMS_HEARTBEAT_LOGGER_MASK 0u
 
 typedef struct
 {
@@ -586,6 +629,7 @@ typedef struct
 struct app_data_t
 {
 	float total_voltage;
+	float observed_sum_voltage;
 	float max_voltage;
 	float min_voltage;
 	float max_temp;
@@ -693,6 +737,8 @@ struct app_data_t
 	bool temp_fault;
 	bool temp_valid;
 	bool temp_read_fault;
+    bool temp_authority_valid;
+    uint32_t temp_authority_oldest_tick;
 	bool temp_warning;
 	bool temp_fan_max;
 	bool temp_charge_stop;
@@ -729,6 +775,10 @@ struct app_data_t
 	uint8_t voltage_read_fault_streak;
 	bool voltage_warning;
 	bool charge_voltage_stop;
+	bool charge_complete_latched;
+    bool charge_open_wire_passed;
+    uint32_t charge_open_wire_tick;
+    uint32_t charge_open_wire_scan_count;
 	bool overvoltage_fault;
 	bool undervoltage_fault;
 	bool voltage_fault_latched;
@@ -770,6 +820,12 @@ struct app_data_t
     uint32_t fan_last_update_tick;
 
 	bool charger_fault;
+	/* Explicit charger current permission for CHARGE_REVIEW. */
+	bool charger_output_enabled;
+	/* CHARGE_REVIEW only: bounded permission to energize the cart while every
+	 * charger frame remains zero-demand/disabled. The error task owns BMS_OK. */
+	bool charger_service_power_requested;
+	uint32_t charger_service_power_expires_tick;
 	bool adbms_diag_fault;
 	bool adbms_config_fault;
 	bool adbms_status_fault;
@@ -783,12 +839,25 @@ struct app_data_t
 	uint16_t adbms_sense_path_open_sticky_mask[NSMBS];
 	bool adbms_balance_write_fault;
 	volatile bool adbms_urgent_mute_requested;
+	volatile bool adbms_urgent_mute_edge;
+	uint32_t adbms_urgent_mute_generation;
+	uint32_t adbms_urgent_mute_fail_streak;
+	uint32_t adbms_urgent_mute_retry_tick;
+	uint32_t adbms_urgent_mute_deferred_count;
 	bool adbms_mute_asserted;
 	bool adbms_balance_durable_zero_verified;
 	accumulator_balance_inhibit_reason_t adbms_balance_inhibit_reason;
 	uint32_t adbms_urgent_mute_request_count;
 	uint32_t adbms_urgent_mute_service_count;
 	uint32_t adbms_urgent_mute_fail_count;
+    uint32_t adbms_diag_scan_start, adbms_diag_coverage_start;
+    bool adbms_diag_coverage_started;
+    uint32_t adbms_diag_cost_ms[2], adbms_diag_deferred[2], adbms_diag_forced[2];
+    uint32_t adbms_therm_compact_cost_ms;
+    uint8_t adbms_diag_retry[2];
+    uint32_t adbms_aux2_attempt_tick[24], adbms_aux2_success_tick[24];
+    uint32_t adbms_therm_attempt_tick[24], adbms_therm_success_tick[24];
+    uint32_t adbms_aux2_completed_mask, adbms_therm_completed_mask;
 	uint32_t adbms_aux2_diag_count;
 	uint32_t adbms_aux2_diag_fail_count;
 	uint32_t adbms_aux2_next_due_tick;
@@ -827,6 +896,10 @@ struct app_data_t
 	uint32_t adbms_s_last_valid_tick;
 	uint32_t adbms_temp_last_valid_tick;
 	uint32_t adbms_status_last_valid_tick;
+	uint32_t adbms_status_next_due_tick;
+	uint32_t adbms_config_next_due_tick;
+	uint32_t adbms_open_wire_next_due_tick;
+	bool adbms_diag_schedule_initialized;
 	uint32_t adbms_config_last_valid_tick;
 	uint32_t adbms_identity_last_valid_tick;
 	uint32_t adbms_config_expected_fingerprint;
@@ -845,6 +918,8 @@ struct app_data_t
 	uint32_t adbms_scan_deadline_miss_count;
 	uint32_t adbms_last_scan_duration_ms;
 	uint32_t adbms_max_scan_duration_ms;
+    uint32_t adbms_phase_last_us[8];
+    uint32_t adbms_phase_max_us[8];
 	uint32_t adbms_last_scan_cpu_us;
 	uint32_t adbms_max_scan_cpu_us;
 	uint32_t adbms_last_scan_yield_us;
@@ -855,6 +930,7 @@ struct app_data_t
 	uint32_t adbms_balance_apply_tick;
 	uint32_t adbms_spi_lock_acquire_count;
 	uint32_t adbms_spi_lock_contention_count;
+	uint32_t adbms_spi_cli_busy_count;
 	uint32_t adbms_spi_lock_max_wait_ticks;
 	uint32_t adbms_spi_lock_max_hold_ticks;
 	uint32_t adbms_spi_lock_violation_count;
@@ -866,6 +942,12 @@ struct app_data_t
     volatile bool bms_state;
     bool bms_output_inhibit;
     bool bms_supervisor_ready;
+    bool bms_supervisor_sampled;
+    uint32_t bms_supervisor_blockers;
+    uint32_t bms_supervisor_tick;
+    volatile bool bms_can_drop_pending;
+    volatile uint32_t bms_can_drop_tick;
+    volatile uint16_t bms_can_drop_reason;
     uint32_t bms_output_block_count;
 	bool balance_inhibit;
 
@@ -882,12 +964,22 @@ struct app_data_t
 	board_t board;
 	accumulator_t acc;
 	ams_estimator_t estimator;
+    ams_thermal_config_t thermal_config;
+    ams_thermal_observer_t thermal_shadow[AMS_THERMAL_SEGMENTS];
 	ams_power_state_t power_state;
 	ams_power_can_snapshot_t power_can_snapshot;
 	ams_tuning_store_t tuning_store;
 	ams_mission_request_state_t mission_request;
 	ams_current_window_accumulator_t current_window;
+#if AMS_WHEELS_UP_60S
+    /* Same DHAB samples, separate CAN and estimator publication clocks. */
+    ams_current_window_accumulator_t can_current_window;
+#endif
 	ams_measurement_store_t measurement_store;
+    ams_runtime_manifest_t runtime_manifest;
+#if AMS_ENABLE_FLIGHT_RECORDER && !AMS_FLIGHT_RECORDER_RETAINED
+    ams_flight_recorder_t flight_recorder;
+#endif
 	ams_hil_input_t hil;
 	ams_heartbeat_monitor_t heartbeat;
 
@@ -901,6 +993,45 @@ struct app_data_t
 	TaskHandle_t adbms_task;
 	TaskHandle_t estimator_task;
 };
+
+#if AMS_ENABLE_FLIGHT_RECORDER
+#if AMS_FLIGHT_RECORDER_RETAINED
+ams_flight_recorder_t *ams_app_recorder(app_data_t *data);
+const ams_flight_recorder_t *ams_app_previous_recorder(void);
+#else
+static inline ams_flight_recorder_t *ams_app_recorder(app_data_t *data)
+{
+    return &data->flight_recorder;
+}
+
+static inline const ams_flight_recorder_t *ams_app_previous_recorder(void)
+{
+    return NULL;
+}
+#endif
+#endif
+
+/* Pre-charge open-wire evidence is one-session only. A normal complete
+ * voltage scan after the diagnostic must be published before entry. */
+#define AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS 60000u
+/* Set to 1 to require a passing "spi owc" before charge entry/BMS_OK. */
+#ifndef AMS_CHARGE_REQUIRE_OPEN_WIRE
+#define AMS_CHARGE_REQUIRE_OPEN_WIRE 0
+#endif
+#define AMS_CHARGE_OWC_OK(d) (!AMS_CHARGE_REQUIRE_OPEN_WIRE || (d)->charge_open_wire_passed)
+static inline bool ams_charge_open_wire_entry_ready(const app_data_t *data,
+                                                     uint32_t now)
+{
+    return (!AMS_CHARGE_REQUIRE_OPEN_WIRE ||
+            (data->charge_open_wire_passed &&
+             (uint32_t)(now - data->charge_open_wire_tick) <= AMS_CHARGE_OPEN_WIRE_ARM_WINDOW_MS &&
+             data->adbms_scan_count != data->charge_open_wire_scan_count &&
+             (int32_t)(data->adbms_c_last_valid_tick - data->charge_open_wire_tick) > 0)) &&
+           data->voltage_valid && !data->voltage_read_fault && !data->voltage_fault &&
+           data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
+           !data->adbms_diag_fault && !data->adbms_open_wire_fault &&
+           !data->adbms_open_wire_restore_fault;
+}
 
 /* Begin a mode transition while the caller owns a short RTOS critical
  * section.  The in-progress gate is intentionally set before any potentially
@@ -944,6 +1075,13 @@ ams_state_transition_begin(app_data_t *data,
 		return AMS_STATE_TRANSITION_REJECTED;
 	}
 
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(target == STATE_CHARGE && previous != STATE_CHARGE &&
+       !ams_charge_open_wire_entry_ready(data, now))
+        return AMS_STATE_TRANSITION_REJECTED;
+    if(target != STATE_CHARGE)
+        data->charge_open_wire_passed = false;
+#endif
 	data->state_transition_in_progress = true;
 	data->bms_supervisor_ready = false;
 
@@ -954,6 +1092,7 @@ ams_state_transition_begin(app_data_t *data,
 
 	data->state_previous = previous;
 	data->state = target;
+	if(target != STATE_CHARGE) data->charge_complete_latched = false;
 	data->state_transition_reason = reason;
 	data->state_transition_last_tick = now;
 	if(data->state_transition_count != UINT32_MAX)
@@ -1003,9 +1142,41 @@ static inline const char *ams_state_transition_reason_str(
 	}
 }
 
+/* Caller holds the safety/transport critical section. Acquisition publishes
+ * validity and the oldest required acquisition timestamp in one section. */
+static inline bool ams_temperature_authority_fresh(const app_data_t *data,
+                                                  uint32_t now)
+{
+    return data != NULL && data->temp_authority_valid && data->temp_valid &&
+           !data->temp_read_fault && !data->temp_fault &&
+           ams_temperature_age_fresh(0u, now - data->temp_authority_oldest_tick);
+}
+
+/* Charger freshness uses existing measurement age budgets. Call in a
+ * safety critical section; unsigned subtraction handles tick wrap. */
+static inline bool ams_charge_voltage_fresh(const app_data_t *data, uint32_t now)
+{
+    return data != NULL && data->voltage_valid && !data->voltage_fault &&
+           !data->voltage_read_fault && !data->voltage_read_fault_pending &&
+           data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS &&
+           data->voltage_updated_cell_count == AMS_PACK_SERIES_CELLS &&
+           (uint32_t)(now - data->adbms_c_last_valid_tick) <=
+               ACCUMULATOR_CELL_STALE_TIMEOUT_MS;
+}
+
+static inline bool ams_charge_current_fresh(const app_data_t *data, uint32_t now)
+{
+    return data != NULL && data->current_valid && !data->current_fault &&
+           data->current_sample_sequence != 0u &&
+           data->current_fault_mode == CURRENT_FAULT_MODE_CHARGE &&
+           (uint32_t)(now - data->current_sample_tick) <=
+               AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS;
+}
+
 void app_create(void);
 void set_bms(bool state);
 void adbms_spi_lock(void);
+bool adbms_spi_cli_try_lock(void);
 void adbms_spi_unlock(void);
 void ams_current_window_lock(void);
 void ams_current_window_unlock(void);

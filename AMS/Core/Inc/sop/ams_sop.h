@@ -13,14 +13,15 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "ams_pack_config.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define AMS_SOP_SEGMENTS             5u
+#define AMS_SOP_SEGMENTS             AMS_PACK_SEGMENTS
 #define AMS_SOP_CELLS_PER_SEGMENT   15u
-#define AMS_SOP_TOTAL_CELLS         75u
+#define AMS_SOP_TOTAL_CELLS         AMS_PACK_SERIES_CELLS
 #define AMS_SOP_HORIZONS             4u
 #define AMS_SOP_BISECTION_ITERS     16u
 #define AMS_SOP_FULL_CELL_MASK       0x7FFFu

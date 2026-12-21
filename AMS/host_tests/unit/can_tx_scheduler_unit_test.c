@@ -240,8 +240,8 @@ static void test_detail_active_runs_to_completion(void)
     ams_can_tx_mark_loaded(&s, &first);
     CHECK(ams_can_tx_publish_detail(&s, 101u, 10u, d, 3u));
     CHECK(ams_can_tx_publish_detail(&s, 102u, 20u, d, 3u));
-    CHECK(s.detail_active.generation == 100u);
-    CHECK(s.detail_pending.generation == 102u);
+    CHECK(s.detail[s.active_slot].generation == 100u);
+    CHECK(s.detail[s.pending_slot].generation == 102u);
     CHECK(s.detail_superseded == 1u);
     ams_can_tx_mark_complete(&s, &first, true, 0u);
     complete_all(&s);
@@ -266,7 +266,7 @@ static void test_epoch_reset_preserves_newest_authority_discards_detail(void)
     CHECK(s.controller_epoch != old_epoch);
     CHECK(s.protected_active.valid && s.protected_active.generation == 2u);
     CHECK(!s.protected_pending.valid);
-    CHECK(!s.detail_active.valid && !s.detail_pending.valid);
+    CHECK(!s.detail[s.active_slot].valid && !s.detail[s.pending_slot].valid);
     CHECK(s.detail_discarded_on_recovery == 1u);
     uint32_t unexpected = s.unexpected_completions;
     ams_can_tx_mark_complete(&s, &oldtok, true, 0u); /* stale callback token */
@@ -287,6 +287,34 @@ static uint32_t lcg(uint32_t *x)
 {
     *x = (*x * 1664525u) + 1013904223u;
     return *x;
+}
+
+static void test_detail_retry_and_pending_visibility(void)
+{
+    ams_can_tx_scheduler_t s;
+    ams_can_tx_scheduler_init(&s);
+    ams_can_tx_frame_t frames[2] = {
+        frame(0x690u, AMS_CAN_TX_CLASS_DETAIL),
+        frame(0x691u, AMS_CAN_TX_CLASS_DETAIL)
+    };
+    ams_can_tx_frame_t out;
+    ams_can_tx_token_t first, second;
+    CHECK(ams_can_tx_publish_detail(&s, 1u, 0u, frames, 2u));
+    CHECK(ams_can_tx_publish_detail(&s, 2u, 1u, frames, 2u));
+    CHECK(ams_can_tx_pending_count(&s, AMS_CAN_TX_CLASS_DETAIL) == 4u);
+    CHECK(ams_can_tx_reserve_next(&s, &first, &out));
+    CHECK(ams_can_tx_reserve_next(&s, &second, &out));
+    ams_can_tx_mark_loaded(&s, &second);
+    ams_can_tx_load_failed(&s, &first);
+    CHECK(ams_can_tx_reserve_next(&s, &first, &out));
+    CHECK(first.frame_index == 0u);
+    ams_can_tx_mark_loaded(&s, &first);
+    ams_can_tx_mark_complete(&s, &second, false, 3u);
+    ams_can_tx_mark_complete(&s, &first, true, 4u);
+    CHECK(s.detail_failed == 1u && s.detail_completed == 0u);
+    CHECK(ams_can_tx_pending_count(&s, AMS_CAN_TX_CLASS_DETAIL) == 2u);
+    CHECK(ams_can_tx_reserve_next(&s, &first, &out));
+    CHECK(first.generation == 2u && first.frame_index == 0u);
 }
 
 static void test_randomized_transition_stress(void)
@@ -351,12 +379,28 @@ static void test_randomized_transition_stress(void)
         }
         CHECK(s.critical_active.frame_count <= AMS_CAN_TX_CRITICAL_MAX_FRAMES);
         CHECK(s.protected_active.frame_count <= AMS_CAN_TX_PROTECTED_MAX_FRAMES);
-        CHECK(s.detail_active.frame_count <= AMS_CAN_TX_DETAIL_MAX_FRAMES);
+        CHECK(s.active_slot != s.pending_slot && s.active_slot != s.staging_slot);
+        CHECK(s.pending_slot != s.staging_slot && !s.detail[s.staging_slot].valid);
+        const ams_can_tx_detail_generation_t *active = &s.detail[s.active_slot];
+        CHECK(active->frame_count <= AMS_CAN_TX_DETAIL_MAX_FRAMES);
+        if(active->valid)
+        {
+            unsigned queued = 0u, remaining = 0u;
+            for(unsigned i = 0u; i < active->frame_count; ++i)
+            {
+                queued += active->state[i] == AMS_CAN_TX_FRAME_PENDING ||
+                          active->state[i] == AMS_CAN_TX_FRAME_RESERVED;
+                remaining += active->state[i] != AMS_CAN_TX_FRAME_COMPLETE &&
+                             active->state[i] != AMS_CAN_TX_FRAME_DISCARDED;
+            }
+            CHECK(active->queued == queued && active->remaining == remaining);
+        }
     }
 }
 
 int main(void)
 {
+    test_detail_retry_and_pending_visibility();
     test_generation_wrap();
     test_priority_order();
     test_load_failure_restores_pending();

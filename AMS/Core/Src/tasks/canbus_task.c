@@ -1,3 +1,4 @@
+#include "ams_task_schedule.h"
 /**
  * @file canbus_task.c
  * @author Cole Bardin (cab572@drexel.edu)
@@ -115,6 +116,14 @@ static uint16_t sat_u16_scaled(float x, float scale);
 static int16_t sat_i16_scaled(float x, float scale);
 static uint8_t sat_u8_u32(uint32_t x);
 
+static bool can_temperature_fresh(const app_data_t *data)
+{
+    taskENTER_CRITICAL();
+    bool fresh = ams_temperature_authority_fresh(data, osKernelGetTickCount());
+    taskEXIT_CRITICAL();
+    return fresh;
+}
+
 static void can_measurement_view_build(const app_data_t *data,
                                        const ams_measurement_snapshot_t *snapshot,
                                        can_measurement_view_t *view)
@@ -129,7 +138,9 @@ static void can_measurement_view_build(const app_data_t *data,
     if(snapshot == NULL)
     {
         view->voltage_valid = data->voltage_valid && !data->voltage_read_fault;
-        view->temperature_valid = data->temp_valid && !data->temp_read_fault;
+        taskENTER_CRITICAL();
+        view->temperature_valid = ams_temperature_authority_fresh(data, osKernelGetTickCount());
+        taskEXIT_CRITICAL();
         view->current_valid = data->current_valid && !data->current_sensor_fault &&
             ((uint32_t)(osKernelGetTickCount() - data->current_sample_tick) <=
              AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS);
@@ -160,7 +171,7 @@ static void can_measurement_view_build(const app_data_t *data,
         view->max_temp_deci_c = data->acc.max_temp_deci_c;
         view->avg_temp_deci_c = data->acc.filtered_avg_temp_deci_c;
         view->usable_cell_count = data->voltage_usable_cell_count;
-        view->usable_temp_count = data->temp_usable_sensor_count;
+        view->usable_temp_count = view->temperature_valid ? data->temp_usable_sensor_count : 0u;
         view->min_cell_seg = data->min_voltage_seg;
         view->min_cell_index = data->min_voltage_cell;
         view->max_cell_seg = data->max_voltage_seg;
@@ -238,9 +249,8 @@ static void can_measurement_view_build(const app_data_t *data,
             {
                 continue;
             }
-            if((temperature_elapsed > ACCUMULATOR_TEMP_STALE_TIMEOUT_MS) ||
-               (snapshot->temp_age_ms[seg][sensor] >
-                ACCUMULATOR_TEMP_STALE_TIMEOUT_MS - temperature_elapsed))
+            if(!ams_temperature_age_fresh(snapshot->temp_age_ms[seg][sensor],
+                                         temperature_elapsed))
             {
                 view->temperature_valid = false;
                 continue;
@@ -365,7 +375,7 @@ static uint16_t cell_mv_for_view(const app_data_t *data,
 
 static uint16_t temp_deci_c_for_ecu(const app_data_t *data, uint8_t seg, uint8_t sensor)
 {
-    if((data == NULL) ||
+    if(!can_temperature_fresh(data) ||
        (seg >= accumulator_configured_smb_count(&data->acc)) ||
        (sensor >= NTEMPS))
     {
@@ -523,7 +533,7 @@ static bool can_compact_state_snapshot_capture(
     snapshot->canbus_fault = data->canbus_fault;
     snapshot->voltage_valid = data->voltage_valid;
     snapshot->current_valid = data->current_valid;
-    snapshot->temperature_valid = data->temp_valid;
+    snapshot->temperature_valid = ams_temperature_authority_fresh(data, osKernelGetTickCount());
     snapshot->voltage_fault = data->voltage_fault;
     snapshot->temp_fault = data->temp_fault;
     snapshot->current_fault = data->current_fault;
@@ -1075,7 +1085,7 @@ static HAL_StatusTypeDef send_logger_frame(canbus_device_t *canbus, uint32_t id,
 
 static uint16_t temp_deci_c_for_logger(const app_data_t *data, uint8_t seg, uint8_t sensor)
 {
-    if((data == NULL) ||
+    if(!can_temperature_fresh(data) ||
        (seg >= accumulator_configured_smb_count(&data->acc)) ||
        (sensor >= NTEMPS) ||
        !accumulator_temp_sensor_usable(&data->acc, seg, sensor))
@@ -1167,12 +1177,7 @@ static bool logger_charger_hw_fault(const charger_t *ccs)
         return true;
     }
 
-    return (ccs->hardware_fail      ||
-            ccs->overtemp_fail      ||
-            ccs->input_volt_fail    ||
-            ccs->voltage_sense_fail ||
-            ccs->communication_fail ||
-            ccs->tx_fail);
+    return charger_status_inhibit(ccs);
 }
 
 static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_fault)
@@ -1183,7 +1188,20 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     }
 
     uint16_t reasons = CHARGER_DISABLE_REASON_NONE;
+#if AMS_VEHICLE_ONLY_BUILD
+    reasons |= CHARGER_DISABLE_REASON_STATE_EXIT;
+#endif
 
+    if(!charger_rx_fresh(&data->board.charger, osKernelGetTickCount()))
+        reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(!data->charger_output_enabled)
+        reasons |= CHARGER_DISABLE_REASON_OPERATOR;
+    if(!AMS_CHARGE_OWC_OK(data))
+        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
+#endif
+    if(data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS)
+        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
     if(charger_hw_fault)          reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
     if(data->hard_fault)          reasons |= CHARGER_DISABLE_REASON_HARD_FAULT;
     if(data->voltage_fault)       reasons |= CHARGER_DISABLE_REASON_VOLTAGE_FAULT;
@@ -1191,6 +1209,17 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     if(!data->voltage_valid)      reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
     if(data->temp_charge_stop)    reasons |= CHARGER_DISABLE_REASON_TEMP_CHARGE_STOP;
     if(data->temp_fault)          reasons |= CHARGER_DISABLE_REASON_TEMP_FAULT;
+    taskENTER_CRITICAL();
+    uint32_t now = osKernelGetTickCount();
+    bool temperature_fresh = ams_temperature_authority_fresh(data, now);
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    if(!ams_charge_voltage_fresh(data, now))
+        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
+    if(!ams_charge_current_fresh(data, now))
+        reasons |= CHARGER_DISABLE_REASON_CURRENT_INVALID;
+#endif
+    taskEXIT_CRITICAL();
+    if(!temperature_fresh)        reasons |= CHARGER_DISABLE_REASON_TEMP_FAULT;
     if(data->current_fault)       reasons |= CHARGER_DISABLE_REASON_CURRENT_FAULT;
     if(!data->current_valid)      reasons |= CHARGER_DISABLE_REASON_CURRENT_INVALID;
     if(!data->bms_state)          reasons |= CHARGER_DISABLE_REASON_BMS_NOT_OK;
@@ -1233,6 +1262,13 @@ static HAL_StatusTypeDef canbus_send_charger_command(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
+    if(command != CHARGER_CMD_ENABLE || voltage_deci_v > CHARGE_MAX_VOLTAGE_DECIV ||
+       current_deci_a > CHARGE_MAX_CURRENT_DECIA)
+    {
+        voltage_deci_v = 0u;
+        current_deci_a = 0u;
+        command = CHARGER_CMD_DISABLE;
+    }
     can_data[0] = TO_MSB16(voltage_deci_v);
     can_data[1] = TO_LSB16(voltage_deci_v);
     can_data[2] = TO_MSB16(current_deci_a);
@@ -1369,7 +1405,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(ccs->overtemp_fail, AMS_LOGGER_CHARGER_FLAG_OVERTEMP_FAIL) |
                  logger_bool_bit(ccs->input_volt_fail, AMS_LOGGER_CHARGER_FLAG_INPUT_VOLT_FAIL) |
                  logger_bool_bit(ccs->voltage_sense_fail, AMS_LOGGER_CHARGER_FLAG_VOLTAGE_SENSE_FAIL) |
-                 logger_bool_bit(ccs->communication_fail || ccs->tx_fail, AMS_LOGGER_CHARGER_FLAG_COMM_FAIL) |
+                 logger_bool_bit(ccs->communication_fail || ccs->remote_communication_fail || ccs->tx_fail, AMS_LOGGER_CHARGER_FLAG_COMM_FAIL) |
                  logger_bool_bit(data->temp_charge_stop, AMS_LOGGER_CHARGER_FLAG_TEMP_CHARGE_STOP) |
                  logger_bool_bit(data->charge_voltage_stop, AMS_LOGGER_CHARGER_FLAG_VOLTAGE_CHARGE_STOP) |
                  logger_bool_bit(disable_charge, AMS_LOGGER_CHARGER_FLAG_DISABLE_CHARGE);
@@ -1452,7 +1488,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     logger_put_u16(payload, 2u, sat_u16_u32(canbus->tx_scheduler.detail_superseded));
     logger_put_u16(payload, 4u, sat_u16_u32(canbus->tx_scheduler.detail_discarded_on_recovery));
     payload[6] = sat_u8_u32(canbus->tx_scheduler.protected_superseded);
-    payload[7] = logger_bool_bit(canbus->tx_suspended, 0u) |
+    payload[7] = logger_bool_bit(canbus->tx_phase != CANBUS_TX_RUNNING, 0u) |
                  logger_bool_bit(canbus->tx_latched_inhibit, 1u) |
                  logger_bool_bit(data->can_busoff_fault, 2u) |
                  logger_bool_bit(data->can_recover_pending, 3u) |
@@ -2586,22 +2622,44 @@ static HAL_StatusTypeDef canbus_run_periodic_charger_command(
     }
     *charger_div = 0u;
 
-    if((osKernelGetTickCount() - ccs->last_rx_tick) > CHARGER_RX_TIMEOUT_MS)
+    if(!charger_rx_fresh(ccs, osKernelGetTickCount()))
     {
         ccs->communication_fail = true;
     }
 
-    bool charger_hw_fault = ccs->hardware_fail || ccs->overtemp_fail ||
-                            ccs->input_volt_fail || ccs->voltage_sense_fail ||
-                            ccs->communication_fail || ccs->tx_fail;
+    bool charger_hw_fault = charger_status_inhibit(ccs);
     uint16_t disable_reasons = charger_disable_reasons(data, charger_hw_fault);
     bool disable_charge = (disable_reasons != CHARGER_DISABLE_REASON_NONE);
     ccs->disable_reason_mask = disable_reasons;
-    data->charger_fault = charger_hw_fault;
-    if(charger_disable_reasons_force_bms_low(disable_reasons))
+    uint16_t air_disable_reasons = disable_reasons;
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    data->charger_fault = charger_charge_air_inhibit(ccs, osKernelGetTickCount());
+    if(!data->charger_fault)
     {
-        set_bms(false);
+        air_disable_reasons &= (uint16_t)~CHARGER_DISABLE_REASON_HW_FAULT;
     }
+#else
+    data->charger_fault = charger_hw_fault;
+#endif
+    if(charger_disable_reasons_force_bms_low(air_disable_reasons))
+    {
+        const bool was_high = data->bms_state;
+        set_bms(false);
+        if(was_high)
+            ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP, air_disable_reasons, 0u, 0u);
+    }
+
+#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
+    /* A charger that has not started may also be unable to acknowledge CAN.
+     * Hold zero demand and wait for status before normal periodic traffic.
+     * The separate STOP/exit disable path remains active. */
+    if(ccs->last_rx_tick == 0u)
+    {
+        ccs->target_voltage = 0.0f;
+        ccs->target_current = 0.0f;
+        return HAL_OK;
+    }
+#endif
 
     HAL_StatusTypeDef status = canbus_publish_charger_command(
         canbus, 0u,
@@ -2615,7 +2673,11 @@ static HAL_StatusTypeDef canbus_run_periodic_charger_command(
         ccs->disable_reason_mask |= CHARGER_DISABLE_REASON_TX_FAIL;
         canbus_saturating_increment(&ccs->tx_fail_count);
         data->charger_fault = true;
+        const bool was_high = data->bms_state;
         set_bms(false);
+        if(was_high)
+            ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_TX_DROP, (uint16_t)status,
+                                ccs->disable_reason_mask, 0u);
     }
     /* Successful publication is not a wire ACK/completion. The mailbox
      * completion callback owns tx_count and clears tx_fail on actual success. */
@@ -2629,6 +2691,10 @@ static HAL_StatusTypeDef canbus_publish_protected_generation(
     uint8_t wire_sequence,
     uint32_t publish_tick)
 {
+#if AMS_CHARGER_ONLY_BUILD
+    /* No ECU authority/status traffic on the standalone charger bus. */
+    return HAL_OK;
+#else
     if((canbus == NULL) || (data == NULL))
     {
         return HAL_ERROR;
@@ -2655,6 +2721,7 @@ static HAL_StatusTypeDef canbus_publish_protected_generation(
         canbus_tx_build_cancel(canbus);
     }
     return status;
+#endif
 }
 
 static HAL_StatusTypeDef canbus_publish_detail_snapshot(
@@ -2668,6 +2735,10 @@ static HAL_StatusTypeDef canbus_publish_detail_snapshot(
 #endif
     )
 {
+#if AMS_CHARGER_ONLY_BUILD
+    /* Battery observations remain available locally through the CLI. */
+    return HAL_OK;
+#else
     if((canbus == NULL) || (data == NULL))
     {
         return HAL_ERROR;
@@ -2707,6 +2778,7 @@ static HAL_StatusTypeDef canbus_publish_detail_snapshot(
         canbus_tx_build_cancel(canbus);
     }
     return status;
+#endif
 }
 
 #if AMS_ENABLE_TUNING_CAN
@@ -2812,7 +2884,7 @@ static void canbus_wait_next_period(app_data_t *data, uint32_t entry_tick)
         }
     }
 
-    (void)osDelayUntil(entry_tick + CAN_ECU_FAST_PERIOD_MS);
+    (void)ams_task_delay_until(entry_tick + CAN_ECU_FAST_PERIOD_MS);
 }
 
 static void canbus_update_authority_from_wire_completion(
@@ -2840,8 +2912,7 @@ static void canbus_update_authority_from_wire_completion(
     if((canbus->hcan == NULL) || !canbus->started ||
        !canbus->notification_active || hardware_busoff || data->canbus_fault ||
        data->can_busoff_fault || data->can_recover_pending ||
-       canbus->tx_latched_inhibit || canbus->tx_recovery_pending ||
-       canbus->tx_refresh_pending || canbus->tx_suspended ||
+       canbus->tx_latched_inhibit || canbus->tx_phase != CANBUS_TX_RUNNING ||
        data->can_busoff_hard_fault_latched)
     {
         data->can_authority_ready = false;
@@ -2849,10 +2920,36 @@ static void canbus_update_authority_from_wire_completion(
         return;
     }
 
+#if AMS_CHARGER_ONLY_BUILD
+    /* This image has no ECU authority publications and never grants BMS power.
+     * Transport settlement is sufficient to clear the inapplicable ECU refresh
+     * gate. Charger RX freshness remains separately reported by charger logic. */
+    data->can_authority_ready = false;
+    data->can_authority_refresh_pending = false;
+    taskEXIT_CRITICAL();
+    return;
+#endif
+
     completed_generation =
         canbus->tx_scheduler.protected_required_last_complete_generation;
     completed_tick =
         canbus->tx_scheduler.protected_required_last_complete_tick;
+    if(completed_generation == 0u ||
+       (uint32_t)(osKernelGetTickCount() - completed_tick) > AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS)
+    {
+        if(data->can_authority_ready)
+        {
+            canbus_saturating_increment(&canbus->tx_authority_expiry_count);
+        }
+        /* An expired completed generation requires a newer complete set.
+         * Keep the independent bus-off hard deadline and startup policy. */
+        if(completed_generation != 0u && data->state == STATE_DISCARGE)
+            data->can_authority_refresh_pending = true;
+        data->can_authority_ready = false;
+        data->can_authority_complete_generation_baseline = completed_generation;
+        taskEXIT_CRITICAL();
+        return;
+    }
     if((completed_generation != 0u) &&
        (completed_generation !=
         data->can_authority_complete_generation_baseline))
@@ -2912,6 +3009,18 @@ void canbus_task_fn(void *arg)
     }
 
     canbus_device_t *canbus = &data->board.canbus;
+    /* RX can interrupt immediately on a live bus. Its FromISR timestamp
+     * requires the priority checks initialized by xPortStartScheduler. */
+    if(canbus_device_init(canbus, data->board.stm32f767z.hcan1) != HAL_OK)
+    {
+        data->canbus_fault = true;
+        data->can_recover_pending = true;
+        data->can_error_code = canbus->started ?
+            HAL_CAN_ERROR_NOT_READY : HAL_CAN_ERROR_NOT_STARTED;
+        data->can_error_count = 1u;
+        data->can_last_error_tick = osKernelGetTickCount();
+    }
+
     charger_t *ccs = &data->board.charger;
     uint8_t ecu_sequence = 0u;
     uint8_t logger_sequence = 0u;
@@ -2923,8 +3032,8 @@ void canbus_task_fn(void *arg)
     uint32_t last_tuning_acq_publish_tick = osKernelGetTickCount();
 #endif
 
-    const uint16_t voltage10x = (uint16_t)(CHARGE_MAX_VOLTAGE * 10.0f);
-    const uint16_t current10x = (uint16_t)(CHARGE_MAX_CURRENT * 10.0f);
+    const uint16_t voltage10x = CHARGE_MAX_VOLTAGE_DECIV;
+    const uint16_t current10x = CHARGE_MAX_CURRENT_DECIA;
 
     for(;;)
     {
@@ -2935,6 +3044,19 @@ void canbus_task_fn(void *arg)
         have_measurement = have_measurement &&
             ((uint32_t)(entry - canbus_measurement_cache.publication_tick) <=
              CAN_MEASUREMENT_TIMEOUT_MS);
+#if AMS_WHEELS_UP_60S
+        /* Close a private CAN window on the TX cadence. Never re-date a
+         * previous average. Preserve the acquisition validity gate and pair
+         * the electrical frame with its own age, quality and sequence. */
+        ams_current_window_lock();
+        bool can_current_ok = ams_current_window_rotate(&data->can_current_window,
+            osKernelGetTickCount(), &canbus_measurement_cache.current);
+        ams_current_window_unlock();
+        if(!can_current_ok)
+        {
+            canbus_measurement_cache.validity_flags &= ~AMS_MEAS_VALID_CURRENT;
+        }
+#endif
         can_measurement_view_t measurement_view;
         can_measurement_view_build(
             data,
@@ -2959,7 +3081,7 @@ void canbus_task_fn(void *arg)
         }
 
         /* State-exit charger disable retains absolute software priority. */
-        if(canbus->tx_refresh_pending)
+        if(canbus->tx_phase == CANBUS_TX_REFRESH)
         {
             /* Force a fresh charger decision this cycle before resumed TX. */
             charger_div = CAN_CHARGER_DIV;
@@ -3017,21 +3139,23 @@ void canbus_task_fn(void *arg)
         {
             ccs->target_voltage = 0.0f;
             ccs->target_current = 0.0f;
-            ccs->read_voltage = 0.0f;
-            ccs->read_current = 0.0f;
-            ccs->communication_fail = false;
+            /* Keep the last real charger measurement and status for bench
+             * diagnostics; freshness is independent of the requested state. */
+            ccs->communication_fail = !charger_rx_fresh(ccs, osKernelGetTickCount());
             data->charger_fault = ccs->shutdown_pending || ccs->tx_fail;
         }
 
         /* 10 Hz latest-generation protected authority/status publication. */
         HAL_StatusTypeDef protected_status = canbus_publish_protected_generation(
             canbus, data, &measurement_view, ecu_sequence++, entry);
+#if !AMS_CHARGER_ONLY_BUILD
         canbus_record_tx_class(&data->can_tx_compact_bundle_count,
                                &data->can_tx_compact_bundle_fail_count,
                                protected_status);
+#endif
         task_status |= protected_status;
 
-        if(canbus->tx_refresh_pending && (task_status == HAL_OK))
+        if(canbus->tx_phase == CANBUS_TX_REFRESH && (task_status == HAL_OK))
         {
             canbus_tx_resume_after_refresh(canbus);
         }
@@ -3056,6 +3180,7 @@ void canbus_task_fn(void *arg)
                 , slow_tuning
 #endif
                 );
+#if !AMS_CHARGER_ONLY_BUILD
             canbus_record_tx_class(&data->can_tx_detail_phase_count,
                                    &data->can_tx_detail_phase_fail_count,
                                    detail_status);
@@ -3063,6 +3188,9 @@ void canbus_task_fn(void *arg)
             {
                 ams_heartbeat_kick(data, AMS_HEARTBEAT_LOGGER, entry);
             }
+#else
+            (void)detail_status;
+#endif
         }
 
 #if AMS_ENABLE_TUNING_CAN

@@ -1,34 +1,18 @@
 # Host Test Quickstart
 
-From `AMS/host_tests`:
+For the active 60S r3 variant, from `AMS/host_tests`:
 
 ```bash
-make clean
-make test
+make -j4 charge-only-ci
 ```
 
 Focused validation:
 
 ```bash
-make unit
-make system-sil
-make apm-sil
-make fuse-oracle
-make production-gates
-make static-allocation-gate
+make cli-async-test
+make flight-recorder-test
+make bounded-io-gate
+make runtime-manifest-test
 ```
 
-Sanitizer/static-analysis targets, when supported by the host toolchain:
-
-```bash
-make asan
-make analyze
-```
-
-Clean generated host artifacts before packaging:
-
-```bash
-make clean
-```
-
-These tests exercise firmware logic with fake hardware/RTOS adapters. They do not replace STM32 target builds or bench/HIL validation. See `LIMITATIONS.md` and `TEST_MATRIX.md`.
+Run `make clean` before packaging if you do not want generated host artifacts. Broader vehicle, sanitizer, and legacy targets are listed in the [host suite README](../README.md). They are not the r3 release gate. See [validation evidence](../../validation/README.md) for what was actually run on the baseline and the updated firmware.

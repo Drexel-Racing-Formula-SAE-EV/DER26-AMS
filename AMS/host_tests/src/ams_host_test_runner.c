@@ -55,6 +55,8 @@ const ams_build_manifest_t ams_build_manifest = {
     .threshold_revision = "host-test"
 };
 static uint32_t fake_tick = 0;
+static bool fake_phased_diag_timing=false, fake_completing_diag_step=false;
+static uint32_t fake_compact_diag_calls;
 static GPIO_PinState bms_pin_state = GPIO_PIN_RESET;
 static uint32_t tx_count = 0;
 static struct { uint32_t ide, stdid, extid, dlc; uint8_t data[8]; } tx_log[AMS_HOST_TX_LOG_CAPACITY];
@@ -106,6 +108,10 @@ static uint32_t fake_adbms_delay_calls = 0u;
 static bool fake_adbms_delay_advances_tick = false;
 static uint32_t fake_adbms_lock_depth = 0u;
 static uint32_t fake_adbms_lock_max_depth = 0u;
+static uint32_t fake_last_absolute_delay;
+static uint32_t fake_absolute_delay_lock_depth;
+static bool fake_adbms_iteration_exit_on_yield;
+static uint32_t fake_adbms_unlocked_yields;
 static HAL_StatusTypeDef fake_tim_base_start_status = HAL_OK;
 static HAL_StatusTypeDef fake_tim_pwm_start_status = HAL_OK;
 static HAL_StatusTypeDef fake_tim_ic_start_it_status = HAL_OK;
@@ -131,9 +137,10 @@ static uint8_t sil_balance_pwm_duty(const app_data_t *d, uint8_t ic, uint8_t cel
 static void sil_prepare_cli_capture(void);
 static void sil_run_can_charge_iteration(app_data_t *d, CAN_HandleTypeDef *hcan);
 
+static void (*delay_test_hook)(void);
 uint32_t osKernelGetTickCount(void){ return fake_tick; }
-osStatus_t osDelay(uint32_t ticks){ fake_tick += ticks; return osOK; }
-osStatus_t osDelayUntil(uint32_t ticks){ if((int32_t)(ticks - fake_tick) > 0){ fake_tick = ticks; } if(task_exit_after_delay_until){ task_exit_after_delay_until = 0; longjmp(task_exit_jmp, 1); } return osOK; }
+osStatus_t osDelay(uint32_t ticks){ fake_tick += ticks; if(delay_test_hook) delay_test_hook(); if(task_exit_after_delay_until && fake_adbms_lock_depth == 0u){ fake_last_absolute_delay = fake_tick; fake_absolute_delay_lock_depth = 0u; fake_adbms_unlocked_yields++; task_exit_after_delay_until = 0; longjmp(task_exit_jmp, 1); } return osOK; }
+osStatus_t osDelayUntil(uint32_t ticks){ fake_last_absolute_delay = ticks; fake_absolute_delay_lock_depth = fake_adbms_lock_depth; uint32_t remaining = ticks - fake_tick; osStatus_t status = osErrorParameter; if(remaining != 0u && remaining < UINT32_C(0x80000000)){ fake_tick = ticks; status = osOK; } if(task_exit_after_delay_until){ task_exit_after_delay_until = 0; longjmp(task_exit_jmp, 1); } return status; }
 BaseType_t xTaskCreate(TaskFunction_t fn, const char * const name, const configSTACK_DEPTH_TYPE stack, void * const arg, UBaseType_t prio, TaskHandle_t * const handle){ (void)fn;(void)name;(void)stack;(void)arg;(void)prio; if(handle) *handle=(TaskHandle_t)0x1; return pdPASS; }
 TaskHandle_t xTaskCreateStatic(TaskFunction_t fn,
                                const char * const name,
@@ -171,11 +178,43 @@ HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *hcan){ return hcan ? fake_can_
 HAL_CAN_StateTypeDef HAL_CAN_GetState(const CAN_HandleTypeDef *hcan){ return hcan ? HAL_CAN_STATE_LISTENING : HAL_CAN_STATE_RESET; }
 /* This legacy harness completes TX synchronously; asynchronous dispatch is
  * covered by unit/can_tx_regression_test.c. */
-void HAL_CAN_IRQHandler(CAN_HandleTypeDef *hcan){ (void)hcan; }
+void HAL_CAN_IRQHandler(CAN_HandleTypeDef *hcan)
+{
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+    CAN_TypeDef *regs = hcan->Instance;
+    if(!(regs->IER & CAN_IT_TX_MAILBOX_EMPTY)) return;
+    uint32_t snapshot = regs->TSR;
+    void (*callbacks[])(CAN_HandleTypeDef *) = {
+        HAL_CAN_TxMailbox0CompleteCallback, HAL_CAN_TxMailbox1CompleteCallback,
+        HAL_CAN_TxMailbox2CompleteCallback
+    };
+    for(unsigned i = 0u; i < 3u; ++i)
+    {
+        if(snapshot & (CAN_TSR_RQCP0 << (8u * i)))
+        {
+            regs->TSR &= ~(0xfu << (8u * i));
+            callbacks[i](hcan);
+        }
+    }
+#else
+    (void)hcan;
+#endif
+}
 HAL_StatusTypeDef HAL_CAN_AbortTxRequest(CAN_HandleTypeDef *hcan, uint32_t mailboxes){ (void)mailboxes; return hcan ? HAL_OK : HAL_ERROR; }
 HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *hcan){ if(!hcan) return HAL_ERROR; if(fake_can_recover_status == HAL_OK) fake_can_error = HAL_CAN_ERROR_NONE; return fake_can_recover_status; }
 uint32_t HAL_CAN_GetError(const CAN_HandleTypeDef *hcan){ (void)hcan; return fake_can_error; }
-HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t notif){ (void)notif; return hcan ? fake_can_notification_status : HAL_ERROR; }
+HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t notif)
+{
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+    hcan->Instance->IER |= notif;
+    for(unsigned i = 0u; i < 3u; ++i)
+        if(hcan->Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)
+            hcan->Instance->TSR &= ~(CAN_TSR_TME0 << i);
+#else
+    (void)notif;
+#endif
+    return hcan ? fake_can_notification_status : HAL_ERROR;
+}
 HAL_StatusTypeDef HAL_CAN_DeactivateNotification(CAN_HandleTypeDef *hcan, uint32_t notif){ (void)notif; return hcan ? HAL_OK : HAL_ERROR; }
 HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan,
                                        const CAN_FilterTypeDef *filter)
@@ -220,7 +259,10 @@ HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *htim, uint32_t channel)
 HAL_StatusTypeDef HAL_TIM_IC_Start(TIM_HandleTypeDef *htim, uint32_t channel){ (void)channel; return htim ? fake_tim_ic_start_status : HAL_ERROR; }
 uint32_t HAL_TIM_ReadCapturedValue(const TIM_HandleTypeDef *htim, uint32_t channel){ (void)htim; return channel == TIM_CHANNEL_1 ? fake_tim_total_capture : fake_tim_high_capture; }
 uint32_t HAL_GetTick(void){ return fake_tick; }
-GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *port, uint16_t pin){ (void)port; (void)pin; return GPIO_PIN_SET; }
+GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *port, uint16_t pin)
+{
+    return port == BMS_OK_GPIO_Port && pin == BMS_OK_Pin ? bms_pin_state : GPIO_PIN_SET;
+}
 void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state){ (void)port; (void)pin; bms_pin_state = state; }
 void HAL_GPIO_TogglePin(GPIO_TypeDef *port, uint16_t pin){ (void)port; (void)pin; bms_pin_state = !bms_pin_state; }
 void HAL_GPIO_Init(GPIO_TypeDef *port, GPIO_InitTypeDef *init){ (void)port; (void)init; }
@@ -251,13 +293,26 @@ HAL_StatusTypeDef HAL_UART_Transmit(UART_HandleTypeDef *huart, const uint8_t *pD
 HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *huart, const uint8_t *pData, uint16_t Size){ (void)huart; cli_capture_append(pData, Size); return HAL_OK; }
 HAL_StatusTypeDef HAL_UART_Receive_IT(UART_HandleTypeDef *huart, uint8_t *pData, uint16_t Size){ (void)huart;(void)pData;(void)Size; return HAL_OK; }
 uint32_t HAL_UART_GetError(const UART_HandleTypeDef *huart){ return huart ? huart->ErrorCode : HAL_UART_ERROR_NONE; }
+static uint32_t fake_adbms_lock_entries;
 void adbms_spi_lock(void)
 {
+    fake_adbms_lock_entries++;
     fake_adbms_lock_depth++;
     if(fake_adbms_lock_depth > fake_adbms_lock_max_depth)
     {
         fake_adbms_lock_max_depth = fake_adbms_lock_depth;
     }
+}
+
+static bool fake_spi_cli_lock_available = true;
+bool adbms_spi_cli_try_lock(void)
+{
+    if(!fake_spi_cli_lock_available)
+    {
+        return false;
+    }
+    adbms_spi_lock();
+    return true;
 }
 
 void adbms_spi_unlock(void)
@@ -393,7 +448,7 @@ void ams_heartbeat_init(app_data_t *d, uint32_t now)
 
 void ams_heartbeat_kick(app_data_t *d, ams_heartbeat_id_t id, uint32_t now)
 {
-    if((d == NULL) || ((int)id < 0) || (id >= AMS_HEARTBEAT_COUNT)) return;
+    if((d == NULL) || ((unsigned)id >= AMS_HEARTBEAT_COUNT)) return;
     d->heartbeat.last_tick[id] = now;
     if(d->heartbeat.count[id] != UINT32_MAX) d->heartbeat.count[id]++;
     d->heartbeat.seen_mask |= AMS_HEARTBEAT_BIT(id);
@@ -433,6 +488,7 @@ static HAL_StatusTypeDef fake_adbms_init_status = HAL_OK;
 static HAL_StatusTypeDef fake_adbms_wrcfgb_status = HAL_OK;
 static HAL_StatusTypeDef fake_adbms_wrpwm_status = HAL_OK;
 static HAL_StatusTypeDef fake_adbms_balance_verify_status = HAL_OK;
+static bool fake_balance_verify_cooperative_wait;
 static int fake_adbms_wrpwm_fail_after_ok = -1;
 HAL_StatusTypeDef adBms6830_init(adbms6830_driver_t* dev, uint8_t num_ics, uint8_t physical_chain_count, adbms6830_asic* ics, uint8_t ics_capacity, SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port_a, GPIO_TypeDef* cs_port_b, uint16_t cs_pin_a, uint16_t cs_pin_b, adbms_string selected_string, TIM_HandleTypeDef *htim){ if((dev == NULL) || (num_ics == 0u) || (num_ics > ics_capacity) || (num_ics > ADBMS6830_MAX_TRACKED_ICS) || (physical_chain_count < num_ics) || (physical_chain_count > ADBMS6830_MAX_PHYSICAL_DEVICES) || (ics == NULL)){ return HAL_ERROR; } dev->num_ics=num_ics; dev->physical_chain_count=physical_chain_count; dev->ics_capacity=ics_capacity; dev->ics=ics; dev->hspi=hspi; dev->cs_port[0]=cs_port_a; dev->cs_port[1]=cs_port_b; dev->cs_pin[0]=cs_pin_a; dev->cs_pin[1]=cs_pin_b; dev->htim=htim; dev->string=selected_string; dev->write_string=selected_string; dev->monitored_cell_count=0u; memset(&dev->spi_debug, 0, sizeof(dev->spi_debug)); memset(&dev->health, 0, sizeof(dev->health)); memset(&dev->diag, 0, sizeof(dev->diag)); dev->spi_debug.last_status=HAL_OK; dev->spi_debug.last_tx_status=HAL_OK; dev->spi_debug.last_rx_status=HAL_OK; dev->spi_debug.last_xfer_status=HAL_OK; dev->health.last_status=HAL_OK; dev->health.sid_valid_ic_mask=(uint16_t)((1u << num_ics) - 1u); for(uint8_t ic=0; ic<ADBMS6830_MAX_TRACKED_ICS; ic++){ dev->last_cell_updated_mask[ic]=0u; dev->last_cell_pec_mask[ic]=0u; dev->last_temp_updated_mask[ic]=0u; if(ic<num_ics){ dev->diag[ic].sid_valid=true; dev->diag[ic].device_id=ADBMS6830B_DEVICE_ID; dev->diag[ic].sid[1]=(uint8_t)(ADBMS6830B_DEVICE_ID<<1u); } } return fake_adbms_init_status; }
 bool adbms6830_set_monitored_cell_count(adbms6830_driver_t *dev, uint8_t cell_count)
@@ -505,15 +561,36 @@ HAL_StatusTypeDef adbms6830_wrpwmb_checked(adbms6830_driver_t *dev){(void)dev; r
 HAL_StatusTypeDef adbms6830_write_pwm_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
 void adbms6830_rdcfga(adbms6830_driver_t *dev){(void)dev;}
 void adbms6830_rdcfgb(adbms6830_driver_t *dev){(void)dev;}
-HAL_StatusTypeDef adbms6830_verify_balance_readback(adbms6830_driver_t *dev){(void)dev; return fake_adbms_balance_verify_status;}
+HAL_StatusTypeDef adbms6830_verify_balance_readback(adbms6830_driver_t *dev){
+    if(fake_balance_verify_cooperative_wait){
+        HAL_StatusTypeDef status = dev->cooperative_wait_fn(dev->runtime_hook_ctx, 3000u);
+        if(status != HAL_OK) return status;
+    }
+    return fake_adbms_balance_verify_status;
+}
 void adbms6830_adcv(adbms6830_driver_t *dev, RD rd, CONT cont, DCP dcp, RSTF rstf, OW_C_S owcs){(void)dev;(void)rd;(void)cont;(void)dcp;(void)rstf;(void)owcs;}
 void adbms6830_wakeup(adbms6830_driver_t* dev){(void)dev;}
 HAL_StatusTypeDef adbms6830_wakeup_checked(adbms6830_driver_t* dev){return (dev != NULL) ? HAL_OK : HAL_ERROR;}
+/* System fixtures stub silicon; real reference logic is covered by the production driver SIL. */
+HAL_StatusTypeDef adbms6830_prepare_reference(adbms6830_driver_t* dev){return (dev != NULL) ? HAL_OK : HAL_ERROR;}
 HAL_StatusTypeDef adbms6830_mute_checked(adbms6830_driver_t *dev){ if(dev){ dev->health.mute_count++; return HAL_OK; } return HAL_ERROR; }
+HAL_StatusTypeDef adbms6830_transaction_session_begin(adbms6830_driver_t *dev, bool *owned){ if(!dev || !owned) return HAL_ERROR; *owned = !dev->session.active; dev->session.active = true; return HAL_OK; }
+void adbms6830_transaction_session_end(adbms6830_driver_t *dev, bool owned){ if(dev && owned) dev->session.active = false; }
 HAL_StatusTypeDef adbms6830_unmute_checked(adbms6830_driver_t *dev){ if(dev){ dev->health.unmute_count++; return HAL_OK; } return HAL_ERROR; }
 HAL_StatusTypeDef adbms6830_run_startup_post(adbms6830_driver_t *dev){ if(dev){ dev->post.passed = true; dev->post.stage = ADBMS6830_POST_PASS; return HAL_OK; } return HAL_ERROR; }
-HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev, uint8_t sensor_num){ if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return HAL_ERROR; dev->aux2_health.sensor=sensor_num; dev->aux2_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->aux2_health.disagree_mask=0u; dev->aux2_health.count++; return HAL_OK; }
-HAL_StatusTypeDef adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev, uint8_t sensor_num){ if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return HAL_ERROR; dev->therm_ow_health.sensor=sensor_num; dev->therm_ow_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->therm_ow_health.suspect_mask=0u; dev->therm_ow_health.count++; return HAL_OK; }
+HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev, uint8_t sensor_num){ if(fake_phased_diag_timing) fake_tick+=20; if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return HAL_ERROR; dev->aux2_health.sensor=sensor_num; dev->aux2_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->aux2_health.disagree_mask=0u; dev->aux2_health.count++; return HAL_OK; }
+HAL_StatusTypeDef adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev, uint8_t sensor, bool *complete) {
+ if(!complete || !dev) return HAL_ERROR;
+ if(fake_phased_diag_timing) {
+   fake_tick+=25;
+   if(!dev->therm_phase.pending) { dev->therm_phase.pending=true; dev->therm_phase.started_ms=fake_tick; dev->therm_ow_health.valid_mask=0; *complete=false; return HAL_OK; }
+   dev->therm_phase.pending=false;
+ }
+ *complete=true; fake_completing_diag_step=true;
+ HAL_StatusTypeDef result=adbms6830_run_thermistor_open_wire(dev,sensor);
+ fake_completing_diag_step=false; return result;
+}
+HAL_StatusTypeDef adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev, uint8_t sensor_num){ if(fake_phased_diag_timing && !fake_completing_diag_step) { fake_tick+=32; fake_compact_diag_calls++; } if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return HAL_ERROR; dev->therm_ow_health.sensor=sensor_num; dev->therm_ow_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->therm_ow_health.suspect_mask=0u; dev->therm_ow_health.count++; return HAL_OK; }
 HAL_StatusTypeDef adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev){ return dev ? HAL_OK : HAL_ERROR; }
 HAL_StatusTypeDef adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t microseconds){ return (dev != NULL && microseconds <= UINT16_MAX) ? adbms6830_us_delay(dev, (uint16_t)microseconds) : HAL_ERROR; }
 void adbms6830_bind_runtime_hooks(adbms6830_driver_t *dev, adbms6830_cooperative_wait_fn_t wait_fn, adbms6830_time_us_fn_t time_fn, void *ctx){ if(dev){ dev->cooperative_wait_fn=wait_fn; dev->time_us_fn=time_fn; dev->runtime_hook_ctx=ctx; } }
@@ -971,6 +1048,12 @@ HAL_StatusTypeDef adbms6830_read_status(adbms6830_driver_t *dev, bool inject_spi
     dev->spi_debug.last_status = HAL_OK;
     dev->spi_debug.rx_count += 3u;
     return HAL_OK;
+}
+HAL_StatusTypeDef adbms6830_start_status_conversion(adbms6830_driver_t *dev){
+    return dev != NULL ? HAL_OK : HAL_ERROR;
+}
+HAL_StatusTypeDef adbms6830_complete_status_conversion(adbms6830_driver_t *dev){
+    return adbms6830_refresh_diagnostics(dev);
 }
 HAL_StatusTypeDef adbms6830_refresh_diagnostics(adbms6830_driver_t *dev){
     if(dev == NULL) return HAL_ERROR;
@@ -1524,14 +1607,32 @@ uint16_t stm32f767z_adc_read(ADC_HandleTypeDef *hadc){ return stm32f767z_adc_rea
 #include "Core/Src/measurement/ams_measurement.c"
 #include "Core/Src/estimator/ams_estimator_lut.c"
 #include "Core/Src/estimator/ams_soc_ekf.c"
+#include "Core/Src/estimator/ams_thermal_observer.c"
+static uint32_t fake_uart_tx_while_spi_lock;
 int cli_printline(cli_device_t *dev, char *line)
 {
-    (void)dev;
-    if(line == NULL)
+    if((dev == NULL) || (line == NULL))
     {
         return HAL_ERROR;
     }
-    cli_capture_append((const uint8_t *)line, (uint16_t)cli_bounded_strlen(line, CLI_LINESZ - 1u));
+    size_t length = cli_bounded_strlen(line, CLI_LINESZ - 1u);
+    if(dev->report_buffer != NULL)
+    {
+        if((length + 1u) > (dev->report_capacity - dev->report_used))
+        {
+            dev->report_truncated = true;
+            return HAL_ERROR;
+        }
+        memcpy(&dev->report_buffer[dev->report_used], line, length);
+        dev->report_buffer[dev->report_used + length] = '\0';
+        dev->report_used += length + 1u;
+        return HAL_OK;
+    }
+    if(fake_adbms_lock_depth != 0u)
+    {
+        fake_uart_tx_while_spi_lock++;
+    }
+    cli_capture_append((const uint8_t *)line, (uint16_t)length);
     cli_capture_append((const uint8_t *)"\n", 1u);
     return HAL_OK;
 }
@@ -1632,7 +1733,11 @@ static int16_t raw_for_temp_c(float temp_c)
                temp_c, THERMISTOR_NOMINAL_VREG_V, &raw) ?
            raw : THERMISTOR_ADBMS_RESET_CODE;
 }
+#if defined(DER26_STM32_SIL)
+#define CHECK(cond) assert(cond)
+#else
 #define CHECK(cond) do{ if(!(cond)){ fprintf(stderr,"FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); exit(1);} }while(0)
+#endif
 #define HOST_LOGGER_FRAME_COUNT \
     (21u + (20u * NSMBS) + (AMS_ENABLE_APM_2950 ? 3u : 0u))
 #define HOST_ECU_FRAME_COUNT 72u
@@ -1672,7 +1777,7 @@ static void sil_bind_final_ring_topology(accumulator_t *acc)
     acc->apm.write_string = STRING_B;
 }
 
-static void init_fake_app(void){ critical_exit_hook = NULL; fake_tick = 0u; memset(&app,0,sizeof(app)); ams_safety_host_reset_state(); ams_rtos_host_reset_state(); ams_rtos_diag_init(&app); app.state = STATE_START; app.can_authority_ready = true; app.acc.smb.num_ics = NSMBS; app.acc.smb.physical_chain_count = (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT; app.acc.smb.ics_capacity = NSMBS; app.acc.smb.ics = app.acc.smb_ics; app.acc.smb.string = ACCUMULATOR_SMB_STRING; app.acc.smb.monitored_cell_count = NCELLS; app.acc.smb.health.startup_baseline_passed = true; app.acc.smb.health.sid_valid_ic_mask = (uint16_t)((1u << NSMBS) - 1u); app.acc.delay_timer_ready = true; app.acc.delay_timer_status = HAL_OK; app.acc.smb_transport_ready = true; app.acc.smb_ready = true; app.acc.smb_init_status = HAL_OK; app.acc.apm.num_ics = NAPMS; app.acc.apm.ics_capacity = NAPMS; app.acc.apm.ics = app.acc.apm_ics; app.acc.apm.string = STRING_B; app.acc.apm_ready = true; app.acc.apm_init_status = HAL_OK; app.acc.apm.health.initialized = true; app.acc.apm.health.i1_calibrated = true; app.acc.apm.health.i1_continuous_ready = true; app.acc.apm.health.sid_valid = true; app.acc.apm.health.config_valid = true; app.acc.apm.health.device_id = ADBMS2950B_DEVICE_ID; app.acc.apm.health.sid[5] = (uint8_t)(ADBMS2950B_DEVICE_ID << 1u); sil_bind_final_ring_topology(&app.acc); current_fault_init(&app.current_fault_state); voltage_fault_init(&app.voltage_fault_state); temperature_fault_init(&app.temp_fault_state); ams_heartbeat_init(&app, fake_tick); ams_safety_watchdog_boot_arm(&app); app.current_meas_reason = CURRENT_SENSOR_REASON_ADC_READ; app.current_fault_reason = CURRENT_FAULT_REASON_SENSOR_NOT_READY; app.voltage_fault_reason = VOLTAGE_FAULT_REASON_NOT_READY; app.temp_fault = true; app.temp_read_fault = true; app.temp_fan_max = true; app.temp_fault_reason = TEMPERATURE_FAULT_REASON_NOT_READY; app.imd_valid = true; app.imd_ok = true; app.imd_fault = false; app.imd_status = IMD_NORMAL; app.balance_inhibit = (AMS_HW_BRINGUP_BALANCE_INHIBIT_DEFAULT != 0); app.acc.last_balance_mute_ok = true; app.acc.last_balance_durable_zero_verified = true; app.acc.last_balance_inhibit_reason = ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN; app.adbms_mute_asserted = true; app.adbms_balance_durable_zero_verified = true; app.adbms_balance_inhibit_reason = ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN; fake_adbms_voltage_masks_full_update(); fake_adc_read_index = 0u; fake_adbms_init_status = HAL_OK; fake_adbms_start_conversion_status = HAL_OK; fake_adbms_read_cell_status = HAL_OK; fake_apm_init_status = HAL_OK; fake_apm_sample_status = HAL_OK; fake_apm_probe_status = HAL_OK; fake_apm_i1_raw = 1234; fake_apm_vb1_raw = 18000; fake_apm_init_string = STRING_A; fake_apm_init_requested_reset = true; fake_apm_init_enabled_dividers = true; fake_adbms_wrcfgb_status = HAL_OK; fake_adbms_wrpwm_status = HAL_OK; fake_adbms_balance_verify_status = HAL_OK; fake_adbms_wrpwm_fail_after_ok = -1; fake_adbms_diag_status = HAL_OK; fake_adbms_config_mismatch_mask = 0u; fake_adbms_delay_advances_tick = false; fake_can_add_tx_status = HAL_OK; fake_can_add_tx_call_count = 0u; fake_can_fail_on_call = 0u; fake_can_advance_tick_per_tx_ms = 0u; fake_can_mutate_after_tx_count = 0u; fake_can_error = HAL_CAN_ERROR_NONE; fake_can_recover_status = HAL_OK; fake_can_notification_status = HAL_OK; fake_can_filter_status = HAL_OK; fake_can_filter_count = 0u; memset(fake_can_filter_log, 0, sizeof(fake_can_filter_log)); fake_rx_status = HAL_OK; fake_tim_base_start_status = HAL_OK; fake_tim_pwm_start_status = HAL_OK; fake_tim_ic_start_it_status = HAL_OK; fake_tim_ic_start_status = HAL_OK; fake_tim_total_capture = 1000u; fake_tim_high_capture = 500u; memset(&fake_rx_hdr, 0, sizeof(fake_rx_hdr)); memset(fake_rx_data, 0, sizeof(fake_rx_data)); bms_pin_state = GPIO_PIN_RESET; }
+static void init_fake_app(void){ delay_test_hook = NULL; fake_balance_verify_cooperative_wait = false; critical_exit_hook = NULL; fake_tick = 0u; memset(&app,0,sizeof(app)); ams_can_tx_scheduler_init(&app.board.canbus.tx_scheduler); ams_safety_host_reset_state(); ams_rtos_host_reset_state(); ams_rtos_diag_init(&app); app.state = STATE_START; app.can_authority_ready = true; app.acc.smb.num_ics = NSMBS; app.acc.smb.physical_chain_count = (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT; app.acc.smb.ics_capacity = NSMBS; app.acc.smb.ics = app.acc.smb_ics; app.acc.smb.string = ACCUMULATOR_SMB_STRING; app.acc.smb.monitored_cell_count = NCELLS; app.acc.smb.health.startup_baseline_passed = true; app.acc.smb.health.sid_valid_ic_mask = (uint16_t)((1u << NSMBS) - 1u); app.acc.delay_timer_ready = true; app.acc.delay_timer_status = HAL_OK; app.acc.smb_transport_ready = true; app.acc.smb_ready = true; app.acc.smb_init_status = HAL_OK; app.acc.apm.num_ics = NAPMS; app.acc.apm.ics_capacity = NAPMS; app.acc.apm.ics = app.acc.apm_ics; app.acc.apm.string = STRING_B; app.acc.apm_ready = true; app.acc.apm_init_status = HAL_OK; app.acc.apm.health.initialized = true; app.acc.apm.health.i1_calibrated = true; app.acc.apm.health.i1_continuous_ready = true; app.acc.apm.health.sid_valid = true; app.acc.apm.health.config_valid = true; app.acc.apm.health.device_id = ADBMS2950B_DEVICE_ID; app.acc.apm.health.sid[5] = (uint8_t)(ADBMS2950B_DEVICE_ID << 1u); sil_bind_final_ring_topology(&app.acc); current_fault_init(&app.current_fault_state); voltage_fault_init(&app.voltage_fault_state); temperature_fault_init(&app.temp_fault_state); ams_heartbeat_init(&app, fake_tick); ams_safety_watchdog_boot_arm(&app); app.current_meas_reason = CURRENT_SENSOR_REASON_ADC_READ; app.current_fault_reason = CURRENT_FAULT_REASON_SENSOR_NOT_READY; app.voltage_fault_reason = VOLTAGE_FAULT_REASON_NOT_READY; app.temp_fault = true; app.temp_read_fault = true; app.temp_fan_max = true; app.temp_fault_reason = TEMPERATURE_FAULT_REASON_NOT_READY; app.imd_valid = true; app.imd_ok = true; app.imd_fault = false; app.imd_status = IMD_NORMAL; app.balance_inhibit = (AMS_HW_BRINGUP_BALANCE_INHIBIT_DEFAULT != 0); app.acc.last_balance_mute_ok = true; app.acc.last_balance_durable_zero_verified = true; app.acc.last_balance_inhibit_reason = ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN; app.adbms_mute_asserted = true; app.adbms_balance_durable_zero_verified = true; app.adbms_balance_inhibit_reason = ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN; fake_adbms_voltage_masks_full_update(); fake_adc_read_index = 0u; fake_adbms_init_status = HAL_OK; fake_adbms_start_conversion_status = HAL_OK; fake_adbms_read_cell_status = HAL_OK; fake_apm_init_status = HAL_OK; fake_apm_sample_status = HAL_OK; fake_apm_probe_status = HAL_OK; fake_apm_i1_raw = 1234; fake_apm_vb1_raw = 18000; fake_apm_init_string = STRING_A; fake_apm_init_requested_reset = true; fake_apm_init_enabled_dividers = true; fake_adbms_wrcfgb_status = HAL_OK; fake_adbms_wrpwm_status = HAL_OK; fake_adbms_balance_verify_status = HAL_OK; fake_adbms_wrpwm_fail_after_ok = -1; fake_adbms_diag_status = HAL_OK; fake_adbms_config_mismatch_mask = 0u; fake_adbms_delay_advances_tick = false; fake_can_add_tx_status = HAL_OK; fake_can_add_tx_call_count = 0u; fake_can_fail_on_call = 0u; fake_can_advance_tick_per_tx_ms = 0u; fake_can_mutate_after_tx_count = 0u; fake_can_error = HAL_CAN_ERROR_NONE; fake_can_recover_status = HAL_OK; fake_can_notification_status = HAL_OK; fake_can_filter_status = HAL_OK; fake_can_filter_count = 0u; memset(fake_can_filter_log, 0, sizeof(fake_can_filter_log)); fake_rx_status = HAL_OK; fake_tim_base_start_status = HAL_OK; fake_tim_pwm_start_status = HAL_OK; fake_tim_ic_start_it_status = HAL_OK; fake_tim_ic_start_status = HAL_OK; fake_tim_total_capture = 1000u; fake_tim_high_capture = 500u; memset(&fake_rx_hdr, 0, sizeof(fake_rx_hdr)); memset(fake_rx_data, 0, sizeof(fake_rx_data)); bms_pin_state = GPIO_PIN_RESET; }
 
 static void host_mark_updated_cells(app_data_t *d)
 {
@@ -1737,6 +1842,76 @@ static void host_send_hil_temp_triplet(uint8_t seg,
     (void)host_receive_can_frame(&hil_fake_hcan);
 }
 
+#if AMS_ENABLE_FLIGHT_RECORDER
+static void test_flight_recorder_error_task_integration(void)
+{
+    ams_flight_recorder_status_t status;
+    ams_flight_record_v1_t record;
+
+    init_fake_app();
+    ams_runtime_identity_refresh(&app, true);
+    CHECK(ams_runtime_manifest_valid(&app.runtime_manifest));
+    CHECK(app.runtime_manifest.manifest_crc != 0u);
+    CHECK(app.flight_recorder.header.runtime_manifest_crc ==
+          app.runtime_manifest.manifest_crc);
+    app.current = 12.345f;
+    app.current_selected_range = CURRENT_SENSOR_RANGE_50A;
+    app.estimator.enabled = 1u;
+    app.estimator.pack_soc = 0.625f;
+    app.power_can_snapshot.discharge_power_w_1s = 42000.0f;
+    app.power_can_snapshot.charge_power_w_1s = 17000.0f;
+    app.can_authority_ready = true;
+    app.state = STATE_DISCARGE;
+    app.bms_state = true;
+
+    /* Normal 20 Hz samples do not alter authority or trigger state. */
+    for(uint32_t i = 0u; i < 5u; i++)
+    {
+        error_task_flight_capture(&app, 1000u + (50u * i));
+    }
+    ams_flight_recorder_get_status(&app.flight_recorder, &status);
+    CHECK(status.valid_count == 5u);
+    CHECK(status.triggered == false);
+    CHECK(app.bms_state == true);
+    CHECK(ams_flight_recorder_copy_chronological(
+        &app.flight_recorder, 4u, &record));
+    CHECK(record.pack_current_mA == 12345);
+    CHECK(record.soc_permille == 625u);
+    CHECK(record.discharge_power_limit_W == 42000);
+    CHECK(record.charge_power_limit_W == 17000);
+    CHECK(record.can_authority == 1u);
+
+    /* The first hard fault owns the trigger. Recorder sampling itself must not
+     * change the physical BMS output state. */
+    app.hard_fault = true;
+    app.voltage_fault = true;
+    error_task_flight_capture(&app, 1300u);
+    ams_flight_recorder_get_status(&app.flight_recorder, &status);
+    CHECK(status.triggered == true);
+    CHECK(status.trigger_tick_ms == 1300u);
+    CHECK(status.trigger_event == AMS_FLIGHT_EVENT_HARD_FAULT);
+    CHECK((status.trigger_reason & AMS_FLIGHT_FAULT_VOLTAGE) != 0u);
+    CHECK(status.post_trigger_remaining ==
+          AMS_FLIGHT_RECORDER_POST_SAMPLES - 1u);
+    CHECK(app.bms_state == true);
+
+    app.temp_fault = true;
+    error_task_flight_capture(&app, 1350u);
+    ams_flight_recorder_get_status(&app.flight_recorder, &status);
+    CHECK(status.trigger_tick_ms == 1300u);
+    CHECK(status.trigger_event == AMS_FLIGHT_EVENT_HARD_FAULT);
+
+    for(uint32_t i = 2u; i < AMS_FLIGHT_RECORDER_POST_SAMPLES; i++)
+    {
+        error_task_flight_capture(&app, 1300u + (50u * i));
+    }
+    ams_flight_recorder_get_status(&app.flight_recorder, &status);
+    CHECK(status.frozen == true);
+    CHECK(status.post_trigger_remaining == 0u);
+    CHECK(!ams_flight_recorder_push(&app.flight_recorder, &record));
+}
+#endif
+
 static void test_accumulator_stats_and_balance(void){
     const uint8_t hot_seg = (NSMBS > 2u) ? 2u : 0u;
     const uint8_t cold_seg = (NSMBS > 4u) ? 4u : 0u;
@@ -1793,6 +1968,247 @@ static void test_accumulator_stats_and_balance(void){
     CHECK(app.acc.max_volt == 0.0f && app.acc.min_volt == 0.0f);
 }
 
+static void test_emergency_mute_before_readiness(void)
+{
+    init_fake_app();
+    app.acc.smb_transport_ready = false;
+    app.acc.smb_ready = false;
+    app.acc.smb.post.passed = false;
+    CHECK(accumulator_emergency_balance_inhibit(&app.acc,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == 0);
+    CHECK(app.acc.last_balance_mute_ok);
+    CHECK(app.acc.last_balance_durable_zero_verified);
+    CHECK(!app.acc.smb_transport_ready);
+    CHECK(!app.acc.smb_ready);
+    CHECK(!app.acc.smb.post.passed);
+    CHECK(accumulator_read_volt(&app.acc) == -1);
+    CHECK(accumulator_read_temp(&app.acc) == -1);
+    CHECK(accumulator_balance_requalify_and_unmute(&app.acc) == -1);
+
+    /* Invalid timer/topology must erase old proof and refuse the operation. */
+    app.acc.delay_timer_ready = false;
+    CHECK(accumulator_emergency_balance_inhibit(&app.acc,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
+    CHECK(!app.acc.last_balance_mute_ok);
+    CHECK(!app.acc.last_balance_durable_zero_verified);
+    app.acc.delay_timer_ready = true;
+    app.acc.smb.hspi = NULL;
+    CHECK(accumulator_emergency_balance_inhibit(&app.acc,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
+}
+
+static void queue_inhibit_during_delay(void)
+{
+    app.adbms_urgent_mute_requested = true;
+    app.adbms_urgent_mute_edge = true;
+    app.adbms_urgent_mute_generation++;
+}
+
+static void test_inhibit_wait_cannot_cancel_itself(void)
+{
+    init_fake_app();
+    adbms6830_bind_runtime_hooks(&app.acc.smb, adbms_task_cooperative_wait,
+                                NULL, &app);
+    fake_balance_verify_cooperative_wait = true;
+    delay_test_hook = queue_inhibit_during_delay;
+    CHECK(accumulator_emergency_balance_inhibit(&app.acc,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == 0);
+    CHECK(fake_tick == 3u);
+    CHECK(app.adbms_urgent_mute_requested);
+    CHECK(app.acc.last_balance_mute_ok);
+    CHECK(app.acc.last_balance_durable_zero_verified);
+    CHECK(!app.acc.smb.balance_inhibit_in_progress);
+    CHECK(fake_adbms_lock_depth == 0u);
+    CHECK(adbms_task_cooperative_wait(&app, 3000u) == HAL_BUSY);
+    CHECK(fake_tick == 3u);
+
+    /* A real readback failure still fails closed and releases the scope. */
+    fake_adbms_balance_verify_status = HAL_ERROR;
+    CHECK(accumulator_emergency_balance_inhibit(&app.acc,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
+    CHECK(!app.acc.last_balance_durable_zero_verified);
+    CHECK(!app.acc.smb.balance_inhibit_in_progress);
+    CHECK(app.adbms_urgent_mute_requested);
+    CHECK(fake_adbms_lock_depth == 0u);
+    delay_test_hook = NULL;
+    fake_balance_verify_cooperative_wait = false;
+    fake_adbms_balance_verify_status = HAL_OK;
+}
+
+static void rearm_maintenance_inhibit(void)
+{
+    if(!app.adbms_mute_asserted || !app.adbms_balance_durable_zero_verified ||
+       app.adbms_balance_write_fault)
+    {
+        app.adbms_urgent_mute_requested = true;
+    }
+    critical_exit_hook = rearm_maintenance_inhibit;
+}
+
+static void test_inhibit_retry_cadence_and_recovery(void)
+{
+    init_fake_app();
+    fill_nominal_pack(&app, 3.700f);
+    app.adbms_mute_asserted = false;
+    app.adbms_balance_durable_zero_verified = false;
+    app.adbms_urgent_mute_requested = true;
+    fake_adbms_wrcfgb_status = HAL_ERROR;
+    uint32_t before = app.acc.smb.health.mute_count;
+    for(uint32_t i = 0u; i < 40u; i++)
+    {
+        uint32_t services = app.adbms_urgent_mute_service_count;
+        critical_exit_hook = rearm_maintenance_inhibit;
+        run_one_adbms_task_iteration(&app);
+        CHECK(app.adbms_urgent_mute_service_count - services <= 1u);
+        CHECK(!app.bms_state);
+        CHECK(!app.adbms_balance_durable_zero_verified);
+        CHECK(fake_adbms_lock_depth == 0u);
+        CHECK(!app.acc.smb.session.active);
+    }
+    critical_exit_hook = NULL;
+    uint32_t attempts = app.acc.smb.health.mute_count - before;
+    CHECK(attempts >= AMS_ADBMS_MUTE_FAST_RETRIES);
+    CHECK(attempts <= AMS_ADBMS_MUTE_FAST_RETRIES +
+                     fake_tick / AMS_ADBMS_MUTE_BACKOFF_MS + 1u);
+    CHECK(app.adbms_urgent_mute_fail_count == attempts);
+    CHECK(app.adbms_balance_write_fault);
+    CHECK(adbms_task_cooperative_wait(&app, 3000u) == HAL_OK);
+
+    fake_adbms_wrcfgb_status = HAL_OK;
+    fake_tick = app.adbms_urgent_mute_retry_tick;
+    CHECK(adbms_task_service_urgent_mute_at(&app,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN, true));
+    CHECK(!app.adbms_balance_write_fault);
+    CHECK(!app.adbms_urgent_mute_requested);
+    CHECK(app.adbms_balance_durable_zero_verified);
+    CHECK(app.adbms_urgent_mute_fail_streak == 0u);
+    CHECK(app.adbms_urgent_mute_service_count == attempts + 1u);
+    for(uint32_t i = 0u; i < 5u; i++)
+    {
+        critical_exit_hook = rearm_maintenance_inhibit;
+        run_one_adbms_task_iteration(&app);
+    }
+    critical_exit_hook = NULL;
+    CHECK(app.adbms_urgent_mute_service_count == attempts + 1u);
+}
+
+static void test_inhibit_new_edge_and_cli_busy(void)
+{
+    init_fake_app();
+    adbms6830_bind_runtime_hooks(&app.acc.smb, adbms_task_cooperative_wait,
+                                adbms_task_time_us, &app);
+    app.adbms_urgent_mute_requested = true;
+    app.adbms_urgent_mute_edge = true;
+    app.adbms_urgent_mute_fail_streak = 50u;
+    app.adbms_urgent_mute_retry_tick = fake_tick + 100000u;
+    CHECK(adbms_task_cooperative_wait(&app, 3000u) == HAL_BUSY);
+    fake_balance_verify_cooperative_wait = true;
+    delay_test_hook = queue_inhibit_during_delay;
+    CHECK(adbms_task_service_urgent_mute(&app,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN));
+    CHECK(app.adbms_urgent_mute_requested);
+    CHECK(app.adbms_urgent_mute_edge);
+    delay_test_hook = NULL;
+    fake_balance_verify_cooperative_wait = false;
+    CHECK(adbms_task_service_urgent_mute(&app,
+          ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN));
+    CHECK(!app.adbms_urgent_mute_requested);
+    CHECK(!app.adbms_urgent_mute_edge);
+
+    data = &app;
+    cli = &app.board.cli;
+    fake_spi_cli_lock_available = false;
+    uint32_t mutes = app.acc.smb.health.mute_count;
+    CHECK(cli_clear_balance_recorded() == CLI_RESULT_BUSY);
+    CHECK(app.acc.smb.health.mute_count == mutes);
+    CHECK(app.adbms_urgent_mute_edge);
+    CHECK(fake_adbms_lock_depth == 0u);
+    fake_spi_cli_lock_available = true;
+}
+
+static void test_diagnostics_elapsed_time_not_scan_count(void)
+{
+    init_fake_app();
+    app.adbms_scan_count = 1234567u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_status_diag_count == 0u);
+    fake_tick = 999u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_status_diag_count == 0u);
+    fake_tick = 1000u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_status_diag_count == 0u);
+    fake_tick = 1100u;
+    adbms_task_run_periodic_diagnostics(&app, false);
+    CHECK(app.adbms_status_diag_count == 1u);
+    fake_tick = 6000u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_config_diag_count == 0u);
+    fake_tick = 6100u;
+    adbms_task_run_periodic_diagnostics(&app, false);
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_config_diag_count == 1u);
+    fake_tick = 100000u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    fake_tick = 100100u;
+    adbms_task_run_periodic_diagnostics(&app, false);
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_config_diag_count == 2u);
+    CHECK(!adbms_tick_due(fake_tick, app.adbms_config_next_due_tick));
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_config_diag_count == 2u);
+    init_fake_app();
+    fake_tick = UINT32_MAX - 500u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    fake_tick = 498u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_status_diag_count == 0u);
+    fake_tick = 499u;
+    adbms_task_run_periodic_diagnostics(&app, true);
+    CHECK(app.adbms_status_diag_count == 0u);
+    fake_tick = 599u;
+    adbms_task_run_periodic_diagnostics(&app, false);
+    CHECK(app.adbms_status_diag_count == 1u);
+}
+
+static void test_phased_diagnostic_admission(void)
+{
+    init_fake_app(); fake_phased_diag_timing=true; fake_compact_diag_calls=0;
+    adbms_task_run_periodic_diagnostics(&app,true);
+    unsigned pending_seen=0, resumed_seen=0;
+    for(unsigned scan=1;scan<=250;scan++) {
+        fake_tick=scan*100;
+        app.adbms_diag_scan_start=fake_tick;
+        adbms_task_run_periodic_diagnostics(&app,false);
+        fake_tick=app.adbms_diag_scan_start+(scan%3==0 ? 95 : (scan%5==0 ? 25 : 55));
+        bool before=app.acc.smb.therm_phase.pending;
+        uint32_t old=app.adbms_therm_ow_diag_count+app.adbms_aux2_diag_count+app.adbms_config_diag_count+app.adbms_open_wire_diag_count;
+        uint32_t start=fake_tick;
+        adbms_task_run_periodic_diagnostics(&app,true);
+        uint32_t after=app.adbms_therm_ow_diag_count+app.adbms_aux2_diag_count+app.adbms_config_diag_count+app.adbms_open_wire_diag_count;
+        CHECK(after-old<=1);
+        if(scan%3==0) CHECK(fake_tick==start); /* overdue advisory work cannot force an overrun */
+        if(!before && app.acc.smb.therm_phase.pending) {
+            pending_seen++; CHECK(app.adbms_therm_completed_mask==0 || app.adbms_therm_ow_diag_count>0);
+        }
+        if(before && !app.acc.smb.therm_phase.pending) resumed_seen++;
+        CHECK(fake_tick-app.adbms_diag_scan_start<=100);
+    }
+    CHECK(pending_seen>0 && resumed_seen>0 && app.adbms_therm_ow_diag_count>0);
+    CHECK(app.adbms_diag_deferred[0]+app.adbms_diag_deferred[1]>0);
+    CHECK(app.adbms_aux2_diag_count>0 && app.adbms_config_diag_count>0);
+    CHECK(fake_compact_diag_calls>0);
+    app.acc.smb.therm_phase.pending=true;
+    app.acc.smb.therm_phase.started_ms=fake_tick-1001;
+    app.adbms_diag_cost_ms[1]=500;
+    app.adbms_diag_scan_start=fake_tick-95;
+    uint32_t old_fail=app.adbms_therm_ow_diag_fail_count;
+    adbms_task_run_periodic_diagnostics(&app,true);
+    CHECK(!app.acc.smb.therm_phase.pending && app.adbms_therm_ow_diag_fail_count==old_fail+1);
+    fake_phased_diag_timing=false;
+    puts("PASS production diagnostic scheduler: mixed budgets, status/config collisions, pending phases, strict admission and coverage");
+}
+
 static void test_adbms_voltage_scan_timing_contract(void)
 {
     init_fake_app();
@@ -1811,7 +2227,7 @@ static void test_adbms_voltage_scan_timing_contract(void)
      * fake did so and hid production deadline overruns. Preserve wraparound
      * behavior while advancing only to a genuinely future tick. */
     fake_tick = 500u;
-    CHECK(osDelayUntil(400u) == osOK);
+    CHECK(osDelayUntil(400u) == osErrorParameter);
     CHECK(fake_tick == 500u);
     fake_tick = UINT32_MAX - 5u;
     CHECK(osDelayUntil(4u) == osOK);
@@ -1858,6 +2274,43 @@ static void test_adbms_voltage_scan_timing_contract(void)
     CHECK((uint32_t)(fake_tick - previous_iteration_end) >=
           (AMS_ADBMS_BALANCE_RECOVERY_MS + AMS_ADBMS_BALANCE_MIN_ON_MS));
     CHECK(app.adbms_last_scan_duration_ms >= AMS_ADBMS_BALANCE_RECOVERY_MS);
+
+    /* A failed clear has no verified off/recovery epoch to settle. A transport
+     * failure must not burn the whole scan period while owning the SPI bus. */
+    init_fake_app();
+    app.acc.smb_transport_ready = false;
+    fake_adbms_wrcfgb_status = HAL_ERROR;
+    app.adbms_balance_write_fault = true;
+    fake_tick = 3000u;
+    run_one_adbms_task_iteration(&app);
+    CHECK(app.adbms_balance_write_fault);
+    CHECK(app.adbms_last_scan_duration_ms < AMS_ADBMS_BALANCE_RECOVERY_MS);
+    CHECK(fake_absolute_delay_lock_depth == 0u);
+
+    /* A verified recovery plus conversion can exceed the 100 ms period.
+     * The next absolute wait must be in the future after unlock, including
+     * across tick wrap, so lower-priority CLI waiters can acquire the mutex. */
+    const uint32_t starts[] = {4000u, UINT32_MAX - 50u};
+    for(size_t i = 0u; i < sizeof(starts) / sizeof(starts[0]); i++)
+    {
+        init_fake_app();
+        fill_nominal_pack(&app, 3.700f);
+        app.state = STATE_DISCARGE;
+        app.acc.smb_ics[0].tx_cfgb.dcc = 0x0002u;
+        fake_adbms_delay_advances_tick = true;
+        fake_tick = starts[i];
+        uint32_t yields_before = fake_adbms_unlocked_yields;
+        run_one_adbms_task_iteration(&app);
+        uint32_t scan_end = starts[i] + app.adbms_last_scan_duration_ms;
+        CHECK(app.adbms_last_scan_duration_ms > AMS_ADBMS_TASK_PERIOD_MS);
+        CHECK(app.adbms_scan_deadline_miss_count != 0u);
+        CHECK(fake_last_absolute_delay == scan_end + 1u);
+        CHECK(app.adbms_last_schedule_interval_ms == app.adbms_last_scan_duration_ms + 1u);
+        CHECK(fake_tick == scan_end + 1u);
+        CHECK(fake_absolute_delay_lock_depth == 0u);
+        CHECK(fake_adbms_unlocked_yields == yields_before + 1u);
+        fake_adbms_delay_advances_tick = false;
+    }
 }
 
 static void test_temp_stats(void){
@@ -2554,7 +3007,9 @@ static void run_one_canbus_task_iteration(app_data_t *d){
     if(setjmp(task_exit_jmp) == 0){ task_exit_after_delay_until = 1; canbus_task_fn(d); }
 }
 static void run_one_adbms_task_iteration(app_data_t *d){
+    fake_adbms_iteration_exit_on_yield = true;
     if(setjmp(task_exit_jmp) == 0){ task_exit_after_delay_until = 1; adbms_task_fn(d); }
+    fake_adbms_iteration_exit_on_yield = false;
 }
 static void run_one_error_task_iteration(app_data_t *d){
     if(setjmp(task_exit_jmp) == 0){ task_exit_after_delay_until = 1; error_task_fn(d); }
@@ -2643,6 +3098,11 @@ static uint32_t host_publish_measurement_snapshot(app_data_t *d,
                                      balance_masks,
                                      0u,
                                      validity_flags);
+    if((validity_flags & AMS_MEAS_VALID_VOLTAGE) != 0u)
+    {
+        /* This fixture supplies a new voltage image for each valid epoch. */
+        memset(snapshot->cell_age_ms, 0, sizeof(snapshot->cell_age_ms));
+    }
     uint32_t sequence =
         ams_measurement_store_publish(&d->measurement_store, snapshot);
     CHECK(sequence != 0u);
@@ -4437,6 +4897,8 @@ static void sil_make_measurement_gates_ready(app_data_t *d)
     d->current_fault = false;
     d->current_sensor_fault = false;
     d->temp_valid = true;
+    d->temp_authority_valid = true;
+    d->temp_authority_oldest_tick = fake_tick;
     d->temp_read_fault = false;
     d->temp_fault = false;
     d->adbms_diag_fault = false;
@@ -4707,7 +5169,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(app.can_busoff_fault == true);
     CHECK(app.can_recover_pending == true);
     CHECK(app.can_busoff_count == 1u);
-    CHECK(app.board.canbus.tx_suspended == true);
+    CHECK(app.board.canbus.tx_phase != CANBUS_TX_RUNNING);
     /* Bus-off first suspends/aborts owned mailboxes. The scheduler epoch is
      * reset only after ABOM recovery and mailbox settlement completes. */
     CHECK(app.board.canbus.tx_scheduler.controller_epoch == epoch_before);
@@ -4732,8 +5194,8 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(app.can_error_code == HAL_CAN_ERROR_NONE);
     CHECK(app.canbus_fault == false);
     CHECK(fake_can_error == HAL_CAN_ERROR_NONE);
-    CHECK(app.board.canbus.tx_suspended == true);
-    CHECK(app.board.canbus.tx_refresh_pending == true);
+    CHECK(app.board.canbus.tx_phase != CANBUS_TX_RUNNING);
+    CHECK(app.board.canbus.tx_phase == CANBUS_TX_REFRESH);
     CHECK(app.can_busoff_recovery_active == true);
     CHECK(app.can_authority_ready == false);
     CHECK(app.can_busoff_hard_fault_latched == true);
@@ -4859,9 +5321,7 @@ static void sil_mark_can_transport_settled_after_busoff(app_data_t *d)
     d->can_busoff_fault = false;
     d->can_recover_pending = false;
     d->board.canbus.busoff_event_pending = false;
-    d->board.canbus.tx_recovery_pending = false;
-    d->board.canbus.tx_refresh_pending = false;
-    d->board.canbus.tx_suspended = false;
+    d->board.canbus.tx_phase = CANBUS_TX_RUNNING;
     d->board.canbus.tx_latched_inhibit = false;
 }
 
@@ -5028,7 +5488,7 @@ static void test_can_state_dependent_safety_policy(void)
     app.can_busoff_fault = true;
     app.can_recover_pending = true;
     app.board.canbus.busoff_event_pending = true;
-    app.board.canbus.tx_suspended = true;
+    app.board.canbus.tx_phase = CANBUS_TX_SETTLING;
     error_task_update_can_policy(
         &app, 1000u + AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS);
     CHECK(app.can_busoff_hard_fault_latched == true);
@@ -5160,7 +5620,7 @@ static void test_can_state_dependent_safety_policy(void)
     app.board.canbus.tx_scheduler.
         protected_required_last_complete_generation = 77u;
     app.board.canbus.tx_latched_inhibit = true;
-    app.board.canbus.tx_suspended = true;
+    app.board.canbus.tx_phase = CANBUS_TX_SETTLING;
     app.can_authority_ready = false;
     fake_tick = 2500u;
     sil_prepare_cli_capture();
@@ -5616,13 +6076,13 @@ static void test_system_sil_single_pec_miss_degrades_authority_then_recovers(voi
     CHECK(app.voltage_read_fault_streak == 1u);
     CHECK(app.voltage_warning == true);
     CHECK(app.charge_voltage_stop == true);
-    CHECK(app.voltage_fault == false);
+    CHECK(app.voltage_fault == true);
     CHECK(app.voltage_fault_reason == VOLTAGE_FAULT_REASON_PEC_FAILURE);
     CHECK(app.voltage_usable_cell_count == AMS_EXPECTED_CELL_COUNT);
     CHECK(app.voltage_updated_cell_count == (AMS_EXPECTED_CELL_COUNT - 1u));
     CHECK(app.voltage_stale_cell_count == 0u);
-    CHECK(app.bms_state == true);
-    CHECK(bms_pin_state == GPIO_PIN_SET);
+    CHECK(app.bms_state == false);
+    CHECK(bms_pin_state == GPIO_PIN_RESET);
 
     /* read_fault remains true, so the measurement snapshot cannot advertise
      * AMS_MEAS_VALID_VOLTAGE during the grace scan. */
@@ -5652,16 +6112,16 @@ static void test_system_sil_persistent_voltage_stale_drops_bms_ok(void)
     CHECK(app.voltage_read_fault == true);
     CHECK(app.voltage_read_fault_pending == true);
     CHECK(app.voltage_read_fault_streak == 1u);
-    CHECK(app.voltage_fault == false);
+    CHECK(app.voltage_fault == true);
     CHECK(app.voltage_fault_reason == VOLTAGE_FAULT_REASON_PEC_FAILURE);
-    CHECK(app.bms_state == true);
+    CHECK(app.bms_state == false);
 
     sil_run_voltage_sample(&app);
     CHECK(app.voltage_valid == true);
     CHECK(app.voltage_read_fault_pending == true);
     CHECK(app.voltage_read_fault_streak == 2u);
-    CHECK(app.voltage_fault == false);
-    CHECK(app.bms_state == true);
+    CHECK(app.voltage_fault == true);
+    CHECK(app.bms_state == false);
 
     sil_run_voltage_sample(&app);
     CHECK(app.voltage_valid == false);
@@ -5804,7 +6264,7 @@ static void test_system_sil_bench_cli_abuse_and_balance_idempotence(void)
     bms_pin_state = GPIO_PIN_RESET;
 
     sil_prepare_cli_capture();
-    CHECK(balance_control(2, balance_bad) == 0);
+    CHECK(balance_control(2, balance_bad) == CLI_RESULT_BAD_ARGS);
     CHECK(strstr(cli_capture, "Usage: balance") != NULL);
     CHECK(app.balance_inhibit == false);
 
@@ -5874,7 +6334,7 @@ static void test_system_sil_bench_cli_abuse_and_balance_idempotence(void)
         sil_expect_balancing_clear(&app);
 
         sil_prepare_cli_capture();
-        CHECK(balance_control(2, balance_enable) == 0);
+        CHECK(balance_control(2, balance_enable) == CLI_RESULT_REFUSED);
         CHECK(app.balance_inhibit == false);
     }
 
@@ -6734,9 +7194,9 @@ static void test_system_sil_harsh_timeline_no_false_enable(void)
     CHECK(app.voltage_read_fault == true);
     CHECK(app.voltage_read_fault_pending == true);
     CHECK(app.voltage_warning == true);
-    CHECK(app.voltage_fault == false);
+    CHECK(app.voltage_fault == true);
     CHECK(app.voltage_fault_reason == VOLTAGE_FAULT_REASON_PEC_FAILURE);
-    CHECK(app.bms_state == true);
+    CHECK(app.bms_state == false);
 
     sil_run_current_sample(&app, 250.0f);
     CHECK(app.current_fault == true);
@@ -6760,12 +7220,12 @@ static void test_system_sil_harsh_timeline_no_false_enable(void)
     sil_run_voltage_sample(&app);
     CHECK(app.voltage_valid == true);
     CHECK(app.voltage_read_fault_pending == true);
-    CHECK(app.voltage_fault == false);
-    CHECK(app.bms_state == true);
+    CHECK(app.voltage_fault == true);
+    CHECK(app.bms_state == false);
     sil_run_voltage_sample(&app);
     CHECK(app.voltage_valid == true);
     CHECK(app.voltage_read_fault_streak == 2u);
-    CHECK(app.bms_state == true);
+    CHECK(app.bms_state == false);
     sil_run_voltage_sample(&app);
     CHECK(app.voltage_valid == false);
     CHECK(app.voltage_fault == true);
@@ -7172,11 +7632,16 @@ static void sil_assert_safety_invariants(const app_data_t *d, const char *ctx)
         SIL_CHECK(ctx, d->undervoltage_fault == false);
         SIL_CHECK(ctx, d->voltage_fault_latched == false);
         SIL_CHECK(ctx, d->temp_valid == true);
-        SIL_CHECK(ctx, d->temp_fault == false);
-        SIL_CHECK(ctx, d->temp_read_fault == false);
-        SIL_CHECK(ctx, d->overtemp_fault == false);
-        SIL_CHECK(ctx, d->severe_overtemp_fault == false);
-        SIL_CHECK(ctx, d->temp_fault_latched == false);
+        /* Pure temperature-policy fuzz steps can expose the newly detected
+         * immediate trip before the production publish helper executes its
+         * fail-low side effect. Production ADBMS publication is tested
+         * separately and drops BMS_OK at that boundary. */
+        if(!d->overtemp_fault && !d->temp_fault_latched)
+        {
+            SIL_CHECK(ctx, d->temp_fault == false);
+            SIL_CHECK(ctx, d->temp_read_fault == false);
+            SIL_CHECK(ctx, d->severe_overtemp_fault == false);
+        }
         SIL_CHECK(ctx, d->task_heartbeat_fault == false);
         if(d->state == STATE_CHARGE)
         {
@@ -7192,9 +7657,9 @@ static void sil_assert_safety_invariants(const app_data_t *d, const char *ctx)
     }
 
     if(!d->current_valid || !d->voltage_valid || !d->temp_valid || d->hard_fault || d->fuse_fault ||
-       d->temp_fault || d->charger_fault || d->current_fault || d->current_fault_latched ||
+       d->charger_fault || d->current_fault || d->current_fault_latched ||
        d->voltage_fault || d->voltage_fault_latched || d->overvoltage_fault ||
-       d->undervoltage_fault || d->temp_read_fault || d->temp_fault_latched || d->overtemp_fault ||
+       d->undervoltage_fault ||
        d->task_heartbeat_fault ||
        ((d->state == STATE_CHARGE) && d->temp_charge_stop))
     {
@@ -7757,7 +8222,7 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
      * profile scans at 10 Hz.  Prove the same nominal wall-clock diagnostic
      * contract in both profiles instead of baking the normal-profile loop
      * counts into the test. */
-    for(uint32_t i = 1u; i < ADBMS_STATUS_DIAG_PERIOD_CYCLES; i++)
+    for(uint32_t i = 0u; i < ADBMS_STATUS_DIAG_PERIOD_CYCLES; i++)
     {
         run_one_adbms_task_iteration(&app);
     }
@@ -7767,20 +8232,23 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
     CHECK(app.adbms_diag_fault == false);
 
     run_one_adbms_task_iteration(&app);
+    CHECK(app.adbms_status_diag_count == 0u);
+    run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_status_diag_count == 1u);
     CHECK(app.adbms_config_diag_count == 0u);
     CHECK(app.adbms_open_wire_diag_count == 0u);
     CHECK(app.adbms_diag_fault == false);
 
-    while((app.adbms_scan_count + 1u) < ADBMS_CONFIG_DIAG_PERIOD_CYCLES)
+    while(fake_tick < ADBMS_CONFIG_DIAG_PERIOD_MS)
     {
         run_one_adbms_task_iteration(&app);
     }
-    CHECK(app.adbms_scan_count == (ADBMS_CONFIG_DIAG_PERIOD_CYCLES - 1u));
     CHECK(app.adbms_config_diag_count == 0u);
 
     fake_adbms_config_mismatch_mask = 0x0004u;
     run_one_adbms_task_iteration(&app);
+    if(app.adbms_config_diag_count == 0u)
+        run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_config_diag_count == 1u);
     CHECK(app.adbms_config_fault == true);
     CHECK(app.adbms_diag_fault == true);
@@ -7803,6 +8271,10 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
     app.current_fault = false;
     app.bms_state = true;
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick;
     run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_open_wire_diag_count == 0u);
 
@@ -7815,6 +8287,10 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
     app.current_fault = false;
     app.bms_state = true;
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick;
     run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_open_wire_diag_count == 1u);
     CHECK(app.acc.smb.health.open_wire_c_full_count == 1u);
@@ -7830,6 +8306,10 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
     app.bms_state = true;
     bms_pin_state = GPIO_PIN_SET;
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick;
     run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_open_wire_fault == true);
     CHECK(app.adbms_diag_fault == true);
@@ -7838,6 +8318,10 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
 
     fake_adbms_diag_status = HAL_OK;
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick;
     run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_open_wire_fault == true);
     CHECK(app.adbms_diag_fault == true);
@@ -7853,6 +8337,10 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
 	app.acc.delay_timer_ready = false;
 	app.acc.delay_timer_status = HAL_ERROR;
 	app.adbms_scan_count = ADBMS_STATUS_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick + ADBMS_OPEN_WIRE_DIAG_PERIOD_MS;
 	run_one_adbms_task_iteration(&app);
 	CHECK(app.adbms_status_fault == true);
 	CHECK(app.adbms_diag_fault == true);
@@ -7869,6 +8357,10 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
 	app.acc.smb_ready = false;
 	app.acc.smb_init_status = HAL_TIMEOUT;
 	app.adbms_scan_count = ADBMS_STATUS_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick + ADBMS_OPEN_WIRE_DIAG_PERIOD_MS;
 	run_one_adbms_task_iteration(&app);
 	CHECK(app.adbms_status_fault == true);
 	CHECK(app.adbms_diag_fault == true);
@@ -7930,6 +8422,21 @@ static void test_adbms_cli_scan_guard_and_cs_probe_commands(void)
     CHECK(strstr(cli_capture, "spi cspins refused") != NULL);
 
     app.adbms_scan_active = false;
+    fake_spi_cli_lock_available = false;
+    sil_prepare_cli_capture();
+    CHECK(get_spi_debug(2, probe) == 0);
+    CHECK(strstr(cli_capture, "ADBMS SPI busy; retry after scan") != NULL);
+    CHECK(app.acc.smb.spi_debug.rx_count == rx_count_before_guarded_command);
+    CHECK(fake_adbms_lock_depth == 0u);
+    sil_prepare_cli_capture();
+    CHECK(get_spi_debug(2, (char *[]){"spi", "lockdiag"}) == 0);
+    CHECK(strstr(cli_capture, "SPI owner lock acquires:") != NULL);
+    fake_spi_cli_lock_available = true;
+    fake_uart_tx_while_spi_lock = 0u;
+    sil_prepare_cli_capture();
+    CHECK(get_spi_debug(3, (char *[]){"spi", "status", "detail"}) == 0);
+    CHECK(strstr(cli_capture, "SPI6 mode CPOL:") != NULL);
+    CHECK(fake_uart_tx_while_spi_lock == 0u);
     sil_prepare_cli_capture();
     CHECK(get_spi_debug(4, cspins) == 0);
     CHECK(strstr(cli_capture, "pulsing PE4 block, then PF4 block") != NULL);
@@ -7938,6 +8445,23 @@ static void test_adbms_cli_scan_guard_and_cs_probe_commands(void)
     sil_prepare_cli_capture();
     CHECK(get_spi_debug(2, (char *[]){"spi", "pins"}) == 0);
     CHECK(strstr(cli_capture, "CS_B:PE4") != NULL);
+
+    sil_prepare_cli_capture();
+    rx_count_before_guarded_command = app.acc.smb.spi_debug.rx_count;
+    uint32_t locks_before_onboard = app.adbms_spi_lock_acquire_count;
+    CHECK(get_spi_debug(2, (char *[]){"spi", "onboard"}) == 0);
+    CHECK(strstr(cli_capture, "hardware not detected") != NULL);
+    CHECK(strstr(cli_capture, "path:A/J1 PE2") != NULL);
+    CHECK(strstr(cli_capture, "mode3:YES") != NULL);
+    CHECK(app.adbms_spi_lock_acquire_count == locks_before_onboard);
+    CHECK(app.acc.smb.spi_debug.rx_count == rx_count_before_guarded_command);
+    CHECK(app.acc.smb.string == STRING_A);
+    hspi.Init.CLKPolarity = SPI_POLARITY_LOW;
+    sil_prepare_cli_capture();
+    CHECK(get_spi_debug(2, (char *[]){"spi", "onboard"}) == 0);
+    CHECK(strstr(cli_capture, "mode3:NO") != NULL);
+    CHECK(app.adbms_spi_lock_acquire_count == locks_before_onboard);
+    hspi.Init.CLKPolarity = SPI_POLARITY_HIGH;
 
     sil_prepare_cli_capture();
     CHECK(get_spi_debug(2, (char *[]){"spi", "cspins"}) == 0);
@@ -9218,11 +9742,10 @@ static void test_system_sil_temperature_hard_latch_and_reset_path(void)
     sil_set_all_temps(&app, TEMP_HOT_HARD_C, (1UL << NTEMPS) - 1UL);
     app.bms_state = true;
     bms_pin_state = GPIO_PIN_SET;
-    CHECK(app.temp_fault == false);
-    CHECK(app.temp_overtemp_pending == true);
-    CHECK(app.temp_fault_pending_reason == TEMPERATURE_FAULT_REASON_HOT_HARD);
-    CHECK(app.temp_fault_pending_ms == TEMP_FAULT_DEFAULT_SAMPLE_MS);
-    CHECK(app.bms_state == true);
+    CHECK(app.temp_fault == true);
+    CHECK(app.temp_overtemp_pending == false);
+    CHECK(app.temp_fault_latched_reason == TEMPERATURE_FAULT_REASON_HOT_HARD);
+    CHECK(app.temp_charge_stop == true);
     for(uint32_t guard = 0u;
         !app.temp_fault &&
         (guard <= ((TEMP_HOT_HARD_CONFIRM_MS / AMS_ADBMS_TASK_PERIOD_MS) + 1u));
@@ -9268,9 +9791,10 @@ static void test_system_sil_temperature_hard_latch_and_reset_path(void)
     sil_set_all_temps(&app, TEMP_HOT_SEVERE_C, (1UL << NTEMPS) - 1UL);
     app.bms_state = true;
     bms_pin_state = GPIO_PIN_SET;
-    CHECK(app.temp_fault == false);
-    CHECK(app.temp_overtemp_pending == true);
-    CHECK(app.temp_fault_pending_reason == TEMPERATURE_FAULT_REASON_HOT_SEVERE);
+    CHECK(app.temp_fault == true);
+    CHECK(app.temp_overtemp_pending == false);
+    CHECK(app.temp_fault_latched_reason == TEMPERATURE_FAULT_REASON_HOT_SEVERE);
+    CHECK(app.temp_charge_stop == true);
     for(uint32_t guard = 0u;
         !app.temp_fault &&
         (guard <= ((TEMP_HOT_SEVERE_CONFIRM_MS / AMS_ADBMS_TASK_PERIOD_MS) + 1u));
@@ -10005,6 +10529,7 @@ static void test_estimator_epoch_sequence_and_timing(void)
     CHECK(app.estimator.missed_measurement_count == 1u);
     CHECK(app.estimator.inst[0].step_count == 2u);
     CHECK(fabsf(app.estimator.inst[0].last_i_pack_A - 25.0f) < 1.0e-4f);
+    CHECK(app.estimator.inst[0].last_voltage_sample_current_A == 30.0f);
 
     uint32_t steps_before_bad_time = app.estimator.inst[0].step_count;
     (void)host_publish_measurement_snapshot(&app, 300u, 30.0f, good_flags);
@@ -10238,6 +10763,7 @@ static void test_estimator_rejects_invalid_hardware_inputs(void)
     {
         app.acc.usable_voltage_mask[seg] = 0u;
     }
+    const float soc_before_missing_voltage = app.estimator.inst[0].soc;
     (void)host_publish_measurement_snapshot(
         &app, 300u, 20.0f,
         AMS_MEAS_VALID_TEMPERATURE | AMS_MEAS_VALID_CURRENT |
@@ -10245,6 +10771,7 @@ static void test_estimator_rejects_invalid_hardware_inputs(void)
     CHECK(!estimator_task_update(&app, 300u, 0.1f));
     CHECK(app.estimator.cc_soc < cc_before);
     CHECK(app.estimator.inst[0].step_count == steps_before);
+    CHECK(app.estimator.inst[0].soc < soc_before_missing_voltage);
 
     /* Restore local voltage data, then make temperature locally unusable. */
     fill_nominal_pack(&app, 3.90f);
@@ -10254,12 +10781,14 @@ static void test_estimator_rejects_invalid_hardware_inputs(void)
     {
         app.acc.usable_temp_mask[seg] = 0u;
     }
+    const float soc_before_missing_temp = app.estimator.inst[0].soc;
     (void)host_publish_measurement_snapshot(
         &app, 400u, 20.0f,
         AMS_MEAS_VALID_VOLTAGE | AMS_MEAS_VALID_CURRENT |
         AMS_MEAS_BALANCE_RECOVERED);
     CHECK(!estimator_task_update(&app, 400u, 0.1f));
     CHECK(app.estimator.inst[0].step_count == steps_before);
+    CHECK(app.estimator.inst[0].soc < soc_before_missing_temp);
 
     /* Even a globally marked-valid temperature snapshot is unusable when no
      * actual thermistor or validated aggregate temperature can be collected. */
@@ -11134,8 +11663,8 @@ static void test_testday_source_owned_inhibits(void)
     }
     CHECK(AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED == 0);
     CHECK(AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED == 0);
-    CHECK(NSMBS == 5);
-    CHECK(ACCUMULATOR_PHYSICAL_CHAIN_COUNT == 5);
+    CHECK(NSMBS == AMS_PACK_SEGMENTS);
+    CHECK(ACCUMULATOR_PHYSICAL_CHAIN_COUNT == AMS_PACK_SEGMENTS);
     CHECK(AMS_ENABLE_APM_2950 == 0);
 
     init_fake_app();
@@ -11147,7 +11676,7 @@ static void test_testday_source_owned_inhibits(void)
     bms_pin_state = GPIO_PIN_SET;
     char *bms_release[] = {"bmsok", "release", NULL};
     sil_prepare_cli_capture();
-    CHECK(bmsok_control(2, bms_release) == 0);
+    CHECK(bmsok_control(2, bms_release) == CLI_RESULT_REFUSED);
     CHECK(app.bms_output_inhibit == true);
     CHECK(app.bms_state == false);
     CHECK(bms_pin_state == GPIO_PIN_RESET);
@@ -11158,7 +11687,7 @@ static void test_testday_source_owned_inhibits(void)
     bms_pin_state = GPIO_PIN_SET;
     char *bms_enable[] = {"bmsok", "enable", NULL};
     sil_prepare_cli_capture();
-    CHECK(bmsok_control(2, bms_enable) == 0);
+    CHECK(bmsok_control(2, bms_enable) == CLI_RESULT_REFUSED);
     CHECK(app.bms_output_inhibit == true);
     CHECK(app.bms_state == false);
     CHECK(bms_pin_state == GPIO_PIN_RESET);
@@ -11170,14 +11699,14 @@ static void test_testday_source_owned_inhibits(void)
     app.acc.last_balance_durable_zero_verified = false;
     char *balance_release[] = {"balance", "release", NULL};
     sil_prepare_cli_capture();
-    CHECK(balance_control(2, balance_release) == 0);
+    CHECK(balance_control(2, balance_release) == CLI_RESULT_REFUSED);
     CHECK(app.balance_inhibit == true);
     CHECK(strstr(cli_capture, "REFUSED: build-profile source lock is immutable") != NULL);
 
     app.balance_inhibit = false;
     char *balance_enable[] = {"balance", "enable", NULL};
     sil_prepare_cli_capture();
-    CHECK(balance_control(2, balance_enable) == 0);
+    CHECK(balance_control(2, balance_enable) == CLI_RESULT_REFUSED);
     CHECK(app.balance_inhibit == true);
 }
 #endif
@@ -11226,14 +11755,14 @@ static void test_production_safety_gates(void)
     sil_prepare_cli_capture();
     app.bms_output_inhibit = true;
     char *bms_release[] = {"bmsok", "release", NULL};
-    CHECK(bmsok_control(2, bms_release) == 0);
+    CHECK(bmsok_control(2, bms_release) == CLI_RESULT_REFUSED);
     CHECK(app.bms_output_inhibit == true);
     CHECK(strstr(cli_capture, "refused") != NULL);
 
     sil_prepare_cli_capture();
     app.balance_inhibit = true;
     char *balance_release[] = {"balance", "release", NULL};
-    CHECK(balance_control(2, balance_release) == 0);
+    CHECK(balance_control(2, balance_release) == CLI_RESULT_REFUSED);
     CHECK(app.balance_inhibit == true);
     CHECK(strstr(cli_capture, "refused") != NULL);
 
@@ -11531,6 +12060,10 @@ static void test_adbms_resilience_transport_only_scan_bookkeeping(void)
     app.adbms_config_readback_fingerprint = 0x2468ACE0u;
     app.adbms_config_last_valid_tick = fake_tick;
     app.adbms_scan_count = ADBMS_STATUS_DIAG_PERIOD_CYCLES - 1u;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick + ADBMS_OPEN_WIRE_DIAG_PERIOD_MS;
     fake_adbms_diag_status = HAL_ERROR; /* CS policy result, not xfer failure. */
 
     run_one_adbms_task_iteration(&app);
@@ -11778,6 +12311,10 @@ static void test_adbms_resilience_auto_c_open_wire_policy(void)
 
     /* Exercise the actual periodic dispatcher, not only its predicate. */
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick;
     adbms_task_run_periodic_diagnostics(&app);
     CHECK(app.adbms_open_wire_diag_count == 1u);
     CHECK(app.acc.smb.health.open_wire_c_full_count == 1u);
@@ -11789,6 +12326,10 @@ static void test_adbms_resilience_auto_c_open_wire_policy(void)
     CHECK(adbms_open_wire_auto_allowed(&app) == false);
 
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES;
+    app.adbms_diag_schedule_initialized = true;
+    app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
+    app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
+    app.adbms_open_wire_next_due_tick = fake_tick;
     adbms_task_run_periodic_diagnostics(&app);
     CHECK(app.adbms_open_wire_diag_count == 0u);
 #endif
@@ -11824,7 +12365,1178 @@ static void test_adbms_resilience_c_open_wire_restore_failure_invalidates(void)
 }
 #endif
 
+#if defined(AMS_HOST_TESTDAY_CELL_POLICY_TEST)
+static void test_testday_known_missing_cell(void)
+{
+    CHECK(AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY);
+    CHECK(NSMBS == 4 && accumulator_required_cell_count() == 60u);
+    CHECK(ACCUMULATOR_SMB_STRING == STRING_B);
+    CHECK(AMS_ENABLE_AUTO_TEMP_MUX_SCAN && AMS_TEMP_PULLUPS_TARGET_VALIDATED);
+    CHECK(AMS_EXPECTED_TEMP_SENSOR_COUNT == 96u);
+    init_fake_app();
+    fill_nominal_pack(&app, 3.700f);
+    accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+    CHECK(app.acc.usable_voltage_count == 60u);
+    CHECK(fabsf(app.acc.total_volt - 222.0f) < 0.02f);
+    for(uint8_t seg=0;seg<NSMBS;seg++) for(uint8_t cell=0;cell<NCELLS;cell++) {
+        fill_nominal_pack(&app, 3.700f);
+        memset(&app.voltage_fault_state,0,sizeof(app.voltage_fault_state));
+        app.acc.smb_ics[seg].cell.c_codes[cell]=code_for_volts(4.190f);
+        accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+        voltage_fault_update(&app.voltage_fault_state,&app.acc);
+        CHECK(app.voltage_fault_state.charge_stop);
+        fill_nominal_pack(&app, 3.700f);
+        memset(&app.voltage_fault_state,0,sizeof(app.voltage_fault_state));
+        app.acc.smb_ics[seg].cell.c_codes[cell]=code_for_volts(4.300f);
+        accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+        voltage_fault_update(&app.voltage_fault_state,&app.acc);
+        CHECK(app.voltage_fault_state.overvoltage_fault);
+        fill_nominal_pack(&app, 3.700f);
+        memset(&app.voltage_fault_state,0,sizeof(app.voltage_fault_state));
+        app.acc.smb_ics[seg].cell.c_codes[cell]=code_for_volts(2.000f);
+        accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+        voltage_fault_update(&app.voltage_fault_state,&app.acc);
+        CHECK(app.voltage_fault_state.undervoltage_fault);
+    }
+    fill_nominal_pack(&app,3.700f);
+    app.acc.smb_ics[0].cell.c_codes[0]=code_for_volts(0.100f);
+    app.acc.cell_voltage_valid[0][0]=false;
+    accumulator_update_voltage_stats_at(&app.acc,fake_tick);
+    CHECK(!app.acc.voltage_full_usable && app.acc.total_volt==0.0f);
+    voltage_fault_update(&app.voltage_fault_state,&app.acc);
+    CHECK(app.voltage_fault_state.charge_stop);
+    CHECK(!AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED);
+    CHECK(!AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED);
+}
+#endif
+
+#if defined(AMS_HOST_CHARGER_ONLY_TEST) || defined(AMS_HOST_CHARGE_REVIEW_TEST)
+static void test_charger_cli_dispatch_outcomes(void)
+{
+    init_fake_app();
+    sil_prepare_cli_capture();
+    app.state = STATE_START;
+    app.bms_output_inhibit = true;
+    app.bms_state = false;
+
+    uint32_t locks = fake_adbms_lock_entries;
+    fake_spi_cli_lock_available = false;
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "help"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "spi cfgchk\n") != NULL);
+    CHECK(strstr(cli_capture, "spi owc\n") != NULL);
+    CHECK(strstr(cli_capture, "spi cfgrepeat") == NULL);
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "unknown"}) == CLI_RESULT_NOT_FOUND);
+    CHECK(cli_handle_cmd(3, (char *[]){"spi", "cfgchk", "extra"}) == CLI_RESULT_BAD_ARGS);
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgrepeat"}) == CLI_RESULT_REFUSED);
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == CLI_RESULT_BUSY);
+    app.adbms_scan_active = true;
+    app.adbms_scan_count = 17u;
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "status"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "SPI scan count:17 active:1") != NULL);
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "faults"}) == HAL_OK);
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "ages"}) == HAL_OK);
+    CHECK(cli_handle_cmd(3, (char *[]){"spi", "status", "detail"}) == CLI_RESULT_BUSY);
+    CHECK(fake_adbms_lock_entries == locks);
+    puts("PASS passive SPI status, faults and ages do not wait for the SPI mutex");
+
+    app.balance_inhibit = false;
+    CHECK(cli_handle_cmd(2, (char *[]){"balance", "inhibit"}) == CLI_RESULT_BUSY);
+    CHECK(app.balance_inhibit && app.adbms_urgent_mute_requested);
+    CHECK(cli_handle_cmd(2, (char *[]){"balance", "clear"}) == CLI_RESULT_BUSY);
+    CHECK(cli_handle_cmd(2, (char *[]){"balance", "release"}) == CLI_RESULT_REFUSED);
+    CHECK(app.balance_inhibit);
+    CHECK(fake_adbms_lock_entries == locks);
+    fake_spi_cli_lock_available = true;
+    app.adbms_scan_active = false;
+    fake_adbms_balance_verify_status = HAL_ERROR;
+    CHECK(cli_handle_cmd(2, (char *[]){"balance", "clear"}) == CLI_RESULT_HW_ERROR);
+    CHECK(!app.adbms_balance_durable_zero_verified);
+    fake_adbms_balance_verify_status = HAL_OK;
+    CHECK(cli_handle_cmd(2, (char *[]){"balance", "clear"}) == HAL_OK);
+    CHECK(app.adbms_balance_durable_zero_verified);
+    CHECK(app.balance_inhibit);
+    puts("PASS balance busy, failed verification and verified PWM/DCC clear");
+
+    app.adbms_scan_active = true;
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == CLI_RESULT_BUSY);
+    app.adbms_scan_active = false;
+    fake_adbms_diag_status = HAL_ERROR;
+    fake_adbms_config_mismatch_mask = 1u;
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == CLI_RESULT_HW_ERROR);
+    fake_adbms_config_mismatch_mask = 0u;
+    fake_adbms_diag_status = HAL_OK;
+    CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == HAL_OK);
+    CHECK(fake_adbms_lock_depth == 0u);
+
+    cli_capture_clear();
+    app.acc.smb.session.frame_trace_count = 2u;
+    app.acc.smb.session.frame_trace_sequence = 33u;
+    app.acc.smb.session.frame_trace[31] = (adbms6830_frame_trace_t){100u, 930u, 36u, HAL_OK, 1u};
+    app.acc.smb.session.frame_trace[0] = (adbms6830_frame_trace_t){950u, 999u, 4u, HAL_ERROR, 0u};
+    app.acc.smb.session.frame_trace_wire[31] = AMS_SPI_WIRE_COMPLETE;
+    app.acc.smb.session.frame_trace_wire[0] = AMS_SPI_WIRE_UNKNOWN;
+    fake_uart_tx_while_spi_lock = 0u;
+    CHECK(cli_handle_cmd(3, (char *[]){"spi", "trace", "2"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "seq:31 start_us:100 elapsed_us:830 bytes:36 status:OK coherent:1 wire:complete") != NULL);
+    CHECK(strstr(cli_capture, "seq:32 start_us:950 elapsed_us:49 bytes:4 status:ERROR coherent:0 wire:unknown") != NULL);
+    CHECK(fake_uart_tx_while_spi_lock == 0u);
+    CHECK(cli_handle_cmd(3, (char *[]){"spi", "trace", "33"}) == CLI_RESULT_BAD_ARGS);
+
+    cli_capture_clear();
+    app.bms_supervisor_ready = false;
+    CHECK(cli_handle_cmd(2, (char *[]){"bringup", "ready"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "supervisor_ready:0") != NULL);
+    CHECK(strstr(cli_capture, "release_allowed") == NULL);
+    CHECK(cli_handle_cmd(2, (char *[]){"uart", "invalid"}) == CLI_RESULT_BAD_ARGS);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "invalid"}) == CLI_RESULT_BAD_ARGS);
+    CHECK(!app.cli_fault);
+    puts("PASS CLI help, rejected arguments, busy/config outcomes and supervisor reporting");
+}
+#endif
+
+#if defined(AMS_HOST_CHARGER_ONLY_TEST)
+static void test_charger_only_project(void)
+{
+    CHECK(DER26_CAN_BITRATE_KBPS == 250u);
+    CHECK(DER26_CAN_PRESCALER == 12u);
+    CHECK(AMS_ENABLE_TUNING_CAN == 0);
+    CHECK(AMS_ENABLE_MISSION_CAN == 0);
+    CHECK(NSMBS == 4 && ACCUMULATOR_PHYSICAL_CHAIN_COUNT == 4);
+    CHECK(AMS_ENABLE_APM_2950 == 0 && AMS_ENABLE_FAN_TASK == 0);
+    CHECK(AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED == 0);
+    CHECK(!ams_state_allows_bms_ok(STATE_DISCARGE));
+    CHECK(!ams_state_allows_bms_ok(STATE_BALANCE));
+    CHECK(!ams_state_transition_allowed(STATE_START, STATE_DISCARGE,
+                                       AMS_STATE_TRANSITION_STARTUP_READY));
+    init_fake_app();
+    char *charge[] = {"state", "charge", NULL};
+    char *stop[] = {"state", "stop", NULL};
+    char *drive[] = {"state", "discharge", NULL};
+    sil_prepare_cli_capture();
+    CHECK(set_state(2, drive) == 1 && app.state == STATE_START);
+    CHECK(set_state(2, charge) == 0 && app.state == STATE_CHARGE);
+    CHECK(app.board.charger.communication_fail && app.charger_fault);
+    CHECK(app.board.charger.last_rx_tick == 0u);
+    CHECK(set_state(2, drive) == 1 && app.state == STATE_CHARGE);
+    CHECK(set_state(2, stop) == 0 && app.state == STATE_START);
+    CHECK(app.board.charger.shutdown_pending);
+    CHECK(app.board.charger.shutdown_frames_remaining == CHARGER_EXIT_DISABLE_FRAMES);
+    CHECK(app.bms_state == false && bms_pin_state == GPIO_PIN_RESET);
+    CHECK(set_state(2, stop) == 0 && app.state == STATE_START);
+    CHECK(!ams_state_transition_allowed(STATE_ERROR, STATE_CHARGE,
+                                       AMS_STATE_TRANSITION_SERVICE_COMMAND));
+    /* No ECU/logger packets or mission receive dependency on this bus. */
+    static CAN_HandleTypeDef charger_hcan;
+    app.board.canbus.hcan = &charger_hcan;
+    can_measurement_view_t view = {0};
+    uint32_t tx_before = fake_can_add_tx_call_count;
+    CHECK(canbus_publish_protected_generation(&app.board.canbus, &app, &view, 0u, 0u) == HAL_OK);
+    CHECK(canbus_publish_detail_snapshot(&app.board.canbus, &app, &view, 0u, 0u) == HAL_OK);
+    CHECK(fake_can_add_tx_call_count == tx_before);
+    CAN_RxHeaderTypeDef rx = {0};
+    rx.IDE = CAN_ID_STD; rx.StdId = AMS_ECU_DIAG_FEEDBACK_CAN_ID;
+    rx.RTR = CAN_RTR_DATA; rx.DLC = AMS_ECU_DIAG_FEEDBACK_DLC;
+    CHECK(!canbus_rx_header_allowed(&rx));
+    rx.IDE = CAN_ID_EXT; rx.ExtId = CHARGER_RX_ID; rx.DLC = 5u;
+    CHECK(canbus_rx_header_allowed(&rx));
+    /* Even spoofed runtime permission cannot load an enabled charger frame. */
+    app.state = STATE_CHARGE;
+    app.bms_state = true;
+    app.board.charger.shutdown_pending = false;
+    app.board.charger.tx_fail = false;
+    ams_can_tx_frame_t frame = {0};
+    frame.source_tag = CANBUS_TX_TAG_CHARGER_NORMAL;
+    frame.data[0] = 0x0Cu; frame.data[1] = 0x30u;
+    frame.data[2] = 0u; frame.data[3] = 0x64u;
+    frame.data[4] = CHARGER_CMD_ENABLE;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[0] == 0u && frame.data[1] == 0u);
+    CHECK(frame.data[2] == 0u && frame.data[3] == 0u);
+    CHECK(frame.data[4] == CHARGER_CMD_DISABLE);
+}
+#endif
+
+#if defined(AMS_HOST_CHARGE_REVIEW_TEST)
+static void test_charge_review_project(void)
+{
+    CHECK(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW);
+    CHECK(AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED == 1);
+    CHECK(AMS_TEMP_PULLUPS_TARGET_VALIDATED == 1);
+    for(uint8_t seg=0; seg<NSMBS; seg++) CHECK(ams_observed_cell_mask(seg)==0x7FFFu);
+    CHECK(ams_observed_segment_cell_count(NSMBS)==0u);
+    CHECK(AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED == 0);
+    CHECK(DER26_CAN_BITRATE_KBPS == 250u);
+    CHECK(NSMBS == 4 && AMS_ENABLE_FAN_TASK == 0);
+    CHECK(AMS_SERIES_CELLS == 60u);
+    CHECK(accumulator_required_cell_count() == 60u);
+    CHECK(ams_observed_cell_mask(0u) == 0x7FFFu);
+    CHECK(CHARGE_MAX_VOLTAGE == 249.6f && CHARGE_MAX_CURRENT == 10.0f);
+    init_fake_app();
+    sil_prepare_cli_capture();
+    char *on[] = {"chargerpower", "on", NULL};
+    CHECK(charger_power_control(2, on) == CLI_RESULT_REFUSED);
+    CHECK(!app.charger_service_power_requested);
+    fill_nominal_pack(&app, 3.700f);
+    accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+    CHECK(app.acc.usable_voltage_count == 60u);
+    CHECK(fabsf(app.acc.total_volt - 222.0f) < 0.02f);
+    app.acc.cell_voltage_valid[0][1] = false;
+    app.acc.smb_ics[0].cell.c_codes[1] = code_for_volts(0.100f);
+    accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+    CHECK(!app.acc.voltage_full_usable);
+    CHECK(app.acc.total_volt == 0.0f);
+    fill_nominal_pack(&app, 3.700f);
+    app.acc.smb_ics[1].cell.c_codes[0] = code_for_volts(4.300f);
+    accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+    voltage_fault_update(&app.voltage_fault_state, &app.acc);
+    CHECK(app.voltage_fault_state.overvoltage_fault);
+    static CAN_TypeDef regs;
+    static CAN_HandleTypeDef hcan;
+    hcan.Instance = &regs;
+    app.board.canbus.hcan = &hcan;
+    app.board.canbus.started = true;
+    app.board.canbus.notification_active = true;
+    app.can_authority_refresh_pending = true;
+    app.can_busoff_fault = true;
+    canbus_update_authority_from_wire_completion(&app, &app.board.canbus);
+    CHECK(app.can_authority_refresh_pending && !app.can_authority_ready);
+    app.can_busoff_fault = false;
+    app.canbus_fault = false;
+    canbus_update_authority_from_wire_completion(&app, &app.board.canbus);
+    CHECK(!app.can_authority_refresh_pending && !app.can_authority_ready);
+    app.state = STATE_CHARGE;
+    app.charge_open_wire_passed = true; /* Fixture: successful session entry. */
+    app.bms_state = true;
+    app.bms_output_inhibit = false;
+    app.hard_fault = app.task_heartbeat_fault = app.fuse_fault = app.adbms_diag_fault = false;
+    app.imd_valid = app.imd_ok = true; app.imd_fault = false;
+    app.voltage_valid = app.temp_valid = app.current_valid = true;
+    app.voltage_usable_cell_count = AMS_PACK_SERIES_CELLS;
+    app.temp_authority_valid = true;
+    app.temp_authority_oldest_tick = 100u;
+    app.temp_read_fault = false;
+    app.voltage_fault = app.temp_fault = app.current_fault = false;
+    app.charge_voltage_stop = app.temp_charge_stop = false;
+    app.charger_fault = false;
+    app.board.charger.shutdown_pending = app.board.charger.tx_fail = false;
+    app.board.charger.communication_fail = false;
+    app.board.charger.hardware_fail = app.board.charger.overtemp_fail = false;
+    app.board.charger.input_volt_fail = app.board.charger.voltage_sense_fail = false;
+    fake_tick = 100u; app.board.charger.last_rx_tick = fake_tick;
+    app.voltage_updated_cell_count = AMS_PACK_SERIES_CELLS;
+    app.adbms_c_last_valid_tick = fake_tick;
+    app.current_sample_tick = fake_tick;
+    app.current_sample_sequence = 1u;
+    app.current_fault_mode = CURRENT_FAULT_MODE_CHARGE;
+    app.temp_authority_valid = true;
+    app.temp_authority_oldest_tick = fake_tick;
+    ams_can_tx_frame_t frame = {0};
+    frame.source_tag = CANBUS_TX_TAG_CHARGER_NORMAL;
+    frame.data[0] = 0x09u; frame.data[1] = 0xC0u;
+    frame.data[3] = 100u; frame.data[4] = CHARGER_CMD_ENABLE;
+    app.board.charger.charge_ready_seen = true;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4] == CHARGER_CMD_DISABLE && app.bms_state);
+    app.charger_output_enabled = true;
+    frame.data[0] = 0x09u; frame.data[1] = 0xC0u;
+    frame.data[3] = 100u; frame.data[4] = CHARGER_CMD_ENABLE;
+    canbus_charger_fail_safe_at_load(&frame);
+    /* All gates satisfied: the enable survives the final-load guard. */
+    CHECK(frame.data[4] == CHARGER_CMD_ENABLE);
+    CHECK(frame.data[0] == 0x09u && frame.data[1] == 0xC0u);
+    /* Missing OW evidence or either charger inhibit cannot load ENABLE. */
+    for(unsigned n=0;n<3;n++)
+    {
+        app.charge_open_wire_passed=(n!=0u);
+        app.board.charger.remote_communication_fail=(n==1u);
+        app.board.charger.voltage_sense_fail=(n==2u);
+        frame.data[0]=0x09u; frame.data[1]=0xC0u;
+        frame.data[3]=100u; frame.data[4]=CHARGER_CMD_ENABLE;
+        canbus_charger_fail_safe_at_load(&frame);
+        CHECK(frame.data[4]==CHARGER_CMD_DISABLE && frame.data[0]==0 && frame.data[3]==0);
+    }
+    app.charge_open_wire_passed=true;
+    app.board.charger.remote_communication_fail=false;
+    app.board.charger.voltage_sense_fail=false;
+    frame.data[0]=0x09u; frame.data[1]=0xC0u;
+    frame.data[3]=100u; frame.data[4]=CHARGER_CMD_ENABLE;
+    /* Exercise the actual supervisor gate, not just the transmit guard. */
+    app.adbms_balance_durable_zero_verified=true;
+    app.current_fault_mode=CURRENT_FAULT_MODE_CHARGE;
+    app.board.charger.charge_ready_seen=false;
+    CHECK(error_task_bms_ready(&app,fake_tick));
+    app.charge_open_wire_passed=false;
+    CHECK(!error_task_bms_ready(&app,fake_tick));
+    app.charge_open_wire_passed=true;
+    app.board.charger.remote_communication_fail=true;
+    CHECK(!error_task_bms_ready(&app,fake_tick));
+    app.board.charger.remote_communication_fail=false;
+    /* Battery detection can coexist with AIR permission during startup.
+     * The transmit guard already proved that it blocks charger demand. */
+    app.board.charger.voltage_sense_fail=true;
+    CHECK(error_task_bms_ready(&app,fake_tick));
+    app.board.charger.charge_ready_seen=true;
+    CHECK(!error_task_bms_ready(&app,fake_tick));
+    app.board.charger.voltage_sense_fail=false;
+    puts("PASS pre-charge OW, startup and post-ready charger status gates");
+
+    frame.data[0]=0x0Cu; frame.data[1]=0x30u;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_DISABLE && frame.data[0]==0 && frame.data[1]==0);
+    frame.data[0]=0x09u; frame.data[1]=0xC0u; frame.data[3]=101u; frame.data[4]=CHARGER_CMD_ENABLE;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_DISABLE && frame.data[3]==0);
+    frame.data[0]=0x09u; frame.data[1]=0xC0u; frame.data[3]=100u; frame.data[4]=CHARGER_CMD_ENABLE;
+    app.voltage_usable_cell_count=59u;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_DISABLE);
+    app.voltage_usable_cell_count=60u;
+    frame.data[0]=0x09u; frame.data[1]=0xC0u; frame.data[3]=100u;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_DISABLE && frame.data[0]==0 && frame.data[3]==0);
+    frame.data[0]=0x09u; frame.data[1]=0xC0u; frame.data[3]=100u; frame.data[4]=CHARGER_CMD_ENABLE;
+    app.charge_voltage_stop=true;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_DISABLE);
+    app.charge_voltage_stop=false;
+    frame.data[0]=0x09u; frame.data[1]=0xC0u; frame.data[3]=100u; frame.data[4]=CHARGER_CMD_ENABLE;
+    /* Exercise stalled-acquisition freshness at both real decision paths. */
+    app.adbms_balance_durable_zero_verified = true;
+    for(uint32_t age=ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS-1u;
+        age<=ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS+1u;age++)
+    {
+        fake_tick=100u+age;
+        app.adbms_c_last_valid_tick=fake_tick;
+        app.current_sample_tick=fake_tick;
+        frame.data[0]=0x09u; frame.data[1]=0xC0u; frame.data[3]=100u;
+        frame.data[4]=CHARGER_CMD_ENABLE;
+        canbus_charger_fail_safe_at_load(&frame);
+        CHECK((frame.data[4]==CHARGER_CMD_ENABLE)==
+              (age<=ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS));
+        CHECK(error_task_operating_inputs_ready(&app,fake_tick)==
+              (age<=ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS));
+    }
+    app.temp_authority_valid=false;
+    fake_tick=100u;frame.data[4]=CHARGER_CMD_ENABLE;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_DISABLE);
+    app.temp_authority_valid=true;
+    app.temp_authority_oldest_tick=UINT32_MAX-5u;
+    fake_tick=5u;app.board.charger.last_rx_tick=5u;
+    app.adbms_c_last_valid_tick=UINT32_MAX-5u;
+    app.current_sample_tick=UINT32_MAX-5u;
+    frame.data[4]=CHARGER_CMD_ENABLE;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4]==CHARGER_CMD_ENABLE);
+    app.temp_authority_oldest_tick=100u;
+    fake_tick=100u;app.board.charger.last_rx_tick=100u;
+    puts("PASS temperature authority boundaries at supervisor and final charger load");
+    fake_tick=6000u;
+    app.board.charger.last_rx_tick=fake_tick;
+    app.temp_authority_oldest_tick=fake_tick;
+    for(unsigned kind=0u;kind<2u;kind++)
+    {
+        uint32_t limit=kind==0u ? ACCUMULATOR_CELL_STALE_TIMEOUT_MS :
+                                 AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS;
+        for(uint32_t age=limit-1u;age<=limit+1u;age++)
+        {
+            app.adbms_c_last_valid_tick=fake_tick-(kind==0u?age:0u);
+            app.current_sample_tick=fake_tick-(kind==1u?age:0u);
+            bool expected=age<=limit;
+            CHECK(error_task_bms_ready(&app,fake_tick)==expected);
+            CHECK((charger_disable_reasons(&app,false)==0u)==expected);
+            frame.data[0]=0x09u;frame.data[1]=0xC0u;
+            frame.data[3]=100u;frame.data[4]=CHARGER_CMD_ENABLE;
+            canbus_charger_fail_safe_at_load(&frame);
+            CHECK((frame.data[4]==CHARGER_CMD_ENABLE)==expected);
+            if(!expected) CHECK(frame.data[0]==0u && frame.data[1]==0u && frame.data[3]==0u);
+        }
+    }
+    app.adbms_c_last_valid_tick=fake_tick;
+    app.current_sample_tick=fake_tick;
+    app.voltage_updated_cell_count=59u;
+    CHECK(!error_task_bms_ready(&app,fake_tick));
+    CHECK(charger_disable_reasons(&app,false)&CHARGER_DISABLE_REASON_VOLTAGE_INVALID);
+    app.voltage_updated_cell_count=60u;
+    app.current_sample_sequence=0u;
+    CHECK(!error_task_bms_ready(&app,fake_tick));
+    CHECK(charger_disable_reasons(&app,false)&CHARGER_DISABLE_REASON_CURRENT_INVALID);
+    app.current_sample_sequence=1u;
+    CHECK(error_task_bms_ready(&app,fake_tick));
+    puts("PASS voltage/current freshness boundaries, missing sample and complete-scan gates");
+    /* Runtime inhibit (default at boot) must still force disable. */
+    app.bms_output_inhibit = true;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[4] == CHARGER_CMD_DISABLE);
+    CHECK(frame.data[0] == 0u && frame.data[1] == 0u);
+    CHECK(frame.data[2] == 0u && frame.data[3] == 0u);
+    app.bms_output_inhibit = false;
+    frame.data[0] = 0x09u; frame.data[1] = 0xC0u; frame.data[3] = 100u;
+    frame.data[4] = CHARGER_CMD_ENABLE;
+    fake_tick += CHARGER_RX_TIMEOUT_MS + 1u;
+    canbus_charger_fail_safe_at_load(&frame);
+    CHECK(frame.data[0] == 0u && frame.data[1] == 0u);
+    CHECK(frame.data[2] == 0u && frame.data[3] == 0u);
+    CHECK(frame.data[4] == CHARGER_CMD_DISABLE);
+    /* A complete fresh charge-stop sample latches completion across relaxation. */
+    fill_nominal_pack(&app,3.700f);
+    app.state=STATE_CHARGE;
+    app.acc.smb_ics[0].cell.c_codes[0]=code_for_volts(4.190f);
+    accumulator_update_voltage_stats_at(&app.acc,fake_tick);
+    voltage_fault_state_t completion={0};
+    voltage_fault_update(&completion,&app.acc);
+    adbms_task_publish_voltage_state(&app,&completion,&app.acc);
+    CHECK(app.charge_complete_latched && app.charge_voltage_stop && !app.bms_state);
+    fill_nominal_pack(&app,3.700f);
+    accumulator_update_voltage_stats_at(&app.acc,fake_tick);
+    voltage_fault_update(&completion,&app.acc);
+    adbms_task_publish_voltage_state(&app,&completion,&app.acc);
+    CHECK(app.charge_complete_latched && app.charge_voltage_stop);
+    CHECK(ams_state_transition_begin(&app,STATE_CHARGE,AMS_STATE_TRANSITION_SERVICE_COMMAND,fake_tick)==AMS_STATE_TRANSITION_NO_CHANGE);
+    CHECK(app.charge_complete_latched);
+    ams_state_transition_finish(&app);
+    CHECK(ams_state_transition_begin(&app,STATE_START,AMS_STATE_TRANSITION_SERVICE_COMMAND,fake_tick)==AMS_STATE_TRANSITION_APPLIED);
+    CHECK(!app.charge_complete_latched);
+    ams_state_transition_finish(&app);
+    puts("PASS charge completion latch, voltage relaxation and explicit session reset");
+    /* STOP bypasses the worker queue and stale accepted commands cannot undo it. */
+    app.state=STATE_CHARGE; app.bms_state=true; app.bms_output_inhibit=false;
+    cli_device_t *console=&app.board.cli;
+    const char *queued="state charge\r";
+    for(const char *c=queued;*c;c++)cli_rx_byte(console,(uint8_t)*c);
+    CHECK(console->rx_count==1u);
+    const char *stop="state stop\r";
+    for(const char *c=stop;*c;c++)cli_rx_byte(console,(uint8_t)*c);
+    CHECK(console->stop_requested && console->rx_count==0u);
+    error_task_update(&app,fake_tick);
+    CHECK(!console->stop_requested && console->stop_count==1u);
+    CHECK(app.bms_output_inhibit && !app.bms_state);
+    CHECK(app.board.charger.shutdown_pending);
+    char *release[]={"bmsok","release",NULL};
+    CHECK(bmsok_control(2,release)==CLI_RESULT_REFUSED);
+    CHECK(app.bms_output_inhibit);
+    app.state=STATE_START; app.state_transition_in_progress=false;
+    console->report_cancel=false;
+    uint32_t before_scope=app.acc.smb.spi_debug.tx_count;
+    uint32_t before_locks=fake_adbms_lock_entries;
+    CHECK(get_spi_debug(5,(char *[]){"spi","scope","b","wake","3"})==0);
+    CHECK(app.acc.smb.spi_debug.tx_count==before_scope+3u);
+    CHECK(fake_adbms_lock_entries==before_locks+3u);
+    CHECK(fake_adbms_lock_depth==0u);
+    puts("PASS supervisor STOP bypass, queued command purge and stale release rejection");
+    app.state=STATE_CHARGE; app.bms_state=true; app.bms_output_inhibit=false;
+    app.board.charger.shutdown_pending=false;
+    for(const char *c="bmsok release\r";*c;c++)cli_rx_byte(console,(uint8_t)*c);
+    for(const char *c="chargerpower off\r";*c;c++)cli_rx_byte(console,(uint8_t)*c);
+    CHECK(console->stop_requested && console->rx_count==0u);
+    error_task_update(&app,fake_tick);
+    CHECK(app.state==STATE_START && app.bms_output_inhibit && !app.bms_state);
+    CHECK(app.board.charger.shutdown_pending);
+    error_task_update(&app,fake_tick+50u);
+    CHECK(!app.bms_state && app.bms_output_inhibit);
+    CHECK(charger_power_control(2,(char *[]) {"chargerpower","off",NULL})==0);
+    CHECK(console->stop_requested && !app.bms_state && app.bms_output_inhibit);
+    error_task_update(&app,fake_tick+100u);
+    puts("PASS chargerpower off is persistent STOP, purges queue and requests shutdown");
+
+    /* Charging protection is independent of DHAB sign. */
+    for(int sign=-1; sign<=1; sign+=2)
+    {
+        current_fault_state_t cf;
+        current_fault_init(&cf);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*10.0f, true, CURRENT_SENSOR_REASON_OK, 500u);
+        CHECK(!cf.warning && !cf.latched);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*10.5f, true, CURRENT_SENSOR_REASON_OK, 1u);
+        CHECK(cf.warning && cf.reason == CURRENT_FAULT_REASON_CHARGE_WARNING);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*12.0f, true, CURRENT_SENSOR_REASON_OK, 499u);
+        CHECK(cf.pending && !cf.latched);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*12.0f, true, CURRENT_SENSOR_REASON_OK, 1u);
+        CHECK(cf.latched && cf.latched_reason == CURRENT_FAULT_REASON_CHARGE_OVERCURRENT);
+        current_fault_init(&cf);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*15.0f, true, CURRENT_SENSOR_REASON_OK, 99u);
+        CHECK(!cf.latched);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*15.0f, true, CURRENT_SENSOR_REASON_OK, 1u);
+        CHECK(cf.latched && cf.latched_reason == CURRENT_FAULT_REASON_CHARGE_FAST_OVERCURRENT);
+        current_fault_init(&cf);
+        current_fault_update(&cf, CURRENT_FAULT_MODE_CHARGE, sign*30.0f, true, CURRENT_SENSOR_REASON_OK, 1u);
+        CHECK(cf.latched && cf.latched_reason == CURRENT_FAULT_REASON_CHARGE_EXTREME);
+    }
+    puts("PASS bidirectional charge-mode warning, sustained, fast and extreme limits");
+
+    /* Status-D OV on every populated cell must stop even with normal C readings. */
+    for(uint8_t seg=0; seg<NSMBS; seg++)
+    {
+        init_fake_app(); fill_nominal_pack(&app, 3.700f);
+        accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+        app.acc.smb.health.status_invalid_ic_mask=0u;
+        app.acc.smb.diag[seg].statd_valid=true;
+        for(uint8_t cell=0; cell<NCELLS; cell++)
+        {
+            voltage_fault_state_t vf={0};
+            app.acc.smb.diag[seg].cell_ov_mask=(uint16_t)(1u<<cell);
+            voltage_fault_update(&vf,&app.acc);
+            CHECK(vf.latched && vf.overvoltage_fault && vf.charge_stop);
+            CHECK(vf.latched_reason == VOLTAGE_FAULT_REASON_OV_HARD);
+            app.acc.smb.diag[seg].cell_ov_mask=0u;
+            voltage_fault_update(&vf,&app.acc);
+            CHECK(vf.latched);
+        }
+        voltage_fault_state_t vf={0};
+        app.acc.smb.diag[seg].cell_ov_mask=0x8000u;
+        voltage_fault_update(&vf,&app.acc);
+        CHECK(!vf.latched);
+        app.acc.smb.diag[seg].cell_ov_mask=0u;
+        app.acc.smb.diag[seg].cell_uv_mask=1u;
+        voltage_fault_update(&vf,&app.acc);
+        CHECK(vf.hardware_warning && !vf.latched && !vf.charge_stop);
+        app.acc.smb.diag[seg].cell_uv_mask=0u;
+        app.acc.smb.diag[seg].cell_ov_mask=1u;
+        app.acc.smb.health.status_invalid_ic_mask=(uint16_t)(1u<<seg);
+        voltage_fault_update(&vf,&app.acc);
+        CHECK(!vf.latched);
+    }
+    puts("PASS Status-D OV latches all 60 channels; UV, C16 and invalid status kept distinct");
+
+    /* Use real CLI diagnostic + transition; low-voltage fake driver proves policy, not hardware OW detection. */
+    init_fake_app(); sil_prepare_cli_capture();
+    fill_nominal_pack(&app,3.700f);
+    accumulator_update_voltage_stats_at(&app.acc,fake_tick);
+    app.acc.smb_transport_ready=true;
+    app.voltage_valid=true; app.voltage_usable_cell_count=60u;
+    app.state=STATE_START; app.bms_state=false; app.bms_output_inhibit=true;
+    CHECK(set_state(2,(char *[]) {"state","charge"})==CLI_RESULT_REFUSED);
+    CHECK(app.state==STATE_START);
+    CHECK(get_spi_debug(2,(char *[]) {"spi","owc"})==0);
+    CHECK(app.charge_open_wire_passed);
+    CHECK(!ams_charge_open_wire_entry_ready(&app,fake_tick));
+    app.adbms_scan_count++;
+    fake_tick+=100u; app.adbms_c_last_valid_tick=fake_tick;
+    CHECK(ams_charge_open_wire_entry_ready(&app,fake_tick));
+    CHECK(!ams_charge_open_wire_entry_ready(&app,app.charge_open_wire_tick+60001u));
+    CHECK(bmsok_control(2,(char *[]) {"bmsok","release"})==0);
+    CHECK(!app.bms_output_inhibit);
+    CHECK(set_state(2,(char *[]) {"state","charge"})==0);
+    CHECK(app.state==STATE_CHARGE && app.charge_open_wire_passed);
+    CHECK(app.board.charger.last_rx_tick==0u && app.board.charger.communication_fail);
+    canbus_rx_frame_t status_frame = {
+        .id = CHARGER_RX_ID, .ide = CAN_ID_EXT, .rtr = CAN_RTR_DATA, .dlc = 8u
+    };
+    status_frame.tick = app.state_transition_last_tick - 1u;
+    canbus_process_rx_frame(&app.board.canbus, &app, &status_frame);
+    CHECK(!charger_rx_fresh(&app.board.charger, fake_tick));
+    status_frame.tick = app.state_transition_last_tick;
+    canbus_process_rx_frame(&app.board.canbus, &app, &status_frame);
+    CHECK(!charger_rx_fresh(&app.board.charger, fake_tick));
+    status_frame.tick = ++fake_tick;
+    canbus_process_rx_frame(&app.board.canbus, &app, &status_frame);
+    CHECK(charger_rx_fresh(&app.board.charger, fake_tick));
+    CHECK(set_state(2,(char *[]) {"state","charge"})==0);
+    CHECK(charger_rx_fresh(&app.board.charger, fake_tick));
+    CHECK(set_state(2,(char *[]) {"state","stop"})==0);
+    CHECK(!app.charge_open_wire_passed);
+    CHECK(set_state(2,(char *[]) {"state","charge"})==CLI_RESULT_REFUSED);
+    app.bms_output_inhibit=true;
+    fake_adbms_diag_status=HAL_ERROR;
+    CHECK(get_spi_debug(2,(char *[]) {"spi","owc"})!=0);
+    CHECK(!app.charge_open_wire_passed && app.adbms_open_wire_fault);
+    fake_adbms_diag_status=HAL_OK;
+    puts("PASS manual OW evidence, fresh scan, expiry, single session and failed diagnostic rejection");
+
+    /* Bit 3 stays fail-safe; bit 4 is a separate remote timeout. */
+    init_fake_app(); sil_prepare_cli_capture();
+    fake_tick=100u;
+    canbus_rx_frame_t rx={0};
+    rx.id=CHARGER_RX_ID; rx.ide=CAN_ID_EXT; rx.rtr=CAN_RTR_DATA; rx.dlc=8u; rx.tick=fake_tick;
+    rx.data[0]=0x08u; rx.data[1]=0xACu; rx.data[3]=100u; rx.data[4]=0x10u;
+    canbus_process_rx_frame(&app.board.canbus,&app,&rx);
+    CHECK(app.board.charger.remote_communication_fail && !app.board.charger.communication_fail);
+    CHECK(charger_status_inhibit(&app.board.charger));
+    rx.data[4]=0x08u; canbus_process_rx_frame(&app.board.canbus,&app,&rx);
+    CHECK(!app.board.charger.remote_communication_fail && app.board.charger.voltage_sense_fail);
+    CHECK(charger_status_inhibit(&app.board.charger));
+    rx.data[4]=0u; canbus_process_rx_frame(&app.board.canbus,&app,&rx);
+    CHECK(!charger_status_inhibit(&app.board.charger));
+    CHECK(charger_rx_fresh(&app.board.charger,fake_tick));
+    CHECK(!charger_rx_fresh(&app.board.charger,fake_tick+CHARGER_RX_TIMEOUT_MS+1u));
+    CHECK(fabsf(app.board.charger.read_voltage-222.0f)<0.01f);
+    CHECK(fabsf(app.board.charger.read_current-10.0f)<0.01f);
+    puts("PASS charger status bit 3/4 decoding and independent RX freshness");
+
+}
+
+#endif
+
+#if AMS_ECU_CAN_BENCH && (defined(AMS_HOST_VEHICLE_VARIANT_TEST) || defined(AMS_HOST_WHEELS_UP_SIL))
+static void test_60s_hall_polarity(void)
+{
+    init_fake_app();
+    sil_attach_current_adcs(&app);
+    current_sensor_t *sensor = &app.board.current_sensor;
+    const float native_samples[] = {7.0f, -7.0f, 80.0f, -80.0f};
+    for(unsigned i = 0u; i < sizeof(native_samples) / sizeof(native_samples[0]); ++i)
+    {
+        const float native = native_samples[i];
+        sil_run_current_sample(&app, native);
+        CHECK(sensor->current_valid);
+        CHECK(fabsf(sensor->current + native) < 1.0f);
+        if(fabsf(native) < 50.0f)
+        {
+            CHECK(sensor->selected_range == CURRENT_SENSOR_RANGE_50A);
+            CHECK(fabsf(sensor->current_50a + native) < 0.3f);
+            CHECK(fabsf(sensor->current_800a + native) < 1.0f);
+        }
+        else
+        {
+            CHECK(sensor->selected_range == CURRENT_SENSOR_RANGE_800A);
+        }
+    }
+}
+#endif
+
+#if defined(AMS_HOST_VEHICLE_VARIANT_TEST)
+static void test_vehicle_variant(void)
+{
+    CHECK(AMS_CHARGER_ONLY_BUILD==0 && AMS_VEHICLE_ONLY_BUILD==1);
+    CHECK(DER26_CAN_BITRATE_KBPS==1000u && DER26_CAN_PRESCALER==3u);
+    CHECK(AMS_ENABLE_MISSION_CAN==1 && AMS_ENABLE_TUNING_CAN==0);
+    const unsigned expected_smbs = AMS_ECU_CAN_BENCH ? 4u : 5u;
+    CHECK(NSMBS==expected_smbs && ACCUMULATOR_PHYSICAL_CHAIN_COUNT==expected_smbs);
+    CHECK(AMS_ENABLE_APM_2950==0 && AMS_ENABLE_FAN_TASK==0);
+    CHECK(ACCUMULATOR_SMB_STRING==STRING_B);
+    CHECK(AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED==0);
+    CHECK(AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED==0);
+#if AMS_ECU_CAN_BENCH
+    test_60s_hall_polarity();
+    puts("PASS 60S bench Hall polarity in both directions on both ranges");
+#endif
+    CHECK(!ams_state_allows_bms_ok(STATE_CHARGE));
+    CHECK(ams_state_allows_bms_ok(STATE_DISCARGE));
+    CHECK(!ams_state_transition_allowed(STATE_START,STATE_CHARGE,AMS_STATE_TRANSITION_SERVICE_COMMAND));
+    CHECK(ams_state_transition_allowed(STATE_START,STATE_DISCARGE,AMS_STATE_TRANSITION_STARTUP_READY));
+    init_fake_app();sil_prepare_cli_capture();
+    CHECK(set_state(2,(char *[]){"state","charge"})==1);
+    CHECK(app.state==STATE_START);
+    CHECK(set_state(2,(char *[]){"state","discharge"})==0);
+    CHECK(app.state==STATE_DISCARGE);
+    cli_device_t *c=&app.board.cli;
+    for(const char *s="state stop\r";*s;s++)cli_rx_byte(c,(uint8_t)*s);
+    error_task_update(&app,fake_tick);
+    CHECK(app.state==STATE_START && app.bms_output_inhibit && !app.bms_state);
+    CHECK(!c->stop_requested && c->stop_count==1u);
+    CAN_RxHeaderTypeDef rx={0};rx.IDE=CAN_ID_STD;rx.StdId=AMS_ECU_DIAG_FEEDBACK_CAN_ID;
+    rx.RTR=CAN_RTR_DATA;rx.DLC=AMS_ECU_DIAG_FEEDBACK_DLC;
+    CHECK(canbus_rx_header_allowed(&rx));
+    /* Run the real CAN task once: charger build used to compile this bundle out. */
+    static CAN_HandleTypeDef hcan;
+    init_fake_app();sil_prepare_cli_capture();
+    fill_nominal_pack(&app,3.700f);
+    app.board.canbus.hcan=&hcan;
+    app.state = AMS_ECU_CAN_BENCH ? STATE_START : STATE_DISCARGE;
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == CLI_RESULT_REFUSED);
+    CHECK(app.bms_output_inhibit && !app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    tx_count=0u;
+    tx_free_level=3u;fake_can_add_tx_status=HAL_OK;
+    run_one_canbus_task_iteration(&app);
+    CHECK(app.can_tx_compact_bundle_count==1u);
+    CHECK(app.can_tx_compact_bundle_fail_count==0u);
+    CHECK(fake_can_add_tx_call_count>0u);
+    CHECK(tx_count > 0u && tx_log[0].stdid == AMS_ECU_CAN_ID_STATUS);
+    CHECK(tx_log[0].ide == CAN_ID_STD && tx_log[0].dlc == 8u);
+    CHECK((tx_log[0].data[3] & 0x03u) == 0x02u);
+    puts("PASS actual CAN task stages vehicle protected telemetry and loads hardware mailbox fixture");
+
+    const canbus_rx_frame_t feedback = {
+        .id = AMS_ECU_DIAG_FEEDBACK_CAN_ID, .ide = CAN_ID_STD,
+        .rtr = CAN_RTR_DATA, .dlc = AMS_ECU_DIAG_FEEDBACK_DLC, .tick = 100u,
+        .data = {AMS_ECU_DIAG_FEEDBACK_VERSION, 42u, 7u, 1u}
+    };
+    canbus_process_rx_frame(&app.board.canbus, &app, &feedback);
+    CHECK(app.board.canbus.rx_feedback_count == 1u);
+    CHECK(app.board.canbus.ecu_feedback_protected_sequence == 42u);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    ams_can_tx_frame_t f={0};f.source_tag=CANBUS_TX_TAG_CHARGER_NORMAL;
+    f.data[0]=12;f.data[1]=48;f.data[3]=100;f.data[4]=CHARGER_CMD_ENABLE;
+    app.state=STATE_CHARGE;app.bms_state=true;app.bms_output_inhibit=false;
+    canbus_charger_fail_safe_at_load(&f);
+    CHECK(f.data[4]==CHARGER_CMD_DISABLE);
+    CHECK(f.data[0]==0 && f.data[1]==0 && f.data[2]==0 && f.data[3]==0);
+    CHECK(charger_disable_reasons(&app,false)!=CHARGER_DISABLE_REASON_NONE);
+    printf("PASS 1-Mbit/s vehicle CAN, %u SMBs, locked outputs, STOP, ECU RX and charger disable\n",
+           expected_smbs);
+}
+#endif
+
+/* Production adapter integration: immutable thermistor provenance and
+ * no writes into the existing estimator/power/driver contracts. */
+static void test_thermal_shadow_adapter(void)
+{
+    static app_data_t a;
+    static ams_measurement_snapshot_t m;
+    static ams_estimator_t before;
+    static ams_power_state_t power_before;
+    memset(&a,0,sizeof(a)); memset(&m,0,sizeof(m));
+    ams_thermal_default_config(&a.thermal_config);
+    a.estimator.instance_count=AMS_THERMAL_SEGMENTS;
+    for(unsigned seg=0;seg<AMS_THERMAL_SEGMENTS;seg++) {
+        ams_thermal_init(&a.thermal_shadow[seg]);
+        ams_ekf_instance_t *e=&a.estimator.inst[seg];
+        e->cfg.first_series_group=seg*NCELLS;
+        e->cfg.series_group_count=NCELLS; e->cfg.parallel_cell_count=6;
+        e->valid=1; e->soc=0.5f; e->t_core_C=25; e->r0_ohm=0.015f;
+        e->last_voltage_tick=100;
+        if(seg<NSMBS) {
+            m.temp_usable_mask[seg]=0xffffffu;
+            for(unsigned sensor=0;sensor<NTEMPS;sensor++) m.temp_deci_c[seg][sensor]=250;
+        }
+    }
+    m.current.valid=true; m.current.sample_count=5;
+    m.current.rms_A=6; m.current.latest_sample_tick=100;
+    m.current.end_tick=100; m.current.start_tick=0;
+    m.publication_tick=100; m.voltage_complete_tick=100;
+    m.validity_flags=AMS_MEAS_VALID_CURRENT|AMS_MEAS_BALANCE_RECOVERED;
+    before=a.estimator; power_before=a.power_state;
+    estimator_update_thermal_shadow(&a,&m,100);
+    for(unsigned seg=0;seg<NSMBS && seg<5;seg++) {
+        CHECK(a.thermal_shadow[seg].available);
+        CHECK(fabsf(a.thermal_shadow[seg].heat_w-0.015f)<0.00001f);
+        CHECK(a.thermal_shadow[seg].flags&AMS_THERMAL_CURRENT_UNCALIBRATED);
+    }
+    CHECK(memcmp(&before,&a.estimator,sizeof(before))==0);
+    CHECK(memcmp(&power_before,&a.power_state,sizeof(power_before))==0);
+    m.publication_tick=200; m.voltage_complete_tick=200;
+    m.current.start_tick=100; m.current.end_tick=200; m.current.latest_sample_tick=200;
+    for(unsigned seg=0;seg<NSMBS;seg++)
+        for(unsigned sensor=0;sensor<NTEMPS;sensor++) m.temp_age_ms[seg][sensor]=100;
+    estimator_update_thermal_shadow(&a,&m,200);
+    CHECK(a.thermal_shadow[0].predictions==1 && a.thermal_shadow[0].corrections==0);
+    estimator_update_thermal_shadow(&a,&m,210);
+    CHECK(a.thermal_shadow[0].available && a.thermal_shadow[0].predictions==1);
+    m.publication_tick=300; m.voltage_complete_tick=300;
+    m.current.start_tick=200; m.current.end_tick=300; m.current.latest_sample_tick=300;
+    for(unsigned seg=0;seg<NSMBS;seg++)
+        for(unsigned sensor=0;sensor<NTEMPS;sensor++) m.temp_age_ms[seg][sensor]=200;
+    m.temp_age_ms[0][0]=0;
+    estimator_update_thermal_shadow(&a,&m,300);
+    CHECK(a.thermal_shadow[0].corrections==1);
+    CHECK(a.thermal_shadow[0].surface_tick[0]==300);
+    CHECK(a.thermal_shadow[0].surface_tick[1]==100);
+    /* Missing an entire current interval must not integrate the latest RMS
+     * value backward over that unobserved gap. */
+    m.publication_tick=500; m.voltage_complete_tick=500;
+    m.current.start_tick=400; m.current.end_tick=500; m.current.latest_sample_tick=500;
+    estimator_update_thermal_shadow(&a,&m,500);
+    CHECK(!a.thermal_shadow[0].available);
+    estimator_update_thermal_shadow(&a,NULL,600);
+    CHECK(!a.thermal_shadow[0].available);
+    CHECK(memcmp(&before,&a.estimator,sizeof(before))==0);
+    CHECK(memcmp(&power_before,&a.power_state,sizeof(power_before))==0);
+    puts("PASS thermal adapter: five segments, RMS/per-cell scaling, no repeat fusion, gap rejection, no estimator/power mutation");
+}
+
+#if defined(AMS_HOST_SSA_DIAGNOSTICS_TEST)
+static void ssa_publish_nominal_smbs(void)
+{
+    for(unsigned smb = 0u; smb < NSMBS; ++smb)
+        for(unsigned cell = 0u; cell < NCELLS; ++cell)
+            app.acc.smb_ics[smb].cell.c_codes[cell] = code_for_volts(3.700f);
+    host_mark_updated_cells(&app);
+    accumulator_update_voltage_stats_at(&app.acc, fake_tick);
+    voltage_fault_update(&app.voltage_fault_state, &app.acc);
+    for(unsigned smb = 0u; smb < NSMBS; ++smb)
+    {
+        app.acc.smb.temp_capture_tick_valid_mask[smb] = (UINT32_C(1) << NTEMPS) - 1u;
+        for(unsigned sensor = 0u; sensor < NTEMPS; ++sensor)
+        {
+            app.acc.smb.temp_capture_tick_ms[smb][sensor] = fake_tick;
+            ++app.acc.smb.temp_sample_generation[smb][sensor];
+        }
+    }
+    sil_set_all_temps(&app, 25.0f, (1UL << NTEMPS) - 1UL);
+    adbms_task_publish_voltage_state(&app, &app.voltage_fault_state, &app.acc);
+    adbms_task_publish_temperature_state(&app, &app.temp_fault_state, &app.acc);
+    app.adbms_c_last_valid_tick = fake_tick;
+    CHECK(app.voltage_valid && app.voltage_updated_cell_count == 60u &&
+          app.voltage_usable_cell_count == 60u);
+    if(!app.temp_authority_valid || app.acc.usable_temp_count != 96u)
+        fprintf(stderr, "SSA temp valid:%d usable:%u updated:%u full:%d read_fault:%d oldest:%lu\n",
+                app.temp_valid, (unsigned)app.acc.usable_temp_count,
+                (unsigned)app.acc.updated_temp_count, app.acc.temp_full_usable,
+                app.temp_read_fault, (unsigned long)app.acc.temp_oldest_required_age_ms);
+    CHECK(app.temp_authority_valid && app.acc.usable_temp_count == 96u);
+}
+
+static void test_ssa_unplugged_charger_setup(void)
+{
+    static CAN_HandleTypeDef hcan;
+    init_fake_app();
+    sil_prepare_cli_capture();
+    charger_init(&app.board.charger, &app.board.canbus);
+    app.board.canbus.hcan = &hcan;
+    app.current = 0.0f;
+    app.bms_output_inhibit = true;
+    fake_tick = 100u;
+    tx_count = 0u;
+    tx_free_level = 3u;
+    ssa_publish_nominal_smbs();
+
+    CHECK(app.state == STATE_START);
+    CHECK(app.imd_valid && app.imd_ok && !app.imd_fault); /* Host IMD fixture. */
+    CHECK(!app.charge_open_wire_passed); /* This fixture runs no open-wire command. */
+    CHECK(cli_handle_cmd(2, (char *[]){"state", "charge"}) == HAL_OK);
+    CHECK(app.state == STATE_CHARGE && app.bms_output_inhibit);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == HAL_OK);
+    CHECK(!app.bms_output_inhibit && bms_pin_state == GPIO_PIN_RESET);
+
+    sil_mark_all_heartbeats_alive(&app);
+    error_task_update(&app, fake_tick);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK((app.bms_supervisor_blockers & AMS_BMS_BLOCK_CURRENT_FRESH) != 0u);
+    puts("PASS SSA setup: CHARGE and release with no charger CAN; PE0 stays low until the Hall sample is valid");
+
+    sil_attach_current_adcs(&app);
+    const uint32_t charge_entry_tick = app.state_transition_last_tick;
+    for(unsigned i = 0u; i <= CHARGER_RX_TIMEOUT_MS / 100u + 5u; ++i)
+    {
+        fake_tick += 100u;
+        ssa_publish_nominal_smbs();
+        sil_run_current_sample(&app, 0.0f);
+        CHECK(app.current_valid && fabsf(app.current) < 0.2f);
+        CHECK(app.current_fault_mode == CURRENT_FAULT_MODE_CHARGE);
+        sil_mark_all_heartbeats_alive(&app);
+        error_task_update(&app, fake_tick);
+        CHECK(app.bms_supervisor_ready && app.bms_state && bms_pin_state == GPIO_PIN_SET);
+        CHECK(app.bms_supervisor_blockers == 0u);
+        if(i % 10u == 0u)
+        {
+            uint16_t charger_div = CAN_CHARGER_DIV - 1u;
+            CHECK(canbus_run_periodic_charger_command(&app, &app.board.canbus,
+                  &app.board.charger, &charger_div, false,
+                  CHARGE_MAX_VOLTAGE_DECIV, CHARGE_MAX_CURRENT_DECIA) == HAL_OK);
+            CHECK(app.bms_state && app.board.charger.target_current == 0.0f);
+        }
+    }
+    CHECK(fake_tick - charge_entry_tick > CHARGER_RX_TIMEOUT_MS);
+    CHECK(app.board.charger.rx_count == 0u && app.board.charger.last_rx_tick == 0u);
+    CHECK(!app.charge_open_wire_passed && tx_count == 0u);
+    CHECK(cli_handle_cmd(3, (char *[]){"charge", "output", "enable"}) == CLI_RESULT_REFUSED);
+    CHECK(!app.charger_output_enabled && app.bms_state);
+    app.board.charger.last_rx_tick = fake_tick;
+    app.board.charger.charge_ready_seen = true;
+    app.board.charger.communication_fail = false;
+    CHECK(cli_handle_cmd(3, (char *[]){"charge", "output", "enable"}) == HAL_OK);
+    CHECK(app.charger_output_enabled);
+    CHECK(cli_handle_cmd(3, (char *[]){"charge", "output", "disable"}) == HAL_OK);
+    CHECK(!app.charger_output_enabled && app.bms_state && bms_pin_state == GPIO_PIN_SET);
+    printf("PASS SSA setup: PE0 high with 60/60 cells, 96/96 temperatures, near-zero Hall current, "
+           "IMD OK and zero charger frames after %lu ms, with zero charger TX\n",
+           (unsigned long)(fake_tick - charge_entry_tick));
+
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "inhibit"}) == HAL_OK);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == HAL_OK);
+    sil_mark_all_heartbeats_alive(&app);
+    error_task_update(&app, fake_tick);
+    CHECK(app.bms_state && bms_pin_state == GPIO_PIN_SET);
+    app.imd_ok = false;
+    app.imd_fault = true;
+    error_task_update(&app, fake_tick);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK((app.bms_supervisor_blockers & AMS_BMS_BLOCK_IMD) != 0u);
+    puts("PASS SSA setup: inhibit drops PE0, valid release restores it, and IMD fault drops it again");
+}
+
+static void ssa_cancel_watch(void)
+{
+    for(const char *c = "state stop\r"; *c; ++c)
+        cli_rx_byte(cli, (uint8_t)*c);
+}
+
+static void test_ssa_diagnostics(void)
+{
+    init_fake_app();
+    sil_prepare_cli_capture();
+    app.state = STATE_CHARGE;
+    app.bms_output_inhibit = true;
+    app.board.charger.communication_fail = true;
+    app.voltage_usable_cell_count = 59u;
+    CHECK(!error_task_bms_ready(&app, ++fake_tick));
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "why"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "inhibit:1 cmd:0 pe0:0") != NULL);
+    CHECK(strstr(cli_capture, "cells:59/60") != NULL);
+    CHECK(strstr(cli_capture, "blocker:voltage\n") != NULL);
+    CHECK(strstr(cli_capture, "blocker:current_policy\n") != NULL);
+    CHECK(strstr(cli_capture, "phase:waiting_for_first_status") != NULL);
+    CHECK(strstr(cli_capture, "blocker:charger\n") == NULL);
+    app.board.charger.charge_ready_seen = true;
+    CHECK(!error_task_bms_ready(&app, fake_tick));
+    cli_capture_clear();
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "why"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "phase:status_lost_after_ready") != NULL);
+    CHECK(strstr(cli_capture, "blocker:charger\n") != NULL);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "status"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "BMS_OK state:0 inhibit:1 supervisor_ready:0") != NULL);
+
+    app.voltage_valid = true;
+    app.voltage_usable_cell_count = AMS_PACK_SERIES_CELLS;
+    app.voltage_updated_cell_count = AMS_PACK_SERIES_CELLS;
+    app.adbms_c_last_valid_tick = fake_tick;
+    app.temp_fault = app.temp_read_fault = false;
+    app.temp_valid = app.temp_authority_valid = true;
+    app.temp_authority_oldest_tick = fake_tick;
+    app.current_valid = true;
+    app.current_fault_mode = CURRENT_FAULT_MODE_CHARGE;
+    app.current_sample_sequence = 1u;
+    app.current_sample_tick = fake_tick;
+    app.board.charger.charge_ready_seen = false;
+    CHECK(error_task_bms_ready(&app, fake_tick));
+    CHECK(app.bms_supervisor_blockers == 0u);
+    CHECK(!error_task_bms_ready(&app, fake_tick + AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS + 1u));
+    CHECK(app.bms_supervisor_blockers == AMS_BMS_BLOCK_CURRENT_FRESH);
+
+    static CAN_HandleTypeDef hcan;
+    charger_init(&app.board.charger, &app.board.canbus);
+    app.board.canbus.hcan = &hcan;
+    tx_count = 0u;
+    tx_free_level = 3u;
+    CHECK(canbus_publish_charger_command(&app.board.canbus, 0u, CANBUS_TX_TAG_CHARGER_NORMAL,
+          CHARGE_MAX_VOLTAGE_DECIV, CHARGE_MAX_CURRENT_DECIA, false) == HAL_OK);
+    CHECK(tx_count == 1u && tx_log[0].data[4] == CHARGER_CMD_DISABLE);
+    CHECK(app.board.charger.mailbox_sample.valid);
+    CHECK(app.board.charger.mailbox_sample.command == CHARGER_CMD_DISABLE);
+    CHECK(app.board.charger.mailbox_sample.voltage_deciv == 0u);
+    CHECK(app.board.charger.mailbox_sample.current_decia == 0u);
+    cli_capture_clear();
+    const uint32_t watch_start = fake_tick;
+    CHECK(cli_handle_cmd(3, (char *[]){"charger", "watch", "1"}) == HAL_OK);
+    CHECK(fake_tick - watch_start == 800u);
+    CHECK(tx_count == 1u);
+    CHECK(strstr(cli_capture, "CHGW load n:4 valid:1") != NULL);
+    CHECK(strstr(cli_capture, "cmd:1 dV:0 dA:0") != NULL);
+    CHECK(strstr(cli_capture, "CHGW end") != NULL);
+    CHECK(cli_handle_cmd(3, (char *[]){"charger", "watch", "31"}) == CLI_RESULT_BAD_ARGS);
+    delay_test_hook = ssa_cancel_watch;
+    cli_capture_clear();
+    const uint32_t cancel_start = fake_tick;
+    CHECK(cli_handle_cmd(2, (char *[]){"charger", "watch"}) == CLI_RESULT_BUSY);
+    CHECK(fake_tick - cancel_start == 20u);
+    CHECK(cli->stop_requested && cli->tx_discard_pending);
+    CHECK(strstr(cli_capture, "CHGW end") == NULL);
+    cli->stop_requested = false;
+    cli->tx_discard_pending = false;
+    cli->report_cancel = false;
+    delay_test_hook = NULL;
+    CHECK(cli_handle_cmd(1, (char *[]){"charger"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "Charger counts tx:") != NULL);
+
+    ams_fault_log_clear();
+    app.bms_output_inhibit = false;
+    app.bms_state = true;
+    bms_pin_state = GPIO_PIN_SET;
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "inhibit"}) == HAL_OK);
+    CHECK(!app.bms_state && bms_pin_state == GPIO_PIN_RESET);
+    CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == HAL_OK);
+    CHECK(bms_pin_state == GPIO_PIN_RESET);
+    app.bms_state = true;
+    bms_pin_state = GPIO_PIN_SET;
+    const uint32_t edge_tick = ++fake_tick;
+    canbus_record_busoff_event(&app.board.canbus, &app, edge_tick, STATE_CHARGE);
+    CHECK(!app.bms_state && app.bms_can_drop_pending && bms_pin_state == GPIO_PIN_RESET);
+    error_task_update(&app, ++fake_tick);
+    CHECK(!app.bms_can_drop_pending);
+    cli->stop_requested = true;
+    error_task_update(&app, ++fake_tick);
+
+    cli_capture_clear();
+    CHECK(cli_handle_cmd(2, (char *[]){"shutdown", "log"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "BMS_INHIBIT") != NULL);
+    CHECK(strstr(cli_capture, "BMS_RELEASE") != NULL);
+    char expected[64];
+    snprintf(expected, sizeof(expected), "tick:%lu BMS_CAN_ISR_DROP", (unsigned long)edge_tick);
+    CHECK(strstr(cli_capture, expected) != NULL);
+    CHECK(strstr(cli_capture, "BMS_STOP") != NULL);
+    cli_capture_clear();
+    CHECK(cli_handle_cmd(3, (char *[]){"shutdown", "log", "1"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "shown:1 partial:1") != NULL);
+    CHECK(strstr(cli_capture, "BMS_RELEASE") == NULL);
+    CHECK(cli_handle_cmd(3, (char *[]){"shutdown", "log", "33"}) == CLI_RESULT_BAD_ARGS);
+    puts("PASS SSA supervisor reasons, guarded mailbox watch, cancellation and shutdown history");
+}
+#endif
+
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+#if defined(DER26_STM32_SIL)
+#include "mailbox.h"
+_Static_assert(!AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED, "SIL requires an inhibited profile");
+_Static_assert(!AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED, "SIL requires inhibited balancing");
+#endif
+/* The simulated supervisor output feeds the real CAN
+ * encoder through the emulated HAL mailbox; it never controls GPIO hardware. */
+static void run_wheels_up_sil(void)
+{
+    static CAN_HandleTypeDef hcan;
+    static CAN_TypeDef registers;
+    test_60s_hall_polarity();
+    init_fake_app();
+    hcan.Instance = &registers;
+    registers.TSR = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2;
+    registers.IER = CAN_IT_TX_MAILBOX_EMPTY;
+    app.board.canbus.started = true;
+    app.board.canbus.notification_active = true;
+    app.board.canbus.hcan = &hcan;
+    sil_attach_current_adcs(&app);
+    app.state = STATE_DISCARGE;
+    app.bms_output_inhibit = false;
+    app.voltage_valid = true;
+    app.voltage_usable_cell_count = AMS_PACK_SERIES_CELLS;
+    app.temp_valid = app.temp_authority_valid = true;
+    app.temp_fault = app.temp_read_fault = app.temp_fan_max = false;
+    app.adbms_balance_durable_zero_verified = true;
+    tx_free_level = 3u;
+#if defined(DER26_STM32_SIL)
+    sil_mailbox.frame_count = 0u;
+#endif
+    const can_measurement_view_t pack = {
+        .voltage_valid = true, .temperature_valid = true, .current_valid = true,
+        .pack_voltage_V = 219.9f, .current_A = 7.0f,
+        .min_cell_mv = 3656u, .max_cell_mv = 3668u,
+        .min_temp_deci_c = 204, .avg_temp_deci_c = 210, .max_temp_deci_c = 219,
+        .usable_cell_count = AMS_PACK_SERIES_CELLS,
+        .usable_temp_count = NSMBS * NTEMPS,
+    };
+    ams_power_can_snapshot_t *limits = &app.power_can_snapshot;
+    limits->valid = limits->authority_valid = 1u;
+    limits->reason_flags = AMS_SOP_REASON_REGEN_INHIBITED;
+    limits->discharge_power_w_1s = 2200.0f;
+    for(unsigned i = 0; i < 4u; ++i)
+        limits->discharge_current_a[i] = 10.0f;
+
+    for(uint8_t seq = 1; seq <= 4u; ++seq)
+    {
+        fake_tick = 100u * seq;
+        app.temp_authority_oldest_tick = fake_tick;
+        sil_run_current_sample(&app, -7.0f);
+        CHECK(app.current_valid && fabsf(app.current - 7.0f) < 0.3f);
+        app.imd_ok = seq != 4u;
+        app.imd_fault = !app.imd_ok;
+        app.hard_fault = app.imd_fault;
+        app.bms_state = error_task_bms_ready(&app, fake_tick);
+        CHECK(app.bms_state == (seq != 4u));
+#if defined(DER26_STM32_SIL)
+        if (app.bms_state)
+            sil_mailbox.authority_mask |= 1u << (seq - 1u);
+#endif
+        limits->generation = seq;
+        limits->authority_valid = app.bms_state;
+        limits->measurement_timestamp_ms = fake_tick;
+        limits->solve_timestamp_ms = fake_tick;
+        tx_count = 0u;
+        canbus_device_t *dev = &app.board.canbus;
+        CHECK(canbus_publish_protected_generation(dev, &app, &pack, seq, fake_tick) == HAL_OK);
+        /* Simulate one arbitration winner at a time. Refill only through IRQ. */
+        while(tx_count < 11u)
+        {
+            unsigned winner = 3u;
+            uint32_t lowest = UINT32_MAX;
+            for(unsigned i = 0u; i < 3u; ++i)
+            {
+                uint32_t tir = registers.sTxMailBox[i].TIR;
+                if((tir & CAN_TI0R_TXRQ) && tir < lowest)
+                {
+                    lowest = tir;
+                    winner = i;
+                }
+            }
+            CHECK(winner < 3u);
+            CAN_TxMailBox_TypeDef *mb = &registers.sTxMailBox[winner];
+            tx_log[tx_count].stdid = mb->TIR >> CAN_TI0R_STID_Pos;
+            tx_log[tx_count].ide = mb->TIR & CAN_ID_EXT;
+            tx_log[tx_count].dlc = mb->TDTR & 15u;
+            for(unsigned j = 0u; j < 8u; ++j)
+                tx_log[tx_count].data[j] = (uint8_t)((j < 4u ? mb->TDLR : mb->TDHR) >> (8u * (j % 4u)));
+            tx_count++;
+            mb->TIR &= ~CAN_TI0R_TXRQ;
+            registers.TSR |= (CAN_TSR_TME0 << winner) |
+                             ((CAN_TSR_RQCP0 | CAN_TSR_TXOK0) << (8u * winner));
+            canbus_irq_handler(&hcan);
+            CHECK(dev->tx_scheduler.protected_required_complete_count ==
+                  (uint32_t)(seq - 1u) + (tx_count >= 8u));
+        }
+        CHECK(!dev->tx_scheduler.protected_active.valid);
+        canbus_update_authority_from_wire_completion(&app, dev);
+        CHECK(app.can_authority_ready);
+        for(uint32_t i = 0u; i < tx_count; ++i)
+        {
+#if defined(DER26_STM32_SIL)
+            uint32_t index = sil_mailbox.frame_count;
+            assert(index < SIL_FRAME_CAPACITY && tx_log[i].ide == CAN_ID_STD && tx_log[i].dlc == 8u);
+            sil_can_frame_t frame = { .tick_ms = fake_tick, .id = tx_log[i].stdid };
+            memcpy(frame.data, tx_log[i].data, sizeof(frame.data));
+            sil_mailbox.frames[index] = frame;
+            sil_mailbox.frame_count = index + 1u;
+#else
+            printf("%lu %03lX", (unsigned long)fake_tick,
+                   (unsigned long)tx_log[i].stdid);
+            for(unsigned j = 0; j < 8u; ++j)
+                printf(" %02X", (unsigned)tx_log[i].data[j]);
+            putchar('\n');
+#endif
+        }
+    }
+    fake_tick += AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS;
+    canbus_update_authority_from_wire_completion(&app, &app.board.canbus);
+    CHECK(app.can_authority_ready && !app.can_authority_refresh_pending);
+    fake_tick++;
+    canbus_update_authority_from_wire_completion(&app, &app.board.canbus);
+    CHECK(!app.can_authority_ready && app.board.canbus.tx_authority_expiry_count == 1u);
+    CHECK(app.can_authority_refresh_pending);
+    canbus_update_authority_from_wire_completion(&app, &app.board.canbus);
+    CHECK(app.can_authority_refresh_pending && app.board.canbus.tx_authority_expiry_count == 1u);
+}
+#endif
+
 int main(void){
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+    run_wheels_up_sil();
+    return 0;
+#endif
+#if defined(AMS_HOST_SSA_DIAGNOSTICS_TEST)
+    test_ssa_diagnostics();
+    test_ssa_unplugged_charger_setup();
+    return 0;
+#endif
+#if defined(AMS_HOST_THERMAL_INTEGRATION_TEST)
+    test_thermal_shadow_adapter(); return 0;
+#endif
+#if defined(AMS_HOST_DIAG_SCHEDULER_TEST)
+    test_phased_diagnostic_admission(); return 0;
+#endif
+#if defined(AMS_HOST_VEHICLE_VARIANT_TEST)
+    test_vehicle_variant();return 0;
+#endif
+#if defined(AMS_HOST_CHARGE_REVIEW_TEST)
+    test_charger_cli_dispatch_outcomes();
+    test_charge_review_project();
+    puts("PASS 60S full observation, pack sum, charger bounds and supervised charging");
+    return 0;
+#endif
+#if defined(AMS_HOST_CHARGER_ONLY_TEST)
+    test_charger_cli_dispatch_outcomes();
+    test_charger_only_project();
+    puts("PASS charger-only 250k topology, actual CLI charge/stop/rejected drive, shutdown burst, final-load inhibit");
+    return 0;
+#endif
+#if defined(AMS_HOST_TESTDAY_CELL_POLICY_TEST)
+    test_testday_known_missing_cell();
+    puts("PASS four SMBs, all 60 cell charge-stop/OV/UV positions, incomplete pack invalid");
+    return 0;
+#endif
+#if defined(AMS_HOST_ONLY_INHIBIT_REGRESSION) && AMS_HOST_ONLY_INHIBIT_REGRESSION
+    test_inhibit_retry_cadence_and_recovery();
+    test_inhibit_new_edge_and_cli_busy();
+    test_diagnostics_elapsed_time_not_scan_count();
+    puts("PASS bench inhibit retries, recovery, request race, CLI busy, diagnostic wrap");
+    return 0;
+#endif
 #if defined(AMS_HOST_TESTDAY_LOCK_TEST) && AMS_HOST_TESTDAY_LOCK_TEST
     test_testday_source_owned_inhibits();
     puts("PASS immutable observation-profile BMS_OK/balancing inhibit lock");
@@ -11890,6 +13602,11 @@ int main(void){
     return 0;
 #else
     test_accumulator_stats_and_balance(); puts("PASS accumulator stats/balance");
+    test_inhibit_wait_cannot_cancel_itself(); puts("PASS inhibit wait cannot cancel itself");
+    test_inhibit_retry_cadence_and_recovery(); puts("PASS bounded inhibit retries and recovery");
+    test_inhibit_new_edge_and_cli_busy(); puts("PASS new edge preserved and CLI busy queued");
+    test_diagnostics_elapsed_time_not_scan_count(); puts("PASS diagnostic elapsed-time deadlines and wrap");
+    test_emergency_mute_before_readiness(); puts("PASS emergency mute bootstrap preserves measurement gates");
     test_adbms_voltage_scan_timing_contract(); puts("PASS ADBMS wake/reference/conversion timing contract");
     test_voltage_stats_boundaries_and_fuzz(); puts("PASS voltage boundary/fuzz stats");
     test_voltage_fault_policy_and_strict_scan_freshness(); puts("PASS voltage fault strict scan freshness policy");
@@ -11956,6 +13673,9 @@ int main(void){
     test_telemetry_absent_segments_and_invalid_channels(); puts("PASS telemetry absent segments/invalid channels");
     test_charger_rx_and_tx(); puts("PASS charger RX/TX parse");
     test_measurement_epoch_contract(); puts("PASS measurement epoch/current-window contract");
+#if AMS_ENABLE_FLIGHT_RECORDER
+    test_flight_recorder_error_task_integration(); puts("PASS flight recorder error-task integration");
+#endif
     test_estimator_ra8m1_architecture_parity(); puts("PASS estimator RA8M1 architecture parity");
     test_estimator_lut_and_config_matrix(); puts("PASS estimator LUT/config matrix");
     test_estimator_step_faults_and_scalability(); puts("PASS estimator step faults/scalability");

@@ -5,6 +5,10 @@
 
 #include "app.h"
 #include "main.h"
+#if !AMS_HOST_TEST
+#include "FreeRTOS.h"
+#include "task.h"
+#endif
 
 extern app_data_t app;
 
@@ -14,13 +18,22 @@ extern app_data_t app;
 #define AMS_NOINIT
 #endif
 
-static ams_panic_record_t g_panic_record AMS_NOINIT;
+static ams_panic_record_t g_panic_record AMS_NOINIT __attribute__((aligned(32)));
 static ams_fault_log_t g_fault_log AMS_NOINIT;
 static uint32_t g_reset_flags;
 static bool g_watchdog_hw_started;
 static bool g_watchdog_runtime_enabled;
 static bool g_watchdog_stop_feed_test;
 static bool g_panic_active;
+
+#if AMS_ENABLE_IWDG && !AMS_HOST_TEST
+static enum
+{
+    IWDG_START_IDLE,
+    IWDG_START_WAIT_CLOCK,
+    IWDG_START_WAIT_UPDATE,
+} g_iwdg_start_phase;
+#endif
 
 typedef uint32_t ams_irq_state_t;
 
@@ -126,7 +139,7 @@ static bool ams_fault_log_entry_valid(const ams_fault_log_entry_t *entry)
            (entry->commit == AMS_FAULT_LOG_ENTRY_COMMIT) &&
            (entry->sequence != 0u) &&
            (entry->event >= (uint16_t)AMS_FAULT_LOG_BOOT) &&
-           (entry->event <= (uint16_t)AMS_FAULT_LOG_STATE_TRANSITION) &&
+           (entry->event < (uint16_t)AMS_FAULT_LOG_EVENT_COUNT) &&
            (entry->crc32 == ams_fault_log_entry_crc(entry));
 }
 
@@ -429,13 +442,27 @@ static void ams_fault_log_event_raw_tick(uint32_t tick,
                                          uint32_t arg0,
                                          uint32_t arg1);
 
-static uint32_t ams_safety_now_tick(void)
+/* One clock for the supervisor: heartbeat kicks and boot_tick are RTOS
+ * ticks, so the startup grace, heartbeat ages and fault-log stamps must be
+ * too. HAL_GetTick() ran a few ms (pre-kernel duration) ahead of the RTOS
+ * tick and only worked by accident. Pre-kernel (no RTOS tick yet) falls back
+ * to HAL time, like ams_rtos_now_tick_safe(). ISR- and task-safe. */
+uint32_t ams_safety_tick_now(void)
 {
 #if AMS_HOST_TEST
     return osKernelGetTickCount();
 #else
+    if(xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+    {
+        return osKernelGetTickCount();
+    }
     return HAL_GetTick();
 #endif
+}
+
+static uint32_t ams_safety_now_tick(void)
+{
+    return ams_safety_tick_now();
 }
 
 void ams_safety_force_bms_low(void)
@@ -463,6 +490,14 @@ void ams_fault_log_event(ams_fault_log_event_t event,
                                  arg0,
                                  arg1);
 
+    ams_safety_irq_restore(irq_state);
+}
+
+void ams_fault_log_event_at(uint32_t tick, ams_fault_log_event_t event,
+                            uint16_t reason, uint32_t arg0, uint32_t arg1)
+{
+    ams_irq_state_t irq_state = ams_safety_irq_save();
+    ams_fault_log_event_raw_tick(tick, event, reason, arg0, arg1);
     ams_safety_irq_restore(irq_state);
 }
 
@@ -513,6 +548,14 @@ const char *ams_fault_log_event_str(uint16_t event)
     case AMS_FAULT_LOG_PANIC: return "PANIC";
     case AMS_FAULT_LOG_BMS_OK_ASSERTED: return "BMS_OK_ASSERTED";
     case AMS_FAULT_LOG_BMS_OK_DROPPED: return "BMS_OK_DROPPED";
+    case AMS_FAULT_LOG_BMS_INHIBIT: return "BMS_INHIBIT";
+    case AMS_FAULT_LOG_BMS_RELEASE: return "BMS_RELEASE";
+    case AMS_FAULT_LOG_BMS_STOP: return "BMS_STOP";
+    case AMS_FAULT_LOG_BMS_SUPERVISOR_DROP: return "BMS_SUPERVISOR_DROP";
+    case AMS_FAULT_LOG_BMS_CAN_ISR_DROP: return "BMS_CAN_ISR_DROP";
+    case AMS_FAULT_LOG_BMS_CHARGER_RX_DROP: return "BMS_CHARGER_RX_DROP";
+    case AMS_FAULT_LOG_BMS_CHARGER_TX_DROP: return "BMS_CHARGER_TX_DROP";
+    case AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP: return "BMS_CHARGER_POLICY_DROP";
     case AMS_FAULT_LOG_VOLTAGE_LATCH: return "VOLTAGE_LATCH";
     case AMS_FAULT_LOG_TEMP_LATCH: return "TEMP_LATCH";
     case AMS_FAULT_LOG_CURRENT_LATCH: return "CURRENT_LATCH";
@@ -579,13 +622,21 @@ static void ams_fault_log_event_raw_tick(uint32_t tick,
     g_fault_log.next_sequence = ams_fault_log_next_sequence(sequence);
 }
 
-void ams_safety_panic(ams_panic_reason_t reason)
+static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
+                                   uint32_t exception_return)
 {
     ams_safety_force_bms_low();
     ams_panic_record_init_if_needed_raw();
 
     g_panic_active = true;
     g_panic_record.panic_reason = (uint32_t)reason;
+    g_panic_record.boot_sequence = g_fault_log.boot_sequence;
+    g_panic_record.exception_sp = (uint32_t)sp;
+    g_panic_record.exception_return = exception_return;
+    g_panic_record.stacked_lr = 0u;
+    g_panic_record.stacked_pc = 0u;
+    g_panic_record.stacked_xpsr = 0u;
+    g_panic_record.frame_valid = 0u;
 #if AMS_HOST_TEST
     g_panic_record.cfsr = g_host_cfsr;
     g_panic_record.hfsr = g_host_hfsr;
@@ -596,6 +647,32 @@ void ams_safety_panic(ams_panic_reason_t reason)
     g_panic_record.hfsr = SCB->HFSR;
     g_panic_record.mmfar = SCB->MMFAR;
     g_panic_record.bfar = SCB->BFAR;
+
+    extern uint8_t _ams_ram_start, _estack;
+    const uintptr_t low = (uintptr_t)&_ams_ram_start;
+    const uintptr_t high = (uintptr_t)&_estack;
+    /* ARMv7-M permits basic and FP-extended frames on MSP or PSP (handler
+     * mode uses MSP). The eight core words start at SP in either layout.
+     * Reject stacking/unstacking or lazy FP stacking error indications. */
+    const uint32_t stack_faults = SCB_CFSR_MUNSTKERR_Msk | SCB_CFSR_MSTKERR_Msk |
+        SCB_CFSR_MLSPERR_Msk | SCB_CFSR_UNSTKERR_Msk | SCB_CFSR_STKERR_Msk |
+        SCB_CFSR_LSPERR_Msk;
+    const uint32_t basic_return = exception_return | 0x10u;
+    const uintptr_t frame_bytes = (exception_return & 0x10u) ? 32u : 104u;
+    if((basic_return == 0xFFFFFFF1u || basic_return == 0xFFFFFFF9u ||
+        basic_return == 0xFFFFFFFDu) &&
+       (g_panic_record.cfsr & stack_faults) == 0u &&
+       (sp & 3u) == 0u && sp >= low && sp < high && frame_bytes <= high - sp)
+    {
+        const volatile uint32_t *frame = (const volatile uint32_t *)sp;
+        /* Keep raw xPSR even for an invalid-state UsageFault. The frame
+         * can be readable while the saved execution state is invalid. */
+        g_panic_record.stacked_lr = frame[5];
+        g_panic_record.stacked_pc = frame[6];
+        g_panic_record.stacked_xpsr = frame[7];
+        __DMB();
+        g_panic_record.frame_valid = 1u;
+    }
 #endif
     g_panic_record.reset_count++;
 
@@ -606,6 +683,23 @@ void ams_safety_panic(ams_panic_reason_t reason)
                                  (uint16_t)reason,
                                  g_panic_record.cfsr,
                                  g_panic_record.hfsr);
+}
+
+void ams_safety_panic(ams_panic_reason_t reason)
+{
+    ams_safety_record_panic(reason, 0u, 0u);
+}
+
+void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp,
+                               uint32_t exception_return)
+{
+    ams_safety_record_panic(reason, sp, exception_return);
+#if !AMS_HOST_TEST
+    if((SCB->CCR & SCB_CCR_DC_Msk) != 0u)
+        SCB_CleanDCache_by_Addr((uint32_t *)&g_panic_record,sizeof(g_panic_record));
+    __DSB();
+#endif
+    for(;;) {}
 }
 
 bool ams_safety_panic_active(void)
@@ -777,26 +871,36 @@ static bool watchdog_start_hw(void)
     }
     reload -= 1u;
 
-    IWDG->KR = 0x5555u;
-    IWDG->PR = prescaler_code;
-    IWDG->RLR = reload;
-
-    uint32_t timeout = 0u;
-    while(((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) &&
-          (timeout < 100000u))
+    /* The update crosses into the LSI clock domain. Leave it pending
+     * between calls so a retry cannot restart or rewrite the handshake. */
+    const uint32_t update_mask = IWDG_SR_PVU | IWDG_SR_RVU | IWDG_SR_WVU;
+    const ams_irq_state_t irq = ams_safety_irq_save();
+    if(g_iwdg_start_phase == IWDG_START_IDLE)
     {
-        __NOP();
-        timeout++;
+        IWDG->KR = 0xCCCCu;
+        g_iwdg_start_phase = IWDG_START_WAIT_CLOCK;
     }
-    if((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u)
+
+    if(g_iwdg_start_phase == IWDG_START_WAIT_CLOCK &&
+       (RCC->CSR & RCC_CSR_LSIRDY) != 0u && (IWDG->SR & update_mask) == 0u)
     {
+        IWDG->KR = 0x5555u;
+        IWDG->PR = prescaler_code;
+        IWDG->RLR = reload;
+        g_iwdg_start_phase = IWDG_START_WAIT_UPDATE;
+        ams_safety_irq_restore(irq);
         return false;
     }
 
-    IWDG->KR = 0xCCCCu;
-    IWDG->KR = 0xAAAAu;
-    g_watchdog_hw_started = true;
-    return true;
+    if(!g_watchdog_hw_started && g_iwdg_start_phase == IWDG_START_WAIT_UPDATE &&
+       (IWDG->SR & update_mask) == 0u &&
+       IWDG->PR == prescaler_code && IWDG->RLR == reload)
+    {
+        IWDG->KR = 0xAAAAu;
+        g_watchdog_hw_started = true;
+    }
+    ams_safety_irq_restore(irq);
+    return g_watchdog_hw_started;
 #endif
 #endif
 }
@@ -826,7 +930,11 @@ void ams_safety_watchdog_enable_runtime(app_data_t *data, bool enable)
         g_watchdog_runtime_enabled = true;
         (void)watchdog_start_hw();
     }
-    else if(!g_watchdog_hw_started)
+    else if(!g_watchdog_hw_started
+#if !AMS_HOST_TEST
+            && g_iwdg_start_phase == IWDG_START_IDLE
+#endif
+    )
     {
         g_watchdog_runtime_enabled = false;
     }

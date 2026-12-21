@@ -1,3 +1,4 @@
+#include "ams_task_schedule.h"
 /*
  * estimator_task.c
  * Author: Mahad Faisal (2026)
@@ -11,6 +12,8 @@
 #include "tasks/estimator_task.h"
 
 #include "estimator/ams_soc_ekf.h"
+#include "estimator/ams_estimator_lut.h"
+#include "ext_drivers/ams_safety.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -26,9 +29,201 @@ void estimator_task_fn(void *argument);
 #define ESTIMATOR_EPOCH_MIN_DT_MS    1U
 #define ESTIMATOR_EPOCH_MAX_DT_MS    1000U
 
+#if AMS_WHEELS_UP_60S
+#define FUSE_CHECKPOINT_MAGIC 0x46555331u
+#define FUSE_CHECKPOINT_IDLE_MS 2000u
+#define FUSE_CHECKPOINT_CACHE_LINE 32u
+
+/* Reserve an entire cache line so writeback cannot retain unrelated data. */
+typedef struct
+{
+    uint32_t magic;
+    uint32_t utilization_bits;
+    uint32_t utilization_inverse;
+    uint32_t flags;
+    uint32_t flags_inverse;
+    uint32_t reserved[3];
+} fuse_checkpoint_t;
+
+_Static_assert(sizeof(fuse_checkpoint_t) == FUSE_CHECKPOINT_CACHE_LINE,
+               "Fuse checkpoint must occupy one cache line");
+static volatile fuse_checkpoint_t fuse_checkpoint
+    __attribute__((section(".noinit.fuse_checkpoint"),
+                   aligned(FUSE_CHECKPOINT_CACHE_LINE)));
+
+static void fuse_checkpoint_writeback(void)
+{
+    __DMB();
+    SCB_CleanDCache_by_Addr((uint32_t *)(uintptr_t)&fuse_checkpoint,
+                           sizeof(fuse_checkpoint));
+    __DSB();
+}
+
+void estimator_invalidate_fuse_checkpoint(void)
+{
+    if(fuse_checkpoint.magic != 0u)
+    {
+        fuse_checkpoint.magic = 0u;
+        fuse_checkpoint_writeback();
+    }
+}
+
+static void estimator_restore_fuse_checkpoint(ams_power_state_t *power)
+{
+    const uint32_t reset = ams_safety_reset_flags();
+    const uint32_t warm = RCC_CSR_SFTRSTF | RCC_CSR_PINRSTF;
+    const uint32_t reject = RCC_CSR_PORRSTF | RCC_CSR_BORRSTF |
+        RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF | RCC_CSR_LPWRRSTF;
+    const uint32_t magic = fuse_checkpoint.magic;
+    const uint32_t bits = fuse_checkpoint.utilization_bits;
+    const uint32_t flags = fuse_checkpoint.flags;
+    const bool intact = (bits == ~fuse_checkpoint.utilization_inverse) &&
+                        (flags == ~fuse_checkpoint.flags_inverse);
+    estimator_invalidate_fuse_checkpoint();
+
+    float utilization;
+    memcpy(&utilization, &bits, sizeof(utilization));
+    if((reset & warm) == 0u || (reset & reject) != 0u ||
+       magic != FUSE_CHECKPOINT_MAGIC || !intact || flags > 3u ||
+       !isfinite(utilization) || utilization < 0.0f ||
+       utilization > power->fuse_config.maximum_state_multiple ||
+       (utilization >= 1.0f && (flags & 1u) == 0u) ||
+       ((flags & 2u) != 0u && (flags & 1u) == 0u))
+    {
+        return;
+    }
+
+    /* Preserve the exhausted latch and take no cooling credit across reset. */
+    power->fuse.thermal_utilization = utilization;
+    power->fuse.thermal_state_initialized = 1u;
+    power->fuse.budget_exhausted = (uint8_t)(flags & 1u);
+    power->fuse.initial_state_conservative = (uint8_t)((flags >> 1) & 1u);
+}
+
+static void estimator_checkpoint_parked_fuse(const app_data_t *data,
+                                             bool new_fuse_sample,
+                                             uint32_t now)
+{
+    static uint32_t quiescent_since;
+    static bool quiescent;
+    const ams_power_state_t *power = &data->power_state;
+
+    taskENTER_CRITICAL();
+    const bool eligible = new_fuse_sample &&
+        data->state == STATE_START && !data->bms_state &&
+        !data->charger_output_enabled && !data->hard_fault &&
+        power->fuse_result.authority_valid &&
+        power->fuse_result.effective_current_a <=
+            power->fuse_config.quiescent_current_a;
+
+    if(!eligible)
+    {
+        quiescent = false;
+    }
+    else if(!quiescent)
+    {
+        quiescent_since = now;
+        quiescent = true;
+    }
+    else if((now - quiescent_since) >= FUSE_CHECKPOINT_IDLE_MS)
+    {
+        uint32_t bits;
+        memcpy(&bits, &power->fuse.thermal_utilization, sizeof(bits));
+        const uint32_t flags = power->fuse.budget_exhausted |
+            ((uint32_t)power->fuse.initial_state_conservative << 1);
+        fuse_checkpoint.utilization_bits = bits;
+        fuse_checkpoint.utilization_inverse = ~bits;
+        fuse_checkpoint.flags = flags;
+        fuse_checkpoint.flags_inverse = ~flags;
+        fuse_checkpoint_writeback();
+        fuse_checkpoint.magic = FUSE_CHECKPOINT_MAGIC;
+        fuse_checkpoint_writeback();
+    }
+    taskEXIT_CRITICAL();
+}
+#endif
+
 static StaticTask_t estimator_task_tcb;
 static StackType_t estimator_task_stack[ESTIMATOR_STACK_WORDS];
 static TaskHandle_t estimator_task_handle = NULL;
+
+/* Separate advisory bank: no thermal-shadow output is fed back to EKF/SoP.
+ * Existing publication age reconstructs the actual thermistor sample tick;
+ * no driver access, bus ownership, conversions or wake activity is added. */
+static void estimator_update_thermal_shadow(app_data_t *data,
+    const ams_measurement_snapshot_t *m, uint32_t now)
+{
+    for(uint8_t seg=0u; seg<AMS_THERMAL_SEGMENTS; seg++)
+    {
+        ams_thermal_input_t input = {0};
+        input.now_ms=now;
+        input.source_ms=m ? m->voltage_complete_tick : now;
+        /* No measured boundary exists in the current snapshot contract.
+         * Explicit assumed bench boundary: always flagged, never authoritative. */
+        input.boundary_c=25.0f;
+        input.boundary_valid=true;
+        input.boundary_assumed=true;
+        if(m && seg<NSMBS)
+        {
+            input.surface_mask=m->temp_usable_mask[seg];
+            for(uint8_t sensor=0u; sensor<NTEMPS && sensor<AMS_THERMAL_SENSORS; sensor++)
+            {
+                input.surface_c[sensor]=(float)m->temp_deci_c[seg][sensor]*0.1f;
+                input.surface_tick[sensor]=m->publication_tick-m->temp_age_ms[seg][sensor];
+            }
+            input.current_valid=m->current.valid && m->current.sample_count>0u &&
+                (m->validity_flags&AMS_MEAS_VALID_CURRENT)!=0u &&
+                (uint32_t)(now-m->current.latest_sample_tick)<=100u &&
+                (uint32_t)(input.source_ms-m->current.end_tick)<=100u &&
+                (uint32_t)(m->current.end_tick-m->current.start_tick)<=1000u;
+            input.current_calibrated=m->current.calibration_record_confident &&
+                m->current.calibration_id!=0u;
+            for(uint8_t i=0u;i<data->estimator.instance_count && i<AMS_EKF_MAX_INSTANCES;i++)
+            {
+                const ams_ekf_instance_t *e=&data->estimator.inst[i];
+                /* No silent mapping from pack/split EKFs onto a full segment. */
+                if(e->cfg.first_series_group!=(uint16_t)(seg*NCELLS) ||
+                   e->cfg.series_group_count!=NCELLS) continue;
+                if(!isfinite(e->soc) || e->soc<0.0f || e->soc>1.0f ||
+                   !isfinite(e->t_core_C) || e->t_core_C<5.0f || e->t_core_C>40.0f)
+                    break;
+                float temp=e->t_core_C;
+                float invr1=ams_p42a_inv_r1_from_luts(
+                    ams_p42a_inv_c1(e->soc,temp),
+                    ams_p42a_neg_inv_tau1(e->soc,temp));
+                float parallel=e->cfg.parallel_cell_count;
+                if(e->valid && e->model_domain_flags==0u &&
+                   (uint32_t)(input.source_ms-e->last_voltage_tick)<=1000u &&
+                   input.current_valid &&
+                   (!data->thermal_shadow[seg].initialized ||
+                    input.source_ms==data->thermal_shadow[seg].tick_ms ||
+                    m->current.start_tick==data->thermal_shadow[seg].tick_ms) &&
+                   m->balancing_mask[seg]==0u &&
+                   (m->validity_flags&AMS_MEAS_BALANCE_RECOVERED)!=0u &&
+                   isfinite(parallel) && parallel>0.0f &&
+                   isfinite(m->current.rms_A) && m->current.rms_A>=0.0f &&
+                   isfinite(e->r0_ohm) && e->r0_ohm>0.0f &&
+                   isfinite(invr1) && invr1>0.0f)
+                {
+                    float icell=m->current.rms_A/parallel;
+                    /* Same per-cell irreversible heat terms as the existing
+                     * 2RC thermal model. Entropic/contact/balance heat remains
+                     * uncalibrated and is covered only by advisory margins. */
+                    input.heat_w=icell*icell*e->r0_ohm +
+                        e->vp1_V*e->vp1_V*invr1 + e->vp2_V*e->vp2_V/0.004f;
+                    input.heat_valid=true;
+                }
+                break;
+            }
+        }
+        ams_thermal_observer_t next=data->thermal_shadow[seg];
+        ams_thermal_step(&next,&data->thermal_config,&input);
+        /* Publish a coherent small per-segment record for CLI readers. */
+        taskENTER_CRITICAL();
+        data->thermal_shadow[seg]=next;
+        taskEXIT_CRITICAL();
+    }
+}
 
 static bool collect_group_voltage_source(
     const ams_measurement_snapshot_t *measurement,
@@ -45,6 +240,8 @@ static bool collect_group_voltage_source(
 
     float sum_v = 0.0f;
     uint16_t count = 0U;
+    const uint32_t scan_age_limit_ms =
+        measurement->voltage_complete_tick - measurement->acquisition_start_tick;
     for (uint16_t n = 0U; n < cfg->series_group_count; n++)
     {
         uint16_t group = (uint16_t)(cfg->first_series_group + n);
@@ -75,7 +272,9 @@ static bool collect_group_voltage_source(
             source_mv = measurement->cell_mv[seg][cell];
         }
 
-        if(!source_valid)
+        /* A cached cell can remain usable for reporting after a missed read.
+         * It cannot correct an EKF with current from this scan. */
+        if(!source_valid || (measurement->cell_age_ms[seg][cell] > scan_age_limit_ms))
         {
             continue;
         }
@@ -291,7 +490,8 @@ static bool estimator_dt_from_ticks(uint32_t newer_tick,
 
 static bool estimator_step_with_soh(ams_estimator_t *est,
                                     uint8_t instance_index,
-                                    float i_pack_A,
+                                    float interval_current_A,
+                                    float voltage_sample_current_A,
                                     float v_meas_V,
                                     float t_surf_C,
                                     float dt_s,
@@ -313,8 +513,8 @@ static bool estimator_step_with_soh(ams_estimator_t *est,
     ams_resistance_soh_t *soh = &est->resistance_soh[instance_index];
     uint32_t reject_flags = ams_resistance_soh_gate(
         inst,
-        i_pack_A,
-        epoch_coherent,
+        voltage_sample_current_A,
+        epoch_coherent && (inst->valid != 0u),
         balance_recovered,
         current_calibration_confident);
     const bool acquisition_pending = !ams_ekf_acquisition_complete(inst);
@@ -324,28 +524,20 @@ static bool estimator_step_with_soh(ams_estimator_t *est,
     }
     ams_ekf_r0_update_result_t r0_result =
         AMS_EKF_R0_UPDATE_NOT_REQUESTED;
-    bool step_ok;
-    if(acquisition_pending)
-    {
-        step_ok = ams_ekf_step_acquiring_gated(inst,
-                                               i_pack_A,
-                                               v_meas_V,
-                                               t_surf_C,
-                                               dt_s,
-                                               &r0_result);
-    }
-    else
-    {
-        step_ok = ams_ekf_step_gated(inst,
-                                     i_pack_A,
-                                     v_meas_V,
-                                     t_surf_C,
-                                     dt_s,
-                                     reject_flags == AMS_SOH_REJECT_NONE,
-                                     &r0_result);
-    }
+    bool step_ok = ams_ekf_step_aligned(inst,
+                                        interval_current_A,
+                                        voltage_sample_current_A,
+                                        v_meas_V,
+                                        t_surf_C,
+                                        dt_s,
+                                        reject_flags == AMS_SOH_REJECT_NONE,
+                                        acquisition_pending,
+                                        &r0_result);
+    /* A quiet endpoint alone does not establish a quiet interval. */
+    const float acquisition_current_A = fmaxf(fabsf(interval_current_A),
+                                               fabsf(voltage_sample_current_A));
     ams_ekf_acquisition_observe(inst,
-                                i_pack_A,
+                                acquisition_current_A,
                                 acquisition_current_uncertainty_A,
                                 v_meas_V,
                                 t_surf_C,
@@ -762,6 +954,8 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
 
     if(use_hil)
     {
+        /* Pack-only HIL frames lack segment thermal provenance. */
+        estimator_update_thermal_shadow(data, NULL, now);
 #if AMS_ENABLE_HIL_CAN
         data->estimator.voltage_compare_sequence = 0u;
         data->estimator.voltage_raw_valid_mask = 0u;
@@ -853,6 +1047,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
                         &data->estimator,
                         i,
                         hil_measurement.i_pack_A,
+                        hil_measurement.i_pack_A,
                         hil_measurement.v_pack_V,
                         hil_measurement.t_surf_C,
                         dt_s,
@@ -905,6 +1100,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
     if(!ams_measurement_store_copy_latest(&data->measurement_store,
                                           &measurement))
     {
+        estimator_update_thermal_shadow(data, NULL, now);
         estimator_mark_instances_fault(&data->estimator,
                                        AMS_EKF_FAULT_STALE_INPUT);
         ams_estimator_refresh_summary(&data->estimator,
@@ -916,11 +1112,14 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         return false;
     }
 
+    estimator_update_thermal_shadow(data, &measurement, now);
+
     /* A stopped ADBMS publisher must not leave the last advisory estimate
      * healthy forever merely because the static snapshot remains readable. */
     if((uint32_t)(now - measurement.publication_tick) >
        ESTIMATOR_HW_TIMEOUT_TICKS)
     {
+        estimator_update_thermal_shadow(data, NULL, now);
         estimator_mark_instances_fault(&data->estimator,
                                        AMS_EKF_FAULT_STALE_INPUT);
         ams_estimator_refresh_summary(&data->estimator,
@@ -1007,17 +1206,12 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
                                                      charge_delta_As);
     }
 
-    float i_pack_A = measurement.current.average_A;
-    if(passive_ring_current_fallback)
-    {
-        i_pack_A = 0.0f;
-    }
-    if((data->estimator.last_consumed_measurement_sequence != 0u) &&
-       dt_valid && isfinite(charge_delta_As) &&
-       !passive_ring_current_fallback)
-    {
-        i_pack_A = (float)(charge_delta_As / (double)dt_s);
-    }
+    const float interval_current_A = dt_valid ?
+        (float)(charge_delta_As / (double)dt_s) : 0.0f;
+    /* The current window is closed at voltage completion. latest_A is
+     * the most recent valid current sample available at that boundary. */
+    const float voltage_sample_current_A = passive_ring_current_fallback ?
+        0.0f : measurement.current.latest_A;
 
     /* Estimator continuity is segment-local for voltage/temperature. A bad
      * cell/temperature in one segment must not force healthy segment EKFs to
@@ -1029,7 +1223,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         (((measurement.validity_flags & AMS_MEAS_VALID_CURRENT) != 0u) ||
          passive_ring_current_fallback) &&
         ((measurement.validity_flags & AMS_MEAS_BALANCE_RECOVERED) != 0u) &&
-        dt_valid && charge_valid && isfinite(i_pack_A);
+        dt_valid && charge_valid && isfinite(interval_current_A);
     const bool balance_recovered =
         ((measurement.validity_flags & AMS_MEAS_BALANCE_RECOVERED) != 0u);
     const bool current_calibration_confident =
@@ -1085,22 +1279,23 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
 #if AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR
         if(!temp_ok)
         {
-            /* The Rev5 100-ohm GPIO4/GPIO5 pull-ups are still under hardware
-             * review, so BENCH_VALIDATION deliberately does not run the mux
-             * bus periodically.  A room-temperature fallback is adequate for
-             * passive OCV observation, but it is never published as a valid
-             * temperature measurement or consumed by SoH/SoP. */
+            /* Automatic validated temperature scans remain enabled. If this
+             * epoch lacks usable temperatures, the passive OCV observer may
+             * use its room-temperature fallback. This fallback is never
+             * published as a valid measurement or consumed by SoH/SoP. */
             t_surf_C = AMS_BENCH_PASSIVE_RING_TEMP_C;
             temp_ok = true;
         }
 #endif
 
-        if(hardware_inputs_ready && voltage_ok && temp_ok)
+        if(hardware_inputs_ready && isfinite(voltage_sample_current_A) &&
+           voltage_ok && temp_ok)
         {
             (void)estimator_step_with_soh(
                 &data->estimator,
                 i,
-                i_pack_A,
+                interval_current_A,
+                voltage_sample_current_A,
                 v_meas_V,
                 t_surf_C,
                 dt_s,
@@ -1114,13 +1309,20 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         }
         else
         {
-            inst->valid = 0u;
-            inst->fault_flags = dt_valid ? AMS_EKF_FAULT_BAD_INPUT :
-                                           AMS_EKF_FAULT_EPOCH_TIMING;
+            if(hardware_inputs_ready)
+            {
+                (void)ams_ekf_predict_without_measurement(inst, interval_current_A, dt_s);
+            }
+            else
+            {
+                inst->valid = 0u;
+                inst->fault_flags = dt_valid ? AMS_EKF_FAULT_BAD_INPUT :
+                                               AMS_EKF_FAULT_EPOCH_TIMING;
+            }
             estimator_record_unusable_soh_epoch(
                 &data->estimator,
                 i,
-                i_pack_A,
+                voltage_sample_current_A,
                 measurement.sequence,
                 measurement.voltage_complete_tick,
                 balance_recovered,
@@ -1155,6 +1357,17 @@ void estimator_task_fn(void *argument)
 
     ams_estimator_init_default(&data->estimator);
     ams_power_state_init(&data->power_state);
+#if AMS_WHEELS_UP_60S
+    estimator_restore_fuse_checkpoint(&data->power_state);
+#endif
+    ams_thermal_default_config(&data->thermal_config);
+    /* Keep thermal parameters aligned with the existing per-cell SoP model. */
+    data->thermal_config.cc=data->power_state.sop_config.core_thermal_capacity_j_per_k;
+    data->thermal_config.cs=data->power_state.sop_config.surface_thermal_capacity_j_per_k;
+    data->thermal_config.rcs=data->power_state.sop_config.core_surface_resistance_k_per_w;
+    data->thermal_config.rsa=data->power_state.sop_config.surface_ambient_resistance_k_per_w;
+    for(uint8_t i=0u;i<AMS_THERMAL_SEGMENTS;i++)
+        ams_thermal_init(&data->thermal_shadow[i]);
     estimator_publish_power_snapshot(data);
 
     uint32_t last_entry = osKernelGetTickCount();
@@ -1165,9 +1378,18 @@ void estimator_task_fn(void *argument)
         float cc_dt_s = (float)(entry - last_entry) / 1000.0f;
         last_entry = entry;
 
+#if AMS_WHEELS_UP_60S
+        estimator_invalidate_fuse_checkpoint();
+        const uint32_t previous_fuse_update = data->power_state.fuse.update_count;
+#endif
         (void)estimator_task_update(data, entry, cc_dt_s);
+#if AMS_WHEELS_UP_60S
+        estimator_checkpoint_parked_fuse(
+            data, data->power_state.fuse.update_count != previous_fuse_update,
+            entry);
+#endif
         ams_heartbeat_kick(data, AMS_HEARTBEAT_ESTIMATOR,
                            osKernelGetTickCount());
-        osDelayUntil(entry + (1000U / ESTIMATOR_FREQ));
+        ams_task_delay_until(entry + (1000U / ESTIMATOR_FREQ));
     }
 }
