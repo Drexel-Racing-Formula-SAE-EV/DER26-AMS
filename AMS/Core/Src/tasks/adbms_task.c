@@ -559,13 +559,30 @@ static bool adbms_task_diag_fault_from_components(const app_data_t *data)
 #if AMS_HIL_REPLACE_ADBMS
     return data->can_busoff_fault || data->can_recover_pending;
 #else
-    return data->adbms_config_fault ||
+    return data->adbms_chain_restart_needed ||
+           data->adbms_config_fault ||
            data->adbms_status_fault ||
            data->adbms_open_wire_fault ||
            data->adbms_open_wire_restore_fault ||
            data->adbms_balance_write_fault ||
            adbms_task_s_redundancy_blocks(data);
 #endif
+}
+
+/* One failed check is repeated soon; only repeated failures are a fault. Until
+ * the first good check there is no allowance. */
+static bool adbms_diag_confirm(uint8_t *streak, bool failed, uint32_t last_valid_tick)
+{
+    if(!failed)
+    {
+        *streak = 0u;
+        return false;
+    }
+    if(*streak < UINT8_MAX)
+    {
+        (*streak)++;
+    }
+    return (last_valid_tick == 0u) || (*streak >= AMS_ADBMS_DIAG_CONFIRM_FAILS);
 }
 
 static bool adbms_open_wire_auto_allowed(const app_data_t *data)
@@ -640,6 +657,8 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
     static bool status_pending = false;
     static uint32_t status_start_tick;
     static HAL_StatusTypeDef status_start_result;
+    static uint8_t status_fail_streak;
+    static uint8_t config_fail_streak;
     accumulator_t *acc;
     adbms6830_driver_t *smb;
     HAL_StatusTypeDef status;
@@ -672,7 +691,10 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
         if(!acc->delay_timer_ready || !acc->smb_transport_ready ||
            (status_start_result != HAL_OK))
         {
-            data->adbms_status_fault = true;
+            /* Judged with the result at the next scan. */
+            data->adbms_status_fault = data->adbms_status_fault ||
+                !acc->delay_timer_ready || !acc->smb_transport_ready ||
+                (data->adbms_status_last_valid_tick == 0u);
         }
         goto publish_diagnostic_fault;
     }
@@ -721,7 +743,13 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
 		{
 			data->adbms_status_diag_count++;
 		}
-		data->adbms_status_fault = status_fault;
+		data->adbms_status_fault = adbms_diag_confirm(&status_fail_streak, status_fault,
+		    data->adbms_status_last_valid_tick) ||
+		    !acc->delay_timer_ready || !acc->smb_transport_ready;
+        if(status_fault)
+        {
+            data->adbms_status_next_due_tick = now + AMS_ADBMS_DIAG_RETRY_MS;
+        }
         if(transport_ok)
         {
             data->adbms_status_last_valid_tick = now;
@@ -786,17 +814,32 @@ static void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acq
         {
             data->adbms_config_diag_count++;
         }
-        data->adbms_config_fault = ((status != HAL_OK) ||
+        bool config_rewrite = false;
+        const bool config_failed = ((status != HAL_OK) ||
                                     ((health != NULL) &&
                                      (health->config_mismatch_mask != 0u)));
+        data->adbms_config_fault = adbms_diag_confirm(&config_fail_streak, config_failed,
+            data->adbms_config_last_valid_tick);
+        if(config_failed)
+        {
+            data->adbms_config_next_due_tick = now + AMS_ADBMS_DIAG_RETRY_MS;
+            config_rewrite = true;
+        }
         data->adbms_config_expected_fingerprint = expected_fingerprint;
         data->adbms_config_readback_fingerprint = readback_fingerprint;
-        if(!data->adbms_config_fault && (expected_fingerprint != 0u) &&
+        if(!config_failed && (expected_fingerprint != 0u) &&
            (expected_fingerprint == readback_fingerprint))
         {
             data->adbms_config_last_valid_tick = now;
         }
         taskEXIT_CRITICAL();
+        if(config_rewrite)
+        {
+            /* A test setting can stay behind when the link drops during the
+             * thermistor test: thermistors then read wrong. Write the normal
+             * image again; the repeated check decides whether it took. */
+            (void)adbms6830_wrcfga_checked(smb);
+        }
         /* Never stack a second diagnostic onto configuration readback. */
         goto publish_diagnostic_fault;
     }
@@ -978,7 +1021,8 @@ try_therm_diag:
                 therm_ow_status=adbms6830_run_thermistor_open_wire(smb,sensor);
             } else therm_ow_status=adbms6830_thermistor_open_wire_step(smb, sensor, &therm_complete);
             if(smb->therm_ow_health.config_restore_fail_count!=restore_fail_before) {
-                data->adbms_config_fault=true;
+                /* Often one garbled reply: the configuration check decides. */
+                data->adbms_config_next_due_tick = osKernelGetTickCount();
                 data->adbms_last_diag_status=HAL_ERROR;
             }
             data->adbms_therm_attempt_tick[sensor] = osKernelGetTickCount();
@@ -1360,6 +1404,10 @@ static void adbms_task_update_fault_classification(app_data_t *data)
     log_device_reset = (reset_delta != 0u);
     if(log_device_reset)
     {
+#if !(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS)
+        /* That chip lost its configuration. */
+        data->adbms_chain_restart_needed = true;
+#endif
         data->adbms_diag_fault = true;
         data->adbms_last_diag_status = HAL_ERROR;
     }
@@ -1517,10 +1565,13 @@ static void adbms_task_publish_voltage_state(app_data_t *data,
     data->min_voltage_seg = fault->min_cell_segment;
     data->min_voltage_cell = fault->min_cell_index;
 
-    /* A detected missing/interrupted cell-voltage measurement is immediately
-     * shutdown-authoritative.  read_fault_pending remains diagnostic telemetry
-     * for transport recovery, but must not preserve BMS_OK eligibility. */
-    data->voltage_fault = (fault->read_fault ||
+    /* A missing or interrupted cell-voltage measurement opens the shutdown
+     * circuit on the fourth failed scan in a row, 0.4 s after the last good
+     * one. The first three only cut torque: voltage validity on CAN and the
+     * power limits follow read_fault. Charging has no such allowance. */
+    const bool read_lost = fault->read_fault &&
+        (!fault->read_fault_pending || (data->state == STATE_CHARGE));
+    data->voltage_fault = (read_lost ||
                            fault->overvoltage_fault ||
                            fault->undervoltage_fault ||
                            fault->latched);
@@ -1528,7 +1579,7 @@ static void adbms_task_publish_voltage_state(app_data_t *data,
 
     /* Detection is shutdown-authoritative at the acquisition boundary; do
      * not wait for the periodic supervisor to observe the published state. */
-    if(fault->read_fault || fault->overvoltage_fault ||
+    if(read_lost || fault->overvoltage_fault ||
        fault->undervoltage_fault || fault->latched ||
        (data->state == STATE_CHARGE && data->charge_voltage_stop))
     {
@@ -1597,6 +1648,92 @@ static void adbms_task_publish_temperature_state(app_data_t *data,
         set_bms(false);
     }
 }
+
+#if !AMS_HIL_REPLACE_ADBMS
+/* A cell chip that restarted has lost its configuration, and one garbled reply
+ * during the start-up self-test leaves the chain unusable. Neither heals by
+ * itself, so start the chain again. BMS_OK is already low; the supervisor
+ * raises it only after good configuration, cell and temperature data. */
+static bool after_tick(uint32_t tick, uint32_t reference)
+{
+    return (uint32_t)(tick - reference - 1u) < 0x7FFFFFFFu;
+}
+
+static void adbms_task_restart_chain(app_data_t *data)
+{
+    static bool down;
+    static bool restarted;
+    static uint32_t restart_tick;
+    static uint32_t down_since;
+    static uint32_t last_try;
+    accumulator_t *const acc = &data->acc;
+    const uint32_t now = osKernelGetTickCount();
+
+    /* A started chain is trusted once every cell and thermistor and both
+     * chip checks are newer than the start. */
+    if(restarted && data->adbms_last_voltage_scan_ok &&
+       after_tick(data->adbms_c_last_valid_tick, restart_tick) &&
+       after_tick(acc->temp_stats_tick - acc->temp_oldest_required_age_ms, restart_tick) &&
+       (acc->temp_oldest_required_age_ms < ACCUMULATOR_TEMP_STALE_TIMEOUT_MS) &&
+       after_tick(data->adbms_config_last_valid_tick, restart_tick) &&
+       after_tick(data->adbms_status_last_valid_tick, restart_tick))
+    {
+        restarted = false;
+        data->adbms_chain_restart_needed = false;
+    }
+
+    if(data->bms_state || (data->state == STATE_CHARGE) || (data->state == STATE_BALANCE) ||
+       (acc->smb_transport_ready && !data->adbms_chain_restart_needed && !data->adbms_config_fault &&
+        !data->adbms_status_fault && !data->voltage_read_fault))
+    {
+        down = false;
+        return;
+    }
+    if(!down)
+    {
+        down = true;
+        down_since = now;
+        last_try = now - AMS_ADBMS_RESTART_RETRY_MS;
+    }
+    if((!data->adbms_chain_restart_needed &&
+        ((uint32_t)(now - down_since) < AMS_ADBMS_RESTART_AFTER_MS)) ||
+       ((uint32_t)(now - last_try) < AMS_ADBMS_RESTART_RETRY_MS))
+    {
+        return;
+    }
+
+    /* No measurements while it starts: the last ones are not valid any more. */
+    taskENTER_CRITICAL();
+    data->adbms_chain_restart_needed = true;
+    data->adbms_diag_fault = true;
+    data->voltage_valid = false;
+    data->voltage_read_fault = true;
+    data->temp_authority_valid = false;
+    if(data->adbms_chain_restart_count != UINT32_MAX)
+    {
+        data->adbms_chain_restart_count++;
+    }
+    taskEXIT_CRITICAL();
+
+    restarted = accumulator_restart_smb(acc, adbms_task_cooperative_wait, adbms_task_time_us, data);
+    last_try = osKernelGetTickCount();
+    restart_tick = last_try;
+
+    taskENTER_CRITICAL();
+    data->adbms_mute_asserted = acc->last_balance_mute_ok;
+    data->adbms_balance_durable_zero_verified = acc->last_balance_durable_zero_verified;
+    data->adbms_balance_inhibit_reason =
+        (accumulator_balance_inhibit_reason_t)acc->last_balance_inhibit_reason;
+    data->adbms_post_fail_count = acc->smb.post.fail_count;
+    if(acc->last_balance_mute_ok && acc->last_balance_durable_zero_verified)
+    {
+        data->adbms_balance_write_fault = false;
+    }
+    data->adbms_status_next_due_tick = last_try;
+    data->adbms_config_next_due_tick = last_try;
+    taskEXIT_CRITICAL();
+}
+#endif
 
 TaskHandle_t adbms_task_start(app_data_t *data)
 {
@@ -1677,6 +1814,9 @@ void adbms_task_fn(void *argument)
 	    adbms_spi_lock();
         adbms6830_session_begin_scan(&acc->smb);
 	    adbms_phase_end(data, 0u, &phase_start_us, phase_elapsed_us);
+#if !AMS_HIL_REPLACE_ADBMS
+	    adbms_task_restart_chain(data);
+#endif
 	    adbms_task_run_periodic_diagnostics(data, false);
         adbms_phase_end(data, 1u, &phase_start_us, phase_elapsed_us);
 	    for(uint8_t seg = 0u; seg < NSMBS; seg++)
@@ -2142,6 +2282,13 @@ void adbms_task_fn(void *argument)
 	                                         measurement_flags);
 	        (void)ams_measurement_store_publish(&data->measurement_store,
 	                                            measurement);
+#if !(defined(AMS_HOST_TEST) && AMS_HOST_TEST)
+	        /* Lower priority: it runs once this task blocks. */
+	        if(data->estimator_task != NULL)
+	        {
+	            (void)xTaskNotifyGive(data->estimator_task);
+	        }
+#endif
 
 	        data->adbms_scan_active = false;
         adbms6830_session_end_scan(&acc->smb);

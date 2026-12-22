@@ -60,9 +60,10 @@ HiL/**/codegen/
 **/CMakeFiles/
 **/CMakeCache.txt
 **/compile_commands.json
-**/__pycache__/
 **/*.py[cod]
 **/.pytest_cache/
 
 # CI-generated artifacts
 ci_artifacts/
+release/
+__pycache__/

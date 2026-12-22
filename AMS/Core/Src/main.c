@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "can_dfu_app.h"
 #include "cmsis_os.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -147,6 +148,8 @@ int main(void)
   MX_TIM5_Init();
 #if AMS_ENABLE_CLI
   MX_USART3_UART_Init();
+#elif AMS_DFU_SERIAL
+  can_dfu_serial_init();
 #endif
   MX_TIM1_Init();
   /* USER CODE BEGIN 2 */

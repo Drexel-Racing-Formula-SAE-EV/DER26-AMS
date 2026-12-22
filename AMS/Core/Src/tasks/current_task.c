@@ -124,7 +124,17 @@ static void current_task_publish_fault_state(app_data_t *app_data,
     /* Current supervision uses the validated sensor sample with the active
      * coefficients, including the nominal defaults at startup. Power
      * authority uses the separate calibration metadata published above. */
-    app_data->current_valid = sensor->current_valid;
+    /* One bad ADC sample does not count as a lost sensor. The CAN frames and
+     * the power limits still see every invalid sample. */
+    if(sensor->current_valid)
+    {
+        app_data->current_last_valid_tick = sample_tick;
+        app_data->current_seen_valid = true;
+    }
+    app_data->current_valid = sensor->current_valid ||
+        (app_data->current_seen_valid &&
+         ((uint32_t)(sample_tick - app_data->current_last_valid_tick) <=
+          AMS_CURRENT_INVALID_GRACE_MS));
     app_data->current_selected_range = sensor->selected_range;
     app_data->current_meas_reason = sensor->reason;
     app_data->current = published_current;
@@ -210,6 +220,25 @@ static void current_task_try_boot_calibration(app_data_t *app_data,
 }
 #endif
 
+#if AMS_WHEELS_UP_60S
+/* 0x68C: i16 current 0.1 A, valid flag, sequence, four reserved zeros. */
+static void current_task_send_fast(app_data_t *app_data, float current_a, bool valid)
+{
+    static uint8_t sequence;
+    float scaled = current_a * 10.0f;
+    if(!(scaled >= -32767.0f) || !(scaled <= 32767.0f))
+    {
+        scaled = 0.0f;
+        valid = false;
+    }
+    const int16_t deci_a = (int16_t)(scaled + ((scaled < 0.0f) ? -0.5f : 0.5f));
+    const uint8_t payload[8] = {
+        (uint8_t)((uint16_t)deci_a >> 8), (uint8_t)deci_a,
+        valid ? 1u : 0u, sequence++, 0u, 0u, 0u, 0u };
+    (void)canbus_tx_fast(&app_data->board.canbus, AMS_ECU_CAN_ID_FAST_CURRENT, payload);
+}
+#endif
+
 void current_task_fn(void *argument)
 {
     app_data_t *app_data = (app_data_t *) argument;
@@ -258,6 +287,10 @@ void current_task_fn(void *argument)
         current_task_try_boot_calibration(app_data, current_sensor);
 #endif
         ams_current_window_unlock();
+#if AMS_WHEELS_UP_60S
+        current_task_send_fast(app_data, published_current,
+                               current_sensor->current_valid && !next_fault.sensor_fault);
+#endif
 
         if(app_data->current_fault_latched &&
            (!current_was_latched ||

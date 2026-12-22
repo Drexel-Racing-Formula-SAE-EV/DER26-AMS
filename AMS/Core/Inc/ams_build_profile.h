@@ -168,8 +168,9 @@
 #define AMS_ADBMS_SPI_PRESCALER_DIV 256
 #endif
 
-/* SPI6 DMA is validated on the inhibited bench profile. Charge review may
- * opt in to the same transport for isolated bench qualification. */
+/* SPI6 DMA ran 86,885 transfers without an error on the inhibited bench profile
+ * (docs/AMS_SPI6_REDESIGN_PLAN.md). Charge review and the vehicle profile may
+ * opt in to the same transport. */
 #ifndef AMS_ADBMS_SPI_DMA
 #define AMS_ADBMS_SPI_DMA 0
 #endif
@@ -195,8 +196,9 @@
 #endif
 
 #if AMS_ADBMS_SPI_DMA && (AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) && \
-    (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW)
-#error "SPI DMA is supported only in TESTDAY and CHARGE_REVIEW profiles"
+    (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) && \
+    (AMS_BUILD_PROFILE != AMS_PROFILE_VEHICLE)
+#error "SPI DMA is supported only in TESTDAY, CHARGE_REVIEW and VEHICLE profiles"
 #endif
 
 #ifndef AMS_CURRENT_TIMER_TRIGGER
@@ -775,8 +777,8 @@
 #error "Vehicle profile requires an explicit SoH model revision"
 #endif
 #if AMS_HW_BRINGUP || AMS_HIL_REPLACE_ADBMS || AMS_ENABLE_HIL_CAN || \
-    AMS_ENABLE_SERVICE_CLI
-#error "Vehicle profile forbids bring-up, HIL injection and service mutation"
+    (AMS_ENABLE_SERVICE_CLI && !AMS_WHEELS_UP_60S)
+#error "Vehicle profile forbids bring-up, HIL injection and (except wheels-up) service mutation"
 #endif
 #if !AMS_ENABLE_IMD || !AMS_ENABLE_IWDG || !AMS_ENABLE_MISSION_CAN
 #error "Vehicle profile requires IMD, IWDG and supervised mission CAN"
@@ -947,9 +949,8 @@
 #if AMS_ENABLE_SERVICE_CLI && !AMS_ENABLE_CLI
 #error "Service CLI mutation requires the diagnostic CLI task/UART"
 #endif
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && AMS_ENABLE_CLI
-#error "Vehicle profile compiles out the CLI task/UART parser"
-#endif
+/* Vehicle builds leave the CLI out unless the build asks for it: read-only
+ * anywhere, service commands only in the wheels-up build (check above). */
 
 #if (AMS_VOLTAGE_MODE != AMS_VOLTAGE_MODE_REDUNDANT_CS) && \
     (AMS_VOLTAGE_MODE != AMS_VOLTAGE_MODE_C_ONLY_MVP)

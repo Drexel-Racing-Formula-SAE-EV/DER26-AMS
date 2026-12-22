@@ -53,7 +53,7 @@ RUNTIME_MANIFEST_SRC := \
 	$(AMS_ROOT)/Core/Src/diagnostics/ams_runtime_manifest.c
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
-PERF_SRC := $(AMS_ROOT)/Core/Src/diagnostics/ams_perf.c
+PERF_SRC := $(AMS_ROOT)/Core/Src/diagnostics/ams_perf.c production/can_dfu_stub.c
 SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/Core/Src/measurement/ams_measurement.c
@@ -866,6 +866,20 @@ charge-review-test: check-core-root make-build-dir
 		$(AMS_ROOT)/Core/Src/estimator/ams_thermal_observer.c $(PERF_SRC) production/bms_owner_test.c -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/charge_review_bms_owner" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_bms_owner"
+
+.PHONY: ams-fault-rig
+ams-fault-rig: | make-build-dir
+	bash rig/build.sh "$(BUILD_DIR)/ams_rig"
+	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig" 400
+
+.PHONY: headroom-test
+headroom-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Wno-unused-function -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
+		production/headroom_test.c $(AMS_ROOT)/Core/Src/ext_drivers/voltage_fault.c \
+		$(AMS_ROOT)/Core/Src/ext_drivers/accumulator.c $(AMS_ROOT)/Core/Src/measurement/ams_measurement.c \
+		$(AMS_ROOT)/Core/Src/ext_drivers/current_sensor.c \
+		-Wl,--gc-sections -o "$(BUILD_DIR)/headroom_test" $(LDLIBS)
+	"$(BUILD_DIR)/headroom_test"
 
 adbms-wake-policy-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \

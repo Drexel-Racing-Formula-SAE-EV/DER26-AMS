@@ -74,7 +74,7 @@ bool imd_task_update(app_data_t *data, uint32_t now)
     }
     taskEXIT_CRITICAL();
 
-    if(!ok)
+    if(!ok && !AMS_IMD_PWM_IGNORED)
     {
         set_bms(false);
     }

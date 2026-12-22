@@ -37,6 +37,11 @@
 #define CURRENT_CHANNEL_COMPARE_MIN_A           10.0f
 #define CURRENT_CHANNEL_AGREE_ABS_A             7.5f
 #define CURRENT_CHANNEL_AGREE_PCT               0.15f
+/* Below CURRENT_CHANNEL_COMPARE_MIN_A the 800 A channel is mostly offset error,
+ * but a dead 50 A channel also reads near zero there. */
+#define CURRENT_CHANNEL_AGREE_NEAR_ZERO_A       25.0f
+/* 50 A channel at its end: the 800 A channel must show at least this. */
+#define CURRENT_CHANNEL_800A_MIN_WHEN_FULL_A    20.0f
 
 #define CURRENT_ZERO_CAPTURE_MAX_50A_A          5.0f
 #define CURRENT_ZERO_CAPTURE_MAX_800A_A         25.0f
@@ -640,11 +645,12 @@ float current_sensor_convert(current_sensor_t *dev)
         dev->current = dev->current_50a;
         dev->selected_range = CURRENT_SENSOR_RANGE_50A;
 
-        if((fabsf(dev->current_50a) >= CURRENT_CHANNEL_COMPARE_MIN_A) &&
-           !current_sensor_voltage_at_clamp(sensor_voltage_800a))
+        /* An 800 A channel at its end disagrees with any reading here. */
         {
-            agreement_limit = CURRENT_CHANNEL_AGREE_ABS_A +
-                              (CURRENT_CHANNEL_AGREE_PCT * fabsf(dev->current_50a));
+            agreement_limit = (fabsf(dev->current_50a) >= CURRENT_CHANNEL_COMPARE_MIN_A) ?
+                (CURRENT_CHANNEL_AGREE_ABS_A +
+                 (CURRENT_CHANNEL_AGREE_PCT * fabsf(dev->current_50a))) :
+                CURRENT_CHANNEL_AGREE_NEAR_ZERO_A;
 
             if(fabsf(dev->current_50a - dev->current_800a) > agreement_limit)
             {
@@ -658,6 +664,13 @@ float current_sensor_convert(current_sensor_t *dev)
         if(current_sensor_voltage_at_clamp(sensor_voltage_800a))
         {
             current_sensor_set_invalid(dev, CURRENT_SENSOR_REASON_SENSOR_SATURATION);
+            return dev->current;
+        }
+
+        if(((dev->current_50a < 0.0f) ? -dev->current_800a : dev->current_800a) <
+           CURRENT_CHANNEL_800A_MIN_WHEN_FULL_A)
+        {
+            current_sensor_set_invalid(dev, CURRENT_SENSOR_REASON_CHANNEL_MISMATCH);
             return dev->current;
         }
 

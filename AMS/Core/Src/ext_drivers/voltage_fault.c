@@ -187,6 +187,8 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
     const uint8_t previous_severe_streak = state->uv_severe_streak;
     state->uv_hard_rest_streak = 0u;
     state->uv_severe_streak = 0u;
+    const uint8_t previous_ov_streak = state->ov_streak;
+    state->ov_streak = 0u;
 
     if(acc == NULL)
     {
@@ -378,7 +380,14 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
         uv_track(state, acc->min_voltage_mv, now_ms, load_present);
     }
 
-    if(acc->max_voltage_mv >= CELL_OV_SEVERE_MV)
+    if(acc->max_voltage_mv >= CELL_OV_HARD_MV)
+    {
+        state->ov_streak = (previous_ov_streak != UINT8_MAX) ?
+            (uint8_t)(previous_ov_streak + 1u) : UINT8_MAX;
+    }
+    const bool ov_due = !uv_filtered || (state->ov_streak >= CELL_OV_CONFIRM_SCANS);
+
+    if(ov_due && (acc->max_voltage_mv >= CELL_OV_SEVERE_MV))
     {
         state->overvoltage_fault = true;
         set_latched(state, VOLTAGE_FAULT_REASON_OV_SEVERE);
@@ -393,7 +402,7 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
         return;
     }
 
-    if(acc->max_voltage_mv >= CELL_OV_HARD_MV)
+    if(ov_due && (acc->max_voltage_mv >= CELL_OV_HARD_MV))
     {
         state->overvoltage_fault = true;
         set_latched(state, VOLTAGE_FAULT_REASON_OV_HARD);
@@ -408,11 +417,21 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
         return;
     }
 
-    /* A valid Status-D OV on a populated channel is a hard stop, even
-     * when the software voltage image disagrees. UV remains a warning. */
+    /* A valid Status-D OV on a populated channel is a hard stop. The chip
+     * latches it on a single conversion, so while driving it is only a warning
+     * when the measured voltage is clearly below the limit. UV stays a warning. */
     for(uint8_t seg = 0u; seg < NSMBS; seg++)
     {
-        if(state->hardware_ov_mask[seg] != 0u)
+        uint16_t flagged = state->hardware_ov_mask[seg];
+        if(uv_filtered)
+        {
+            flagged &= (uint16_t)~state->hardware_disagreement_mask[seg];
+            if(!ov_due)
+            {
+                flagged &= (uint16_t)~state->software_ov_mask[seg]; /* first scan over the limit */
+            }
+        }
+        if(flagged != 0u)
         {
             state->overvoltage_fault = true;
             state->charge_stop = true;

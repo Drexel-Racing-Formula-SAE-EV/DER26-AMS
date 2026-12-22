@@ -37,6 +37,13 @@ AMS_TUNING_FPS = (12 * 10) + (50 * 2) + (27 * 5) + (5 * 1)
 AMS_CRITICAL_FPS = 10
 AMS_BASE_FPS = AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS
 
+# 60S wheels-up image: four SMBs (20 detail frames, 2 + 10 tuning frames and one
+# acquisition record fewer), plus 0x68C pack current after every 50 Hz sample.
+# 0x68C is compiled only under AMS_WHEELS_UP_60S, never with five SMBs.
+WHEELS_UP_60S_FPS = (AMS_PROTECTED_FPS + 50 + ((AMS_DETAIL_FRAMES_PER_SNAPSHOT - 20) *
+                     AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS +
+                     (10 * 10) + (40 * 2) + (27 * 5) + (4 * 1))
+
 # Whole-vehicle planning load: six ECU-required CM200 broadcasts at 100 Hz,
 # the ECU 100 Hz command, plus optional A6 at 100 Hz and A0-A2/AE at 10 Hz.
 CM200_REQUIRED_FPS = 6 * 100
@@ -74,7 +81,8 @@ for bitrate in BITRATES:
     print(f"  {suffix}: + required CM200/ECU ~= {whole_req*100:.2f}%")
     print(f"  {suffix}: + optional CM200 logging ~= {whole_opt*100:.2f}%")
 
-ams_1m_fps = AMS_BASE_FPS + AMS_TUNING_FPS
+print(f"  1000 kbps: 60S wheels-up AMS with 0x68C ~= {load(WHEELS_UP_60S_FPS, 1_000_000)*100:.2f}%")
+ams_1m_fps = max(AMS_BASE_FPS + AMS_TUNING_FPS, WHEELS_UP_60S_FPS)
 whole_opt_1m_fps = (ams_1m_fps + CM200_REQUIRED_FPS + ECU_COMMAND_FPS +
                      CM200_OPTIONAL_LOGGING_FPS)
 ams_1m = load(ams_1m_fps, 1_000_000)

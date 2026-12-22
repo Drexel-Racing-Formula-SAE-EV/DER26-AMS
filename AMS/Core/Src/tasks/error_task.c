@@ -1,3 +1,4 @@
+#include "can_dfu_app.h"
 #include "ams_task_schedule.h"
 /**
  * @file error_task.c
@@ -122,8 +123,8 @@ static bool error_task_can_recovered_before_discharge_deadline(
     /* A mailbox completion is eligible only after task-context recovery has
      * fully settled the old controller epoch and moved the authority baseline
      * past every pre-bus-off completion. Without this gate, a delayed callback
-     * from the old epoch could be mistaken for a 499 ms post-recovery delivery
-     * when the lower-priority CAN task itself is delayed beyond 500 ms.
+     * from the old epoch could be mistaken for a pre-deadline post-recovery delivery
+     * when the lower-priority CAN task itself is delayed beyond the deadline.
      *
      * Snapshot flags and scheduler markers under one interrupt mask so a new
      * CAN error callback cannot race this safety decision. The lower-priority
@@ -184,8 +185,8 @@ static void error_task_update_can_policy(app_data_t *data, uint32_t now)
         break;
     case STATE_DISCARGE:
         /* Drive-state continuity gets one bounded recovery interval. The ECU
-         * contract expires torque authority at 300 ms; AMS fail-low follows
-         * at 500 ms if a fresh required protected generation has not completed
+         * contract expires torque authority at 1000 ms; AMS fail-low follows
+         * at 2000 ms if a fresh required protected generation has not completed
          * on the wire. Unsigned subtraction preserves tick-wrap behavior. */
         if((uint32_t)(now - data->can_busoff_recovery_start_tick) >=
            AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS)
@@ -656,7 +657,12 @@ void error_task_update(app_data_t *data, uint32_t now)
                         data->rtos_fault ||
                         data->rtos_stack_critical);
 
-    data->soft_fault = (data->cli_fault ||
+#if AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE
+    const bool cli_soft_fault = false; /* an unplugged USB cable is not a car fault */
+#else
+    const bool cli_soft_fault = data->cli_fault;
+#endif
+    data->soft_fault = (cli_soft_fault ||
                         data->canbus_fault ||
                         data->logger_heartbeat_fault ||
                         data->current_sensor_fault ||
@@ -761,6 +767,7 @@ void error_task_fn(void *arg)
     {
         entry = osKernelGetTickCount();
         error_task_update(data, entry);
+        can_dfu_app_poll(data);
         ams_task_delay_until(entry + (1000 / ERR_FREQ));
     }
 }
