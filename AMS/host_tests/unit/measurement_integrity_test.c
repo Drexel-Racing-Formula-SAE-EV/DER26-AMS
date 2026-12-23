@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
-#include "app.h"
+#include "app/app.h"
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); exit(1); } } while(0)
 #define NEAR(a,b) CHECK(fabs((double)(a)-(double)(b)) < 0.00001)
 app_data_t app;
@@ -26,8 +26,8 @@ bool accumulator_temp_sensor_usable(const accumulator_t *d,uint8_t s,uint8_t t)
 { (void)d; (void)s; (void)t; CHECK(false); return false; }
 int16_t accumulator_temp_deci_c(const accumulator_t *d,uint8_t s,uint8_t t)
 { (void)d; (void)s; (void)t; CHECK(false); return 0; }
-#include "Core/Src/tasks/canbus_task.c"
-#include "Core/Src/sop/ams_power_state.c"
+#include "app/tasks/canbus_task.c"
+#include "logic/power_limit/ams_power_state.c"
 static void sample(ams_current_window_accumulator_t *a,uint32_t t,float i,uint16_t u,uint8_t r)
 {
     ams_current_window_set_sensor_metadata(a,u,r);

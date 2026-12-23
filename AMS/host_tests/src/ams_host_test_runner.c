@@ -29,10 +29,10 @@
 #define AMS_HOST_CONCURRENT_FUZZ_CYCLES 2500u
 #endif
 
-#include "app.h"
-#include "ext_drivers/adbms2950.h"
-#include "ext_drivers/adbms6830_functions.h"
-#include "ext_drivers/thermistor_model.h"
+#include "app/app.h"
+#include "drivers/pack_monitor/adbms2950.h"
+#include "drivers/cell_monitor/adbms6830_functions.h"
+#include "logic/cells/thermistor_model.h"
 
 GPIO_TypeDef dummy_gpio;
 TIM_TypeDef tim3_inst, tim4_inst, tim5_inst;
@@ -1594,21 +1594,21 @@ stm32f767z_adc_read_result_t stm32f767z_adc_read_checked(ADC_HandleTypeDef *hadc
 uint16_t stm32f767z_adc_read(ADC_HandleTypeDef *hadc){ return stm32f767z_adc_read_checked(hadc, 5u).count; }
 
 // Include actual implementation files so static helpers in canbus_task are testable.
-#include "Core/Src/ext_drivers/charger.c"
-#include "Core/Src/ext_drivers/fans.c"
-#include "Core/Src/ext_drivers/current_sensor.c"
-#include "Core/Src/ext_drivers/current_fault.c"
-#include "Core/Src/ext_drivers/voltage_fault.c"
-#include "Core/Src/ext_drivers/temperature_fault.c"
-#include "Core/Src/ext_drivers/imd.c"
-#include "Core/Src/ext_drivers/accumulator.c"
-#include "Core/Src/ext_drivers/ams_safety.c"
-#include "Core/Src/ext_drivers/ams_rtos_diag.c"
-#include "Core/Src/ext_drivers/canbus.c"
-#include "Core/Src/measurement/ams_measurement.c"
-#include "Core/Src/estimator/ams_estimator_lut.c"
-#include "Core/Src/estimator/ams_soc_ekf.c"
-#include "Core/Src/estimator/ams_thermal_observer.c"
+#include "drivers/charger.c"
+#include "drivers/fans.c"
+#include "drivers/current_sensor.c"
+#include "logic/current/current_fault.c"
+#include "logic/cells/voltage_fault.c"
+#include "logic/cells/temperature_fault.c"
+#include "drivers/imd.c"
+#include "logic/cells/accumulator.c"
+#include "logic/faults/ams_safety.c"
+#include "app/diagnostics/ams_rtos_diag.c"
+#include "drivers/can/canbus.c"
+#include "logic/cells/ams_measurement.c"
+#include "logic/estimator/ams_estimator_lut.c"
+#include "logic/estimator/ams_soc_ekf.c"
+#include "logic/estimator/ams_thermal_observer.c"
 static uint32_t fake_uart_tx_while_spi_lock;
 int cli_printline(cli_device_t *dev, char *line)
 {
@@ -1704,14 +1704,14 @@ int tokenize(char *s, char *toks[], int maxtoks, char *delim)
     return count;
 }
 
-#include "Core/Src/tasks/canbus_task.c"
-#include "Core/Src/tasks/cli_task.c"
-#include "Core/Src/tasks/adbms_task.c"
-#include "Core/Src/tasks/error_task.c"
-#include "Core/Src/tasks/fan_task.c"
-#include "Core/Src/tasks/current_task.c"
-#include "Core/Src/tasks/imd_task.c"
-#include "Core/Src/tasks/estimator_task.c"
+#include "app/tasks/canbus_task.c"
+#include "app/tasks/cli_task.c"
+#include "app/tasks/adbms_task.c"
+#include "app/tasks/error_task.c"
+#include "app/tasks/fan_task.c"
+#include "app/tasks/current_task.c"
+#include "app/tasks/imd_task.c"
+#include "app/tasks/estimator_task.c"
 
 static void host_can_rx_isr_only(CAN_HandleTypeDef *hcan)
 {

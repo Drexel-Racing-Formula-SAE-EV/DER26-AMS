@@ -8,7 +8,7 @@ dry=subprocess.check_output(['make','-n','vehicle-variant-test'],cwd=cwd,text=Tr
 args=shlex.split(next(s for s in dry.splitlines() if s.startswith('cc ')))
 flags=args[:args.index('src/ams_host_test_runner.c')]
 flags=[x for x in flags if not x.startswith(('-DAMS_BUILD_PROFILE=','-DAMS_HOST_VEHICLE_VARIANT_TEST='))]
-configs=E.parse(repo/'.cproject').findall('.//cconfiguration')
+configs=E.parse(repo/'board/.cproject').findall('.//cconfiguration')
 assert len(configs)==16
 names=[c.find('.//configuration').get('name') for c in configs]
 assert names == [
@@ -47,12 +47,12 @@ for i,c in enumerate(configs):
         assert f'AMS_CURRENT_PAIRED_START={int(i in (13,15))}' in definitions
         assert f'AMS_ADBMS_READY_POLL={int(i in (14,15))}' in definitions
     assert not any('VALIDATED=1'  in x or 'REVIEWED=1' in x for x in definitions)
-assert 'CAN1.Prescaler=3' in next(repo.glob('*.ioc')).read_text()
-assert 'CAN1.CalculateBaudRate=1000000' in next(repo.glob('*.ioc')).read_text()
-assert E.parse(repo/'.project').findtext('name')=='DER26-AMS-VEHICLE-1M-CLI4'
+assert 'CAN1.Prescaler=3' in next((repo/'board').glob('*.ioc')).read_text()
+assert 'CAN1.CalculateBaudRate=1000000' in next((repo/'board').glob('*.ioc')).read_text()
+assert E.parse(repo/'board/.project').findtext('name')=='DER26-AMS-VEHICLE-1M-CLI4'
 print('PASS sixteen CubeIDE configurations, identity, 1-Mbit/s runtime/project/Cube timing; no fabricated release evidence')
 probe=cwd/'build/vehicle_contract_probe.c'
-probe.write_text('''#include "app.h"
+probe.write_text('''#include "app/app.h"
 _Static_assert(NSMBS==5 && ACCUMULATOR_PHYSICAL_CHAIN_COUNT==5,"five SMBs");
 _Static_assert(AMS_ENABLE_APM_2950==0 && AMS_ENABLE_FAN_TASK==0,"installed devices");
 _Static_assert(AMS_TESTDAY_C1_EXCLUDED_IC_MASK==0,"drive requires C1");
@@ -66,8 +66,8 @@ print('PASS drive release rejects missing validation evidence')
 gate_dry=subprocess.check_output(['make','-n','profile-gates'],cwd=cwd,text=True).replace('\\\n',' ')
 gate=shlex.split(next(s for s in gate_dry.splitlines() if s.startswith('cc ') and '-DAMS_EXPECTED_PROFILE=3' in s))
 evidence=[x for x in gate if x.startswith('-D') and not x.startswith(('-DNSMBS=','-DACCUMULATOR_PHYSICAL_CHAIN_COUNT=','-DAMS_ENABLE_APM_2950=','-DAMS_EXPECTED_PROFILE=','-DSTM32','-DUSE_','-DAMS_HOST_TEST='))]
-sources=['Core/Src/app.c','Core/Src/tasks/error_task.c','Core/Src/tasks/canbus_task.c',
-         'Core/Src/tasks/adbms_task.c','Core/Src/ext_drivers/canbus.c','Core/Src/main.c']
+sources=['app/app.c','app/tasks/error_task.c','app/tasks/canbus_task.c',
+         'app/tasks/adbms_task.c','drivers/can/canbus.c','board/Core/Src/main.c']
 positive=subprocess.run(flags+evidence+['-fsyntax-only',str(probe)]+[str(repo/s) for s in sources],cwd=cwd,capture_output=True,text=True)
 if positive.returncode: print(positive.stdout+positive.stderr)
 positive.check_returncode()

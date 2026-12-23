@@ -77,7 +77,7 @@ writetable(T,input_path);
 exe=mil.production.sop_runner_path();cmd=sprintf('%s %s %s',shell_quote(exe),shell_quote(input_path),shell_quote(output_path));
 [status,text]=system(cmd);if status~=0,error('mil:production:SopRun','Production SoP runner failed (%d):\n%s',status,text);end
 O=readtable(output_path,'VariableNamingRule','preserve');if height(O)~=K,error('mil:production:SopRows','Expected %d SoP rows, got %d.',K,height(O));end
-H=4;result=struct();result.description='checked-in production ams_sop.c host execution';result.source='AMS/Core/Src/sop/ams_sop.c';
+H=4;result=struct();result.description='checked-in production ams_sop.c host execution';result.source='AMS/logic/power_limit/ams_sop.c';
 result.time_s=double(O.time_s);result.index=indices;result.sequence=uint32(O.sequence);result.status=uint8(O.status);
 result.valid=logical(O.valid);result.authority_valid=logical(O.authority_valid);result.fallback_active=logical(O.fallback_active);result.reason_flags=uint32(O.reason_flags);
 result.horizons_s=nan(K,H);result.model_discharge_current_A=nan(K,H);result.model_charge_current_A=nan(K,H);result.discharge_current_A=nan(K,H);result.charge_current_A=nan(K,H);

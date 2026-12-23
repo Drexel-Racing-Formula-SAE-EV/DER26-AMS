@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "ams_task_schedule.h"
+#include "config/ams_task_schedule.h"
 
 static uint32_t tick;
 static uint32_t advance_after_read;

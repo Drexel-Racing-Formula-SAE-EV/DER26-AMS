@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "ext_drivers/accumulator.h"
+#include "logic/cells/accumulator.h"
 /* Fake MMIO used by the real per-frame prescaler policy. */
 static SPI_TypeDef spi_regs;
 static RCC_TypeDef rcc_regs;
@@ -52,8 +52,8 @@ static void test_spi_unlock(void);
 #define adbms_spi_lock test_spi_lock
 #define adbms_spi_unlock test_spi_unlock
 /* Include the real source so static helpers are tested without exported APIs. */
-#include "Core/Src/ext_drivers/adbms6830.c"
-#include "Core/Src/ext_drivers/accumulator.c"
+#include "drivers/cell_monitor/adbms6830.c"
+#include "logic/cells/accumulator.c"
 
 static void test_spi_lock(void) { test_lock_depth++; }
 static void test_spi_unlock(void) {

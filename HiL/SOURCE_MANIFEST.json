@@ -2,15 +2,15 @@
   "base_repository_commit": "82c8607798b7d17726b52dcd96e6bdacd402559a",
   "file_records": [
     {
-      "path": "AMS/Core/Inc/ext_drivers/accumulator.h",
+      "path": "AMS/logic/cells/accumulator.h",
       "sha256": "f68dc709c0bd6cfdecb668a192398e85feb7290aace7e9790330e5dced88f3b7"
     },
     {
-      "path": "AMS/Core/Src/ext_drivers/accumulator.c",
+      "path": "AMS/logic/cells/accumulator.c",
       "sha256": "f62e5b464e5a759fda012ac8456981892157a169cb1ac3a9a519617c0c4fadb7"
     },
     {
-      "path": "AMS/Core/Src/tasks/cli_task.c",
+      "path": "AMS/app/tasks/cli_task.c",
       "sha256": "cb3b3c2334b182b92eb3b0b5b5a838572b7571a41231bf68d5fec7dbbb720d0f"
     },
     {

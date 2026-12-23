@@ -4,10 +4,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "Core/Src/tasks/adbms_task.c"
-#include "Core/Src/tasks/current_task.c"
-#include "Core/Src/ext_drivers/current_fault.c"
-#include "ext_drivers/temperature_fault.h"
+#include "app/tasks/adbms_task.c"
+#include "app/tasks/current_task.c"
+#include "logic/current/current_fault.c"
+#include "logic/cells/temperature_fault.h"
 
 app_data_t app;
 static uint32_t now_ms;

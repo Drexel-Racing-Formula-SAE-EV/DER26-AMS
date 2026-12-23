@@ -17,8 +17,8 @@ sdkconfig.old
 .vscode/
 .metadata/
 .settings/
-.project
-.cproject
+board/.project
+board/.cproject
 *.launch
 
 # OS / temp files

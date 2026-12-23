@@ -1,4 +1,4 @@
-#include "app.h"
+#include "app/app.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,7 +32,7 @@ static void complete(void)
 osStatus_t osDelay(uint32_t ms)
 {tick+=ms;waits++;if(drain_on_delay)complete();return osOK;}
 /* Real implementation, including queue ownership and timeout behavior. */
-#include "Core/Src/ext_drivers/cli.c"
+#include "app/cli.c"
 
 static void reset(void)
 {

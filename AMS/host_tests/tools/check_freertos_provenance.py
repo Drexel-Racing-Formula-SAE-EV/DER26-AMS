@@ -9,7 +9,7 @@ import re
 import sys
 
 AMS = Path(__file__).resolve().parents[2]
-SOURCE = AMS / "Middlewares/Third_Party/FreeRTOS/Source"
+SOURCE = AMS / "board/Middlewares/Third_Party/FreeRTOS/Source"
 TASK_H = SOURCE / "include/task.h"
 
 # Pin the 30-file tree supplied in AMS60-r3.zip. See FREERTOS_PROVENANCE.md

@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "ext_drivers/main_fuse_monitor.h"
-#include "ext_drivers/parallel_connection_observer.h"
+#include "logic/current/main_fuse_monitor.h"
+#include "logic/cells/parallel_connection_observer.h"
 
 static unsigned failures;
 

@@ -4,14 +4,10 @@ The repository is intentionally split into the target firmware project and suppo
 
 ## `AMS/`
 
-The STM32CubeIDE project. Keeping the target project self-contained preserves CubeIDE/CubeMX paths and makes it possible to import the directory directly.
+The firmware. Our code is in `app/`, `logic/`, `drivers/`, `config/` and `shared/`, described in [`CODE_ORGANIZATION.md`](CODE_ORGANIZATION.md).
 
-Important subdirectories:
-
-- `Core/Src/` and `Core/Inc/` — DER26 application code and interfaces.
-- `Drivers/` — ST HAL/CMSIS vendor code.
-- `Middlewares/` — FreeRTOS/CMSIS-RTOS middleware.
-- `host_tests/` — host unit, SIL, stress, sanitizer, and source-contract tests.
+- `board/` is the STM32CubeIDE project. Import that folder in CubeIDE; it links the code folders next to it. It also holds the CubeMX files, linker scripts, ST HAL/CMSIS and FreeRTOS.
+- `host_tests/` holds host unit, SIL, stress, sanitizer and source-contract tests.
 
 ## `HiL/`
 
@@ -28,7 +24,3 @@ Repository hygiene checks and the headless ARM-GCC target build.
 ## `docs/`
 
 All documentation, indexed in [`README.md`](README.md). Current contracts and guides sit at the top level, bench procedures in `bench/`, and finished reviews, patches and plans in `history/`. New one-off patch or review notes go in `history/`, not next to the code.
-
-## Paths intentionally not renamed
-
-`AMS/Core/Src/ext_drivers/` contains more than literal peripheral drivers, but it is referenced by CubeIDE, host tests, CI, and source-contract checks. A cosmetic mass rename would create a large nonfunctional diff and unnecessary build risk. If it is ever migrated, it should be done incrementally with the build/test paths changed in the same commit.

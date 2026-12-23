@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-#include "ams_diag_budget.h"
+#include "config/ams_diag_budget.h"
 int main(void) {
  bool forced; uint32_t ticks[24]={0};
  assert(ams_diag_admit(40,0,100,60,20,500,&forced) && !forced);

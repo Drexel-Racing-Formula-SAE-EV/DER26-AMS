@@ -6,7 +6,7 @@ has no vehicle authority.
 
 The independence boundary is intentional:
 
-- Embedded C reads `AMS/Core/Src/estimator/ams_estimator_lut.c`.
+- Embedded C reads `AMS/logic/estimator/ams_estimator_lut.c`.
 - Python parses the separately generated HIL constants in
   `HiL/esp32_plant/components/plant_model/const_params.c`.
 - The electrical, two-node thermal, uncertainty, voltage-anchor, and bisection

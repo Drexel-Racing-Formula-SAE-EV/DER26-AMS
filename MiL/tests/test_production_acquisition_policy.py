@@ -8,9 +8,9 @@ away from the reviewed design.
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-hdr = (ROOT / 'AMS/Core/Inc/estimator/ams_soc_ekf.h').read_text()
-src = (ROOT / 'AMS/Core/Src/estimator/ams_soc_ekf.c').read_text()
-task = (ROOT / 'AMS/Core/Src/tasks/estimator_task.c').read_text()
+hdr = (ROOT / 'AMS/logic/estimator/ams_soc_ekf.h').read_text()
+src = (ROOT / 'AMS/logic/estimator/ams_soc_ekf.c').read_text()
+task = (ROOT / 'AMS/app/tasks/estimator_task.c').read_text()
 runner = (ROOT / 'MiL/host/production_estimator_runner/main.c').read_text()
 wrapper = (ROOT / 'MiL/matlab/+mil/+production/run_estimator.m').read_text()
 metric = (ROOT / 'MiL/matlab/+mil/+metrics/production_ekf.m').read_text()

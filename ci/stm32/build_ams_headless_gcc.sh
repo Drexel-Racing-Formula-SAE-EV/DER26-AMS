@@ -90,9 +90,9 @@ esac
 # CAN bootloader layout: application at 0x08020200, image packed for the ECU.
 AMS_CAN_BOOT="${AMS_CAN_BOOT:-0}"
 case "$AMS_CAN_BOOT" in
-  0) linker_script="$AMS_DIR/STM32F767ZITX_FLASH.ld" ;;
+  0) linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH.ld" ;;
   1) [[ "$AMS_WHEELS_UP_60S" == 1 ]] || { echo "AMS_CAN_BOOT requires wheels-up-60s" >&2; exit 2; }
-     linker_script="$AMS_DIR/STM32F767ZITX_FLASH_CANBOOT.ld" ;;
+     linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH_CANBOOT.ld" ;;
   *) echo "AMS_CAN_BOOT must be 0 or 1" >&2; exit 2 ;;
 esac
 
@@ -162,13 +162,16 @@ PYTHON3="${PYTHON3:-python3}"
 command -v "$PYTHON3" >/dev/null || { echo "Missing required tool: $PYTHON3" >&2; exit 2; }
 "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py"
 
+# Folders with our own code. Shared bootloader files are added only for the CAN/USB boot build.
+SOURCE_DIRS=(app config drivers logic)
+
 # Hash the actual compile/link input tree, independent of archive filename or
 # working-directory metadata. This remains available even when the release ZIP
 # is detached from Git, and makes the provenance record identify immutable
 # source/configuration bytes rather than only a human version string.
 SOURCE_INPUT_TREE_SHA256="$({
-  find "$AMS_DIR/Core" "$AMS_DIR/Drivers" "$AMS_DIR/Middlewares" -type f -print0
-  printf '%s\0' "$AMS_DIR/STM32F767ZITX_FLASH.ld" "$AMS_DIR/DER26-AMS.ioc" "$AMS_DIR/.cproject"
+  find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
+  printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS.ioc" "$AMS_DIR/board/.cproject"
 } | LC_ALL=C sort -z | while IFS= read -r -d '' file; do
   rel="${file#$ROOT_DIR/}"
   hash="$(sha256sum "$file" | awk '{print $1}')"
@@ -204,11 +207,11 @@ echo "Build artifacts: $BUILD_DIR"
     echo "dhab_calibration_record=${dhab_flags[*]}"
   fi
   echo "compiler=$(arm-none-eabi-gcc --version | head -n 1)"
-  echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/Core/Inc/ams_version.h")"
+  echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/config/ams_version.h")"
   "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
-  echo "linker_script_sha256=$(sha256sum "$AMS_DIR/STM32F767ZITX_FLASH.ld" | awk '{print $1}')"
-  echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/DER26-AMS.ioc" | awk '{print $1}')"
-  echo "cubeide_cproject_sha256=$(sha256sum "$AMS_DIR/.cproject" | awk '{print $1}')"
+  echo "linker_script_sha256=$(sha256sum "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" | awk '{print $1}')"
+  echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/board/DER26-AMS.ioc" | awk '{print $1}')"
+  echo "cubeide_cproject_sha256=$(sha256sum "$AMS_DIR/board/.cproject" | awk '{print $1}')"
 } > "$BUILD_DIR/BUILD_PROVENANCE.txt"
 
 CFLAGS=(
@@ -263,51 +266,49 @@ fi
 if [[ "$AMS_WHEELS_UP_60S" == 1 ]] &&
    git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
    source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
-     AMS/Core AMS/Drivers AMS/Middlewares AMS/STM32F767ZITX_FLASH.ld \
-     AMS/STM32F767ZITX_FLASH_CANBOOT.ld AMS/Bootloader \
-     AMS/DER26-AMS.ioc AMS/.cproject ci/stm32/build_ams_headless_gcc.sh)" &&
+     "${SOURCE_DIRS[@]/#/AMS/}" AMS/shared AMS/board ci/stm32/build_ams_headless_gcc.sh)" &&
    [[ -z "$source_status" ]]; then
   source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
   CFLAGS+=("-DAMS_BUILD_GIT_COMMIT=\"$source_commit\"")
 fi
 
 INCLUDES=(
-  -I"$AMS_DIR/Core/Inc"
-  -I"$AMS_DIR/Core/Inc/ext_drivers"
-  -I"$AMS_DIR/Core/Inc/tasks"
-  -I"$AMS_DIR/Core/Inc/estimator"
-  -I"$AMS_DIR/Drivers/STM32F7xx_HAL_Driver/Inc"
-  -I"$AMS_DIR/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
-  -I"$AMS_DIR/Drivers/CMSIS/Device/ST/STM32F7xx/Include"
-  -I"$AMS_DIR/Drivers/CMSIS/Include"
-  -I"$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/include"
-  -I"$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
-  -I"$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
+  -I"$AMS_DIR"
+  -I"$AMS_DIR/board/Core/Inc"
+  -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc"
+  -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
+  -I"$AMS_DIR/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include"
+  -I"$AMS_DIR/board/Drivers/CMSIS/Include"
+  -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/include"
+  -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
+  -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
 )
 
 SOURCES=()
 
+# Our code and the CubeMX files.
 while IFS= read -r src; do
   SOURCES+=("$src")
-done < <(find "$AMS_DIR/Core/Src" -name "*.c" -print | sort)
+done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared/hw" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
+PROJECT_SOURCE_COUNT="${#SOURCES[@]}"
 
 while IFS= read -r src; do
   SOURCES+=("$src")
-done < <(find "$AMS_DIR/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
+done < <(find "$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
 
-[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$AMS_DIR/Bootloader/dfu_shared.c")
+[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$AMS_DIR/shared/boot/dfu_shared.c")
 
 FREERTOS_SOURCES=(
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/list.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/queue.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/stream_buffer.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1/port.c"
-  "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_4.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/list.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/queue.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/stream_buffer.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1/port.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_4.c"
 )
 
 for src in "${FREERTOS_SOURCES[@]}"; do
@@ -323,18 +324,19 @@ OBJECTS=()
 
 echo "Compiling ${#SOURCES[@]} C files..."
 
-for src in "${SOURCES[@]}"; do
+for i in "${!SOURCES[@]}"; do
+  src="${SOURCES[$i]}"
   rel="${src#$AMS_DIR/}"
   obj="$BUILD_DIR/${rel//\//_}.o"
   PROJECT_FLAGS=()
-  if [[ "$AMS_WARNINGS_AS_ERRORS" == 1 && "$src" == "$AMS_DIR/Core/Src/"* ]]; then
+  if [[ "$AMS_WARNINGS_AS_ERRORS" == 1 && "$i" -lt "$PROJECT_SOURCE_COUNT" ]]; then
     PROJECT_FLAGS=(-Werror)
   fi
   arm-none-eabi-gcc "${CFLAGS[@]}" "${PROJECT_FLAGS[@]}" "${INCLUDES[@]}" -c "$src" -o "$obj"
   OBJECTS+=("$obj")
 done
 
-STARTUP="$AMS_DIR/Core/Startup/startup_stm32f767zitx.s"
+STARTUP="$AMS_DIR/board/Core/Startup/startup_stm32f767zitx.s"
 STARTUP_OBJ="$BUILD_DIR/startup_stm32f767zitx.o"
 
 arm-none-eabi-gcc "${CFLAGS[@]}" "${INCLUDES[@]}" -x assembler-with-cpp -c "$STARTUP" -o "$STARTUP_OBJ"

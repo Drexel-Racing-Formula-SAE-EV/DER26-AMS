@@ -90,7 +90,7 @@ run_ref = text(ROOT / "HiL" / "simulink" / "+hil" / "run_reference.m")
 for token in ["store_group_truth", "Vp1_group", "Vp2_group", "T_core_group", "T_surf_group"]:
     require(token in run_ref, f"plant truth instrumentation missing token: {token}")
 
-zero_src = text(ROOT / "AMS" / "Core" / "Src" / "ext_drivers" / "current_sensor.c")
+zero_src = text(ROOT / "AMS" / "drivers" / "current_sensor.c")
 require("(!dev->current_valid)" in zero_src or "!dev->current_valid" in zero_src,
         "current zero calibration no longer requires current_valid")
 require("dev->reason != CURRENT_SENSOR_REASON_OK" in zero_src,
@@ -279,9 +279,9 @@ for scenario_file in SCEN.glob("*.m"):
         require("r0_unobservable_drift_required=true" in src,
                 f"{scenario_file.name} claims EKF-R0 but does not require unobservable R0 drift control")
 
-soh_src = text(ROOT / "AMS" / "Core" / "Src" / "soh" / "ams_soh.c")
-soh_hdr = text(ROOT / "AMS" / "Core" / "Inc" / "soh" / "ams_soh.h")
-power_state_src = text(ROOT / "AMS" / "Core" / "Src" / "sop" / "ams_power_state.c")
+soh_src = text(ROOT / "AMS" / "logic" / "health" / "ams_soh.c")
+soh_hdr = text(ROOT / "AMS" / "logic" / "health" / "ams_soh.h")
+power_state_src = text(ROOT / "AMS" / "logic" / "power_limit" / "ams_power_state.c")
 run_soh_src = text(MAT / "+mil" / "+production" / "run_soh.m")
 require("AMS_SOH_RESISTANCE_EPISODE_MIN_OBSERVATIONS 9u" in soh_hdr and
         "AMS_SOH_RESISTANCE_EPISODE_MAX_OBSERVATIONS 33u" in soh_hdr and

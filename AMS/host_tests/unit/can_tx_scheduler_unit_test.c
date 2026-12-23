@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "ext_drivers/can_tx_scheduler.h"
+#include "drivers/can/can_tx_scheduler.h"
 
 #define CHECK(x) do { if(!(x)) { \
     fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); \

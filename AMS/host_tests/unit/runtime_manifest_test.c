@@ -1,9 +1,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "diagnostics/ams_runtime_manifest.h"
-#include "ams_version.h"
-#include "ext_drivers/current_sensor.h"
+#include "app/diagnostics/ams_runtime_manifest.h"
+#include "config/ams_version.h"
+#include "drivers/current_sensor.h"
 
 static unsigned failures;
 #define CHECK(expr) do { if(!(expr)) { \

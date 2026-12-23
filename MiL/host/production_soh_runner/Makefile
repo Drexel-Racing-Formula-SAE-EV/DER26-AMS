@@ -3,8 +3,8 @@ AMS_ROOT := $(REPO_ROOT)/AMS
 BUILD_DIR := build
 BIN := $(BUILD_DIR)/production_soh_runner
 CC ?= gcc
-CFLAGS := -std=c11 -O2 -g -Wall -Wextra -Werror -pedantic -D_POSIX_C_SOURCE=200809L -I$(AMS_ROOT)/Core/Inc
-SRC := main.c $(AMS_ROOT)/Core/Src/soh/ams_soh.c
+CFLAGS := -std=c11 -O2 -g -Wall -Wextra -Werror -pedantic -D_POSIX_C_SOURCE=200809L -I$(AMS_ROOT)
+SRC := main.c $(AMS_ROOT)/logic/health/ams_soh.c
 LDLIBS := -lm
 .PHONY: all clean test
 all: $(BIN)

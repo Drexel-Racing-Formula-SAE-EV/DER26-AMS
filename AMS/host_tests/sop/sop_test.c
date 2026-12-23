@@ -1,9 +1,9 @@
-#include "estimator/ams_estimator_lut.h"
-#include "soh/ams_soh.h"
-#include "sop/ams_power_can.h"
-#include "sop/ams_fuse_observer.h"
-#include "sop/ams_power_strategy.h"
-#include "sop/ams_sop.h"
+#include "logic/estimator/ams_estimator_lut.h"
+#include "logic/health/ams_soh.h"
+#include "logic/power_limit/ams_power_can.h"
+#include "logic/current/ams_fuse_observer.h"
+#include "logic/power_limit/ams_power_strategy.h"
+#include "logic/power_limit/ams_sop.h"
 
 #include <assert.h>
 #include <math.h>

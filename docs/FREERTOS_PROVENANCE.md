@@ -8,7 +8,7 @@ The current AMS tree contains inconsistent upstream version labels:
 The firmware does **not** rewrite those vendor files to make the labels agree.
 Doing that would manufacture provenance rather than establish it.
 
-For this r3 baseline, the exact bundled `Middlewares/Third_Party/FreeRTOS/Source`
+For this r3 baseline, the exact bundled `board/Middlewares/Third_Party/FreeRTOS/Source`
 tree is pinned by the repository gate to:
 
 `SHA-256 556a53865ac8766d4830f40d7a1fa1f056115b7208b45576ee54974a44110007`

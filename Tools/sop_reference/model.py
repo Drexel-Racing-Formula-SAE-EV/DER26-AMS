@@ -1,7 +1,7 @@
 """Independent desktop oracle for the DER26 robust finite-horizon SoP solver.
 
 The embedded implementation reads its calibration through
-``AMS/Core/Src/estimator/ams_estimator_lut.c``.  This oracle deliberately
+``AMS/logic/estimator/ams_estimator_lut.c``.  This oracle deliberately
 parses the separately generated HIL plant constants instead.  The equations
 are reimplemented in Python so differential tests can detect target-code,
 table-layout, discretisation, and bisection errors.

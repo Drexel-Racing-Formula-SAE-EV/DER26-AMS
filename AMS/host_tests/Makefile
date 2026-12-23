@@ -27,43 +27,43 @@ OWNER_BIN = $(BUILD_DIR)/bms_owner_test
 PROFILE_SRC := production/profile_compile_test.c
 ESTIMATOR_TOPOLOGY_SRC := production/estimator_topology_test.c
 ESTIMATOR_SRC := \
-	$(AMS_ROOT)/Core/Src/estimator/ams_thermal_observer.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_soc_ekf.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c
+	$(AMS_ROOT)/logic/estimator/ams_thermal_observer.c \
+	$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c \
+	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 
 ADBMS2950_SRC := \
-	$(AMS_ROOT)/Core/Src/ext_drivers/adbms2950.c
+	$(AMS_ROOT)/drivers/pack_monitor/adbms2950.c
 
 AIR_MONITOR_SRC := \
-	$(AMS_ROOT)/Core/Src/ext_drivers/air_monitor.c \
-	$(AMS_ROOT)/Core/Src/ext_drivers/main_fuse_monitor.c \
-	$(AMS_ROOT)/Core/Src/ext_drivers/parallel_connection_observer.c
+	$(AMS_ROOT)/logic/contactors/air_monitor.c \
+	$(AMS_ROOT)/logic/current/main_fuse_monitor.c \
+	$(AMS_ROOT)/logic/cells/parallel_connection_observer.c
 
 THERMISTOR_SRC := \
-	$(AMS_ROOT)/Core/Src/ext_drivers/thermistor_model.c
+	$(AMS_ROOT)/logic/cells/thermistor_model.c
 CAN_TX_SCHED_SRC := \
-	$(AMS_ROOT)/Core/Src/ext_drivers/can_tx_scheduler.c
+	$(AMS_ROOT)/drivers/can/can_tx_scheduler.c
 CAN_TX_SCHED_UNIT_SRC := unit/can_tx_scheduler_unit_test.c
 CAN_TX_SCHED_UNIT_BIN = $(BUILD_DIR)/can_tx_scheduler_unit_tests
 FLIGHT_RECORDER_SRC := \
-	$(AMS_ROOT)/Core/Src/diagnostics/ams_flight_recorder.c
+	$(AMS_ROOT)/app/diagnostics/ams_flight_recorder.c
 FLIGHT_RECORDER_UNIT_SRC := unit/flight_recorder_test.c
 FLIGHT_RECORDER_UNIT_BIN = $(BUILD_DIR)/flight_recorder_tests
 RUNTIME_MANIFEST_SRC := \
-	$(AMS_ROOT)/Core/Src/diagnostics/ams_runtime_manifest.c
+	$(AMS_ROOT)/app/diagnostics/ams_runtime_manifest.c
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
-PERF_SRC := $(AMS_ROOT)/Core/Src/diagnostics/ams_perf.c production/can_dfu_stub.c
+PERF_SRC := $(AMS_ROOT)/app/diagnostics/ams_perf.c production/can_dfu_stub.c
 SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
 MEASUREMENT_SRC := \
-	$(AMS_ROOT)/Core/Src/measurement/ams_measurement.c
+	$(AMS_ROOT)/logic/cells/ams_measurement.c
 POWER_SRC := \
-	$(AMS_ROOT)/Core/Src/soh/ams_soh.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_fuse_observer.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_power_strategy.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_power_state.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_power_can.c
+	$(AMS_ROOT)/logic/health/ams_soh.c \
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_state.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_can.c
 THERMISTOR_UNIT_SRC := unit/thermistor_model_unit_test.c
 THERMISTOR_UNIT_BIN = $(BUILD_DIR)/thermistor_model_unit_tests
 OBSERVER_SAFETY_UNIT_SRC := unit/observer_safety_unit_test.c
@@ -142,19 +142,22 @@ VEHICLE_MANIFEST_DEFS += \
 
 VEHICLE_PROFILE_DEFS := $(VEHICLE_VALIDATION_DEFS) $(VEHICLE_MANIFEST_DEFS) -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 -DAMS_ENABLE_APM_2950=0
 
+# Every source folder except vendor code and the bootloader.
+FIRMWARE_SRC_DIRS = "$(AMS_ROOT)/app" "$(AMS_ROOT)/config" "$(AMS_ROOT)/drivers" "$(AMS_ROOT)/logic" \
+	"$(AMS_ROOT)/shared/hw" "$(AMS_ROOT)/board/Core/Src" "$(AMS_ROOT)/board/stm32f767z.c"
+FIRMWARE_INC_DIRS = "$(AMS_ROOT)/board/Core/Inc" "$(AMS_ROOT)/board/stm32f767z.h"
+
 INC := \
 	-Iinclude \
 	-I$(AMS_ROOT) \
-	-I$(AMS_ROOT)/Core/Inc \
-	-I$(AMS_ROOT)/Core/Inc/tasks \
-	-I$(AMS_ROOT)/Core/Inc/ext_drivers \
-	-I$(AMS_ROOT)/Drivers/CMSIS/Include \
-	-I$(AMS_ROOT)/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
-	-I$(AMS_ROOT)/Drivers/STM32F7xx_HAL_Driver/Inc \
-	-I$(AMS_ROOT)/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy \
-	-I$(AMS_ROOT)/Middlewares/Third_Party/FreeRTOS/Source/include \
-	-I$(AMS_ROOT)/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 \
-	-I$(AMS_ROOT)/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1
+	-I$(AMS_ROOT)/board/Core/Inc \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
+	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc \
+	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy \
+	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/include \
+	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 \
+	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1
 
 WARN := \
 	-Wall -Wextra \
@@ -226,7 +229,7 @@ help:
 	@echo "  make asan          Build and run with AddressSanitizer + UBSan"
 	@echo "  make ubsan         Build and run with UBSan only"
 	@echo "  make analyze       Run GCC static analyzer on the harness TU"
-	@echo "  make whole-source-analyze Analyze every Core/Src C file in bench and vehicle profiles"
+	@echo "  make whole-source-analyze Analyze every firmware C file in bench and vehicle profiles"
 	@echo "  make clang-analyze Run Clang static analyzer if clang is installed"
 	@echo "  make clean         Remove host-test build output"
 	@echo ""
@@ -235,12 +238,12 @@ help:
 	@echo "  CC=gcc or clang"
 
 check-root:
-	@test -d "$(AMS_ROOT)/Core/Inc" || (echo "ERROR: AMS_ROOT does not point to AMS repo root: $(AMS_ROOT)"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Src/tasks/canbus_task.c" || (echo "ERROR: missing Core/Src/tasks/canbus_task.c under AMS_ROOT"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Src/ext_drivers/accumulator.c" || (echo "ERROR: missing Core/Src/ext_drivers/accumulator.c under AMS_ROOT"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Src/estimator/ams_soc_ekf.c" || (echo "ERROR: missing Core/Src/estimator/ams_soc_ekf.c under AMS_ROOT"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c" || (echo "ERROR: missing Core/Src/estimator/ams_estimator_lut.c under AMS_ROOT"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Src/ext_drivers/thermistor_model.c" || (echo "ERROR: missing thermistor_model.c under AMS_ROOT"; exit 2)
+	@test -d "$(AMS_ROOT)/board/Core/Inc" || (echo "ERROR: AMS_ROOT does not point to AMS repo root: $(AMS_ROOT)"; exit 2)
+	@test -f "$(AMS_ROOT)/app/tasks/canbus_task.c" || (echo "ERROR: missing app/tasks/canbus_task.c under AMS_ROOT"; exit 2)
+	@test -f "$(AMS_ROOT)/logic/cells/accumulator.c" || (echo "ERROR: missing logic/cells/accumulator.c under AMS_ROOT"; exit 2)
+	@test -f "$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c" || (echo "ERROR: missing logic/estimator/ams_soc_ekf.c under AMS_ROOT"; exit 2)
+	@test -f "$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c" || (echo "ERROR: missing logic/estimator/ams_estimator_lut.c under AMS_ROOT"; exit 2)
+	@test -f "$(AMS_ROOT)/logic/cells/thermistor_model.c" || (echo "ERROR: missing thermistor_model.c under AMS_ROOT"; exit 2)
 	@test -f "$(THERMISTOR_TOOL_DIR)/validate_compiled_model.py" || (echo "ERROR: missing thermistor compiled-model validator"; exit 2)
 	@test -f "$(THERMISTOR_SOURCE_CSV)" || (echo "ERROR: missing Vishay thermistor source CSV"; exit 2)
 	@test -f "$(SOP_REFERENCE_DIR)/model.py" || (echo "ERROR: missing independent SoP oracle"; exit 2)
@@ -251,9 +254,9 @@ check-root:
 # does not require external thermistor/SoP/dashboard validation assets that
 # are not part of every firmware-only archive.
 check-core-root:
-	@test -d "$(AMS_ROOT)/Core/Inc" || (echo "ERROR: AMS_ROOT does not point to AMS repo root: $(AMS_ROOT)"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Src/ext_drivers/adbms2950.c" || (echo "ERROR: missing ADBMS2950B driver under AMS_ROOT"; exit 2)
-	@test -f "$(AMS_ROOT)/Core/Inc/ext_drivers/adbms2950.h" || (echo "ERROR: missing ADBMS2950B header under AMS_ROOT"; exit 2)
+	@test -d "$(AMS_ROOT)/board/Core/Inc" || (echo "ERROR: AMS_ROOT does not point to AMS repo root: $(AMS_ROOT)"; exit 2)
+	@test -f "$(AMS_ROOT)/drivers/pack_monitor/adbms2950.c" || (echo "ERROR: missing ADBMS2950B driver under AMS_ROOT"; exit 2)
+	@test -f "$(AMS_ROOT)/drivers/pack_monitor/adbms2950.h" || (echo "ERROR: missing ADBMS2950B header under AMS_ROOT"; exit 2)
 
 
 build:
@@ -350,12 +353,12 @@ testday-lock-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=4 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/Core/Src/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
+		$(AMS_ROOT)/app/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
 		$(ESTIMATOR_SRC) $(PERF_SRC) $(OWNER_SRC) -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/testday_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/testday_bms_writer_lock"
 	@grep -q 'AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED' \
-		"$(AMS_ROOT)/Core/Src/tasks/adbms_task.c"
+		"$(AMS_ROOT)/app/tasks/adbms_task.c"
 	@echo "PASS TESTDAY final BMS writer and balancing application are compile-locked"
 
 inhibit-regression-test: check-core-root make-build-dir
@@ -380,12 +383,12 @@ bench-validation-lock-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=5 -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
 		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/Core/Src/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
+		$(AMS_ROOT)/app/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
 		$(ESTIMATOR_SRC) $(OWNER_SRC) -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/bench_validation_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/bench_validation_bms_writer_lock"
 	@grep -q 'AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED' \
-		"$(AMS_ROOT)/Core/Src/tasks/adbms_task.c"
+		"$(AMS_ROOT)/app/tasks/adbms_task.c"
 	@echo "PASS BENCH Validation final BMS writer and balancing application are compile-locked"
 
 # Firmware-only ADBMS2950B gate.  This intentionally avoids check-root because
@@ -394,21 +397,21 @@ bench-validation-lock-test: check-core-root make-build-dir
 apm-bench-gates: apm-hardening-test apm-cli-test can-logger-contract-test
 	$(CC) $(CFLAGS_COMMON) -Werror -fsyntax-only $(ADBMS2950_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/ext_drivers/accumulator.c
+		-fsyntax-only $(AMS_ROOT)/logic/cells/accumulator.c
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=0 -DNSMBS=5 \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/ext_drivers/accumulator.c
+		-fsyntax-only $(AMS_ROOT)/logic/cells/accumulator.c
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_ENABLE_SERVICE_CLI=1 \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/tasks/cli_task.c
+		-fsyntax-only $(AMS_ROOT)/app/tasks/cli_task.c
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/tasks/adbms_task.c
+		-fsyntax-only $(AMS_ROOT)/app/tasks/adbms_task.c
 	@grep -Eq '^#define AMS_APM_ENABLE_HV_DIVIDERS[[:space:]]+0' \
-		$(AMS_ROOT)/Core/Inc/ext_drivers/accumulator.h || \
+		$(AMS_ROOT)/logic/cells/accumulator.h || \
 		(echo "ERROR: APM eval build must keep HV dividers compile-time OFF"; exit 2)
 	@grep -Eq '^#define AMS_APM_STANDALONE_EVAL_BENCH[[:space:]]+0' \
-		$(AMS_ROOT)/Core/Inc/ext_drivers/accumulator.h || \
+		$(AMS_ROOT)/logic/cells/accumulator.h || \
 		(echo "ERROR: unified/single-SMB source must default out of standalone APM mode"; exit 2)
 	@grep -Eq '^#define AMS_ENABLE_APM_2950[[:space:]]+0' \
-		$(AMS_ROOT)/Core/Inc/ext_drivers/accumulator.h || \
+		$(AMS_ROOT)/logic/cells/accumulator.h || \
 		(echo "ERROR: unified/single-SMB source must default with ADBMS2950 disabled"; exit 2)
 	@echo "ADBMS2950B explicit eval-profile gates passed; unified source defaults remain single-SMB"
 
@@ -448,7 +451,7 @@ power-resources: check-root
 	$(MAKE) -C sop clean benchmark stack-report
 	@mkdir -p "$(BUILD_DIR)/power-resources"
 	$(CC) $(CFLAGS_COMMON) -O2 -fstack-usage $(VEHICLE_PROFILE_DEFS) -c \
-		"$(AMS_ROOT)/Core/Src/tasks/estimator_task.c" \
+		"$(AMS_ROOT)/app/tasks/estimator_task.c" \
 		-o "$(BUILD_DIR)/power-resources/estimator_task.o"
 	@cat "$(BUILD_DIR)/power-resources/estimator_task.su"
 
@@ -541,52 +544,52 @@ production-gates: check-core-root
 	$(CC) $(CFLAGS_COMMON) $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BIN) $(LDLIBS)
 	$(BIN)
 	$(CC) $(CFLAGS_COMMON) -ffunction-sections -fdata-sections \
-		$(AMS_ROOT)/Core/Src/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
+		$(AMS_ROOT)/app/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
 		$(ESTIMATOR_SRC) $(OWNER_SRC) \
 		-Wl,--gc-sections -o $(OWNER_BIN) $(LDLIBS)
 	$(OWNER_BIN)
 
 static-allocation-gate: check-core-root
-	@task_sources="$$(find "$(AMS_ROOT)/Core/Src/tasks" -maxdepth 1 -name '*_task.c' -type f)"; \
+	@task_sources="$$(find "$(AMS_ROOT)/app/tasks" -maxdepth 1 -name '*_task.c' -type f)"; \
 	if grep -nE '(^|[^A-Za-z0-9_])xTaskCreate[[:space:]]*\(' $$task_sources; then \
 		echo "ERROR: dynamic application task creation is not permitted"; exit 1; \
 	fi; \
 	count="$$(grep -hE '(^|[^A-Za-z0-9_])xTaskCreateStatic[[:space:]]*\(' $$task_sources | wc -l)"; \
 	test "$$count" -eq 9 || \
 		(echo "ERROR: expected 9 static application tasks, found $$count"; exit 1)
-	@if $(CC) $(CFLAGS_COMMON) -E "$(AMS_ROOT)/Core/Src/main.c" | \
+	@if $(CC) $(CFLAGS_COMMON) -E "$(AMS_ROOT)/board/Core/Src/main.c" | \
 		grep -qE 'defaultTaskHandle[[:space:]]*=[[:space:]]*osThreadNew'; then \
 		echo "ERROR: Cube defaultTask is compiled and would allocate dynamically"; \
 		exit 1; \
 	fi
 	@grep -q 'configSUPPORT_STATIC_ALLOCATION[[:space:]]*1' \
-		"$(AMS_ROOT)/Core/Inc/FreeRTOSConfig.h"
+		"$(AMS_ROOT)/board/Core/Inc/FreeRTOSConfig.h"
 	@grep -q 'vApplicationGetIdleTaskMemory' \
-		"$(AMS_ROOT)/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
+		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
 	@grep -q 'vApplicationGetTimerTaskMemory' \
-		"$(AMS_ROOT)/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
+		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
 	@grep -q 'xQueueCreateStatic' \
-		"$(AMS_ROOT)/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
-	@grep -q 'cb_mem = &adbms_spi_mutex_cb' "$(AMS_ROOT)/Core/Src/app.c"
-	@grep -q 'cb_mem = &current_window_mutex_cb' "$(AMS_ROOT)/Core/Src/app.c"
+		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
+	@grep -q 'cb_mem = &adbms_spi_mutex_cb' "$(AMS_ROOT)/app/app.c"
+	@grep -q 'cb_mem = &current_window_mutex_cb' "$(AMS_ROOT)/app/app.c"
 	@echo "PASS application, idle, timer-task, timer-queue, ADBMS and current-window static-allocation gate"
 
 state-ownership-gate: check-core-root
 	@if grep -R -nE '(data->state|app\.state)[[:space:]]*=[^=]' \
-		"$(AMS_ROOT)/Core/Src" "$(AMS_ROOT)/Core/Inc" | \
-		grep -v "$(AMS_ROOT)/Core/Src/app.c:" | \
-		grep -v "$(AMS_ROOT)/Core/Inc/app.h:"; then \
+		$(FIRMWARE_SRC_DIRS) $(FIRMWARE_INC_DIRS) | \
+		grep -v "$(AMS_ROOT)/app/app.c:" | \
+		grep -v "$(AMS_ROOT)/app/app.h:"; then \
 		echo "ERROR: application state write exists outside app initialization/transition boundary"; \
 		exit 1; \
 	fi
 	@if grep -R -nE 'HAL_CAN_(Start|Stop|ActivateNotification|DeactivateNotification|ConfigFilter)' \
-		"$(AMS_ROOT)/Core/Src" | \
-		grep -v "$(AMS_ROOT)/Core/Src/ext_drivers/canbus.c:"; then \
+		$(FIRMWARE_SRC_DIRS) | \
+		grep -v "$(AMS_ROOT)/drivers/can/canbus.c:"; then \
 		echo "ERROR: CAN control HAL call exists outside CAN service"; \
 		exit 1; \
 	fi
-	@grep -q 'ams_state_transition_begin' "$(AMS_ROOT)/Core/Src/tasks/error_task.c"
-	@grep -q 'ams_state_transition_begin' "$(AMS_ROOT)/Core/Src/tasks/cli_task.c"
+	@grep -q 'ams_state_transition_begin' "$(AMS_ROOT)/app/tasks/error_task.c"
+	@grep -q 'ams_state_transition_begin' "$(AMS_ROOT)/app/tasks/cli_task.c"
 	@echo "PASS centralized state writers and CAN control ownership gate"
 
 target-project-gate: check-core-root
@@ -651,8 +654,8 @@ adbms-resilience-test: check-core-root
 		-DAMS_ENABLE_AIR_AUX_FEEDBACK=1 \
 		-DAMS_CURRENT_CALIBRATION_VALIDATED=1 \
 		$(OBSERVER_SAFETY_UNIT_SRC) \
-		$(AMS_ROOT)/Core/Src/ext_drivers/main_fuse_monitor.c \
-		$(AMS_ROOT)/Core/Src/ext_drivers/parallel_connection_observer.c \
+		$(AMS_ROOT)/logic/current/main_fuse_monitor.c \
+		$(AMS_ROOT)/logic/cells/parallel_connection_observer.c \
 		-o "$(OBSERVER_SAFETY_UNIT_BIN)" $(LDLIBS)
 	"$(OBSERVER_SAFETY_UNIT_BIN)"
 
@@ -664,8 +667,8 @@ air-feedback-stub-test: compile adbms-post-sequence-test task-schedule-test
 	$(BIN)
 	$(CC) $(CFLAGS_COMMON) -Werror \
 		-DAMS_AIR_AUX_BOARD_ADAPTER_READY=1 -DAMS_AIR_MONITOR_PERIOD_MS=10u \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/app.c \
-		$(AMS_ROOT)/Core/Src/tasks/air_task.c $(AIR_MONITOR_SRC)
+		-fsyntax-only $(AMS_ROOT)/app/app.c \
+		$(AMS_ROOT)/app/tasks/air_task.c $(AIR_MONITOR_SRC)
 
 safety-test: CFLAGS_COMMON += -DAMS_ENABLE_IWDG=1 -DAMS_FAULT_INJECTION_CLI=1
 safety-test: test
@@ -705,10 +708,10 @@ analyze: check-core-root
 	$(CC) $(CFLAGS_COMMON) -fanalyzer -fsyntax-only $(UNIT_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC)
 
 whole-source-analyze: check-core-root
-	find "$(AMS_ROOT)/Core/Src" -type f -name '*.c' -print0 | \
+	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
 		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE \
 		$(HOST_EXERCISE_DEFS) -Wundef -Werror=undef -fanalyzer -fsyntax-only
-	find "$(AMS_ROOT)/Core/Src" -type f -name '*.c' -print0 | \
+	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
 		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE \
 		$(VEHICLE_PROFILE_DEFS) -Wundef -Werror=undef -fanalyzer -fsyntax-only
 	@echo "PASS whole-source GCC analysis in bench and vehicle profiles"
@@ -747,11 +750,11 @@ adbms-v05-contract-gate: check-core-root
 
 adbms-v05-variant-gates: check-core-root
 	@echo "Checking ADBMS v0.5 optional compile variants..."
-	find "$(AMS_ROOT)/Core/Src" -type f -name '*.c' -print0 | \
+	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
 		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE $(HOST_EXERCISE_DEFS) \
 		-DAMS_ADBMS_SPI_PRESCALER_DIV=128 -DAMS_ESTIMATOR_VOLTAGE_SOURCE=1 \
 		-fsyntax-only
-	find "$(AMS_ROOT)/Core/Src" -type f -name '*.c' -print0 | \
+	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
 		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE $(HOST_EXERCISE_DEFS) \
 		-DAMS_ADBMS_SPI_PRESCALER_DIV=64 -DAMS_ESTIMATOR_VOLTAGE_SOURCE=2 \
 		-DAMS_S_PATH_ECO_VALIDATED=1 -DAMS_ENABLE_PERIODIC_S_DIAGNOSTIC=1 \
@@ -784,9 +787,9 @@ clean:
 measurement-integrity-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections -DNSMBS=4 \
 		unit/measurement_integrity_test.c $(MEASUREMENT_SRC) \
-		$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-		$(AMS_ROOT)/Core/Src/soh/ams_soh.c \
-		$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c \
+		$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+		$(AMS_ROOT)/logic/health/ams_soh.c \
+		$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/measurement_integrity_tests" $(LDLIBS)
 	"$(BUILD_DIR)/measurement_integrity_tests"
 
@@ -819,9 +822,9 @@ testday-cell-policy-test: check-core-root make-build-dir
 testday-hardware-map-gate: check-core-root
 	$(PYTHON) tools/check_testday_hardware_map.py
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/tasks/cli_task.c $(AMS_ROOT)/Core/Src/board.c
+		-fsyntax-only $(AMS_ROOT)/app/tasks/cli_task.c $(AMS_ROOT)/app/board.c
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=5 \
-		-fsyntax-only $(AMS_ROOT)/Core/Src/tasks/cli_task.c $(AMS_ROOT)/Core/Src/board.c
+		-fsyntax-only $(AMS_ROOT)/app/tasks/cli_task.c $(AMS_ROOT)/app/board.c
 
 .PHONY: adbms-wake-policy-test
 .PHONY: cli-async-test
@@ -832,7 +835,7 @@ cli-async-test: | make-build-dir
 .PHONY: ekf-refinement-test
 ekf-refinement-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -O2 -Werror -DAMS_BUILD_PROFILE=4 \
-		production/ekf_refinement_test.c $(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c \
+		production/ekf_refinement_test.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-o "$(BUILD_DIR)/ekf_refinement_test" $(LDLIBS)
 	"$(BUILD_DIR)/ekf_refinement_test"
 
@@ -843,8 +846,8 @@ charger-only-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/charger_only_tests" $(LDLIBS)
 	"$(BUILD_DIR)/charger_only_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -fsyntax-only \
-		$(AMS_ROOT)/Core/Src/tasks/cli_task.c $(AMS_ROOT)/Core/Src/tasks/error_task.c \
-		$(AMS_ROOT)/Core/Src/tasks/canbus_task.c $(AMS_ROOT)/Core/Src/main.c
+		$(AMS_ROOT)/app/tasks/cli_task.c $(AMS_ROOT)/app/tasks/error_task.c \
+		$(AMS_ROOT)/app/tasks/canbus_task.c $(AMS_ROOT)/board/Core/Src/main.c
 	$(PYTHON) tools/check_charger_project.py
 
 .PHONY: ssa-diagnostics-test charge-review-test
@@ -860,18 +863,18 @@ charge-review-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/charge_review_tests" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -fsyntax-only \
-		$(AMS_ROOT)/Core/Src/app.c $(AMS_ROOT)/Core/Src/tasks/cli_task.c \
-		$(AMS_ROOT)/Core/Src/tasks/error_task.c $(AMS_ROOT)/Core/Src/tasks/canbus_task.c \
-		$(AMS_ROOT)/Core/Src/ext_drivers/canbus.c $(AMS_ROOT)/Core/Src/main.c
+		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/app/tasks/cli_task.c \
+		$(AMS_ROOT)/app/tasks/error_task.c $(AMS_ROOT)/app/tasks/canbus_task.c \
+		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/board/Core/Src/main.c
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=6 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/Core/Src/app.c $(AMS_ROOT)/Core/Src/measurement/ams_measurement.c \
-		$(AMS_ROOT)/Core/Src/soh/ams_soh.c $(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-		$(AMS_ROOT)/Core/Src/sop/ams_fuse_observer.c $(AMS_ROOT)/Core/Src/sop/ams_power_strategy.c \
-		$(AMS_ROOT)/Core/Src/sop/ams_power_state.c $(AMS_ROOT)/Core/Src/sop/ams_power_can.c \
-		$(AMS_ROOT)/Core/Src/estimator/ams_soc_ekf.c $(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c \
-		$(AMS_ROOT)/Core/Src/estimator/ams_thermal_observer.c $(PERF_SRC) production/bms_owner_test.c -Wl,--gc-sections \
+		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/logic/cells/ams_measurement.c \
+		$(AMS_ROOT)/logic/health/ams_soh.c $(AMS_ROOT)/logic/power_limit/ams_sop.c \
+		$(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
+		$(AMS_ROOT)/logic/power_limit/ams_power_state.c $(AMS_ROOT)/logic/power_limit/ams_power_can.c \
+		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
+		$(AMS_ROOT)/logic/estimator/ams_thermal_observer.c $(PERF_SRC) production/bms_owner_test.c -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/charge_review_bms_owner" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_bms_owner"
 
@@ -883,16 +886,16 @@ ams-fault-rig: | make-build-dir
 .PHONY: headroom-test
 headroom-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Wno-unused-function -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
-		production/headroom_test.c $(AMS_ROOT)/Core/Src/ext_drivers/voltage_fault.c $(AMS_ROOT)/Core/Src/ext_drivers/temperature_fault.c \
-		$(AMS_ROOT)/Core/Src/ext_drivers/accumulator.c $(AMS_ROOT)/Core/Src/measurement/ams_measurement.c \
-		$(AMS_ROOT)/Core/Src/ext_drivers/current_sensor.c \
+		production/headroom_test.c $(AMS_ROOT)/logic/cells/voltage_fault.c $(AMS_ROOT)/logic/cells/temperature_fault.c \
+		$(AMS_ROOT)/logic/cells/accumulator.c $(AMS_ROOT)/logic/cells/ams_measurement.c \
+		$(AMS_ROOT)/drivers/current_sensor.c \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/headroom_test" $(LDLIBS)
 	"$(BUILD_DIR)/headroom_test"
 
 adbms-wake-policy-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
-		production/adbms_wake_policy_test.c $(AMS_ROOT)/Core/Src/ext_drivers/adbms_shared.c \
-		$(AMS_ROOT)/Core/Src/ext_drivers/thermistor_model.c \
+		production/adbms_wake_policy_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c \
+		$(AMS_ROOT)/logic/cells/thermistor_model.c \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/adbms_wake_policy_test" $(LDLIBS)
 	"$(BUILD_DIR)/adbms_wake_policy_test"
 
@@ -903,10 +906,10 @@ vehicle-variant-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/vehicle_variant_tests" $(LDLIBS)
 	"$(BUILD_DIR)/vehicle_variant_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -fsyntax-only \
-		$(AMS_ROOT)/Core/Src/app.c $(AMS_ROOT)/Core/Src/tasks/cli_task.c \
-		$(AMS_ROOT)/Core/Src/tasks/error_task.c $(AMS_ROOT)/Core/Src/tasks/canbus_task.c \
-		$(AMS_ROOT)/Core/Src/ext_drivers/canbus.c $(AMS_ROOT)/Core/Src/ext_drivers/cli.c \
-		$(AMS_ROOT)/Core/Src/stm32f7xx_it.c $(AMS_ROOT)/Core/Src/tasks/adbms_task.c $(AMS_ROOT)/Core/Src/main.c
+		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/app/tasks/cli_task.c \
+		$(AMS_ROOT)/app/tasks/error_task.c $(AMS_ROOT)/app/tasks/canbus_task.c \
+		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/app/cli.c \
+		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(AMS_ROOT)/app/tasks/adbms_task.c $(AMS_ROOT)/board/Core/Src/main.c
 
 .PHONY: ecu-can-bench-test wheels-up-sil-build
 wheels-up-sil-build: check-core-root make-build-dir
@@ -964,7 +967,7 @@ acquisition-sil:
 
 .PHONY: spi6-transport-test spi6-dma-test
 spi6-transport-test: | make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT)/Core/Inc production/spi_session_test.c -o $(BUILD_DIR)/spi_session_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) production/spi_session_test.c -o $(BUILD_DIR)/spi_session_test
 	$(BUILD_DIR)/spi_session_test
 	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 production/spi6_dma_test.c -o $(BUILD_DIR)/spi6_dma_test
 	$(BUILD_DIR)/spi6_dma_test
@@ -972,7 +975,7 @@ spi6-transport-test: | make-build-dir
 	$(BUILD_DIR)/spi6_checked_test
 
 spi6-dma-test: spi6-transport-test
-	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 -ffunction-sections -fdata-sections production/mux_dma_test.c $(AMS_ROOT)/Core/Src/ext_drivers/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/mux_dma_test $(LDLIBS)
+	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 -ffunction-sections -fdata-sections production/mux_dma_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/mux_dma_test $(LDLIBS)
 	$(BUILD_DIR)/mux_dma_test
 	$(PYTHON) tools/check_spi_dma.py
 
@@ -980,7 +983,7 @@ vehicle-ci: spi6-dma-test
 
 .PHONY: therm-phase-test
 therm-phase-test: | make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG=1 -ffunction-sections -fdata-sections production/therm_phase_test.c $(AMS_ROOT)/Core/Src/ext_drivers/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/therm_phase_test $(LDLIBS)
+	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG=1 -ffunction-sections -fdata-sections production/therm_phase_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/therm_phase_test $(LDLIBS)
 	$(BUILD_DIR)/therm_phase_test
 vehicle-ci: therm-phase-test
 
@@ -998,7 +1001,7 @@ vehicle-ci: diag-scheduler-test
 
 .PHONY: temp-pipeline-test
 temp-pipeline-test: | make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections production/temp_pipeline_test.c $(AMS_ROOT)/Core/Src/ext_drivers/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/temp_pipeline_test $(LDLIBS)
+	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections production/temp_pipeline_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/temp_pipeline_test $(LDLIBS)
 	$(BUILD_DIR)/temp_pipeline_test
 vehicle-ci: temp-pipeline-test
 
@@ -1013,7 +1016,7 @@ stage4-test: | make-build-dir
 	$(BUILD_DIR)/uart_dma_test
 	$(CC) $(CFLAGS_COMMON) -Werror -Wno-unused-variable -DAMS_BUILD_PROFILE=4 -DAMS_CURRENT_PAIRED_START=1 -ffunction-sections -fdata-sections production/current_pair_test.c -Wl,--gc-sections -o $(BUILD_DIR)/current_pair_test $(LDLIBS)
 	$(BUILD_DIR)/current_pair_test
-	$(CC) $(CFLAGS_COMMON) -Werror -Wno-unused-variable -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_READY_POLL=1 -ffunction-sections -fdata-sections production/aux_ready_test.c $(AMS_ROOT)/Core/Src/ext_drivers/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/aux_ready_test $(LDLIBS)
+	$(CC) $(CFLAGS_COMMON) -Werror -Wno-unused-variable -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_READY_POLL=1 -ffunction-sections -fdata-sections production/aux_ready_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/aux_ready_test $(LDLIBS)
 	$(BUILD_DIR)/aux_ready_test
 	$(CC) $(CFLAGS_COMMON) -Werror -Wno-unused-variable -DAMS_BUILD_PROFILE=4 -DAMS_CURRENT_PAIRED_START=1 -DAMS_CURRENT_TIMER_TRIGGER=1 -ffunction-sections -fdata-sections production/current_pair_test.c -Wl,--gc-sections -o $(BUILD_DIR)/current_timer_test $(LDLIBS)
 	$(BUILD_DIR)/current_timer_test
@@ -1021,7 +1024,7 @@ vehicle-ci: stage4-test
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -pedantic -I$(AMS_ROOT)/Core/Inc unit/thermal_observer_test.c $(AMS_ROOT)/Core/Src/estimator/ams_thermal_observer.c -lm -o $(BUILD_DIR)/thermal_observer_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -pedantic -I$(AMS_ROOT) unit/thermal_observer_test.c $(AMS_ROOT)/logic/estimator/ams_thermal_observer.c -lm -o $(BUILD_DIR)/thermal_observer_test
 	$(BUILD_DIR)/thermal_observer_test
 vehicle-ci: thermal-observer-test
 
@@ -1034,8 +1037,8 @@ vehicle-ci: thermal-integration-test
 .PHONY: power-limit-temp-test
 power-limit-temp-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -O2 -DAMS_BUILD_PROFILE=4 production/power_limit_temp_test.c \
-		$(AMS_ROOT)/Core/Src/estimator/ams_soc_ekf.c $(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c \
-		$(wildcard $(AMS_ROOT)/Core/Src/sop/*.c) $(AMS_ROOT)/Core/Src/soh/ams_soh.c \
+		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
+		$(wildcard $(AMS_ROOT)/logic/power_limit/*.c) $(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/health/ams_soh.c \
 		-o $(BUILD_DIR)/power_limit_temp_test $(LDLIBS)
 	$(BUILD_DIR)/power_limit_temp_test
 

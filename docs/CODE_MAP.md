@@ -1,13 +1,21 @@
 # AMS Code Map
 
-| Area | Primary location | Purpose |
+Paths are under `AMS/`. Each header sits next to its source file, and includes start from `AMS/`, for example `#include "logic/cells/accumulator.h"`.
+
+| Area | Where | What it does |
 |---|---|---|
-| RTOS tasks | `Core/Src/tasks/` | acquisition, safety, estimator, CAN, CLI and supporting tasks |
-| ADBMS/pack acquisition | `Core/Src/ext_drivers/adbms*.c`, `accumulator.c` | cell/AUX/APM transaction and topology handling |
-| Current | `current_sensor.c`, `current_fault.c`, `current_task.c` | DHAB acquisition, filtering, validity and fault policy |
-| Safety | `ams_safety.c`, `error_task.c`, fault modules | BMS_OK permission, fault aggregation and panic behavior |
-| Estimator | `Core/Src/estimator/` | SoC/electrical state estimation |
-| Power/health | `Core/Src/sop/`, `Core/Src/soh/` | SoP, SoH, strategy, fuse and power-state publication |
-| CAN | `canbus.c`, `can_tx_scheduler.c`, `canbus_task.c` | protected and passive CAN publication |
-| Diagnostics | `cli.c`, `cli_task.c`, `ams_rtos_diag.c` | service/bench observability |
-| Tests | `host_tests/` | host SIL/unit/stress/profile/static-contract verification |
+| RTOS tasks | `app/tasks/` | acquisition, safety, estimator, CAN, CLI and supporting tasks |
+| App state and start-up | `app/app.c`, `app/board.c` | shared state, `BMS_OK` pin, device set-up |
+| Cells | `logic/cells/`, `drivers/cell_monitor/` | ADBMS6830 reads, topology, voltage and temperature limits |
+| Pack monitor (APM) | `drivers/pack_monitor/` | ADBMS2950 driver |
+| Current | `drivers/current_sensor.c`, `logic/current/`, `app/tasks/current_task.c` | DHAB acquisition, filtering, validity, current limits and fuse models |
+| Safety | `logic/faults/ams_safety.c`, `app/tasks/error_task.c` | `BMS_OK` permission, fault aggregation and panic behavior |
+| Contactors | `logic/contactors/air_monitor.c` | AIR state checks |
+| Estimator | `logic/estimator/` | state of charge, electrical and thermal estimates |
+| Power limits | `logic/power_limit/` | allowed current, strategy and power-state publication |
+| Battery health | `logic/health/` | state of health |
+| CAN | `drivers/can/`, `app/tasks/canbus_task.c` | protected and passive CAN publication |
+| CAN update | `app/update/`, `shared/boot/` | update receiver and bootloader |
+| Diagnostics | `app/cli.c`, `app/tasks/cli_task.c`, `app/diagnostics/` | service and bench observability |
+| Pins and MCU | `board/` | CubeMX start-up code, `stm32f767z.c`, HAL and FreeRTOS |
+| Tests | `host_tests/` | host unit, stress, profile and source checks, and the fault simulator |

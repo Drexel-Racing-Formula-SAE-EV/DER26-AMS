@@ -33,14 +33,14 @@ def macro(text, name, seen=None):
             return macro(text, v, seen)
         return v
 
-build = read("Core/Inc/ams_build_profile.h")
-voltage_h = read("Core/Inc/ext_drivers/voltage_fault.h")
-adbms_c = read("Core/Src/ext_drivers/adbms6830.c")
-acc_c = read("Core/Src/ext_drivers/accumulator.c")
-main_c = read("Core/Src/main.c")
-est_c = read("Core/Src/tasks/estimator_task.c")
-adbms_task_c = read("Core/Src/tasks/adbms_task.c")
-cli_c = read("Core/Src/tasks/cli_task.c")
+build = read("config/ams_build_profile.h")
+voltage_h = read("logic/cells/voltage_fault.h")
+adbms_c = read("drivers/cell_monitor/adbms6830.c")
+acc_c = read("logic/cells/accumulator.c")
+main_c = read("board/Core/Src/main.c")
+est_c = read("app/tasks/estimator_task.c")
+adbms_task_c = read("app/tasks/adbms_task.c")
+cli_c = read("app/tasks/cli_task.c")
 
 session = macro(build, "AMS_ENABLE_ADBMS_AWAKE_SESSION")
 guard = macro(build, "AMS_ADBMS_SESSION_GUARD_US")
@@ -125,8 +125,8 @@ assert "AUX_PUP_PULL_UP" in adbms_c or "0x80u" in adbms_c, (
 assert "config_restore_fail_count" in cli_c, "thermistor OW config restore failure must be visible"
 assert "publish_sample" in adbms_c, "diagnostic AUX path must preserve normal temperature ownership"
 assert "RDACA" in adbms_c and "RDFCA" in adbms_c, "AVG8/IIR group read products missing"
-can_task_c = read("Core/Src/tasks/canbus_task.c")
-logger_h = read("Core/Inc/ext_drivers/ams_can_logger.h")
+can_task_c = read("app/tasks/canbus_task.c")
+logger_h = read("drivers/can/ams_can_logger.h")
 assert "send_estimator_voltage_compare" in can_task_c, (
     "passive RAW/AVG8/IIR comparison telemetry missing")
 assert "AMS_LOGGER_CAN_ID_ESTIMATOR_VOLTAGE_COMPARE" in logger_h and "0x6B4u" in logger_h, (
@@ -144,7 +144,7 @@ assert "data->adbms_aux2_next_due_tick += aux2_period_ms" not in adbms_task_c, (
     "AUX2 must not replay one missed absolute deadline per ADBMS scan")
 
 # Durable zero, not transient MUTE alone, is the BMS_OK balance-safe proof.
-error_c = read("Core/Src/tasks/error_task.c")
+error_c = read("app/tasks/error_task.c")
 assert "adbms_balance_durable_zero_verified" in error_c, "BMS supervisor durable-zero gate missing"
 assert "last_balance_durable_zero_verified" in acc_c, "accumulator durable-zero state missing"
 

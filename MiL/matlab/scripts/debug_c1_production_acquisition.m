@@ -1,6 +1,6 @@
 %DEBUG_C1_PRODUCTION_ACQUISITION Directed production-C startup checks.
 %
-% This script executes the checked-in AMS/Core/Src/estimator/ams_soc_ekf.c
+% This script executes the checked-in AMS/logic/estimator/ams_soc_ekf.c
 % through MiL/host/production_estimator_runner. It is production-parity MiL/SIL
 % evidence, not an independent oracle and not HIL.
 %

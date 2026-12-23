@@ -6,15 +6,16 @@ CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
 	-DSTM32F767xx -DUSE_HAL_DRIVER -DAMS_HOST_TEST=1 \
 	-I. \
 	-I$(AMS_ROOT)/host_tests/include \
-	-I$(AMS_ROOT)/Core/Inc \
-	-I$(AMS_ROOT)/Drivers/CMSIS/Include \
-	-I$(AMS_ROOT)/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
-	-I$(AMS_ROOT)/Drivers/STM32F7xx_HAL_Driver/Inc \
-	-I$(AMS_ROOT)/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy
+	-I$(AMS_ROOT) \
+	-I$(AMS_ROOT)/board/Core/Inc \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
+	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc \
+	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy
 SRC := fuse_replay_main.c fuse_replay.c fuse_reference_oracle.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_fuse_observer.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c
+	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 BIN := fuse_replay
 ASAN_BIN := fuse_replay_asan
 

@@ -28,7 +28,7 @@ end
 writetable(T,input_path);exe=mil.production.soh_runner_path();[status,text]=system(sprintf('%s %s %s',shell_quote(exe),shell_quote(input_path),shell_quote(output_path)));
 if status~=0,error('mil:production:SohRun','Production SoH runner failed (%d):\n%s',status,text);end
 O=readtable(output_path,'VariableNamingRule','preserve');if height(O)~=N,error('mil:production:SohRows','Expected %d rows, got %d.',N,height(O));end
-result=struct();result.description='checked-in production ams_soh.c host execution';result.source='AMS/Core/Src/soh/ams_soh.c';
+result=struct();result.description='checked-in production ams_soh.c host execution';result.source='AMS/logic/health/ams_soh.c';
 fields={'time_s','sequence','update_ok','reason_flags','rest_elapsed_s','anchor_valid','accepted_windows','rejected_windows','capacity_Ah','capacity_sigma_Ah','capacity_soh','capacity_soh_lower','capacity_confidence_pct','capacity_valid','resistance_growth','resistance_growth_upper','resistance_confidence_pct','resistance_valid','combined_soh'};
 for k=1:numel(fields),result.(fields{k})=O.(fields{k});end
 result.sequence=uint32(result.sequence);result.reason_flags=uint32(result.reason_flags);result.update_ok=logical(result.update_ok);result.anchor_valid=logical(result.anchor_valid);result.capacity_valid=logical(result.capacity_valid);result.resistance_valid=logical(result.resistance_valid);

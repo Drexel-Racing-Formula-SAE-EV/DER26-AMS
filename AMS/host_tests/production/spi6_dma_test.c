@@ -1,7 +1,7 @@
 /* Execute actual transport logic against fake MMIO and scheduler/IRQ events. */
 #include <assert.h>
 #include <stdio.h>
-#include "ext_drivers/ams_spi6_transport.h"
+#include "drivers/cell_monitor/ams_spi6_transport.h"
 #include "FreeRTOS.h"
 static SPI_TypeDef spi_regs;
 static DMA_TypeDef dma_regs;
@@ -36,8 +36,8 @@ static unsigned cache_clean,cache_clean_invalidate,cache_invalidate;
 #define SCB fake_scb
 static SCB_Type fake_scb_storage;
 static SCB_Type *fake_scb=&fake_scb_storage;
-#include "Core/Src/ext_drivers/ams_spi6_transport.c"
-#include "ext_drivers/ams_spi6_board.h"
+#include "drivers/cell_monitor/ams_spi6_transport.c"
+#include "drivers/cell_monitor/ams_spi6_board.h"
 static unsigned cs_edges;
 void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
 {

@@ -28,7 +28,7 @@ The bundled driver and middleware trees hold about 73% of the physical lines in 
 
 The flat images each use about 11.4% of the configured 2 MiB flash. RAM reservations sum initialized data, zero-initialized data, retained sections, reserved heap/stack space and any allocated DMA data. They are roughly 34% of the configured 512 KiB total across RAM regions. These figures describe linker allocations. Establish runtime stack and heap margins from the existing RTOS diagnostics. Keep the symbolized ELF with crash evidence.
 
-Local references include [the linker script](../AMS/STM32F767ZITX_FLASH.ld), [the headless build](../ci/stm32/build_ams_headless_gcc.sh) and the [Profile 4](../AMS/build/Release.YsPGRO/BUILD_PROVENANCE.txt) and [Profile 6](../AMS/build/Release.1gZq6j/BUILD_PROVENANCE.txt) manifests. The target memory configuration agrees with [ST's STM32F767ZI product data](https://www.st.com/en/microcontrollers-microprocessors/stm32f767zi.html).
+Local references include [the linker script](../AMS/board/STM32F767ZITX_FLASH.ld), [the headless build](../ci/stm32/build_ams_headless_gcc.sh) and the [Profile 4](../AMS/build/Release.YsPGRO/BUILD_PROVENANCE.txt) and [Profile 6](../AMS/build/Release.1gZq6j/BUILD_PROVENANCE.txt) manifests. The target memory configuration agrees with [ST's STM32F767ZI product data](https://www.st.com/en/microcontrollers-microprocessors/stm32f767zi.html).
 
 ## Where to cut
 
@@ -45,7 +45,7 @@ Map values count retained input-section contributions. GNU ld pooled roughly 42.
 
 The control paths worth preserving through every cut are the supervisor's fail-low decision, STOP cancellation and inhibit, strict `cfgchk`, open-wire restoration and freshness, current and temperature authority, and retained crash evidence. Build both profiles, keep the host policy checks, and exercise the UART and acquisition on the isolated Profile 4 fixture before calling a change qualified.
 
-Relevant source includes the [CLI task](../AMS/Core/Src/tasks/cli_task.c), [ADBMS6830 driver](../AMS/Core/Src/ext_drivers/adbms6830.c), [charger build constraints](../AMS/Core/Inc/ams_charger_project.h), [application state](../AMS/Core/Inc/app.h), and [RTOS measurements](../AMS/Core/Src/ext_drivers/ams_rtos_diag.c).
+Relevant source includes the [CLI task](../AMS/app/tasks/cli_task.c), [ADBMS6830 driver](../AMS/drivers/cell_monitor/adbms6830.c), [charger build constraints](../AMS/config/ams_charger_project.h), [application state](../AMS/app/app.h), and [RTOS measurements](../AMS/app/diagnostics/ams_rtos_diag.c).
 
 ## C versus C++ on this target
 
@@ -58,7 +58,7 @@ Relevant source includes the [CLI task](../AMS/Core/Src/tasks/cli_task.c), [ADBM
 ### Measurements and compatibility
 
 - Arm GNU GCC and G++ built matching acquire/work/release functions for Cortex-M7 Thumb with the existing hard-float target flags and `-Os`. The C version used a single cleanup path. The C++17 version used a noncopyable scoped destructor, `-fno-exceptions` and `-fno-rtti`. Both produced **42 identical machine-code bytes**, reported **16 bytes of static stack**, and referenced only the same three external functions. This is one compile-only probe for a small resource-lifetime pattern.
-- The real `app.h`, `ext_drivers/cli.h` and `measurement/ams_measurement.h` passed a standalone C++17 include check with the Profile 4 definitions. Individual headers parsing successfully leaves API linkage and implementation compatibility to be verified. Several estimator/measurement interfaces already use C-linkage guards. 
+- The real `app/app.h`, `app/cli.h` and `logic/cells/ams_measurement.h` passed a standalone C++17 include check with the Profile 4 definitions. Individual headers parsing successfully leaves API linkage and implementation compatibility to be verified. Several estimator/measurement interfaces already use C-linkage guards. 
 - This board's startup calls `__libc_init_array`, and the linker retains its init sections. A mixed build can use that mechanism, but a first module should use constant initialization and avoid work at global initialization. Keep C linkage explicit at exported APIs, avoid exceptions, RTTI and dynamic allocation in the pilot, and audit for new guards, constructors, allocator and unwind dependencies in the map. Keep the HAL, FreeRTOS port, interrupts, flash layouts and serialized records in their current C interfaces.
 - The [GCC 15.3 C++ dialect options](https://gcc.gnu.org/onlinedocs/gcc-15.3.0/gcc/C_002b_002b-Dialect-Options.html) describe limitations of mixing RTTI modes and the concurrency implications of local static guards. The [Arm C++ ABI](https://github.com/ARM-software/abi-aa/blob/main/cppabi32/cppabi32.rst) specifies those guard and C++ runtime conventions. Keep thread-safe statics enabled if code actually relies on them.
 

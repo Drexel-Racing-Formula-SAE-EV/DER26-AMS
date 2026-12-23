@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "diagnostics/ams_perf.h"
+#include "app/diagnostics/ams_perf.h"
 static uint32_t clock_now;
 uint32_t ams_perf_test_clock(void) { return clock_now; }
 int main(void) {

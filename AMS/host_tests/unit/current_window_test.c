@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "measurement/ams_measurement.h"
+#include "logic/cells/ams_measurement.h"
 static void sample(ams_current_window_accumulator_t *a, unsigned t, int valid) {
  ams_current_window_set_sensor_metadata(a,500,1);
  ams_current_window_update(a,t,2.0f,2.0f,valid,true,1);

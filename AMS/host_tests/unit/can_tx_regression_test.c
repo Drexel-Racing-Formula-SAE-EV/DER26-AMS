@@ -4,8 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "app.h"
-#include "ext_drivers/ams_safety.h"
+#include "app/app.h"
+#include "logic/faults/ams_safety.h"
 
 #define CHECK(x) do { if(!(x)) { \
     fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); \
@@ -153,7 +153,7 @@ void HAL_CAN_IRQHandler(CAN_HandleTypeDef *can)
 
 /* Include to exercise the private fixed-mailbox loader as well as public API.
  * Unused RX/HAL functions are removed by --gc-sections. */
-#include "Core/Src/ext_drivers/canbus.c"
+#include "drivers/can/canbus.c"
 
 static canbus_device_t *reset(void)
 {

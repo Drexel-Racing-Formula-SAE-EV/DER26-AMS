@@ -4,9 +4,9 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-app = (ROOT / "Core/Inc/app.h").read_text()
-main = (ROOT / "Core/Src/main.c").read_text()
-ioc = (ROOT / "DER26-AMS-60S-250.ioc").read_text()
+app = (ROOT / "app/app.h").read_text()
+main = (ROOT / "board/Core/Src/main.c").read_text()
+ioc = (ROOT / "board/DER26-AMS-60S-250.ioc").read_text()
 
 checks = {
     "default 250 kbps": r"#define\s+DER26_CAN_BITRATE_KBPS\s+250u",

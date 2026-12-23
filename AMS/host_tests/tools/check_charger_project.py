@@ -5,8 +5,8 @@ import xml.etree.ElementTree as E
 
 root = Path(__file__).resolve().parents[2]
 name = 'DER26-AMS-60S-250'
-assert E.parse(root / '.project').getroot().findtext('name') == name
-tree = E.parse(root / '.cproject')
+assert E.parse(root / 'board/.project').getroot().findtext('name') == name
+tree = E.parse(root / 'board/.cproject')
 configs = [c for c in tree.findall('.//configuration') if c.get('artifactExtension') == 'elf']
 assert [c.get('name') for c in configs] == ['CHARGER LV 60S 250k Debug', 'CHARGER LV 60S 250k Release', 'CHARGER 60S 250k Debug', 'CHARGER 60S 250k Release']
 for c in configs:
@@ -18,7 +18,7 @@ for c in configs:
     assert 'AMS_ENABLE_TUNING_CAN=0' in defs
     assert not any('BITRATE_KBPS=1000' in d for d in defs)
 subprocess.run(['python3', str(root / 'host_tests/tools/check_can_clock_contract.py')], check=True)
-includes = ['-I' + str(p) for p in [root/'Core/Inc', root/'host_tests/include']]
+includes = ['-I' + str(p) for p in [root, root/'config', root/'host_tests/include']]
 source = '#include "ams_build_profile.h"\nint main(void) {return 0;}\n'
 ok = subprocess.run(['gcc', '-x', 'c', '-fsyntax-only', *includes, '-'], input=source, text=True, capture_output=True)
 assert ok.returncode == 0, ok.stderr

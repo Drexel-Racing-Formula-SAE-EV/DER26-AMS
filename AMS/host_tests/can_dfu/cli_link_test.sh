@@ -2,14 +2,14 @@
 # usage: cli_link_test.sh <DER26-ECU checkout>   (two shared objects: both boards have an app.h)
 set -euo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; A="$H/../.."; E="$1"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/e" "$T/a/ext_drivers" "$T/a/x/y" "$T/Bootloader"
+mkdir -p "$T/e/app/update" "$T/a/app/update" "$T/a/logic/faults" "$T/a/drivers/can" "$T/a/shared/boot"
 common='#pragma once
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 extern uint32_t now_ms; void world(void); void pump(void);'
-cat > "$T/e/app.h" <<C
+cat > "$T/e/app/app.h" <<C
 $common
 #define CLI_LINESZ 256
 typedef struct { volatile bool msg_pending; } cli_t;
@@ -25,8 +25,8 @@ int cli_printline(cli_t *, char *);
 #define taskEXIT_CRITICAL()
 C
 cat > "$T/e/side.c" <<'C'
-#include "ecu_ams_link.c"
-#include "dfu_shared.c"
+#include "app/update/ecu_ams_link.c"
+#include "shared/boot/dfu_shared.c"
 #include <stdlib.h>
 extern unsigned loss; void ams_rx(uint32_t, const uint8_t *); void ecu_printed(const char *);
 static canbus_t bus; static cli_t term; static canbus_packet_t hold;
@@ -44,9 +44,9 @@ void ecu_tx_poll(void) { ecu_ams_link_tx_poll(&bus); }
 int ecu_cli(const char *l) { return ecu_ams_cli(&term, l); }
 void ecu_fw(void) { ecu_ams_fw_print(&term); }
 C
-cat > "$T/a/app.h" <<C
+cat > "$T/a/app/app.h" <<C
 $common
-#include "ext_drivers/can_tx_scheduler.h"
+#include "drivers/can/can_tx_scheduler.h"
 #define CLI_LINESZ 128
 #define HAL_OK 0
 #define HAL_TIMEOUT 3
@@ -65,11 +65,11 @@ static inline bool cli_stop_line(const char *s) { (void)s; return false; }
 #define osDelay(n) task_delay(n)
 void task_delay(uint32_t n);
 C
-for f in main.h ext_drivers/ams_safety.h ext_drivers/cli.h; do : > "$T/a/$f"; done
-cp "$A/Core/Inc/ext_drivers/can_tx_scheduler.h" "$T/a/ext_drivers/"; cp "$A/Core/Inc/can_dfu_app.h" "$T/a/"
+for f in main.h logic/faults/ams_safety.h app/cli.h; do : > "$T/a/$f"; done
+cp "$A/drivers/can/can_tx_scheduler.h" "$T/a/drivers/can/"; cp "$A/app/update/can_dfu_app.h" "$T/a/app/update/"
 # flash addresses become a RAM array; the two register-level functions are dropped
-sed -E 's/^#define DFU_LOG_BASE .*/extern uint8_t fake_flash[];\n#define DFU_LOG_BASE (fake_flash + 0x8000u)/; s/^#define DFU_APP_SLOT .*/#define DFU_APP_SLOT (fake_flash + 0x20000u)/; s/^#define DFU_BACKUP_SLOT .*/#define DFU_BACKUP_SLOT (fake_flash + 0x80000u)/' "$A/Bootloader/dfu_shared.h" > "$T/Bootloader/dfu_shared.h"
-sed -e 's#"../../Bootloader/dfu_shared.h"#"dfu_shared.h"#' -e '/^static void enter_bootloader/,/^}/c\static void enter_bootloader(void) { }' -e '/^static void confirm_image/,/^}/c\static void confirm_image(void) { }' "$A/Core/Src/can_dfu_app.c" > "$T/a/can_dfu_app.c"
+sed -E 's/^#define DFU_LOG_BASE .*/extern uint8_t fake_flash[];\n#define DFU_LOG_BASE (fake_flash + 0x8000u)/; s/^#define DFU_APP_SLOT .*/#define DFU_APP_SLOT (fake_flash + 0x20000u)/; s/^#define DFU_BACKUP_SLOT .*/#define DFU_BACKUP_SLOT (fake_flash + 0x80000u)/' "$A/shared/boot/dfu_shared.h" > "$T/a/shared/boot/dfu_shared.h"
+sed -e '/^static void enter_bootloader/,/^}/c\static void enter_bootloader(void) { }' -e '/^static void confirm_image/,/^}/c\static void confirm_image(void) { }' "$A/app/update/can_dfu_app.c" > "$T/a/can_dfu_app.c"
 cat > "$T/a/side.c" <<'C'
 #include "can_dfu_app.c"
 #include <ucontext.h>
@@ -113,7 +113,7 @@ void ams_publish(void)
 }
 C
 L="-O1 -g -fPIC -shared -Wl,-Bsymbolic"
-gcc $L -Wall -Wextra -I"$T/e" -I"$E/Core/Inc" -I"$E/Core/Src/dfu" "$T/e/side.c" -o "$T/libecu.so"
-gcc $L -w -DAMS_CAN_BOOT=1 -I"$T/a" -I"$T/Bootloader" -I"$A/Core/Inc" "$T/a/side.c" "$A/Core/Src/ext_drivers/can_tx_scheduler.c" "$A/Bootloader/dfu_shared.c" -o "$T/libams.so"
+gcc $L -Wall -Wextra -I"$T/e" -I"$E" "$T/e/side.c" -o "$T/libecu.so"
+gcc $L -w -DAMS_CAN_BOOT=1 -I"$T/a" -I"$A" "$T/a/side.c" "$A/drivers/can/can_tx_scheduler.c" "$A/shared/boot/dfu_shared.c" -o "$T/libams.so"
 gcc -O1 -g -Wall -rdynamic "$H/cli_link_test.c" "$T/libecu.so" "$T/libams.so" -Wl,-rpath,"$T" -o "$T/run"
 timeout 120 "$T/run"

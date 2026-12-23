@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "ext_drivers/adbms6830_functions.h"
+#include "drivers/cell_monitor/adbms6830_functions.h"
 
 static unsigned failures;
 
