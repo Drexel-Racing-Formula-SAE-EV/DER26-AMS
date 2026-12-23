@@ -322,6 +322,7 @@ typedef struct
     float vp1_V;        /* [V/cell] */
     float vp2_V;        /* [V/cell] */
     float r0_ohm;       /* [ohm/cell] */
+    float r0_lut_ohm; /* Table value that r0_ohm was last scaled to. */
     float t_core_C;     /* estimated representative core temperature */
 
     float p_soc;
