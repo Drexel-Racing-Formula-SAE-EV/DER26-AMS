@@ -15,6 +15,7 @@ app_data_t app;
 static CAN_TypeDef regs;
 static CAN_HandleTypeDef hcan;
 static uint32_t tick, abort_mask, hal_error;
+static bool bus_not_free;
 static void (*after_first_callback)(void);
 static void (*on_state_read)(void);
 static void (*critical_exit_hook)(void);
@@ -73,9 +74,19 @@ uint32_t HAL_CAN_GetError(const CAN_HandleTypeDef *can)
 HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *can)
 { (void)can; hal_error = 0u; return HAL_OK; }
 HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *can)
-{ return can ? HAL_OK : HAL_ERROR; }
+{
+    if(can == NULL || can->State != HAL_CAN_STATE_LISTENING) return HAL_ERROR;
+    can->State = HAL_CAN_STATE_READY;
+    return HAL_OK;
+}
 HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *can)
-{ if(can == NULL) return HAL_ERROR; can->State = HAL_CAN_STATE_LISTENING; return HAL_OK; }
+{
+    /* As the bundled HAL: only from READY, and a time-out leaves ERROR. */
+    if(can == NULL || can->State != HAL_CAN_STATE_READY) return HAL_ERROR;
+    can->Instance->MCR &= ~CAN_MCR_INRQ;
+    can->State = bus_not_free ? HAL_CAN_STATE_ERROR : HAL_CAN_STATE_LISTENING;
+    return bus_not_free ? HAL_ERROR : HAL_OK;
+}
 HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *can, uint32_t bits)
 {
     can->Instance->IER |= bits;
@@ -157,6 +168,7 @@ static canbus_device_t *reset(void)
     after_first_callback = on_state_read = critical_exit_hook = NULL;
     canbus_device_t *dev = &app.board.canbus;
     dev->hcan = &hcan;
+    bus_not_free = false;
     ams_can_tx_scheduler_init(&dev->tx_scheduler);
     return dev;
 }
@@ -770,12 +782,43 @@ static void test_stalled_mailbox_and_abort_encoding(void)
     CHECK(app.canbus_fault && !app.can_authority_ready);
     tick += AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS;
     canbus_poll_errors(dev, &app);
-    CHECK(dev->tx_phase == CANBUS_TX_SERVICE_REQUIRED);
+    /* Stuck for 2 s: BMS_OK is latched off, but the bus is still tried. */
+    CHECK(app.can_busoff_hard_fault_latched && !app.can_authority_ready);
+    CHECK(dev->tx_phase == CANBUS_TX_SETTLING && dev->tx_settlement_timeout_count == 1u);
     finish(0u, 0u);
     canbus_irq_handler(&hcan);
     canbus_poll_errors(dev, &app);
-    CHECK(dev->tx_phase == CANBUS_TX_SERVICE_REQUIRED && app.canbus_fault);
+    CHECK(dev->tx_phase == CANBUS_TX_REFRESH && !app.can_recover_pending);
+    publish(CANBUS_TX_BUILD_DETAIL, 1u, 0u);
+    canbus_tx_resume_after_refresh(dev);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING && (regs.sTxMailBox[0].TIR & CAN_TI0R_TXRQ));
+    CHECK(app.can_busoff_hard_fault_latched);
     CHECK(dev->tx_settlement_timeout_count == 1u);
+}
+
+static void test_failed_start_is_retried(void)
+{
+    canbus_device_t *dev = reset();
+    hcan.State = HAL_CAN_STATE_READY;
+    regs.IER = 0u;
+    regs.MSR = CAN_MSR_INAK;
+    bus_not_free = true;
+    CHECK(canbus_device_init(dev, &hcan) == HAL_ERROR && !dev->started);
+    app.canbus_fault = app.can_recover_pending = true; /* as canbus_task_fn */
+    for(tick = 0u; tick < 5000u; tick += 100u)
+    {
+        canbus_poll_errors(dev, &app);
+        CHECK(!dev->started && app.can_recover_pending && !app.can_authority_ready);
+    }
+    bus_not_free = false;
+    regs.MSR = 0u;
+    canbus_poll_errors(dev, &app);
+    CHECK(dev->started && dev->notification_active && dev->init_status == HAL_OK);
+    CHECK((regs.IER & CAN_IT_BUSOFF) && (regs.IER & CAN_IT_RX_FIFO0_MSG_PENDING));
+    CHECK(dev->tx_phase == CANBUS_TX_REFRESH);
+    CHECK(!app.can_recover_pending && !app.canbus_fault && !app.can_busoff_hard_fault_latched);
+    canbus_tx_resume_after_refresh(dev);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
 }
 
 static void test_random_irq_order(void)
@@ -817,6 +860,7 @@ int main(void)
     test_random_irq_order();
     test_irq_order_and_error_settlement();
     test_stalled_mailbox_and_abort_encoding();
+    test_failed_start_is_retried();
     test_interleaved_required_frames();
     test_epoch_uses_publication_order();
     test_base_survives_tuning_and_full_capacity();
@@ -836,6 +880,6 @@ int main(void)
     test_service_recovery_cannot_clear_new_busoff();
     test_post_commit_busoff_survives_service_recovery();
     test_shutdown_identity_and_supersession();
-    puts("PASS 22 focused CAN scheduler/transport regressions");
+    puts("PASS 23 focused CAN scheduler/transport regressions");
     return 0;
 }
