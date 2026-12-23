@@ -6939,7 +6939,7 @@ int get_can_diag(int argc, char *argv[])
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ, "CAN stall:%lu service:%d settlement_timeout:%lu max_mb_ms:%lu",
-             (unsigned long)cdev->tx_stall_count, cdev->tx_phase == CANBUS_TX_SERVICE_REQUIRED,
+             (unsigned long)cdev->tx_stall_count, data->can_busoff_hard_fault_latched,
              (unsigned long)cdev->tx_settlement_timeout_count,
              (unsigned long)cdev->tx_max_residence_ms);
     ret |= cli_printline(cli, outline);

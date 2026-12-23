@@ -239,7 +239,9 @@ static void plant_ms(void)
   if(SINCE(ok_i2, a < 126 || lame) > 200u) rule("BMS_OK high 0.2 s over 120 A"); if(SINCE(ok_i3, a < 250 || lame) > 100u) rule("BMS_OK high 0.1 s over 240 A");
   if(SINCE(ok_chain, !(Flt.chain_dead || Flt.cut_at || Flt.spi_timeout)) > 650u) rule("BMS_OK high 0.65 s without cell data");
   if(SINCE(ok_adc, !Flt.adc_dead) > 600u) rule("BMS_OK high 0.6 s without current data");
-  if(SINCE(ok_can, !Flt.can_dead && !Flt.can_short && !Flt.can_noack) > 2300u) rule("BMS_OK high 2.3 s with CAN dead"); }
+  if(SINCE(ok_can, !Flt.can_dead && !Flt.can_short && !Flt.can_noack) > 2300u) rule("BMS_OK high 2.3 s with CAN dead");
+  static uint32_t bus_ok; if(Flt.can_dead || Flt.can_short || Flt.can_noack || !bus_ok) bus_ok = t;
+  if(t - bus_ok > 2000u && t - rxd[0].at > 1000u && !app.board.canbus.tx_latched_inhibit) rule("no status 2 s after the CAN bus came back"); }
 static uint64_t hw_next(void) { uint64_t n = next_ms; if(on_wire >= 0 && wire_end < n) n = wire_end; if(hcan1.State == HAL_CAN_STATE_LISTENING && now + 20u < n) for(int i = 0; i < 3; i++) if(on_wire < 0 && !boff && (hcan1.Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)) n = now + 20u; return n; }
 static void hw_run(void) { static bool in; if(in) return; in = true; can_step(); while(next_ms <= now) { next_ms += 1000u; plant_ms(); can_step(); } in = false; }
 
