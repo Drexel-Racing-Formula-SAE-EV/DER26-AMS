@@ -1,6 +1,6 @@
 # Bring-Up CLI Reference
 
-For the current r3 four-SMB bench, start with the [profile 4 procedure](../../README.md#profile-4-bench-bring-up) and [bench CLI notes](../../docs/BENCH_CLI_RELIABILITY_NOTES.md). The broader examples below cover earlier builds with other topologies or service settings. In r3, use `spi health` for passive snapshot polling. Legacy `spi stat` requests hardware diagnostics; `spi snapshot` and other compound diagnostics can be refused during live acquisition.
+For the current r3 four-SMB bench, start with the [profile 4 procedure](../../../docs/bench/CHARGER_60S_BENCH.md#profile-4-bench-bring-up) and [bench CLI notes](../../../docs/bench/BENCH_CLI_RELIABILITY_NOTES.md). The broader examples below cover earlier builds with other topologies or service settings. In r3, use `spi health` for passive snapshot polling. Legacy `spi stat` requests hardware diagnostics; `spi snapshot` and other compound diagnostics can be refused during live acquisition.
 
 Authored by Mahad Faisal, 2026.
 

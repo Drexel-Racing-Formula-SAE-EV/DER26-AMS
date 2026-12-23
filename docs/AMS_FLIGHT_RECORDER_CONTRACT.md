@@ -155,7 +155,7 @@ Completed in host tests:
 
 Qualification status for the optional r3 mode:
 
-- the [bench Release](../validation/BENCH_PROFILE4_RELEASE.md) linked and its `.noinit` bank placement was checked;
+- the [bench Release](bench/evidence/BENCH_PROFILE4_RELEASE.md) linked and its `.noinit` bank placement was checked;
 - previous-bank selection, cold-reset rejection, corrupt headers and sequence wrap passed in host recorder tests;
 - target RAM/stack margin, error-task WCET and critical-section duration still need measurement;
 - BMS fail-low latency and actual software/watchdog-reset retention still need target verification.

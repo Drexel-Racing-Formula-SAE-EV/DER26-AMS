@@ -18,7 +18,7 @@ These changes were made in a working copy of the supplied r3 archive. They are i
 - A receive-complete callback does not parse its byte or rearm the HAL if the UART error path has already flagged it. This covers corrupt line terminators too. The HAL error callback still owns error recovery.
 - TX uses separate deadlines for an active transfer and a queued transfer that could not start. RX DMA is still an optional, unqualified experiment.
 - The headless Release configuration keeps the existing optimization and includes debug symbols. The verified profile 4 build with retention is in `AMS/build/Release.u6t1zA/`. Its `SHA256SUMS.txt` matches the ELF, HEX, BIN, and map. `arm-none-eabi-addr2line` resolved the linked HardFault handler to source.
-- The supplied r3 archive's FreeRTOS tree was verified file-for-file against the working copy. The [provenance gate](FREERTOS_PROVENANCE.md) now pins that exact r3 bundle. The earlier freeze pin remains in its historical record.
+- The supplied r3 archive's FreeRTOS tree was verified file-for-file against the working copy. The [provenance gate](../FREERTOS_PROVENANCE.md) now pins that exact r3 bundle. The earlier freeze pin remains in its historical record.
 - ARM object compilation passed for the changed target sources in profiles 4 and 6 using interrupt-driven UART, and for the profile 4 DMA configuration. The bounded-I/O gate and shell syntax check passed. The Windows host regression executable compiled, but Windows Application Control blocked execution. No hardware run has been performed.
 
 ## Crash evidence

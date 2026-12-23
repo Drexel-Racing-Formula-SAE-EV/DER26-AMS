@@ -54,7 +54,7 @@ Focused host regression covers delayed settlement, stale old-epoch completion, e
 error aging, and failed service recovery. Comprehensive test/safety-test, review/profile/
 CAN-contract gates, measurement-integrity tests, and whole-source GCC analysis pass.
 No ARM target build, flash, or physical timing validation is claimed. See
-`AMS/docs/PRE_ZEPHYR_FREEZE_HARDENING_v2.6.25.md`.
+`docs/history/PRE_ZEPHYR_FREEZE_HARDENING_v2.6.25.md`.
 
 
 ## Safety-policy closeout — 2026-09-05 (package v2.6.23, AMS v0.5.26)
@@ -79,7 +79,7 @@ Host regression includes exact 500 ms and tick-wrap boundaries, service recovery
 HIL replacement, repeated bus-off, watchdog external-fault survival, RTOS-integrity
 watchdog blocking, and bench/vehicle whole-source analysis. No ARM target build,
 flash, or new physical CAN/watchdog evidence is claimed. See
-`AMS/docs/SAFETY_POLICY_CLOSEOUT_v2.6.23.md`.
+`docs/history/SAFETY_POLICY_CLOSEOUT_v2.6.23.md`.
 
 ## CAN scheduler fixes — 2026-09-04 (package v2.6.17, AMS v0.5.20)
 
@@ -92,7 +92,7 @@ then waits for fresh charger/protected publication. Charger TX chronology and
 shutdown acknowledgment identity are separate, and obsolete loaded critical
 commands receive abort requests. Repeated-bus-off recovery is counted once.
 
-See `AMS/docs/CAN_SCHEDULER_FIXES_2026-09-04.md` for focused verification and
+See `docs/history/CAN_SCHEDULER_FIXES_2026-09-04.md` for focused verification and
 target-test limits. Battery estimator, SoH, SoP, fuse and MiL logic are unchanged
 from package v2.6.16.
 
@@ -142,7 +142,7 @@ scheduler/regression tests, measurement-integrity tests, profile/review/contract
 whole-source GCC analysis with `-Wundef -Werror=undef`, and focused Clang analysis of
 the changed CAN/safety/estimator files. No ARM target build, flash, or physical timing
 validation is claimed. Battery models and estimator equations were not retuned. See
-`AMS/docs/PRE_ZEPHYR_FINAL_CODE_FIXES_v2.6.24.md`.
+`docs/history/PRE_ZEPHYR_FINAL_CODE_FIXES_v2.6.24.md`.
 
 ## Post-closeout regression fixes — 2026-09-05 (package v2.6.22, AMS v0.5.25)
 
@@ -162,7 +162,7 @@ Host validation passed `measurement-integrity-test`, `profile-gates`,
 `review-fixes-test` (15/15), `adbms-v05-contract-gate`, `whole-source-analyze`,
 `power-core`, and `unit`. No ARM target build, flash, or new hardware validation
 is claimed. No battery-model parameters or estimator equations were retuned. See
-`AMS/docs/POST_CLOSEOUT_REVIEW_FIXES_v2.6.22.md`.
+`docs/history/POST_CLOSEOUT_REVIEW_FIXES_v2.6.22.md`.
 
 ## Migration-readiness code closeout — 2026-09-05 (package v2.6.21, AMS v0.5.24)
 
@@ -179,7 +179,7 @@ annotation is treated as a labeling error.
 
 No watchdog policy, CAN bus-off policy, current calibration, BMS authority,
 balancing, estimator, SoP/SoH/fuse, CAN scheduler, or hardware pin behavior was
-changed. See `AMS/docs/OPEN_FINDINGS_CODE_CLOSEOUT_v2.6.21.md`.
+changed. See `docs/history/OPEN_FINDINGS_CODE_CLOSEOUT_v2.6.21.md`.
 
 ## Follow-up review — 2026-09-05 (package v2.6.20, AMS v0.5.23)
 
@@ -189,4 +189,4 @@ resulting masks for aggregates, ECU/logger detail values and usable masks.
 SoP/SoH reject the UINT16_MAX unknown-current-uncertainty sentinel as
 calibration evidence. No RTOS migration or validation-gate changes.
 
-See `AMS/docs/FOLLOWUP_REVIEW_v2.6.20.md` for reproductions, scope and limits.
+See `docs/history/FOLLOWUP_REVIEW_v2.6.20.md` for reproductions, scope and limits.

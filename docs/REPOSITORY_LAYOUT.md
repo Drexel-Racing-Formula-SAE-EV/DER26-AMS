@@ -11,7 +11,6 @@ Important subdirectories:
 - `Core/Src/` and `Core/Inc/` — DER26 application code and interfaces.
 - `Drivers/` — ST HAL/CMSIS vendor code.
 - `Middlewares/` — FreeRTOS/CMSIS-RTOS middleware.
-- `docs/` — active firmware contracts and module documentation.
 - `host_tests/` — host unit, SIL, stress, sanitizer, and source-contract tests.
 
 ## `HiL/`
@@ -28,7 +27,7 @@ Repository hygiene checks and the headless ARM-GCC target build.
 
 ## `docs/`
 
-Repository-level documentation. Detailed firmware contracts stay under `AMS/docs/` so they version with the code they describe.
+All documentation, indexed in [`README.md`](README.md). Current contracts and guides sit at the top level, bench procedures in `bench/`, and finished reviews, patches and plans in `history/`. New one-off patch or review notes go in `history/`, not next to the code.
 
 ## Paths intentionally not renamed
 

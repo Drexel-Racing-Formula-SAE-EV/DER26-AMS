@@ -21,7 +21,7 @@ def audit() -> list[dict[str, str]]:
     current = read("AMS/Core/Src/ext_drivers/current_sensor.c")
     ioc = read("AMS/DER26-AMS.ioc")
     build = read("AMS/Core/Inc/ams_build_profile.h")
-    contract = read("AMS/docs/AMS_TUNING_CAN_SD_CONTRACT.md")
+    contract = read("docs/AMS_TUNING_CAN_SD_CONTRACT.md")
     acceptance = json.loads((MIL / "baselines" / "acceptance" / "qualification_template.json").read_text())
     checks = [
         {"item": "Invalid current-zero rejection", "status": "PASS" if
@@ -35,7 +35,7 @@ def audit() -> list[dict[str, str]]:
          "evidence": "AMS/Core/Inc/ams_build_profile.h"},
         {"item": "Tuning contract declares 1 Mbit/s image", "status": "PASS" if
          "1 Mbit/s image" in contract else "BLOCKED",
-         "evidence": "AMS/docs/AMS_TUNING_CAN_SD_CONTRACT.md"},
+         "evidence": "docs/AMS_TUNING_CAN_SD_CONTRACT.md"},
         {"item": "Exact ECU CAN binary-record source imported", "status": "PASS" if
          any(REPO.glob("**/*can*log*record*.h")) else "BLOCKED",
          "evidence": "Required for byte-exact CAN###.BIN generation"},

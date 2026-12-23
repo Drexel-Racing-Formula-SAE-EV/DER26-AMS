@@ -6,7 +6,7 @@ It complements target testing; it does **not** validate physical SPI/isoSPI timi
 
 ## Active 60S r3 host gate
 
-From `AMS/host_tests`, run `make -j4 charge-only-ci` on a supported host toolchain. For focused bench work use `make cli-async-test flight-recorder-test bounded-io-gate`. See [current results](../validation/README.md) and the [quickstart](docs/QUICKSTART.md). These are host logic tests and require no CAN adapter.
+From `AMS/host_tests`, run `make -j4 charge-only-ci` on a supported host toolchain. For focused bench work use `make cli-async-test flight-recorder-test bounded-io-gate`. See [current results](../../docs/bench/evidence/README.md) and the [quickstart](docs/QUICKSTART.md). These are host logic tests and require no CAN adapter.
 
 The full repository and vehicle targets may assume older configurations or tools missing from this source archive. The inherited `flight-recorder-decode-test` and `incident-pack-test` recipes reference Python tools absent from this ZIP.
 

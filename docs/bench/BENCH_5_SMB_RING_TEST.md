@@ -1,6 +1,6 @@
 # Five-SMB Passive Ring Bench Check
 
-> Historical v0.5.19 procedure. Use the [current r3 profile 4 procedure](../README.md#profile-4-bench-bring-up) for the four-SMB charger project.
+> Historical v0.5.19 procedure. Use the [current r3 profile 4 procedure](CHARGER_60S_BENCH.md#profile-4-bench-bring-up) for the four-SMB charger project.
 
 Flash the `BENCH_VALIDATION` five-SMB target built from AMS v0.5.19. Connect
 the five SMBs on String A in their final isoSPI order, but keep the cell stack

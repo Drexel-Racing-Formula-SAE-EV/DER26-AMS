@@ -15,4 +15,4 @@ make bounded-io-gate
 make runtime-manifest-test
 ```
 
-Run `make clean` before packaging if you do not want generated host artifacts. Broader vehicle, sanitizer, and legacy targets are listed in the [host suite README](../README.md). They are not the r3 release gate. See [validation evidence](../../validation/README.md) for what was actually run on the baseline and the updated firmware.
+Run `make clean` before packaging if you do not want generated host artifacts. Broader vehicle, sanitizer, and legacy targets are listed in the [host suite README](../README.md). They are not the r3 release gate. See [validation evidence](../../../docs/bench/evidence/README.md) for what was actually run on the baseline and the updated firmware.

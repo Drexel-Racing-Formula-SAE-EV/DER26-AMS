@@ -1,6 +1,6 @@
 # Test Matrix
 
-This is a catalog across multiple fixtures and firmware variants. Use the [r3 host quickstart](QUICKSTART.md) for the supported 60S gate and [validation evidence](../../validation/README.md) for tests actually executed.
+This is a catalog across multiple fixtures and firmware variants. Use the [r3 host quickstart](QUICKSTART.md) for the supported 60S gate and [validation evidence](../../../docs/bench/evidence/README.md) for tests actually executed.
 
 
 Authored by Mahad Faisal, 2026.
