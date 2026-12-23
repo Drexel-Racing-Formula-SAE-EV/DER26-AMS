@@ -4593,29 +4593,45 @@ void adbms6830_rd48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* rx_dat
 
 /* Recursive bus ownership covers the complete checked operation. */
 static HAL_StatusTypeDef adbms6830_rd48_checked_owned(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data);
-/* Line noise: a data checksum failed on some chips, others answered, and none
- * missed a command. */
-static bool adbms6830_read_is_noise(const adbms6830_driver_t *dev)
-{
-    return (dev->health.last_pec_fail_mask != 0u) &&
-           (dev->health.last_pec_pass_mask != 0u) &&
-           (dev->health.last_cmd_counter_mismatch_mask == 0u);
-}
-
 /* Guarded by the SPI lock. */
 static bool rd48_first_try;
+#ifndef RD48_ATTEMPTS
+#define RD48_ATTEMPTS 3u
+#endif
 
 static HAL_StatusTypeDef adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data)
 {
     adbms_spi_lock();
-    rd48_first_try = true;
-    HAL_StatusTypeDef result = adbms6830_rd48_checked_owned(dev, cmd, rx_data);
-    rd48_first_try = false;
-    /* Registers do not change by being read, so read once more. A missed
-     * command is never retried away. The error counters keep both attempts. */
-    if((result == HAL_OK) && (dev != NULL) && adbms6830_read_is_noise(dev))
+    HAL_StatusTypeDef result = HAL_ERROR;
+    uint8_t kept[RX_DATA * ADBMS6830_MAX_TRACKED_ICS];
+    uint16_t good = 0u;
+    const uint16_t all = (dev != NULL) ? (uint16_t)((1u << dev->num_ics) - 1u) : 0u;
+    /* Registers do not change by being read. Keep each chip's first good reply
+     * and read again for the chips that are still missing. A missed command is
+     * never retried away. The error counters keep every attempt. */
+    for(uint8_t attempt = 0u; attempt < RD48_ATTEMPTS; attempt++)
     {
+        rd48_first_try = (attempt + 1u) < RD48_ATTEMPTS;
         result = adbms6830_rd48_checked_owned(dev, cmd, rx_data);
+        rd48_first_try = false;
+        if((result != HAL_OK) || (dev == NULL)) break;
+        for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
+        {
+            const uint16_t bit = (uint16_t)(1u << ic);
+            if(((dev->health.last_pec_pass_mask & bit) != 0u) && ((good & bit) == 0u))
+            {
+                memcpy(&kept[ic * RX_DATA], &rx_data[ic * RX_DATA], RX_DATA);
+                good |= bit;
+            }
+        }
+        if((dev->health.last_cmd_counter_mismatch_mask != 0u) || (good == all)) break;
+    }
+    if((result == HAL_OK) && (dev != NULL) && (good == all) && (all != 0u) &&
+       (dev->health.last_cmd_counter_mismatch_mask == 0u))
+    {
+        memcpy(rx_data, kept, (size_t)RX_DATA * dev->num_ics);
+        dev->health.last_pec_pass_mask = all;
+        dev->health.last_pec_fail_mask = 0u;
     }
     adbms_spi_unlock();
     return result;
@@ -4745,7 +4761,7 @@ static HAL_StatusTypeDef adbms6830_rd48_checked_owned(adbms6830_driver_t* dev,
         dev->wake.verified = true;
         dev->wake.verified_ms = dev->wake.activity_ms;
     }
-    else if(!rd48_first_try || !adbms6830_read_is_noise(dev))
+    else if(!rd48_first_try || (dev->health.last_cmd_counter_mismatch_mask != 0u))
     {
         adbms6830_link_forget(dev);
     }

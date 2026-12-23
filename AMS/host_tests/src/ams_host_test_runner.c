@@ -10342,14 +10342,14 @@ static void test_estimator_ra8m1_architecture_parity(void){
     CHECK(fabsf(AMS_EKF_INV_CC - 1.81818176e-2f) < 1.0e-8f);
     CHECK(fabsf(AMS_EKF_INV_RCS - 6.66666687e-1f) < 1.0e-7f);
     CHECK(fabsf(AMS_EKF_R0_MIN_OHM - 0.005f) < 1.0e-8f);
-    CHECK(fabsf(AMS_EKF_R0_MAX_OHM - 0.040f) < 1.0e-8f);
+    CHECK(fabsf(AMS_EKF_R0_MAX_OHM - 0.100f) < 1.0e-8f);
 
     ams_ekf_config_t cfg;
     ams_ekf_make_pack_config(&cfg);
     cfg.r0_init_ohm = 0.20f;
     ams_ekf_instance_t ekf;
     ams_ekf_init(&ekf, &cfg);
-    CHECK(fabsf(ekf.r0_ohm - 0.040f) < 1.0e-7f);
+    CHECK(fabsf(ekf.r0_ohm - 0.100f) < 1.0e-7f);
 
     ams_estimator_t estimator;
     ams_estimator_init_default(&estimator);

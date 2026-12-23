@@ -21,7 +21,7 @@
 #define AMS_EKF_P0_VP1      1.0e-3f
 #define AMS_EKF_P0_VP2      1.0e-3f
 #define AMS_EKF_P0_R0       1.0e-4f
-#define AMS_EKF_P_R0_MAX    1.0e-2f
+#define AMS_EKF_P_R0_MAX    AMS_EKF_P0_R0   /* No growth past the starting value at low current. */
 #define AMS_EKF_DSOC        1.0e-4f
 
 /*
@@ -41,7 +41,7 @@
 #define AMS_EKF_INV_RCS     6.66666687e-1f  /* 1 / 1.5 K/W */
 
 #define AMS_EKF_R0_MIN_OHM  0.005f
-#define AMS_EKF_R0_MAX_OHM  0.040f          /* Match RA8M1 DAEKF clamp */
+#define AMS_EKF_R0_MAX_OHM  0.100f          /* A cell at -10 C is about 0.060 */
 
 static void saturating_increment(uint32_t *value);
 
@@ -65,7 +65,7 @@ static float sqrf_local(float x)
 
 static float temperature_edge_fraction(float temp_c)
 {
-    const float t = clampf_local(temp_c, 5.0f, 40.0f);
+    const float t = clampf_local(temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     if(t <= 25.0f)
     {
         return clampf_local((25.0f - t) / 20.0f, 0.0f, 1.0f);
@@ -478,7 +478,7 @@ static bool soc_from_ocv(float ocv_cell_V, float temp_c, float *soc)
         return false;
     }
 
-    const float t = clampf_local(temp_c, 5.0f, 40.0f);
+    const float t = clampf_local(temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     const float v0 = ams_p42a_ocv_v(0.0f, t);
     const float v1 = ams_p42a_ocv_v(1.0f, t);
     if(!isfinite(v0) || !isfinite(v1))
@@ -794,6 +794,7 @@ void ams_ekf_init(ams_ekf_instance_t *ekf, const ams_ekf_config_t *cfg)
     {
         ekf->r0_ohm = ams_p42a_r0_ohm(ekf->soc, 25.0f);
     }
+    ekf->r0_lut_ohm = ams_p42a_r0_ohm(ekf->soc, 25.0f);
     ekf->r0_ohm = clampf_local(ekf->r0_ohm, AMS_EKF_R0_MIN_OHM, AMS_EKF_R0_MAX_OHM);
 
     ekf->t_core_C = 25.0f;
@@ -930,24 +931,37 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         saturating_increment(&ekf->dt_clamp_count);
     }
 
-    if(ekf->t_core_C < 5.0f)
+    /* Start from the measured temperature, not from 25 C. */
+    if(!prediction_only && (ekf->step_count == 0u))
+    {
+        ekf->t_core_C = clampf_local(t_surf_C, -10.0f, 60.0f);
+    }
+    if(ekf->t_core_C < AMS_P42A_TEMP_MIN_C)
     {
         ekf->model_domain_flags |= AMS_EKF_MODEL_DOMAIN_TEMP_LOW;
     }
-    else if(ekf->t_core_C > 40.0f)
+    else if(ekf->t_core_C > AMS_P42A_TEMP_MAX_C)
     {
         ekf->model_domain_flags |= AMS_EKF_MODEL_DOMAIN_TEMP_HIGH;
     }
-    float t_lut_C = clampf_local(ekf->t_core_C, 5.0f, 40.0f);
+    float t_lut_C = clampf_local(ekf->t_core_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     /* Confidence floors must react to the temperature we actually measure
-     * at this epoch. The core observer intentionally starts at 25 C and can
-     * lag a cold/hot pack, so using t_core here would suppress the very edge
-     * uncertainty inflation intended to cover that model mismatch. */
+     * at this epoch. The core observer can lag a cold/hot pack, so using
+     * t_core here would suppress the very edge uncertainty inflation intended
+     * to cover that model mismatch. */
     const float uncertainty_temp_C = prediction_only ? t_lut_C :
-        clampf_local(t_surf_C, 5.0f, 40.0f);
+        clampf_local(t_surf_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     float soc0 = clampf_local(ekf->soc, 0.0f, 1.0f);
     float i_cell_A = interval_current_A / ekf->cfg.parallel_cell_count;
 
+    /* The learned resistance follows the table as temperature and SoC move. */
+    const float r0_lut = ams_p42a_r0_ohm(soc0, t_lut_C);
+    if(ekf->r0_lut_ohm > 0.0f)
+    {
+        ekf->r0_ohm = clampf_local(ekf->r0_ohm * (r0_lut / ekf->r0_lut_ohm),
+                                   AMS_EKF_R0_MIN_OHM, AMS_EKF_R0_MAX_OHM);
+    }
+    ekf->r0_lut_ohm = r0_lut;
     float inv_c1 = ams_p42a_inv_c1(soc0, t_lut_C);
     float neg_inv_tau1 = ams_p42a_neg_inv_tau1(soc0, t_lut_C);
 
@@ -1529,8 +1543,9 @@ static void acquisition_apply_anchor(ams_ekf_instance_t *ekf,
                  AMS_EKF_ACQ_VP2_SIGMA_INIT_V;
     ekf->p_r0 = AMS_EKF_P0_R0;
 
-    const float t_lut = clampf_local(ekf->t_core_C, 5.0f, 40.0f);
-    ekf->r0_ohm = clampf_local(ams_p42a_r0_ohm(ekf->soc, t_lut),
+    const float t_lut = clampf_local(ekf->t_core_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+    ekf->r0_lut_ohm = ams_p42a_r0_ohm(ekf->soc, t_lut);
+    ekf->r0_ohm = clampf_local(ekf->r0_lut_ohm,
                                AMS_EKF_R0_MIN_OHM,
                                AMS_EKF_R0_MAX_OHM);
     ekf->r_meas_V2 = measurement_r_init_v2(

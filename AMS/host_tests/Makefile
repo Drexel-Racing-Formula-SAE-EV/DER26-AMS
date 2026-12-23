@@ -1031,6 +1031,14 @@ thermal-integration-test: | make-build-dir
 	$(BUILD_DIR)/thermal_integration_test
 vehicle-ci: thermal-integration-test
 
+.PHONY: power-limit-temp-test
+power-limit-temp-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -O2 -DAMS_BUILD_PROFILE=4 production/power_limit_temp_test.c \
+		$(AMS_ROOT)/Core/Src/estimator/ams_soc_ekf.c $(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c \
+		$(wildcard $(AMS_ROOT)/Core/Src/sop/*.c) $(AMS_ROOT)/Core/Src/soh/ams_soh.c \
+		-o $(BUILD_DIR)/power_limit_temp_test $(LDLIBS)
+	$(BUILD_DIR)/power_limit_temp_test
+
 .PHONY: charge-only-ci
-charge-only-ci: charger-only-test charge-review-test ssa-diagnostics-test spi6-transport-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
+charge-only-ci: power-limit-temp-test charger-only-test charge-review-test ssa-diagnostics-test spi6-transport-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
 	measurement-integrity-test testday-lock-test can-tx-regression-test runtime-manifest-test cli-async-test

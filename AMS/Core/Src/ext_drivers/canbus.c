@@ -208,9 +208,7 @@ static void canbus_increment_u32_sat(volatile uint32_t *value)
 
 static void canbus_begin_settlement(canbus_device_t *dev)
 {
-    /* An automatic retry must never release a service-only inhibit. */
-    if(dev->tx_phase != CANBUS_TX_SERVICE_REQUIRED)
-        dev->tx_phase = CANBUS_TX_SETTLING;
+    dev->tx_phase = CANBUS_TX_SETTLING;
 }
 
 static void canbus_note_hal_load_error_locked(canbus_device_t *dev,
@@ -1957,6 +1955,8 @@ void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan)
     dev->error_isr_pending = true;
 }
 
+static HAL_StatusTypeDef canbus_start(canbus_device_t *dev);
+
 HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hcan)
 {
     if(dev == NULL)
@@ -2063,7 +2063,12 @@ HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hc
 		return dev->init_status;
     }
 
-	dev->start_status = HAL_CAN_Start(hcan);
+	return canbus_start(dev);
+}
+
+static HAL_StatusTypeDef canbus_start(canbus_device_t *dev)
+{
+	dev->start_status = HAL_CAN_Start(dev->hcan);
 	dev->started = (dev->start_status == HAL_OK);
 	if(!dev->started)
 	{
@@ -2072,7 +2077,7 @@ HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hc
 	}
 
 	dev->notification_status = HAL_CAN_ActivateNotification(
-		hcan, CAN_IT_RX_FIFO0_MSG_PENDING |
+		dev->hcan, CAN_IT_RX_FIFO0_MSG_PENDING |
              CAN_IT_RX_FIFO0_OVERRUN |
              CAN_IT_TX_MAILBOX_EMPTY |
              CAN_IT_BUSOFF | CAN_IT_ERROR);
@@ -2634,15 +2639,23 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         return;
     }
 
-    /* HAL LISTENING is only software state. Hardware BOFF, outstanding TXRQ,
-     * completion flags and software ownership must all settle before reset. */
-    if(dev->tx_phase == CANBUS_TX_SERVICE_REQUIRED)
+    if((dev->start_status != HAL_OK) && (dev->hcan->Instance != NULL))
     {
+        /* The bus was not free when CAN was started. The controller joins by
+         * itself once it is; the HAL is left in ERROR and has to be started
+         * again. Waiting for INAK here keeps the HAL's 10 ms wait out of the
+         * task. The recovery below then resumes sending. */
         data->canbus_fault = true;
         data->can_authority_ready = false;
         data->can_recover_pending = true;
-        return;
+        CLEAR_BIT(dev->hcan->Instance->MCR, CAN_MCR_INRQ);
+        if((dev->hcan->Instance->MSR & CAN_MSR_INAK) != 0u) return;
+        dev->hcan->State = HAL_CAN_STATE_READY;
+        if(canbus_start(dev) != HAL_OK) return;
     }
+
+    /* HAL LISTENING is only software state. Hardware BOFF, outstanding TXRQ,
+     * completion flags and software ownership must all settle before reset. */
     if(dev->busoff_event_sequence != dev->busoff_event_consumed_sequence)
     {
         /* An IRQ after the poll snapshot belongs to the next transaction. */
@@ -2740,9 +2753,11 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         if(data->can_recover_pending && dev->settlement_timed &&
            (uint32_t)(now - dev->settlement_start_tick) >= AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS)
         {
-            dev->tx_phase = CANBUS_TX_SERVICE_REQUIRED;
+            /* BMS_OK stays off until a reset or service recovery. Keep trying
+             * the bus, so that the status frames can say why it is off. */
+            dev->settlement_start_tick = now;
             canbus_increment_u32_sat(&dev->tx_settlement_timeout_count);
-            data->canbus_fault = true;
+            canbus_latch_policy_fault(data, AMS_CAN_POLICY_LATCH_DISCHARGE_TIMEOUT);
         }
         return;
     }

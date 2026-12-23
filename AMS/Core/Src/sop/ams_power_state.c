@@ -3,6 +3,13 @@
 #include <math.h>
 #include <string.h>
 
+/* The estimator skipped or clamped one reading and predicted instead. Its state
+ * is still good, so the limit holds for up to 1 s of these. */
+#define AMS_POWER_BRIEF_ESTIMATOR_FAULTS \
+    (AMS_EKF_FAULT_INNOVATION_REJECT | AMS_EKF_FAULT_CLAMPED | \
+     AMS_EKF_FAULT_DT_CLAMPED)
+#define AMS_POWER_BRIEF_ESTIMATOR_FAULT_MS 1000u
+
 static uint32_t saturating_increment(uint32_t value)
 {
     return (value == UINT32_MAX) ? UINT32_MAX : value + 1u;
@@ -294,7 +301,7 @@ static float segment_resistance_upper(const ams_power_state_t *state,
     return retained_upper;
 }
 
-static void build_sop_input(const ams_power_state_t *state,
+static void build_sop_input(ams_power_state_t *state,
                             const ams_measurement_snapshot_t *measurement,
                             const ams_estimator_t *estimator,
                             const ams_power_policy_t *policy,
@@ -324,9 +331,15 @@ static void build_sop_input(const ams_power_state_t *state,
           AMS_MEAS_VALID_CURRENT));
     input->estimator_segment_topology =
         estimator_has_segment_topology(estimator) ? 1u : 0u;
+    if(estimator->fault_flags == 0u)
+    {
+        state->estimator_good_tick = now_ms;
+    }
     input->estimator_valid =
         (input->estimator_segment_topology != 0u) &&
-        (estimator->fault_flags == 0u);
+        ((estimator->fault_flags & ~AMS_POWER_BRIEF_ESTIMATOR_FAULTS) == 0u) &&
+        ((uint32_t)(now_ms - state->estimator_good_tick) <=
+         AMS_POWER_BRIEF_ESTIMATOR_FAULT_MS);
     input->estimator_acquired = input->estimator_segment_topology;
     input->current_calibrated = policy->current_calibrated &&
         measurement->current.calibration_record_confident &&
@@ -368,7 +381,17 @@ static void build_sop_input(const ams_power_state_t *state,
         out->p_vp1 = instance->p_vp1;
         out->p_vp2 = instance->p_vp2;
         out->p_r0 = instance->p_r0;
+        /* A skipped reading is not used, so its size must not void the limit.
+         * It still widens the voltage margin, up to the largest valid value. */
+        const float innovation_max_v = 0.99f *
+            state->sop_config.max_innovation_per_cell_v *
+            (float)AMS_SOP_CELLS_PER_SEGMENT;
         out->innovation_v = instance->innovation_V;
+        if(isfinite(out->innovation_v) &&
+           (fabsf(out->innovation_v) > innovation_max_v))
+        {
+            out->innovation_v = copysignf(innovation_max_v, out->innovation_v);
+        }
         out->capacity_soh_lower = state->soh.result.capacity_soh_lower;
         out->capacity_soh_valid = state->soh.result.capacity_valid;
         out->resistance_soh_upper = segment_resistance_upper(
@@ -376,7 +399,10 @@ static void build_sop_input(const ams_power_state_t *state,
             &out->resistance_soh_valid);
         out->cell_usable_mask = measurement->cell_usable_mask[segment];
         out->estimator_valid = instance->valid;
-        out->model_domain_flags = instance->model_domain_flags;
+        /* Above the tables, resistance only falls. The hot ramp in ams_sop.c
+         * sets the limit there. */
+        out->model_domain_flags = instance->model_domain_flags &
+            (uint8_t)~AMS_EKF_MODEL_DOMAIN_TEMP_HIGH;
         out->max_cell_age_ms = segment_cell_age_ms[segment];
         out->max_temperature_age_ms =
             segment_temperature_age_ms[segment];

@@ -34,12 +34,12 @@
 #define ACCUMULATOR_CELL_VALID_MIN_MV          500u
 #define ACCUMULATOR_CELL_VALID_MAX_MV          5000u
 #define ACCUMULATOR_TEMP_STALE_TIMEOUT_MS      12000u
-#define ACCUMULATOR_TEMP_MAX_CONSEC_MISSES     14u
+#define ACCUMULATOR_TEMP_MAX_CONSEC_MISSES     29u
 /* A failed thermistor visit is repeated on the next scan. The sensor is lost on
- * the fifth failure in a row, one scan after lost cell data trips: at most 0.8 s
- * + 4 scans after its last good read. */
-#define ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT    5u
-/* At 10 Hz: 800 ms sweep, 200 ms for repeated visits, 1500 ms deadline. It only
+ * the 15th failure in a row: at most 0.8 s + 14 scans after its last good read.
+ * Lost cell data trips on its own, sooner limit. */
+#define ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT    15u
+/* At 10 Hz: 800 ms sweep, 2200 ms for repeated visits, 3000 ms deadline. It only
  * matters when no visits happen at all; failed visits have their own limit. */
 #define ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS \
     ((ACCUMULATOR_TEMP_MAX_CONSEC_MISSES + 1u) * ((1000u + AMS_ADBMS_SCAN_HZ - 1u) / AMS_ADBMS_SCAN_HZ))

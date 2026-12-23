@@ -93,8 +93,7 @@ typedef struct {
 typedef enum {
     CANBUS_TX_RUNNING = 0,
     CANBUS_TX_SETTLING,
-    CANBUS_TX_REFRESH,
-    CANBUS_TX_SERVICE_REQUIRED
+    CANBUS_TX_REFRESH
 } canbus_tx_phase_t;
 
 typedef struct {

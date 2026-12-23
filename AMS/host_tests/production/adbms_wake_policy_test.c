@@ -35,6 +35,8 @@ static uint32_t extra_delay_once;
 static bool timer_stopped;
 static uint32_t model_counter, transfers, largest_timeout;
 static bool bad_pec, bad_counter, fail_spi;
+static uint8_t noisy_chips[3]; /* Chips with a bad checksum, one mask per read. */
+static unsigned noisy_read;
 static GPIO_PinState last_cs = GPIO_PIN_SET;
 static uint32_t edge_count;
 static unsigned failures;
@@ -194,7 +196,9 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *h,uint8_t *tx,uint8
         p[6]=(uint8_t)(((model_counter+(bad_counter?1u:0u))&63u)<<2);
         uint16_t pec=pec10_calc(1,6,p); p[6]|=(uint8_t)(pec>>8);p[7]=(uint8_t)pec;
         if(bad_pec) p[7]^=1;
+        if(noisy_read<3u && ((noisy_chips[noisy_read]>>((i-4)/8))&1u)) p[7]^=1;
     }
+    if(noisy_read<3u) noisy_read++;
     return HAL_OK;
 }
 static adbms6830_driver_t dev;
@@ -210,6 +214,7 @@ static void reset_dev(unsigned count)
     sim_us=0; timer_base=0; edge_count=0;model_counter=0;transfers=0;largest_timeout=0;
     last_mux_end_us=0; model_aux_ready_us=0; reply_ref_off=reply_soak=false;
     bad_pec=bad_counter=fail_spi=timer_stopped=false;extra_delay_once=0;last_cs=GPIO_PIN_SET;
+    memset(noisy_chips,0,sizeof(noisy_chips));noisy_read=3u;
     memset(&spi_regs,0,sizeof(spi_regs));
     spi.Instance=SPI6;
     spi.State=HAL_SPI_STATE_READY;
@@ -438,6 +443,25 @@ int main(void)
     CHECK(dev.session.cold_wake_count==before+1);
     bad_counter=true;CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && !dev.wake.verified);
     bad_counter=false;adbms6830_resync_command_counter_tracking(&dev);read_clean();
+    /* Noise on a different chip each time: every chip answered well once in
+     * three reads, so the result is complete. No single read was clean. */
+    noisy_chips[0]=0x05;noisy_chips[1]=0x02;noisy_chips[2]=0x08;noisy_read=0;
+    memset(response,0,sizeof(response));
+    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK);
+    CHECK(noisy_read==2u && adbms6830_last_read_integrity_ok(&dev));
+    for(unsigned ic=0;ic<5;ic++) {
+        const uint8_t *r=&response[ic*8u];
+        CHECK(pec10_calc(1,6,response+ic*8u)==((uint16_t)((r[6]&3u)<<8)|r[7]));
+    }
+    /* All chips silent once, then clean. */
+    noisy_chips[0]=0x1f;noisy_chips[1]=0;noisy_read=0;
+    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && adbms6830_last_read_integrity_ok(&dev));
+    /* One chip bad on all three reads stays bad. */
+    noisy_chips[0]=noisy_chips[1]=noisy_chips[2]=0x04;noisy_read=0;
+    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && !adbms6830_last_read_integrity_ok(&dev));
+    CHECK(noisy_read==3u && dev.health.last_pec_fail_mask==0x04u);
+    read_clean();
+    puts("PASS noisy replies are retried and combined per chip");
     bool owned=false;CHECK(adbms6830_transaction_session_begin(&dev,&owned)==HAL_OK);
     dev.session.coherent_snapshot_active=true;sim_us+=4300;
     edges=edge_count;CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_BUSY);
@@ -676,7 +700,7 @@ int main(void)
         static accumulator_t live;
         reset_dev(NSMBS);read_clean();memset(&live,0,sizeof(live));live.smb=dev;
         unsigned lost_scan=0u;
-        for(unsigned step=0u;step<30u;step++)
+        for(unsigned step=0u;step<45u;step++)
         {
             sim_us=(step+1u)*100000u;
             const bool fail=(step>=12u)&&(step<12u+bad);

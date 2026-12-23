@@ -29,14 +29,14 @@ Abort requests combine the selected ABRQ bits into one direct TSR write. RQCP bi
 | Running | Startup or successful refresh | A TX load failure, notification failure, stalled mailbox or physical bus-off begins settlement. |
 | Settling | The pump stops and the task checks outstanding requests | Hardware BOFF must clear, all three mailboxes and callbacks must settle, and the controller must be listening. Recovery resets the epoch and drops pre-fault work. |
 | Refresh | The old epoch has settled | The CAN task rebuilds current commands and protected traffic. Successful publication permits the pump to restart. |
-| Service required | Settlement is still unsuccessful at the timeout check | Automatic resume stays inhibited. Explicit service recovery must settle the controller and pass the event-sequence checks. |
 
 The repeated-bus-off latch and application authority remain independent of pump state. A physical bus-off during recovery takes precedence over the older recovery attempt. The existing first-event discharge deadline and repeated-event policy still apply.
 
 ### Timing decisions
 
 - The task checks mailbox residence on each error poll. At 300 ms or older, one stalled mailbox initiates transport settlement. The task checks time at its polling cadence, so detection can occur later than the threshold.
-- Settlement uses a 500 ms budget from the first settlement poll. A controller still unable to settle at the timeout check requires service. This is a separate timer from the physical bus-off policy.
+- Settlement has 2 s from the first settlement poll. After that BMS_OK is latched off until a reset or service recovery, but the task keeps trying the bus and sends status again once it settles. This is a separate timer from the physical bus-off policy.
+- If the bus is not free when CAN is started, the start is tried again at every error poll.
 - Vehicle CAN delivery authority expires when the latest required completion is older than 300 ms. Startup also checks its age. A new qualifying generation must complete to restore it. Charger-only builds use their separate charger freshness logic.
 - The timeout values reuse the existing ECU heartbeat and discharge recovery constants. Review them against measured latency before hardware qualification. A local TX completion does not establish which peer received the frame.
 
@@ -44,9 +44,9 @@ The repeated-bus-off latch and application authority remain independent of pump 
 
 | Observation | Meaning |
 | --- | --- |
-| `recovery_wait`, `refresh_wait`, `service` | The transport is settling, waiting for a fresh publication, or needs service. |
+| `recovery_wait`, `refresh_wait`, `service` | The transport is settling or waiting for a fresh publication. `service` means a CAN fault holds BMS_OK off until a reset or service recovery. |
 | `stall`, `max_mb_ms` | Number of stall episodes and maximum observed mailbox residence, including completed requests. |
-| `settlement_timeout` | Count of transitions into service-required state. |
+| `settlement_timeout` | Number of times settlement took longer than 2 s, counted again every further 2 s. |
 | `expired` | Previously ready vehicle delivery authority aged out. |
 | `detail_failed` | A retired snapshot lost at least one frame. Recovery drops and supersession have separate counters. |
 | Pending counts | Active and queued generations combined, excluding loaded hardware requests. |
