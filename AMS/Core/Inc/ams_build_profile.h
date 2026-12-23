@@ -1,6 +1,6 @@
 /*
  * ams_build_profile.h
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * One explicit build intent owns the safety-relevant feature defaults.  The
  * default image is deliberately a physically inhibited bench image.  A

@@ -2,8 +2,8 @@
 #include "ams_task_schedule.h"
 /**
  * @file error_task.c
- * @author Ian Kennedy (ibk24@drexel.edu)
- * @author Mahad Faisal (major firmware updates, 2026)
+ * @author Mahad Faisal* (current implementation, 2026)
+ * @note First version by Ian Kennedy (ibk24@drexel.edu)
  * @brief
  * @version 0.1
  * @date 2026-06-08

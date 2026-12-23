@@ -2,8 +2,8 @@
  * app.h
  *
  *  Created on: Jan 29, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_APP_H_

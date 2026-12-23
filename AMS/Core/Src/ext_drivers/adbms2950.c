@@ -2,8 +2,8 @@
  * adbms2950.c
  *
  *  Created on: May 13, 2025
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 
 #include "ext_drivers/adbms2950.h"

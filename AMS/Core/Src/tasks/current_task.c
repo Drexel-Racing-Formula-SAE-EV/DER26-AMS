@@ -3,8 +3,8 @@
  * currentt_task.c
  *
  *  Created on: Apr 15, 2024
- *      Author: Justin Nguyen
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Justin Nguyen
  */
 
 #include "tasks/current_task.h"

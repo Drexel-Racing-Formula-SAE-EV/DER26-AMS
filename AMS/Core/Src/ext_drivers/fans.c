@@ -2,8 +2,8 @@
  * fans.c
  *
  *  Created on: Jan 22, 2024
- *      Author: Cassius Garcia
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cassius Garcia
  */
 #include "ext_drivers/fans.h"
 #include <math.h>

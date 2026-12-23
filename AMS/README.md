@@ -91,3 +91,7 @@ make -j4 charge-only-ci
 ```
 
 The supplied archive contains a passing host CI log for its baseline. That log predates the bench CLI and crash-capture changes. The updated profile 4 Release firmware linked with ARM GCC, and its artifacts and symbols were checked. The patched Windows CLI test executable compiled but was blocked by Application Control. No flash, on-target reset, open-wire qualification, or HV operation has been performed in this working copy. See the [evidence breakdown](validation/README.md). Inherited vehicle/APM/75S suites are outside the current release gate.
+
+---
+
+\* Next to Mahad's name in the code: Mahad abused TF out of AI.

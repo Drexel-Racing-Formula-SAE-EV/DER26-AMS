@@ -2,8 +2,8 @@
  * accumulator.h
  *
  *  Created on: Feb 1, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_EXT_DRIVERS_ACCUMULATOR_H_

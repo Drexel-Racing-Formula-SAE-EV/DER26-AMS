@@ -1,6 +1,6 @@
 /*
  * temperature_fault.c
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * Temperature policy for DER26 AMS.
  *

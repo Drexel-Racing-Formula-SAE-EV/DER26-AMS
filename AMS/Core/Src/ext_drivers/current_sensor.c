@@ -2,8 +2,8 @@
  * current_sensor.c
  *
  *  Created on: Mar 3th, 2024
- *      Author: Justin Nguyen
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Justin Nguyen
  */
 
 #include <ext_drivers/current_sensor.h>

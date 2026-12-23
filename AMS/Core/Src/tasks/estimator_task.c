@@ -1,7 +1,7 @@
 #include "ams_task_schedule.h"
 /*
  * estimator_task.c
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * Runs the P42A DADEKF estimator and the SoH/finite-horizon SoP pipeline at
  * 10 Hz. The estimator never directly drives BMS_OK, AIRs, charging, shutdown,

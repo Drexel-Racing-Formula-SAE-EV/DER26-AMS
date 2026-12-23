@@ -2,8 +2,8 @@
  * stm32f767z.h
  *
  *  Created on: Jan 29, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (2026 changes)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_EXT_DRIVERS_STM32F407G_H_

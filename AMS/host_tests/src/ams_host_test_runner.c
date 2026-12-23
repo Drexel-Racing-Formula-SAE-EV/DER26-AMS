@@ -1,5 +1,5 @@
 /*
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  * DER26 AMS host-side plug-in test runner.
  *
  * This is intentionally a host test harness, not firmware code. It compiles a

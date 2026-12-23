@@ -1,6 +1,6 @@
 /*
  * ams_measurement.h
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * Timestamped, immutable measurement publication for estimator/SoH/SoP and
  * telemetry consumers. Safety fault ownership remains in the existing tasks;
