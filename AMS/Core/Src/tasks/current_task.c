@@ -193,30 +193,44 @@ static current_sensor_calibration_record_t g_dhab_boot_record = {
     .uncertainty_50a_mA = (uint16_t)(AMS_DHAB_CAL_UNCERTAINTY_50A_MA),
     .uncertainty_800a_mA = (uint16_t)(AMS_DHAB_CAL_UNCERTAINTY_800A_MA),
 };
-static bool g_dhab_boot_record_sealed;
-static bool g_dhab_boot_record_ok;
+static current_sensor_zero_average_t g_dhab_zero;
+#define CURRENT_ZERO_AVERAGE_MS 400u
 
 /* Apply only in START with BMS_OK low: the shutdown loop is open, so the
- * AIRs are open and pack current is physically zero. apply() also refuses a
- * record whose zero offsets disagree with the live zero beyond the recorded
- * uncertainty. Runs after the fault update so a rejected attempt's reason is
- * cleared by the next conversion before fault evaluation sees it. */
+ * AIRs are open and pack current is physically zero. The zero is measured
+ * here at every power-up: a 5 V rail 1 % off already shifts it by 0.6 A, more
+ * than the +/-0.2 A a fixed offset would have to match. Runs after the fault
+ * update so a rejected attempt's reason is cleared by the next conversion
+ * before fault evaluation sees it. */
 static void current_task_try_boot_calibration(app_data_t *app_data,
                                               current_sensor_t *sensor)
 {
-    if(!g_dhab_boot_record_sealed)
-    {
-        g_dhab_boot_record_ok =
-            current_sensor_calibration_record_seal(&g_dhab_boot_record);
-        g_dhab_boot_record_sealed = true;
-    }
-    if(!g_dhab_boot_record_ok || sensor->calibration_loaded_from_record ||
-       (app_data->state != STATE_START) || app_data->bms_state ||
-       !sensor->current_valid)
+    if(sensor->calibration_loaded_from_record)
     {
         return;
     }
-    (void)current_sensor_calibration_apply(sensor, &g_dhab_boot_record, true);
+    if((app_data->state != STATE_START) || app_data->bms_state)
+    {
+        g_dhab_zero.samples = 0u;
+        return;
+    }
+    if(current_sensor_zero_average_step(&g_dhab_zero, sensor,
+                                        CURRENT_ZERO_AVERAGE_MS / CURRENT_TASK_PERIOD_MS,
+                                        &g_dhab_boot_record))
+    {
+        (void)current_sensor_calibration_apply(sensor, &g_dhab_boot_record, true);
+    }
+}
+
+/* Until the zero is measured, a small reading is the sensor's zero error and
+ * not pack current: do not latch the 1.2 A start-up current fault on it. */
+static float current_task_fault_current(const app_data_t *app_data,
+                                        const current_sensor_t *sensor,
+                                        float published_a)
+{
+    return ((app_data->state == STATE_START) &&
+            !sensor->calibration_loaded_from_record &&
+            (fabsf(published_a) <= CURRENT_ZERO_AVERAGE_MAX_50A_A)) ? 0.0f : published_a;
 }
 #endif
 
@@ -274,7 +288,11 @@ void current_task_fn(void *argument)
 
         current_fault_update(&next_fault,
                              current_task_fault_mode_from_state(app_data->state),
+#if AMS_WHEELS_UP_60S
+                             current_task_fault_current(app_data, current_sensor, published_current),
+#else
                              published_current,
+#endif
                              current_sensor->current_valid,
                              current_sensor->reason,
                              CURRENT_TASK_PERIOD_MS);

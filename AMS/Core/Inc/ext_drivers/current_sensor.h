@@ -162,6 +162,22 @@ bool current_sensor_calibration_record_valid(
  * fields are already set. Returns current_sensor_calibration_record_valid(). */
 bool current_sensor_calibration_record_seal(
     current_sensor_calibration_record_t *record);
+/* Average the sensor's zero while the pack is disconnected. Call once per
+ * sample; true when the record holds the measured offsets. */
+#define CURRENT_ZERO_AVERAGE_MAX_50A_A   3.0f
+#define CURRENT_ZERO_AVERAGE_MAX_800A_A  20.0f
+typedef struct
+{
+    float sum_50a;
+    float sum_800a;
+    float min_50a;
+    float max_50a;
+    uint16_t samples;
+} current_sensor_zero_average_t;
+bool current_sensor_zero_average_step(current_sensor_zero_average_t *avg,
+                                      const current_sensor_t *dev,
+                                      uint16_t samples_needed,
+                                      current_sensor_calibration_record_t *record);
 bool current_sensor_calibration_apply(
     current_sensor_t *dev,
     const current_sensor_calibration_record_t *record,

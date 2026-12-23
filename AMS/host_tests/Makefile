@@ -875,7 +875,7 @@ ams-fault-rig: | make-build-dir
 .PHONY: headroom-test
 headroom-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Wno-unused-function -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
-		production/headroom_test.c $(AMS_ROOT)/Core/Src/ext_drivers/voltage_fault.c \
+		production/headroom_test.c $(AMS_ROOT)/Core/Src/ext_drivers/voltage_fault.c $(AMS_ROOT)/Core/Src/ext_drivers/temperature_fault.c \
 		$(AMS_ROOT)/Core/Src/ext_drivers/accumulator.c $(AMS_ROOT)/Core/Src/measurement/ams_measurement.c \
 		$(AMS_ROOT)/Core/Src/ext_drivers/current_sensor.c \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/headroom_test" $(LDLIBS)

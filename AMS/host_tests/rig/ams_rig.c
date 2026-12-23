@@ -165,8 +165,9 @@ void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *i) { (void)p; (void)i; }
 HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *h, ADC_ChannelConfTypeDef *c) { (void)h; (void)c; return HAL_OK; }
 HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *h) { (void)h; return Flt.adc_dead ? HAL_ERROR : HAL_OK; } HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *h) { (void)h; return HAL_OK; }
 HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *h, uint32_t t) { (void)h; (void)t; return HAL_OK; }
+static double zero_a; /* current sensor zero error */
 uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *h) { const bool lo = h == &hadc2; if(lo && Flt.adc50) return (uint32_t)Flt.adc50 - 1u; if(!lo && Flt.adc800) return (uint32_t)Flt.adc800 - 1u;
-  const double i = -amps;  /* the DHAB is mounted reversed; the driver flips it */ double v = 2.5 + i * (lo ? .04 : .0025); v = v < .28 ? .28 : v > 4.72 ? 4.72 : v; return (uint32_t)lrint(v * .6 / 3.3 * 4095 + (rnd01() - .5) * 2); }
+  const double i = -amps - zero_a;  /* the DHAB is mounted reversed; the driver flips it */ double v = 2.5 + i * (lo ? .04 : .0025); v = v < .28 ? .28 : v > 4.72 ? 4.72 : v; return (uint32_t)lrint(v * .6 / 3.3 * 4095 + (rnd01() - .5) * 2); }
 HAL_StatusTypeDef HAL_TIM_Base_Start(TIM_HandleTypeDef *h) { (void)h; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_IC_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 uint32_t HAL_TIM_ReadCapturedValue(const TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return 0; }
@@ -205,9 +206,11 @@ HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxH
 /* ----------------------------------------------------- what the ECU sees */
 static struct { uint32_t n, at, max_gap; uint8_t d[8]; } rxd[16]; static int bad_rules; static double hist[60][64], ihist[128]; static unsigned hi, ihi;
 static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i < 16; i++) { if(seen[i] == n) return; if(!seen[i]) { seen[i] = n; break; } } bad_rules++; printf("RULE BROKEN at %u ms: %s\n", MS, n); }
-static uint32_t zero_auth_ms, blocked;
+static uint32_t zero_auth_ms, blocked, no_limit_ms;
+static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
-{ if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
+{ if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
+  if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
   if(!counting) return; const double i = (int16_t)(d[0] << 8 | d[1]) * .1;
   if(id == 0x68C && d[2] && MS - blocked > 40u) { double lo = 1e9, hx = -1e9; for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if((i < lo - 9 || i > hx + 9) && !Flt.adc50 && !Flt.adc800) rule("0x68C current marked valid but wrong"); }
   if(id == 0x681 && MS - blocked > 200u && (rxd[0].d[3] & 0x10) && MS - rxd[0].at < 100) { const double v = (d[0] << 8 | d[1]) * .1; double lo = 1e9, hx = 0; for(int k = 0; k < 64; k++) { double s = 0; for(int c = 0; c < 60; c++) s += hist[c][k]; s /= 1000; if(s > 1) { lo = fmin(lo, s); hx = fmax(hx, s); } } if((v < lo - 2 || v > hx + 2) && !Flt.open_cell && !Flt.spike_cell) rule("0x681 pack voltage marked valid but wrong"); }
@@ -215,17 +218,19 @@ static void on_frame(uint32_t id, const uint8_t d[8])
 
 /* ------------------------------------------------- the pack and the rules */
 static bool xmode; static uint32_t T_INJ = 12000, T_END; static void (*inject)(uint32_t t);
-static double worst_cell_hi, worst_cell_lo;
+static uint32_t limit_at; static double IDLE_A = .3;
 static void plant_ms(void)
 { const uint32_t t = MS; if(t >= T_INJ && inject) inject(t - T_INJ);
   if(bms && !air && now - bms_rise > 1500000u) air = true; if(!bms) air = false;
-  static double drive; if(t % 700u == 0) drive = air ? 5 + rnd01() * 35 : 0; if(!air) drive = 0; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
+  /* The ECU draws current only once the AMS power limit allows it. */
+  static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed) drive = air ? IDLE_A : 0; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
   double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } for(int i = 0; i < 96; i++) { temp_now[i] = 28 + i % 5 + Flt.temp_dc[i]; th = fmax(th, temp_now[i]); }
   if(t % 5u == 0) { for(int i = 0; i < 60; i++) hist[i][hi & 63u] = cell_mv_now[i]; hi++; }
   for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { chip_reset(i); Flt.reset_chip[i] = false; }
   static uint32_t fed; RCC->CSR |= RCC_CSR_LSIRDY; if(IWDG->KR == 0xAAAAu || !fed) { fed = t; IWDG->KR = 0; } if(IWDG->RLR && t - fed > AMS_IWDG_TIMEOUT_MS * 7 / 10) rule("watchdog about to reset the AMS");
   if(Flt.can_noack || Flt.can_dead || Flt.can_short || Flt.busload > .4) blocked = t;   /* frames still waiting in a mailbox */
   if(!running) return;
+  if(counting && bms && app.power_can_snapshot.discharge_power_w_1s <= 0) no_limit_ms++;
   static uint32_t ok_v, ok_t, ok_i1, ok_i2, ok_i3, ok_chain, ok_adc, ok_can; const double a = fabs(amps);
 #define SINCE(v, good) ((good) || !bms || !v ? (v = t, 0u) : t - v)
   if(SINCE(ok_v, hx < CELL_OV_HARD_MV + 8 && lo > CELL_UV_HARD_MV - 8) > 1200u) rule("BMS_OK high 1.2 s with a cell past its limit");
@@ -249,13 +254,15 @@ S(s_can100) { Flt.can_dead = WIN(100); } S(s_can1) { Flt.can_dead = WIN(1000); }
 S(s_spike) { Flt.spike_cell = WIN(40) ? 7 : 0; } S(s_open) { Flt.open_cell = WIN(3000) ? 20 : 0; } S(s_ov) { Flt.cell_dv[31] = WIN(4000) ? 400 : 0; } S(s_uv) { Flt.cell_dv[31] = WIN(4000) ? -1500 : 0; }
 S(s_hot) { Flt.temp_dc[40] = 36; (void)t; } S(s_topen) { Flt.therm_open = WIN(4000) ? 41 : 0; } S(s_mux) { Flt.mux_nack = WIN(300); }
 S(s_oc1) { Flt.amps = WIN(3000) ? 90 : 0; } S(s_oc2) { Flt.amps = WIN(3000) ? 118 + (t / 30 % 2 ? 12 : -8) : 0; } S(s_oc50) { Flt.amps = WIN(50) ? 150 : 0; } S(s_regen) { Flt.amps = WIN(2000) ? -80 : 0; }
+S(s_cold) { (void)t; for(int i = 0; i < 96; i++) Flt.temp_dc[i] = -32 - i % 5; } S(s_47) { (void)t; for(int i = 0; i < 96; i++) Flt.temp_dc[i] = 15; } S(s_53) { (void)t; for(int i = 0; i < 96; i++) Flt.temp_dc[i] = getenv("RIG_DT") ? atoi(getenv("RIG_DT")) : 21; }
+S(s_zero) { (void)t; }   /* set from power-up in main */
 S(s_late) { Flt.late = .3; Flt.late_us = 3000; (void)t; }
 static const struct { const char *name; void (*f)(uint32_t); } sc[] = { {"nothing wrong", s_none}, {"1 % of cell replies corrupted", s_pec1}, {"5 % of cell replies corrupted", s_pec5}, {"0.2 % of commands missed by a chip", s_cmd1},
  {"cell chain dead 0.1 s", s_dead100}, {"cell chain dead 0.3 s", s_dead300}, {"cell chain dead 2 s", s_dead2s}, {"chain cut after chip 2, 3 s", s_cut}, {"one cell chip restarts", s_rst}, {"all cell chips restart", s_rstall}, {"SPI stuck 50 ms", s_spi}, {"1 % SPI errors", s_spi1},
  {"current ADC dead 0.2 s", s_adc}, {"current ADC dead 2 s", s_adc2s}, {"50 A channel open 0.1 s", s_a50}, {"800 A channel open 0.1 s", s_a800},
  {"CAN dead 0.1 s", s_can100}, {"CAN dead 1 s", s_can1}, {"CAN dead 4 s", s_can4}, {"CAN dead 50 ms every second", s_canflap}, {"nobody answers on CAN 0.8 s", s_noack}, {"CANH-CANL short 20 ms", s_short20}, {"CANH-CANL short 0.1 s", s_short100}, {"CANH-CANL short 0.6 s", s_short600}, {"CAN bus 85 % busy", s_load},
  {"one cell reads high for 1 scan", s_spike}, {"sense wire open 3 s", s_open}, {"REAL: cell over-voltage", s_ov}, {"REAL: cell under-voltage", s_uv}, {"REAL: cell at 66 C", s_hot}, {"thermistor open 4 s", s_topen}, {"thermistor mux silent 0.3 s", s_mux},
- {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late} };
+ {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late}, {"pack at -4 C", s_cold}, {"pack at 47 C", s_47}, {"pack at 53 C", s_53}, {"current sensor 2 A off", s_zero} };
 
 enum { X_PEC, X_CMD, X_DEAD, X_CUT, X_RST, X_SPI, X_SPIERR, X_ADC, X_A50, X_A800, X_CAN, X_SHORT, X_NOACK, X_LOAD, X_SPIKE, X_OPEN, X_OV, X_UV, X_HOT, X_TOPEN, X_MUX, X_OC, X_LATE, X_N };
 static const char *const xn[X_N] = {"cell reply noise","commands missed","chain dead","chain cut","chip restart","spi stuck","spi errors","adc dead","50A channel stuck","800A channel stuck","can dead","can short","can no answer","can busy","cell reads high","sense wire open","REAL over-voltage","REAL under-voltage","REAL hot cell","thermistor open","mux silent","REAL overcurrent","late tasks"};
@@ -268,19 +275,22 @@ static void explore(uint32_t t)
       case X_OC: Flt.amps = 60 + v * 250; break; case X_LATE: Flt.late = .3; Flt.late_us = 1 + (uint32_t)(v * 20000); break; } } }
 static void finish(const char *why)
 { const bool lat = app.current_fault_latched || app.voltage_fault_latched || app.temp_fault_latched || app.can_busoff_hard_fault_latched;
-  printf("%s drops %u first %d | latched %s%s%s%s| blockers %x v%d t%d i%d diag%d(%x) hb%x can%d | gap680 %u gap681 %u gap68C %u zero-limit %u ms | lost cmds %u ", why ? why : bad_rules ? "RULE " : bms && air ? "ok   " : lat ? "LATCH" : "LOW  ", bms_drops, bms_drops ? (int)(first_drop - T_INJ) : -1,
-    app.current_fault_latched ? "current " : "", app.voltage_fault_latched ? "voltage " : "", app.temp_fault_latched ? "temp " : "", app.can_busoff_hard_fault_latched ? "can " : "", app.bms_supervisor_blockers, app.voltage_fault, app.temp_fault, app.current_fault, app.adbms_diag_fault, app.adbms_fault_active_mask, app.heartbeat_stale_mask, app.can_authority_ready, rxd[0].max_gap, rxd[1].max_gap, rxd[12].max_gap, zero_auth_ms, lost_cmds);
+  printf("%s drops %u first %d | latched %s%s%s%s| blockers %x v%d t%d i%d diag%d(%x) hb%x can%d | gap680 %u gap681 %u gap68C %u zero-limit %u ms | limit from %u ms lost %u ms | lost cmds %u ", why ? why : bad_rules ? "RULE " : bms && air ? "ok   " : lat ? "LATCH" : "LOW  ", bms_drops, bms_drops ? (int)(first_drop - T_INJ) : -1,
+    app.current_fault_latched ? "current " : "", app.voltage_fault_latched ? "voltage " : "", app.temp_fault_latched ? "temp " : "", app.can_busoff_hard_fault_latched ? "can " : "", app.bms_supervisor_blockers, app.voltage_fault, app.temp_fault, app.current_fault, app.adbms_diag_fault, app.adbms_fault_active_mask, app.heartbeat_stale_mask, app.can_authority_ready, rxd[0].max_gap, rxd[1].max_gap, rxd[12].max_gap, zero_auth_ms, limit_at, no_limit_ms, lost_cmds);
   for(int i = 0; i < nev; i++) printf("| %s @%u %ums %.2f/%d ", xn[ev[i].e], ev[i].at, ev[i].len, ev[i].v, ev[i].w); printf("\n"); }
 
 int main(int argc, char **argv)
 {
   if(argc < 2) { printf("%zu\n", sizeof sc / sizeof *sc); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const int n = atoi(argv[1] + xmode); srand(xmode ? (unsigned)n + 1u : 5u);
   if(mmap((void *)0x40000000u, 0x20100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED || mmap((void *)0xE0000000u, 0x100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; }
+  if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV"));
   T_END = 30000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u; } else inject = sc[n].f;
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
   htim1.Instance = TIM1; htim2.Instance = TIM2; htim3.Instance = TIM3; htim4.Instance = TIM4; htim5.Instance = TIM5; for(int i = 0; i < N; i++) chip_reset(i); now = 200000; next_ms = now + 1000; plant_ms();
   if(getenv("RIG_END")) T_END = (uint32_t)atoi(getenv("RIG_END")); if(getenv("RIG_CMDLOSS")) Flt.cmdloss = atof(getenv("RIG_CMDLOSS"));
   if(argc > 3) Flt.pec = atof(argv[3]); if(argc > 4) srand((unsigned)atoi(argv[4]));
+  if(getenv("RIG_FRAMES")) rec = fopen(getenv("RIG_FRAMES"), "wb");
+  if(argc > 1 && strcmp(argv[1], "40") == 0) zero_a = getenv("RIG_ZERO") ? atof(getenv("RIG_ZERO")) : 2;
   app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.last_balance_mute_ok, app.acc.last_balance_durable_zero_verified); } running = true;
   run_until((uint64_t)T_INJ * 1000u - 1000u); if(!(bms && air)) { finish("NO START"); return 1; } counting = true; run_until((uint64_t)T_END * 1000u);
   if(!xmode) printf("%-34s ", sc[n].name); finish(NULL); return bad_rules != 0;

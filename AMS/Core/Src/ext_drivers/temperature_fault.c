@@ -100,11 +100,14 @@ static void update_hot_pending(temperature_fault_state_t *state,
     state->reason = reason;
     state->threshold_deci_c = threshold_deci_c;
 
-    if(state->pending_reason != reason)
+    /* The timer counts time above the hard limit. Moving between the hard and
+     * severe bands must not restart it. */
+    if((state->pending_reason != TEMPERATURE_FAULT_REASON_HOT_HARD) &&
+       (state->pending_reason != TEMPERATURE_FAULT_REASON_HOT_SEVERE))
     {
-        state->pending_reason = reason;
         state->pending_ms = 0u;
     }
+    state->pending_reason = reason;
 
     if(UINT32_MAX - state->pending_ms < sample_period_ms)
     {

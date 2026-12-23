@@ -1,3 +1,4 @@
+#include <math.h>
 /* Runs the real scan-task and current-task code: one bad reading must not drop
  * BMS_OK, a lost measurement must, inside 0.5 s. */
 #include <stdio.h>
@@ -6,6 +7,7 @@
 #include "Core/Src/tasks/adbms_task.c"
 #include "Core/Src/tasks/current_task.c"
 #include "Core/Src/ext_drivers/current_fault.c"
+#include "ext_drivers/temperature_fault.h"
 
 app_data_t app;
 static uint32_t now_ms;
@@ -149,6 +151,56 @@ int main(void)
         now_ms += 20u;
         current_task_publish_fault_state(&app, &cf, &s, 0.0f, now_ms);
         CHECK(app.current_valid == (k <= AMS_CURRENT_INVALID_GRACE_MS / 20u));
+    }
+
+    /* Zero error measured at power-up: accepted to 3 A, refused above it or
+     * while the reading still moves. */
+    for(int m = -40; m <= 40; m++)
+    {
+        const float zero = 0.1f * (float)m;
+        static current_sensor_t d;
+        current_sensor_zero_average_t avg = {0};
+        current_sensor_calibration_record_t rec = {
+            .calibration_id = 2u, .capture_time_s = 500u, .adc_vref_uV = 3300000u,
+            .sensor_supply_uV = 5000000u, .calibration_temp_deci_c = 220,
+            .uncertainty_50a_mA = 200u, .uncertainty_800a_mA = 5000u };
+        bool done = false;
+        d.current_valid = true; d.current_800a_raw = 2.0f;
+        for(unsigned k = 1u; k <= 20u; k++)
+        {
+            d.current_50a_raw = zero + ((k & 1u) ? 0.1f : -0.1f);
+            done = current_sensor_zero_average_step(&avg, &d, 20u, &rec);
+            CHECK(!done || (k == 20u));
+        }
+        if(fabsf(zero) < 2.95f) CHECK(done && (fabsf((float)rec.zero_offset_50a_mA - 1000.0f * zero) < 2.0f) && (rec.zero_offset_800a_mA == 2000));
+        if(fabsf(zero) > 3.05f) CHECK(!done);
+        for(unsigned k = 0u; k < 60u; k++)
+        {
+            d.current_50a_raw = 0.15f * (float)(k % 20u);
+            CHECK(!current_sensor_zero_average_step(&avg, &d, 20u, &rec));
+        }
+        d.current_valid = false;
+        CHECK(!current_sensor_zero_average_step(&avg, &d, 20u, &rec) && (avg.samples == 0u));
+    }
+    /* Above 60 C the trip timer keeps running across the 65 C band edge. */
+    {
+        static accumulator_t hot;
+        const int16_t pair[][3] = {{649, 651, 1}, {640, 660, 1}, {649, 649, 1}, {651, 651, 1}, {599, 651, 0}, {590, 595, 0}};
+        for(unsigned c = 0u; c < 6u; c++)
+        {
+            temperature_fault_state_t t;
+            temperature_fault_init(&t);
+            memset(&hot, 0, sizeof(hot));
+            hot.temp_startup_scan_complete = true; hot.temp_full_usable = true;
+            unsigned ms = 0u;
+            while((ms < 5000u) && !t.latched)
+            {
+                hot.max_temp_deci_c = pair[c][(ms / 100u) & 1u];
+                temperature_fault_update_with_period(&t, &hot, 100u);
+                ms += 100u;
+            }
+            CHECK(pair[c][2] ? (t.latched && (ms == 1200u)) : !t.latched);
+        }
     }
     puts("PASS measurement headroom");
     return 0;

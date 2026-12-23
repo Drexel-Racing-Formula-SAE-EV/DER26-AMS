@@ -90,8 +90,16 @@ extern "C" {
  * keeping the implementation small enough for the target MCU.  Hardware
  * correlation is still required before these become qualification constants.
  */
+/* No torque is allowed until the state of charge is anchored, so a pack that
+ * already feeds more than this at start-up never drives. In the 6P pack 2.5 A
+ * is about 6 mV per cell, or roughly 1 % state of charge. */
+#if defined(AMS_WHEELS_UP_60S) && AMS_WHEELS_UP_60S
+#define AMS_EKF_ACQ_CURRENT_ENTER_A               2.50f
+#define AMS_EKF_ACQ_CURRENT_ABORT_A               3.50f
+#else
 #define AMS_EKF_ACQ_CURRENT_ENTER_A               0.50f
 #define AMS_EKF_ACQ_CURRENT_ABORT_A               1.00f
+#endif
 #define AMS_EKF_ACQ_WINDOW_MS                    20000u
 #define AMS_EKF_ACQ_SAMPLE_PERIOD_MS              1000u
 #define AMS_EKF_ACQ_MIN_FIT_SAMPLES                 15u

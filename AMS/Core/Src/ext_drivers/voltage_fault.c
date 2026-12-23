@@ -418,7 +418,7 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
     }
 
     /* A valid Status-D OV on a populated channel is a hard stop. The chip
-     * latches it on a single conversion, so while driving it is only a warning
+     * latches it on a single conversion, so it is only a warning
      * when the measured voltage is clearly below the limit. UV stays a warning. */
     for(uint8_t seg = 0u; seg < NSMBS; seg++)
     {
