@@ -1,6 +1,6 @@
 # Charger CAN Bring-Up Guide
 
-**Reference for a separate charger CAN bench.** Follow the [current r3 README](../../README.md) for build selection and the active commissioning procedure. Profile 4 is compile-inhibited. Profile 6 boots inhibited and has supervised charger authority. The examples below are protocol context, and this guide is outside the current UART-only bench.
+**Reference for a separate charger CAN bench.** Follow the [current r3 README](../../../docs/bench/CHARGER_60S_BENCH.md) for build selection and the active commissioning procedure. Profile 4 is compile-inhibited. Profile 6 boots inhibited and has supervised charger authority. The examples below are protocol context, and this guide is outside the current UART-only bench.
 
 
 Authored by Mahad Faisal, 2026.

@@ -4,7 +4,7 @@ See `THERMAL_OBSERVER_R11_REVIEW.md` for implementation, tests, CLI use and cali
 
 # Current update: v0.5.57-r10 C-path timing
 
-See [TIMING_STAGE5_R10_REVIEW.md](../../../TIMING_STAGE5_R10_REVIEW.md): explicit C-only RD_OFF acquisition and optional common TIM8 current-ADC trigger in the inhibited ALLIO preset. No ARM build or hardware qualification. Mandatory C open-wire decomposition remains outstanding.
+See [TIMING_STAGE5_R10_REVIEW.md](TIMING_STAGE5_R10_REVIEW.md): explicit C-only RD_OFF acquisition and optional common TIM8 current-ADC trigger in the inhibited ALLIO preset. No ARM build or hardware qualification. Mandatory C open-wire decomposition remains outstanding.
 
 # DER26 AMS v0.5.57 — Vehicle Main Branch (1 Mbps)
 

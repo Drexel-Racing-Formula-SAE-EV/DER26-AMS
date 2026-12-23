@@ -43,7 +43,7 @@ ADBMS / current / IMD / AIR / supporting acquisition
                   ECU / logger
 ```
 
-Detailed ownership rules are documented in [`../AMS/docs/CONCURRENCY_OWNERSHIP.md`](../AMS/docs/CONCURRENCY_OWNERSHIP.md).
+Detailed ownership rules are documented in [`CONCURRENCY_OWNERSHIP.md`](CONCURRENCY_OWNERSHIP.md).
 
 ## Data quality model
 

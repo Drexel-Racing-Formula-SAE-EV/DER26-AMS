@@ -1,8 +1,10 @@
 # DER26 AMS v0.5.60 â€” 60S charger, 250 kbps
 
+> Charger and bench builds (profiles 4 and 6) only. For the car build, see the [main README](../../README.md).
+
 Standalone STM32F767 charging firmware based on the supplied dev-defactoMain v0.5.57-r11 (commit 3a9d44e63685d16a1a28394b7f82a544867000f6), not the older 75S charging archive. The defective segment and its SMB are physically removed. Four healthy 15S6P segments remain.
 
-For the current AMS-only bench, start with **profile 4 over ST-LINK and USART3**. The smoke suite needs neither an ECU nor a CAN adapter. See the [CLI and crash-capture notes](docs/BENCH_CLI_RELIABILITY_NOTES.md) and [validation evidence](validation/README.md).
+For the current AMS-only bench, start with **profile 4 over ST-LINK and USART3**. The smoke suite needs neither an ECU nor a CAN adapter. See the [CLI and crash-capture notes](BENCH_CLI_RELIABILITY_NOTES.md) and [validation evidence](evidence/README.md).
 
 ## Configuration
 
@@ -43,7 +45,7 @@ AMS_FLIGHT_RECORDER_RETAINED=1 SOURCE_DATE_EPOCH=1796256000 \
 bash ci/stm32/build_ams_headless_gcc.sh
 ```
 
-The example uses the [recorded Release build](validation/BENCH_PROFILE4_RELEASE.md) settings. Set `PYTHON3` to your Python executable if Git Bash resolves `python3` to a Windows Store alias. Keep the HEX, exact symbolized ELF, provenance, and checksums from the unique artifact directory printed by the script. The retained recorder defaults to off unless explicitly selected.
+The example uses the [recorded Release build](evidence/BENCH_PROFILE4_RELEASE.md) settings. Set `PYTHON3` to your Python executable if Git Bash resolves `python3` to a Windows Store alias. Keep the HEX, exact symbolized ELF, provenance, and checksums from the unique artifact directory printed by the script. The retained recorder defaults to off unless explicitly selected.
 
 The headless Profile 4 build enables SPI6 DMA by default and records `adbms_spi_dma=1` in `BUILD_PROVENANCE.txt`. After flashing, check for `SPI DMA en:1` in `spi status`. Set `AMS_ADBMS_SPI_DMA=0` for a polling comparison.
 
@@ -90,8 +92,4 @@ From `AMS/host_tests`:
 make -j4 charge-only-ci
 ```
 
-The supplied archive contains a passing host CI log for its baseline. That log predates the bench CLI and crash-capture changes. The updated profile 4 Release firmware linked with ARM GCC, and its artifacts and symbols were checked. The patched Windows CLI test executable compiled but was blocked by Application Control. No flash, on-target reset, open-wire qualification, or HV operation has been performed in this working copy. See the [evidence breakdown](validation/README.md). Inherited vehicle/APM/75S suites are outside the current release gate.
-
----
-
-\* Next to Mahad's name in the code: Mahad abused TF out of AI.
+The supplied archive contains a passing host CI log for its baseline. That log predates the bench CLI and crash-capture changes. The updated profile 4 Release firmware linked with ARM GCC, and its artifacts and symbols were checked. The patched Windows CLI test executable compiled but was blocked by Application Control. No flash, on-target reset, open-wire qualification, or HV operation has been performed in this working copy. See the [evidence breakdown](evidence/README.md). Inherited vehicle/APM/75S suites are outside the current release gate.

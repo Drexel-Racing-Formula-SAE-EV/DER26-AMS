@@ -33,4 +33,4 @@ The historical directory name is broader than the contents now imply. Major grou
 - safety/diagnostics — `ams_safety.c`, `ams_rtos_diag.c`, voltage/current/temperature fault modules and observers;
 - sensors/actuators — current sensor, fan, IMD, AIR monitor, thermistor model.
 
-See [`../AMS/docs/CODE_MAP.md`](../AMS/docs/CODE_MAP.md) for the concise firmware-local map.
+See [`CODE_MAP.md`](CODE_MAP.md) for the concise firmware-local map.
