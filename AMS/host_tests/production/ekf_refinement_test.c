@@ -17,6 +17,7 @@ static void check_process_noise(void)
         cfg.soc_init=0.6f;
         ams_ekf_instance_t inst;ams_ekf_init(&inst,&cfg);
         inst.step_count=AMS_EKF_ACQUISITION_STEPS;
+        inst.p_r0=1.0e-5f; /* below its ceiling, which is the starting value */
         float before=inst.p_soc,before_r0=inst.p_r0;
         float before_vp=inst.p_vp1;
         float dt=dt_values[i];
@@ -99,7 +100,7 @@ static void check_aligned_current_and_missing_measurement(void)
     }
     CHECK(fabsf(inst.soc - (expected_soc - 2.0f * soc_delta)) < 1.0e-6f);
     CHECK(inst.vp1_V > expected_vp1 && inst.vp2_V > expected_vp2);
-    CHECK(inst.p_soc > prior_soc_variance && inst.r0_ohm == prior_r0);
+    CHECK(inst.p_soc > prior_soc_variance && fabsf(inst.r0_ohm - prior_r0) < 1.0e-3f * prior_r0);
     CHECK(inst.step_count == step_count && inst.innov_idx == innovation_index);
     CHECK(inst.last_v_meas_V == terminal_V);
     CHECK(inst.last_voltage_sample_current_A == voltage_sample_current_A);

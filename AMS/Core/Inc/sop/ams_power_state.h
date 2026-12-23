@@ -92,6 +92,7 @@ typedef struct
     uint32_t last_update_tick;
     uint32_t last_valid_tick;
     uint32_t last_solver_status;
+    uint32_t estimator_good_tick; /* Last update with no estimator fault. */
     float discharge_soc_hold_reference;
     float charge_soc_hold_reference;
     double discharge_soc_hold_charge_as;

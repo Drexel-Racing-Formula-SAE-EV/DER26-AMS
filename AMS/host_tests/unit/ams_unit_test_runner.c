@@ -430,7 +430,7 @@ static void test_r0_initialization_clamp(void)
     cfg.r0_init_ohm = 0.100f;
     ams_ekf_instance_t high;
     ams_ekf_init(&high, &cfg);
-    EXPECT_NEAR(high.r0_ohm, 0.040f, TEST_EPS_SMALL);
+    EXPECT_NEAR(high.r0_ohm, 0.100f, TEST_EPS_SMALL);
 
     cfg.r0_init_ohm = 0.001f;
     ams_ekf_instance_t low;

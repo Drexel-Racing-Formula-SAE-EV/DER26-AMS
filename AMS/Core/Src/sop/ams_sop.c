@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <string.h>
 
+#define AMS_SOP_HOT_RAMP_C  5.0f    /* Discharge cap ramps to 0 A over this. */
+
 typedef struct
 {
     float soc;
@@ -484,7 +486,7 @@ static bool initialize_model(const ams_sop_input_t *input,
         ams_sop_model_segment_t *out = &model[segment];
         memset(out, 0, sizeof(*out));
 
-        const float lut_temp_c = clampf_local(in->core_temp_c, 5.0f, 40.0f);
+        const float lut_temp_c = clampf_local(in->core_temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
         const float lut_soc = clampf_local(in->soc, 0.0f, 1.0f);
         const float inv_c1 = ams_p42a_inv_c1(lut_soc, lut_temp_c);
         const float neg_inv_tau1 =
@@ -527,8 +529,8 @@ static bool initialize_model(const ams_sop_input_t *input,
             (ams_p42a_ocv_v(soc_hi, lut_temp_c) -
              ams_p42a_ocv_v(soc_lo, lut_temp_c)) / soc_span : 0.0f;
 
-        const float temp_lo = clampf_local(lut_temp_c - 1.0f, 5.0f, 40.0f);
-        const float temp_hi = clampf_local(lut_temp_c + 1.0f, 5.0f, 40.0f);
+        const float temp_lo = clampf_local(lut_temp_c - 1.0f, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+        const float temp_hi = clampf_local(lut_temp_c + 1.0f, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
         const float temp_span = temp_hi - temp_lo;
         out->docv_dtemp_v_per_c = (temp_span > 1.0e-6f) ?
             (ams_p42a_ocv_v(lut_soc, temp_hi) -
@@ -825,6 +827,25 @@ static ams_sop_feasibility_t check_current(
     return result;
 }
 
+/* Discharge cap for a hot pack: full at 47 C core, 0 A at 52 C, which is the
+ * 55 C limit minus both 1.5 C margins. Without it the short horizons would go
+ * from full current to 0 A at 52 C. */
+static float hot_core_fraction(const ams_sop_config_t *cfg,
+                               const ams_sop_model_segment_t model[AMS_SOP_SEGMENTS],
+                               uint8_t *segment)
+{
+    const float zero_c = cfg->discharge_core_temp_max_c -
+        cfg->temperature_measurement_uncertainty_c -
+        cfg->model_temperature_margin_c;
+    *segment = 0u;
+    for(uint8_t i = 1u; i < AMS_SOP_SEGMENTS; i++)
+    {
+        if(model[i].core_temp_c > model[*segment].core_temp_c) *segment = i;
+    }
+    return clampf_local((zero_c - model[*segment].core_temp_c) /
+                        AMS_SOP_HOT_RAMP_C, 0.0f, 1.0f);
+}
+
 static float solve_direction(const ams_sop_input_t *input,
                              const ams_sop_config_t *cfg,
                              const ams_sop_model_segment_t model[AMS_SOP_SEGMENTS],
@@ -966,6 +987,9 @@ ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
         return AMS_SOP_NUMERIC_FAILURE;
     }
 
+    uint8_t hottest_segment;
+    const float hot_fraction = hot_core_fraction(cfg, model, &hottest_segment);
+
     result->fallback_active = 0u;
     for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
     {
@@ -973,8 +997,15 @@ ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
         ams_sop_feasibility_t charge_limit;
         const float discharge_a = solve_direction(
             input, cfg, model, cfg->horizons_s[h],
-            cfg->discharge_current_max_a[h], true, &discharge_limit,
+            cfg->discharge_current_max_a[h] * hot_fraction, true,
+            &discharge_limit,
             &result->feasibility_evaluations, &result->prediction_steps);
+        if((hot_fraction < 1.0f) &&
+           (discharge_limit.binding == AMS_SOP_BIND_CURRENT_PATH))
+        {
+            discharge_limit.binding = AMS_SOP_BIND_CORE_TEMP;
+            discharge_limit.segment = hottest_segment;
+        }
         const float charge_magnitude_a = solve_direction(
             input, cfg, model, cfg->horizons_s[h],
             cfg->charge_current_max_a[h], false, &charge_limit,
