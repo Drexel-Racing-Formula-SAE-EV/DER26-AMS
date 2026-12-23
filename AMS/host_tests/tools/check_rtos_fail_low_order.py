@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-text = (ROOT / "Core/Src/ext_drivers/ams_rtos_diag.c").read_text()
-safety = (ROOT / "Core/Src/ext_drivers/ams_safety.c").read_text()
+text = (ROOT / "app/diagnostics/ams_rtos_diag.c").read_text()
+safety = (ROOT / "logic/faults/ams_safety.c").read_text()
 
 def function_body(source, name):
     match = re.search(rf"\bvoid\s+{name}\s*\([^)]*\)\s*\{{(.*?)^\}}", source, re.S | re.M)

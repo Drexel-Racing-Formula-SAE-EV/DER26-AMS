@@ -7,9 +7,9 @@ D="-DUSE_HAL_DRIVER -DSTM32F767xx -DAMS_BUILD_PROFILE=3 -DAMS_ECU_CAN_BENCH=0 -D
 for v in $(compgen -v | grep -E '^AMS_(.*_VALIDATED|.*_REVIEWED|DHAB_CAL_.*)$'); do D="$D -D$v=${!v}"; done
 for r in GIT_COMMIT:BUILD INPUT_SHA256:BUILD TYPE_NAME:BUILD; do D="$D -DAMS_BUILD_${r%%:*}=\"rig\""; done
 D="$D -DAMS_CURRENT_CALIBRATION_REVISION=\"rig\" ${RIG_DEFS:-}"
-F="$A/Middlewares/Third_Party/FreeRTOS/Source"; H="$A/Drivers"
-I="-I$here -I$here/../include -I$A -I$A/Core/Inc -I$A/Core/Inc/ext_drivers -I$A/Core/Inc/tasks -I$A/Core/Inc/estimator -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/Bootloader"
-cd "$A/Core/Src"
-src="app.c board.c $(ls sop/*.c estimator/*.c measurement/*.c soh/*.c diagnostics/*.c tasks/*.c ext_drivers/*.c | grep -vE 'cli_task|ams_spi6_transport')"
+F="$A/board/Middlewares/Third_Party/FreeRTOS/Source"; H="$A/board/Drivers"
+I="-I$here -I$here/../include -I$A -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/shared/boot"
+cd "$A"
+src="$(find app drivers logic board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE 'cli_task|ams_spi6_transport')"
 for f in $src "$here/ams_rig.c"; do echo "$f"; done | xargs -P 4 -I{} sh -c 'gcc -std=gnu11 -g -O2 -w -no-pie -fno-pie -include rig_pre.h '"$(printf '%s' "$D" | sed 's/"/\\"/g')"' '"$I"' -c "{}" -o "'"$obj"'/$(echo "{}" | tr / _).o"'
 mkdir -p "$(dirname "$out")"; gcc -no-pie "$obj"/*.o -lm -o "$out"

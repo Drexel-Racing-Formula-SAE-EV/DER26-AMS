@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "sop/ams_power_state.h"
+#include "logic/power_limit/ams_power_state.h"
 
 #define CHECK(c) do { \
     if(!(c)) { \

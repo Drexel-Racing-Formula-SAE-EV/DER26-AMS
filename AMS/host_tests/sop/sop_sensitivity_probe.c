@@ -5,8 +5,8 @@
  * discharge result is controlled by the electrothermal model or by a static
  * current-path ceiling at representative operating points.
  */
-#include "estimator/ams_estimator_lut.h"
-#include "sop/ams_sop.h"
+#include "logic/estimator/ams_estimator_lut.h"
+#include "logic/power_limit/ams_sop.h"
 
 #include <stdint.h>
 #include <stdio.h>

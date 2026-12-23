@@ -2,7 +2,7 @@ function result = run_estimator(meas, initial_soc, varargin)
 %RUN_ESTIMATOR Run the checked-in production AMS five-segment EKF C source.
 %
 % This is parity execution, not an independent oracle. The host executable
-% links ams_soc_ekf.c and ams_estimator_lut.c directly from AMS/Core/Src.
+% links ams_soc_ekf.c and ams_estimator_lut.c directly from AMS/logic/estimator.
 p=inputParser();
 p.addParameter('KeepFiles',false,@(x)islogical(x)&&isscalar(x));
 p.addParameter('WorkingDirectory','',@(x)ischar(x)||isstring(x));
@@ -116,7 +116,7 @@ end
 
 result=struct();
 result.description='checked-in production AMS five-segment EKF host execution';
-result.source='AMS/Core/Src/estimator/ams_soc_ekf.c';
+result.source='AMS/logic/estimator/ams_soc_ekf.c';
 result.precondition=struct('applied',pre_count>0, ...
     'requested_rest_s',double(opt.PreconditionRestS), ...
     'executed_rest_s',pre_duration_s,'samples',pre_count);

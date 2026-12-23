@@ -7,7 +7,7 @@
 #include <string.h>
 #include "boot_core.h"
 #include "dfu_link.h"
-#include "dfu/dfu_sender.h"
+#include "app/update/dfu_sender.h"
 
 #define FLASH_SIZE 0x200000u
 #define PAY_OLD 5000u

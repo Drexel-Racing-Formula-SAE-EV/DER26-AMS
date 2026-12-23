@@ -25,8 +25,8 @@ From the repository root:
 python3 Tools/thermistor_model/generate_thermistor_model.py \
   --csv Tools/thermistor_model/source/NTC_RT_Calculation_Vishay_NTCLE350E4103FHB0.csv \
   --datasheet Tools/thermistor_model/source/ntcle350e4.pdf \
-  --model-header AMS/Core/Inc/ext_drivers/thermistor_model_generated.h \
-  --lut-header AMS/Core/Src/ext_drivers/thermistor_lut_generated.h \
+  --model-header AMS/logic/cells/thermistor_model_generated.h \
+  --lut-header AMS/logic/cells/thermistor_lut_generated.h \
   --comparison Tools/thermistor_model/generated/thermistor_comparison.csv \
   --tolerance-analysis Tools/thermistor_model/generated/thermistor_board_tolerance.csv \
   --manifest Tools/thermistor_model/generated/THERMISTOR_MODEL_MANIFEST.md

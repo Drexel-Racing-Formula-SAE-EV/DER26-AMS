@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import sys
 root = Path(__file__).resolve().parents[2]
-source = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'Core/Src/ext_drivers/adbms6830.c'
+source = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'drivers/cell_monitor/adbms6830.c'
 s = source.read_text()
 def function(signature):
     start = s.index(signature)
@@ -26,7 +26,7 @@ pre = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "ext_drivers/adbms6830_functions.h"
+#include "drivers/cell_monitor/adbms6830_functions.h"
 static unsigned conversions, waits;
 static bool conversion_pending, completed;
 static unsigned fail_stage;
@@ -133,7 +133,7 @@ int main(void) {
     return 0;
 }
 '''
-incs=['host_tests/include','.','Core/Inc','Core/Inc/tasks','Core/Inc/ext_drivers','Drivers/CMSIS/Include','Drivers/CMSIS/Device/ST/STM32F7xx/Include','Drivers/STM32F7xx_HAL_Driver/Inc','Drivers/STM32F7xx_HAL_Driver/Inc/Legacy','Middlewares/Third_Party/FreeRTOS/Source/include','Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2','Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1']
+incs=['host_tests/include','.','board/Core/Inc','board/Drivers/CMSIS/Include','board/Drivers/CMSIS/Device/ST/STM32F7xx/Include','board/Drivers/STM32F7xx_HAL_Driver/Inc','board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy','board/Middlewares/Third_Party/FreeRTOS/Source/include','board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2','board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1']
 with tempfile.TemporaryDirectory() as tmp:
     c=Path(tmp)/'post.c'; exe=Path(tmp)/'post'; c.write_text(pre+functions+post)
     subprocess.run(['cc','-std=c11','-Werror','-Wno-pointer-to-int-cast','-Wno-int-to-pointer-cast','-DSTM32F767xx','-DUSE_HAL_DRIVER','-DAMS_HOST_TEST=1','-DAMS_BUILD_PROFILE=5','-DAMS_BENCH_VALIDATION_SINGLE_SMB=1']+['-I'+str(root/x) for x in incs]+[str(c),'-o',str(exe)],check=True)

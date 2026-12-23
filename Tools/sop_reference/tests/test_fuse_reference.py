@@ -101,10 +101,10 @@ class FuseReferenceTests(unittest.TestCase):
         command = [
             "gcc", "-std=c11", "-O2", "-fPIC", "-shared",
             "-Wall", "-Wextra", "-Werror",
-            f"-I{AMS / 'Core/Inc'}",
-            str(AMS / "Core/Src/sop/ams_fuse_observer.c"),
-            str(AMS / "Core/Src/sop/ams_sop.c"),
-            str(AMS / "Core/Src/estimator/ams_estimator_lut.c"),
+            f"-I{AMS}",
+            str(AMS / "logic/current/ams_fuse_observer.c"),
+            str(AMS / "logic/power_limit/ams_sop.c"),
+            str(AMS / "logic/estimator/ams_estimator_lut.c"),
             "-lm", "-o", str(library),
         ]
         subprocess.run(command, check=True, capture_output=True, text=True)

@@ -1,5 +1,5 @@
 /* Host unit tests for the shared DER26 NTCLE350E4103FHB0 model. */
-#include "ext_drivers/thermistor_model.h"
+#include "logic/cells/thermistor_model.h"
 
 #include <math.h>
 #include <stdbool.h>

@@ -73,7 +73,7 @@ make -C AMS/host_tests whole-source-analyze
 - strict fuse replay invalid/reset/restore cases.
 
 `make -C AMS/host_tests whole-source-analyze` passed GCC `-fanalyzer -fsyntax-only`
-over the complete `AMS/Core/Src` tree in both bench and vehicle-profile compile
+over the complete `AMS/Core/Src` tree (now `AMS/app`, `logic`, `drivers` and `board`) in both bench and vehicle-profile compile
 configurations.
 
 ## Numeric implementation issue found and fixed by C regression

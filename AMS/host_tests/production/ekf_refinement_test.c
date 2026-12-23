@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include "Core/Src/estimator/ams_soc_ekf.c"
+#include "logic/estimator/ams_soc_ekf.c"
 
 static unsigned failures;
 #define CHECK(x) do { if(!(x)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);failures++;} } while(0)

@@ -5,13 +5,13 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-app = (ROOT / "Core/Inc/app.h").read_text()
-logger = (ROOT / "Core/Inc/ext_drivers/ams_can_logger.h").read_text()
-profile = (ROOT / "Core/Inc/ams_build_profile.h").read_text()
-canbus_h = (ROOT / "Core/Inc/ext_drivers/canbus.h").read_text()
-canbus = (ROOT / "Core/Src/ext_drivers/canbus.c").read_text()
-task = (ROOT / "Core/Src/tasks/canbus_task.c").read_text()
-estimator = (ROOT / "Core/Inc/estimator/ams_soc_ekf.h").read_text()
+app = (ROOT / "app/app.h").read_text()
+logger = (ROOT / "drivers/can/ams_can_logger.h").read_text()
+profile = (ROOT / "config/ams_build_profile.h").read_text()
+canbus_h = (ROOT / "drivers/can/canbus.h").read_text()
+canbus = (ROOT / "drivers/can/canbus.c").read_text()
+task = (ROOT / "app/tasks/canbus_task.c").read_text()
+estimator = (ROOT / "logic/estimator/ams_soc_ekf.h").read_text()
 
 
 def macro(text: str, name: str) -> int:
@@ -84,7 +84,7 @@ if not re.search(r"#define\s+AMS_ENABLE_LEGACY_CAN_TELEMETRY\s+0\b", profile):
     raise SystemExit("FAIL legacy compatibility telemetry must default disabled")
 if "vehicle build forbids legacy bulk telemetry" not in profile:
     raise SystemExit("FAIL vehicle build lacks legacy-telemetry compile gate")
-if "hcan1.Init.TransmitFifoPriority = DISABLE" not in (ROOT / "Core/Src/main.c").read_text():
+if "hcan1.Init.TransmitFifoPriority = DISABLE" not in (ROOT / "board/Core/Src/main.c").read_text():
     raise SystemExit("FAIL TXFP must remain disabled so CAN-ID arbitration is authoritative")
 if "CAN_TX_TIMEOUT_TICKS" in canbus:
     raise SystemExit("FAIL historical 1-tick mailbox timeout remains in production canbus.c")
@@ -113,7 +113,7 @@ if "HAL_CAN_TxMailbox0CompleteCallback" not in canbus or "canbus_tx_kick_from_is
 
 # Prevent accidental resurrection of old active production IDs. Strings/docs are
 # allowed; numeric production definitions are not.
-for path in [ROOT / "Core/Inc/app.h", ROOT / "Core/Inc/ext_drivers/ams_can_logger.h"]:
+for path in [ROOT / "app/app.h", ROOT / "drivers/can/ams_can_logger.h"]:
     for line in path.read_text().splitlines():
         if re.search(r"^#define\s+\w+\s+0x0?69u?\b", line):
             raise SystemExit(f"FAIL historical high-priority detail ID remains: {path.name}: {line}")

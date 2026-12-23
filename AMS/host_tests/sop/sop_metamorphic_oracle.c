@@ -7,8 +7,8 @@
  * behavior for invalid inputs. It is structural verification, not physical
  * calibration or an independent electrothermal trajectory oracle.
  */
-#include "estimator/ams_estimator_lut.h"
-#include "sop/ams_sop.h"
+#include "logic/estimator/ams_estimator_lut.h"
+#include "logic/power_limit/ams_sop.h"
 
 #include <errno.h>
 #include <math.h>

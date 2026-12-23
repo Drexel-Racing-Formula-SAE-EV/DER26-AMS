@@ -3,11 +3,11 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-hdr = (ROOT / 'AMS/Core/Inc/estimator/ams_soc_ekf.h').read_text()
-ekf = (ROOT / 'AMS/Core/Src/estimator/ams_soc_ekf.c').read_text()
-sop_h = (ROOT / 'AMS/Core/Inc/sop/ams_sop.h').read_text()
-sop = (ROOT / 'AMS/Core/Src/sop/ams_sop.c').read_text()
-power = (ROOT / 'AMS/Core/Src/sop/ams_power_state.c').read_text()
+hdr = (ROOT / 'AMS/logic/estimator/ams_soc_ekf.h').read_text()
+ekf = (ROOT / 'AMS/logic/estimator/ams_soc_ekf.c').read_text()
+sop_h = (ROOT / 'AMS/logic/power_limit/ams_sop.h').read_text()
+sop = (ROOT / 'AMS/logic/power_limit/ams_sop.c').read_text()
+power = (ROOT / 'AMS/logic/power_limit/ams_power_state.c').read_text()
 wrapper = (ROOT / 'MiL/matlab/+mil/+production/run_estimator.m').read_text()
 sop_wrapper = (ROOT / 'MiL/matlab/+mil/+production/run_sop.m').read_text()
 metric = (ROOT / 'MiL/matlab/+mil/+metrics/production_ekf.m').read_text()

@@ -243,7 +243,7 @@ AMS J5 pin 28: SCLK       -> MCU breakout J801 pin 28: SPI6_SCK  -> STM32 PG13
 AMS J5 pin 30: MISO       -> MCU breakout J801 pin 30: SPI6_MISO -> STM32 PG12
 ```
 
-Cube/VSCode sanity: `DER26-AMS.ioc`, `Core/Inc/main.h`, and `Core/Src/main.c`
+Cube/VSCode sanity: `board/DER26-AMS.ioc`, `board/Core/Inc/main.h`, and `board/Core/Src/main.c`
 must all agree on this pin map before flashing. If you build from VSCode/GCC,
 do not hand-move generated pin macros without also updating the `.ioc`, because
 the next CubeMX regeneration can silently undo or contradict the manual change.

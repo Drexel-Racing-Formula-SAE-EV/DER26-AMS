@@ -28,7 +28,7 @@ The pack target is derived from the topology and 4160 mV/group. The missing-C1 e
 
 ## CubeIDE
 
-Import the `AMS` directory as an Existing Project. Project name: `DER26-AMS-60S-250`.
+Import the `AMS/board` directory as an Existing Project. Project name: `DER26-AMS-60S-250`.
 
 - `CHARGER LV 60S 250k Debug/Release`: profile 4, diagnostic only, BMS_OK compile-time inhibited.
 - `CHARGER 60S 250k Debug/Release`: profile 6, supervised charging, inhibited on boot.

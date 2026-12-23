@@ -3,8 +3,8 @@
 #include "fuse_replay.h"
 #include "fuse_reference_oracle.h"
 
-#include "sop/ams_fuse_observer.h"
-#include "sop/ams_sop.h"
+#include "logic/current/ams_fuse_observer.h"
+#include "logic/power_limit/ams_sop.h"
 
 #include <ctype.h>
 #include <errno.h>

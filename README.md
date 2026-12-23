@@ -7,11 +7,14 @@ Battery management firmware (accumulator management system) for the Drexel Elect
 ## Folder map
 
 ```text
-AMS/            the firmware (STM32CubeIDE project)
-  Core/           our code
-  Bootloader/     CAN bootloader
+AMS/            the firmware
+  app/            tasks, app state, serial command line, CAN update
+  logic/          the decisions: cells, current, contactors, faults, estimator, power_limit, health
+  drivers/        chips and buses: cell and pack monitors, current sensor, CAN, IMD, fans, charger
+  config/         pack size, build profile and task rates
+  shared/         same files as in DER26-ECU: CAN bootloader and small MCU helpers
+  board/          STM32CubeIDE project, pins and startup, plus ST and FreeRTOS code
   host_tests/     tests that run on a PC, including the fault simulator
-  Drivers/, Middlewares/   ST and FreeRTOS code, not ours
 MiL/            battery model tests (MATLAB and Python)
 HiL/            simulated pack hardware (ESP32 and Simulink)
 STM32-SIL/      runs the host tests on an emulated Cortex-M7
@@ -22,18 +25,18 @@ docs/           guides and contracts; old notes are in docs/history
 
 ## Where to look
 
-| To change or check | Start in `AMS/Core/Src/` |
+| To change or check | Start in `AMS/` |
 | --- | --- |
-| What each task does and how often | `tasks/`, rates in `Core/Inc/app.h` |
-| Cell and temperature readings | `tasks/adbms_task.c`, `ext_drivers/adbms6830.c`, `ext_drivers/accumulator.c` |
-| Voltage, temperature and current limits | `ext_drivers/voltage_fault.c`, `temperature_fault.c`, `current_fault.c` |
-| When `BMS_OK` goes high or drops | `tasks/error_task.c` decides, `set_bms()` in `app.c` writes the pin |
-| Pack current sensor | `ext_drivers/current_sensor.c`, `tasks/current_task.c` |
-| Charge estimate | `estimator/` |
-| Allowed discharge and charge current | `sop/` |
-| Battery health | `soh/` |
-| CAN messages to the ECU | `tasks/canbus_task.c`, `docs/AMS_ECU_CAN_CONTRACT.md` |
-| Pack size and layout | `Core/Inc/ams_pack_config.h` |
+| What each task does and how often | `app/tasks/`, rates in `app/app.h` |
+| Cell and temperature readings | `app/tasks/adbms_task.c`, `drivers/cell_monitor/`, `logic/cells/accumulator.c` |
+| Voltage, temperature and current limits | `logic/cells/voltage_fault.c`, `logic/cells/temperature_fault.c`, `logic/current/current_fault.c` |
+| When `BMS_OK` goes high or drops | `app/tasks/error_task.c` decides, `set_bms()` in `app/app.c` writes the pin |
+| Pack current sensor | `drivers/current_sensor.c`, `app/tasks/current_task.c` |
+| Charge estimate | `logic/estimator/` |
+| Allowed discharge and charge current | `logic/power_limit/` |
+| Battery health | `logic/health/` |
+| CAN messages to the ECU | `app/tasks/canbus_task.c`, `docs/AMS_ECU_CAN_CONTRACT.md` |
+| Pack size and layout | `config/ams_pack_config.h` |
 
 ## Build
 

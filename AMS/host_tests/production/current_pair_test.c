@@ -1,4 +1,4 @@
-#include "app.h"
+#include "app/app.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,7 +8,7 @@ static TIM_TypeDef timer8;
 #undef __HAL_RCC_TIM8_CLK_ENABLE
 #define __HAL_RCC_TIM8_CLK_ENABLE() ((void)0)
 #define __DMB() ((void)0)
-#include "Core/Src/ext_drivers/current_sensor.c"
+#include "drivers/current_sensor.c"
 static ADC_TypeDef high_regs,low_regs;
 static ADC_HandleTypeDef hi,lo;
 static current_sensor_t dev;

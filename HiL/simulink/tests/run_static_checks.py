@@ -456,7 +456,7 @@ def check_source_contracts() -> None:
     ):
         require(token in mcp_driver, f"MCP2515 completion contract lost {token}")
     receiver = (
-        REPO_ROOT / "AMS" / "Core" / "Src" / "ext_drivers" / "accumulator.c"
+        REPO_ROOT / "AMS" / "logic" / "cells" / "accumulator.c"
     ).read_text(encoding="utf-8")
     for token in (
         "accumulator_hil_image_begin",

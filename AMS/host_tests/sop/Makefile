@@ -5,30 +5,31 @@ CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror \
 	-DSTM32F767xx -DUSE_HAL_DRIVER -DAMS_HOST_TEST=1 \
 	-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
 	-I$(AMS_ROOT)/host_tests/include \
-	-I$(AMS_ROOT)/Core/Inc \
-	-I$(AMS_ROOT)/Drivers/CMSIS/Include \
-	-I$(AMS_ROOT)/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
-	-I$(AMS_ROOT)/Drivers/STM32F7xx_HAL_Driver/Inc \
-	-I$(AMS_ROOT)/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy
+	-I$(AMS_ROOT) \
+	-I$(AMS_ROOT)/board/Core/Inc \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
+	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc \
+	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy
 POWER_CORE_SRC := \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_fuse_observer.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_power_strategy.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_power_state.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_power_can.c \
-	$(AMS_ROOT)/Core/Src/soh/ams_soh.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_state.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_can.c \
+	$(AMS_ROOT)/logic/health/ams_soh.c \
+	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 SRC := sop_test.c $(POWER_CORE_SRC)
 TOPOLOGY_GUARD_SRC := power_state_topology_guard_test.c $(POWER_CORE_SRC)
 BENCH_SRC := sop_benchmark.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 METAMORPHIC_SRC := sop_metamorphic_oracle.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 SENSITIVITY_SRC := sop_sensitivity_probe.c \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c \
-	$(AMS_ROOT)/Core/Src/estimator/ams_estimator_lut.c
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
+	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 METAMORPHIC_BIN := sop_metamorphic_oracle
 SENSITIVITY_BIN := sop_sensitivity_probe
 SOP_METAMORPHIC_STATES ?= 20000
@@ -82,17 +83,17 @@ benchmark:
 stack-report:
 	mkdir -p build-resources
 	$(CC) $(CFLAGS) -O2 -fstack-usage -c \
-	$(AMS_ROOT)/Core/Src/sop/ams_sop.c -o build-resources/ams_sop.o
+	$(AMS_ROOT)/logic/power_limit/ams_sop.c -o build-resources/ams_sop.o
 	$(CC) $(CFLAGS) -O2 -fstack-usage -c \
-		$(AMS_ROOT)/Core/Src/sop/ams_fuse_observer.c \
+		$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
 		-o build-resources/ams_fuse_observer.o
 	$(CC) $(CFLAGS) -O2 -fstack-usage -c \
-		$(AMS_ROOT)/Core/Src/sop/ams_power_strategy.c \
+		$(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
 		-o build-resources/ams_power_strategy.o
 	$(CC) $(CFLAGS) -O2 -fstack-usage -c \
-		$(AMS_ROOT)/Core/Src/soh/ams_soh.c -o build-resources/ams_soh.o
+		$(AMS_ROOT)/logic/health/ams_soh.c -o build-resources/ams_soh.o
 	$(CC) $(CFLAGS) -O2 -fstack-usage -c \
-		$(AMS_ROOT)/Core/Src/sop/ams_power_state.c \
+		$(AMS_ROOT)/logic/power_limit/ams_power_state.c \
 		-o build-resources/ams_power_state.o
 	@cat build-resources/*.su
 clean:

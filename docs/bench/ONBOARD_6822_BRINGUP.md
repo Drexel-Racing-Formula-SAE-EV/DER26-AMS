@@ -9,7 +9,7 @@ Based on the supplied ECU v2.10.7 / AMS v2.6.28 source-fix archive.
 
 ## What to build
 
-Import `AMS` as an existing STM32CubeIDE project. Clean-build one configuration:
+Import `AMS/board` as an existing STM32CubeIDE project. Clean-build one configuration:
 
 | CubeIDE configuration | Connect | Expected devices | Selection |
 |---|---|---|---|

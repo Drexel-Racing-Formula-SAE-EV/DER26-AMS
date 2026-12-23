@@ -5,7 +5,7 @@ Source input contained an ESP-IDF project plus Eclipse workspace metadata and a 
 ## Removed
 
 - Eclipse workspace `.metadata/`
-- Eclipse project metadata `.project`, `.cproject`, `.settings/`
+- Eclipse project metadata `board/.project`, `board/.cproject`, `.settings/`
 - ESP-IDF `build/` directory and generated binaries/maps
 - `sdkconfig.old`
 - old ESP-IDF hello-world README

@@ -1,7 +1,7 @@
 /* Compile/link/run gate for the estimator topology selected by the build. */
 
-#include "estimator/ams_soc_ekf.h"
-#include "ams_cell_observation.h"
+#include "logic/estimator/ams_soc_ekf.h"
+#include "logic/cells/ams_cell_observation.h"
 
 #include <stdint.h>
 

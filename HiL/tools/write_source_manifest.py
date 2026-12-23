@@ -22,9 +22,9 @@ INPUT_ARCHIVE_SHA256 = (
 )
 
 IMPORTANT_FILES = [
-    "AMS/Core/Inc/ext_drivers/accumulator.h",
-    "AMS/Core/Src/ext_drivers/accumulator.c",
-    "AMS/Core/Src/tasks/cli_task.c",
+    "AMS/logic/cells/accumulator.h",
+    "AMS/logic/cells/accumulator.c",
+    "AMS/app/tasks/cli_task.c",
     "AMS/host_tests/src/ams_host_test_runner.c",
     "HiL/ATOMIC_CAN_IMAGE_PROTOCOL.md",
     "HiL/HARDWARE_QUALIFICATION_PLAN.md",

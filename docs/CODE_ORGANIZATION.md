@@ -1,36 +1,24 @@
 # Code Organization
 
-This map focuses on project-authored firmware. Vendor HAL/CMSIS and FreeRTOS code remain under `Drivers/` and `Middlewares/`.
+The firmware in `AMS/` is split into layers. ST HAL, CMSIS and FreeRTOS code stays under `AMS/board/`.
 
-## RTOS tasks — `AMS/Core/Src/tasks/`
+| Layer | Holds | May include |
+|---|---|---|
+| `app/` | tasks, app state, CLI, diagnostics, CAN update | everything below |
+| `logic/` | the decisions, no hardware access | `logic/`, `config/` |
+| `drivers/` | chips and buses | `drivers/`, `board/`, `shared/`, `config/` |
+| `board/` | pins, clocks, interrupts, CubeMX and vendor code | `shared/`, `config/` |
+| `shared/` | files kept identical in DER26-AMS and DER26-ECU | `config/` |
+| `config/` | pack size, build profile, task rates | nothing else |
 
-- `adbms_task.c` — accumulator acquisition and ADBMS scan ownership.
-- `current_task.c` — current acquisition/processing.
-- `estimator_task.c` — estimator and power-state cadence.
-- `canbus_task.c` — CAN publication/service.
-- `error_task.c` — fault aggregation and BMS_OK supervision.
-- `cli_task.c` — service/bench diagnostics.
-- `fan_task.c`, `imd_task.c`, `air_task.c` — supporting supervised functions.
+`ci/scripts/check_layers.py` checks this table. Older includes that still break it are listed in `ci/scripts/layer_exceptions.txt`. That list only gets shorter.
 
-## Estimation — `AMS/Core/Src/estimator/`
+## Where new code goes
 
-Battery state estimator and estimator parameter/look-up logic.
+- A limit, filter, model or fault rule goes in `logic/`, in the folder for its subject.
+- Code that talks to a chip, pin or bus goes in `drivers/`.
+- A task, a CLI command or anything that ties parts together goes in `app/`.
+- A number that describes the pack or the build goes in `config/`.
+- A change in `shared/` must be made in both repos.
 
-## Measurement — `AMS/Core/Src/measurement/`
-
-Canonical measurement/state interface used to decouple acquisition details from estimator and safety consumers.
-
-## Power/health — `AMS/Core/Src/sop/`, `AMS/Core/Src/soh/`
-
-State-of-Power, power strategy, fuse observer, power-state publication, and State-of-Health logic.
-
-## Board-facing services — `AMS/Core/Src/ext_drivers/`
-
-The historical directory name is broader than the contents now imply. Major groups include:
-
-- ADBMS/accumulator — `adbms6830.c`, `adbms2950.c`, `adbms_shared.c`, `accumulator.c`;
-- communications — `canbus.c`, `can_tx_scheduler.c`, `charger.c`, `cli.c`;
-- safety/diagnostics — `ams_safety.c`, `ams_rtos_diag.c`, voltage/current/temperature fault modules and observers;
-- sensors/actuators — current sensor, fan, IMD, AIR monitor, thermistor model.
-
-See [`CODE_MAP.md`](CODE_MAP.md) for the concise firmware-local map.
+See [`CODE_MAP.md`](CODE_MAP.md) for the files behind each job.

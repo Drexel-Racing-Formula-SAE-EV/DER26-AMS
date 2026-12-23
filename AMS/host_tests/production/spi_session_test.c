@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "ext_drivers/ams_spi_session.h"
+#include "drivers/cell_monitor/ams_spi_session.h"
 
 typedef struct {
     char events[12];

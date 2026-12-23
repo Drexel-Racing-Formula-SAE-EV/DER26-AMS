@@ -1,8 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "estimator/ams_estimator_lut.h"
-#include "soh/ams_soh.h"
-#include "sop/ams_sop.h"
+#include "logic/estimator/ams_estimator_lut.h"
+#include "logic/health/ams_soh.h"
+#include "logic/power_limit/ams_sop.h"
 
 #include <math.h>
 #include <stdint.h>

@@ -1,4 +1,4 @@
-#include "app.h"
+#include "app/app.h"
 /*
  * Compile-only checks for the three explicit AMS build intents.
  *
@@ -8,8 +8,8 @@
  * ams_build_profile.h before any application source is accepted.
  */
 
-#include "ams_build_profile.h"
-#include "ext_drivers/accumulator.h"
+#include "config/ams_build_profile.h"
+#include "logic/cells/accumulator.h"
 
 #ifndef AMS_EXPECTED_PROFILE
 #error "AMS_EXPECTED_PROFILE must be supplied by the profile-gates target"

@@ -10,15 +10,15 @@
  * failures are easier to localize.
  */
 
-#include "estimator/ams_soc_ekf.h"
-#include "estimator/ams_estimator_lut.h"
-#include "ext_drivers/current_sensor.h"
-#include "ext_drivers/stm32f767z.h"
-#include "ext_drivers/adbms6830_functions.h"
-#include "ext_drivers/adbms2950.h"
-#include "ext_drivers/voltage_fault.h"
-#include "ext_drivers/main_fuse_monitor.h"
-#include "ext_drivers/parallel_connection_observer.h"
+#include "logic/estimator/ams_soc_ekf.h"
+#include "logic/estimator/ams_estimator_lut.h"
+#include "drivers/current_sensor.h"
+#include "board/stm32f767z.h"
+#include "drivers/cell_monitor/adbms6830_functions.h"
+#include "drivers/pack_monitor/adbms2950.h"
+#include "logic/cells/voltage_fault.h"
+#include "logic/current/main_fuse_monitor.h"
+#include "logic/cells/parallel_connection_observer.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -191,16 +191,16 @@ static uint32_t unit_delay_counter_get(void)
 #define __HAL_TIM_SET_COUNTER(handle, value) unit_delay_counter_set((uint32_t)(value))
 #define __HAL_TIM_GET_COUNTER(handle) unit_delay_counter_get()
 
-#include "Core/Src/ext_drivers/current_sensor.c"
-#include "Core/Src/ext_drivers/current_fault.c"
-#include "Core/Src/ext_drivers/voltage_fault.c"
+#include "drivers/current_sensor.c"
+#include "logic/current/current_fault.c"
+#include "logic/cells/voltage_fault.c"
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
 #endif
-#include "Core/Src/ext_drivers/adbms_shared.c"
-#include "Core/Src/ext_drivers/adbms6830.c"
+#include "drivers/cell_monitor/adbms_shared.c"
+#include "drivers/cell_monitor/adbms6830.c"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif

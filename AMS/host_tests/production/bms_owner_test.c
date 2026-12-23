@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "app.h"
+#include "app/app.h"
 
 extern app_data_t app;
 

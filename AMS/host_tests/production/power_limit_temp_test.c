@@ -8,8 +8,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "estimator/ams_estimator_lut.h"
-#include "sop/ams_power_state.h"
+#include "logic/estimator/ams_estimator_lut.h"
+#include "logic/power_limit/ams_power_state.h"
 
 static unsigned failures;
 #define CHECK(x) do { if(!(x)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); failures++;} }while(0)

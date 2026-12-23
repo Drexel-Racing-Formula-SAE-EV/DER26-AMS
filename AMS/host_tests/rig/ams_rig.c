@@ -12,14 +12,14 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <ucontext.h>
-#include "app.h"
-#include "ext_drivers/adbms6830_functions.h"
-#include "ext_drivers/thermistor_model.h"
-#include "ext_drivers/ams_spi6_transport.h"
-#include "ext_drivers/current_fault.h"
-#include "ext_drivers/voltage_fault.h"
-#include "ext_drivers/ams_safety.h"
-#include "can_dfu_app.h"
+#include "app/app.h"
+#include "drivers/cell_monitor/adbms6830_functions.h"
+#include "logic/cells/thermistor_model.h"
+#include "drivers/cell_monitor/ams_spi6_transport.h"
+#include "logic/current/current_fault.h"
+#include "logic/cells/voltage_fault.h"
+#include "logic/faults/ams_safety.h"
+#include "app/update/can_dfu_app.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
 #define ADG728_U3_ADDR 0x4Du

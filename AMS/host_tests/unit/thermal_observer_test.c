@@ -1,4 +1,4 @@
-#include "estimator/ams_thermal_observer.h"
+#include "logic/estimator/ams_thermal_observer.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>

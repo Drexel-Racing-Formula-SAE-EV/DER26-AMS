@@ -1,4 +1,4 @@
-#include "app.h"
+#include "app/app.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,7 +27,7 @@ static unsigned cleans,invalidates,cleaninvalidates;
 #define SCB_CleanInvalidateDCache_by_Addr(a,n) do { assert(((uintptr_t)(a)&31u)==0 && n==256);cleaninvalidates++; }while(0)
 static bool stuck_stream;
 #define CLI_DMA_DISABLE_STREAM(s) do { if(!stuck_stream) (s)->CR &= ~DMA_SxCR_EN; }while(0)
-#include "Core/Src/ext_drivers/cli.c"
+#include "app/cli.c"
 static cli_device_t d;
 static UART_HandleTypeDef h;
 static uint32_t tick;

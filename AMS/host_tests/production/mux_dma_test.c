@@ -24,7 +24,7 @@ static SCB_Type scb_regs;
 #define SCB (&scb_regs)
 #undef __HAL_RCC_DMA2_CLK_ENABLE
 #define __HAL_RCC_DMA2_CLK_ENABLE() ((void)0)
-#include "Core/Src/ext_drivers/ams_spi6_transport.c"
+#include "drivers/cell_monitor/ams_spi6_transport.c"
 void HAL_NVIC_SetPriority(IRQn_Type n,uint32_t p,uint32_t sub) { CHECK(p>=5); }
 void HAL_NVIC_EnableIRQ(IRQn_Type n) {}
 void HAL_NVIC_ClearPendingIRQ(IRQn_Type n) {}

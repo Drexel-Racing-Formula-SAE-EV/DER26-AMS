@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "diagnostics/ams_flight_recorder.h"
+#include "app/diagnostics/ams_flight_recorder.h"
 
 static unsigned failures;
 

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "Core" / "Src"
+SRC_DIRS = ("app", "logic", "drivers", "config", "shared/hw", "board/Core/Src")
 
 BANNED = (
     (re.compile(r"\bHAL_MAX_DELAY\b"), "HAL_MAX_DELAY"),
@@ -70,7 +70,13 @@ def line_number(text: str, pos: int) -> int:
 
 def main() -> int:
     failures = []
-    for path in sorted(SRC.rglob("*.c")):
+    sources = [ROOT / "board/stm32f767z.c"]
+    for folder in SRC_DIRS:
+        sources += (ROOT / folder).rglob("*.c")
+    if len(sources) < 40:
+        print(f"FAIL only {len(sources)} firmware sources found")
+        return 1
+    for path in sorted(sources):
         if path.name in EXCLUDED_FILES:
             continue
         raw = path.read_text(encoding="utf-8", errors="replace")

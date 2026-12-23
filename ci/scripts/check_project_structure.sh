@@ -2,17 +2,23 @@
 set -euo pipefail
 
 required_paths=(
-  "AMS/Core"
-  "AMS/Drivers"
-  "AMS/Middlewares"
+  "AMS/app"
+  "AMS/logic"
+  "AMS/drivers"
+  "AMS/config"
+  "AMS/shared/boot"
+  "AMS/shared/hw"
+  "AMS/board/Core"
+  "AMS/board/Drivers"
+  "AMS/board/Middlewares"
   "AMS/host_tests/Makefile"
-  "AMS/Core/Inc/app.h"
-  "AMS/Core/Src/app.c"
-  "AMS/Core/Inc/estimator/ams_soc_ekf.h"
-  "AMS/Core/Src/estimator/ams_soc_ekf.c"
-  "AMS/Core/Src/estimator/ams_estimator_lut.c"
-  "AMS/STM32F767ZITX_FLASH.ld"
-  "AMS/Core/Startup/startup_stm32f767zitx.s"
+  "AMS/app/app.h"
+  "AMS/app/app.c"
+  "AMS/logic/estimator/ams_soc_ekf.h"
+  "AMS/logic/estimator/ams_soc_ekf.c"
+  "AMS/logic/estimator/ams_estimator_lut.c"
+  "AMS/board/STM32F767ZITX_FLASH.ld"
+  "AMS/board/Core/Startup/startup_stm32f767zitx.s"
 )
 
 for path in "${required_paths[@]}"; do
@@ -21,5 +27,7 @@ for path in "${required_paths[@]}"; do
     exit 1
   fi
 done
+
+python3 ci/scripts/check_layers.py AMS
 
 echo "Project structure check passed."

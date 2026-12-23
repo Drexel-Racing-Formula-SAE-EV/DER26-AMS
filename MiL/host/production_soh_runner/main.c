@@ -1,5 +1,5 @@
 /* DER26 AMS MiL production SoH runner: direct ams_soh.c host execution. */
-#include "soh/ams_soh.h"
+#include "logic/health/ams_soh.h"
 #include <errno.h>
 #include <math.h>
 #include <stdbool.h>

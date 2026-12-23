@@ -3,7 +3,7 @@
  * It executes the pure finite-horizon production solve; publication slew and
  * mission/fuse supervisory overlays are qualified separately.
  */
-#include "sop/ams_sop.h"
+#include "logic/power_limit/ams_sop.h"
 
 #include <errno.h>
 #include <math.h>

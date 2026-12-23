@@ -7,7 +7,7 @@
  * state rather than feeding fabricated measurements to the EKF.
  */
 
-#include "estimator/ams_soc_ekf.h"
+#include "logic/estimator/ams_soc_ekf.h"
 
 #include <errno.h>
 #include <math.h>

@@ -5,15 +5,15 @@ import re
 import sys
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
-canbus = (ROOT / "Core/Src/ext_drivers/canbus.c").read_text()
-msp = (ROOT / "Core/Src/stm32f7xx_hal_msp.c").read_text()
-it_c = (ROOT / "Core/Src/stm32f7xx_it.c").read_text()
-it_h = (ROOT / "Core/Inc/stm32f7xx_it.h").read_text()
-ioc_files = sorted(ROOT.glob("*.ioc"))
+canbus = (ROOT / "drivers/can/canbus.c").read_text()
+msp = (ROOT / "board/Core/Src/stm32f7xx_hal_msp.c").read_text()
+it_c = (ROOT / "board/Core/Src/stm32f7xx_it.c").read_text()
+it_h = (ROOT / "board/Core/Inc/stm32f7xx_it.h").read_text()
+ioc_files = sorted((ROOT / "board").glob("*.ioc"))
 if not ioc_files:
     raise SystemExit("FAIL no CubeMX .ioc found")
 ioc_configs = {path.name: path.read_text() for path in ioc_files}
-rtos = (ROOT / "Core/Inc/FreeRTOSConfig.h").read_text()
+rtos = (ROOT / "board/Core/Inc/FreeRTOSConfig.h").read_text()
 
 def priority_limit(name):
     match = re.search(rf"^#define\s+{name}\s+(\d+)\s*$", rtos, re.M)
