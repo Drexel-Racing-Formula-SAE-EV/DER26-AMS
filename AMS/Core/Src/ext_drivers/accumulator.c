@@ -2,8 +2,8 @@
  * accumulator.c
  *
  *  Created on: Feb 1, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 
 #include "ext_drivers/accumulator.h"
@@ -256,6 +256,108 @@ static void accumulator_best_effort_clear_balance_locked(adbms6830_driver_t *smb
     (void)adbms6830_write_pwm_checked(smb);
 }
 
+/* After adBms6830_init(): read back the configuration, require a clean
+ * diagnostic baseline and run the start-up self-test. */
+static void accumulator_smb_bring_up(accumulator_t *dev)
+{
+	if((dev->smb_init_status == HAL_OK) &&
+	   !adbms6830_set_monitored_cell_count(&dev->smb, NCELLS))
+	{
+		dev->smb_init_status = HAL_ERROR;
+	}
+	if(dev->smb_init_status == HAL_OK)
+	{
+		const adbms6830_diag_health_t *health;
+		HAL_StatusTypeDef baseline_status;
+
+		/* A successful write only proves that the MCU completed the SPI
+		 * transfer. Read both configuration groups back, clear power-on flags,
+		 * then require a fresh clean Status A-E image before declaring the
+		 * monitor chain ready for safety use. */
+		adbms_spi_lock();
+		dev->smb_init_status = adbms6830_verify_config_readback(&dev->smb);
+		health = adbms6830_diag_health_get(&dev->smb);
+		if((dev->smb_init_status == HAL_OK) &&
+		   ((health == NULL) || (health->config_mismatch_mask != 0u)))
+		{
+			dev->smb_init_status = HAL_ERROR;
+		}
+		if(dev->smb_init_status == HAL_OK)
+		{
+			baseline_status = adbms6830_establish_diagnostic_baseline(&dev->smb);
+#if AMS_ENABLE_ADBMS_STARTUP_POST
+            if(baseline_status == HAL_OK)
+            {
+                baseline_status = adbms6830_run_startup_post(&dev->smb);
+            }
+#endif
+			health = adbms6830_diag_health_get(&dev->smb);
+
+			/* Keep the legacy safety-ready result strict, but preserve a separate
+			 * read-only transport capability when the only blocking class is the
+			 * reported C-vs-S comparison.  Identity/configuration integrity and all
+			 * non-CS status/reference classes must still be clean. */
+			dev->smb_transport_ready = dev->delay_timer_ready &&
+#if AMS_ENABLE_ADBMS_STARTUP_POST
+                dev->smb.post.passed &&
+#endif
+				adbms6830_diagnostic_transport_ok(&dev->smb) &&
+				adbms6830_non_cs_diagnostics_ok(&dev->smb) &&
+				(health != NULL) &&
+				(health->config_mismatch_mask == 0u);
+			dev->smb_init_status = baseline_status;
+		}
+		adbms_spi_unlock();
+	}
+	dev->smb_ready = (dev->smb_init_status == HAL_OK);
+	if(dev->smb_ready)
+	{
+		dev->smb_transport_ready = true;
+	}
+}
+
+bool accumulator_restart_smb(accumulator_t *dev,
+                             adbms6830_cooperative_wait_fn_t wait_fn,
+                             adbms6830_time_us_fn_t time_fn,
+                             void *ctx)
+{
+#if AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS || AMS_APM_STANDALONE_EVAL_BENCH
+    (void)dev; (void)wait_fn; (void)time_fn; (void)ctx;
+    return false;
+#else
+    if((dev == NULL) || (dev->smb.hspi == NULL) || !dev->delay_timer_ready)
+    {
+        return false;
+    }
+
+    SPI_HandleTypeDef *const hspi = dev->smb.hspi;
+    TIM_HandleTypeDef *const htim = dev->smb.htim;
+    GPIO_TypeDef *const port_a = dev->smb.cs_port[0], *const port_b = dev->smb.cs_port[1];
+    const uint16_t pin_a = dev->smb.cs_pin[0], pin_b = dev->smb.cs_pin[1];
+
+    adbms_spi_lock();
+    dev->smb_transport_ready = false;
+    dev->smb_ready = false;
+    dev->last_balance_durable_zero_verified = false;
+    memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
+    dev->smb_init_status = adBms6830_init(&dev->smb, NSMBS,
+        (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT, dev->smb_ics, NSMBS, hspi,
+        port_a, port_b, pin_a, pin_b, ACCUMULATOR_SMB_STRING, htim);
+    adbms6830_bind_runtime_hooks(&dev->smb, wait_fn, time_fn, ctx);
+    accumulator_smb_bring_up(dev);
+    if(dev->smb_transport_ready &&
+       (!accumulator_final_ring_topology_valid(dev) ||
+        (accumulator_emergency_balance_inhibit(dev, ACCUMULATOR_BALANCE_INHIBIT_CONFIG) != 0)))
+    {
+        dev->smb_transport_ready = false;
+        dev->smb_ready = false;
+        dev->smb_init_status = HAL_ERROR;
+    }
+    adbms_spi_unlock();
+    return dev->smb_transport_ready;
+#endif
+}
+
 void accumulator_init(accumulator_t *dev,
 				      SPI_HandleTypeDef *hspi,
 					  GPIO_TypeDef *cs_port_a,
@@ -421,60 +523,7 @@ void accumulator_init(accumulator_t *dev,
 	                                      cs_pin_b,
                                               ACCUMULATOR_SMB_STRING,
 	                                      ready_timer);
-	if((dev->smb_init_status == HAL_OK) &&
-	   !adbms6830_set_monitored_cell_count(&dev->smb, NCELLS))
-	{
-		dev->smb_init_status = HAL_ERROR;
-	}
-	if(dev->smb_init_status == HAL_OK)
-	{
-		const adbms6830_diag_health_t *health;
-		HAL_StatusTypeDef baseline_status;
-
-		/* A successful write only proves that the MCU completed the SPI
-		 * transfer. Read both configuration groups back, clear power-on flags,
-		 * then require a fresh clean Status A-E image before declaring the
-		 * monitor chain ready for safety use. */
-		adbms_spi_lock();
-		dev->smb_init_status = adbms6830_verify_config_readback(&dev->smb);
-		health = adbms6830_diag_health_get(&dev->smb);
-		if((dev->smb_init_status == HAL_OK) &&
-		   ((health == NULL) || (health->config_mismatch_mask != 0u)))
-		{
-			dev->smb_init_status = HAL_ERROR;
-		}
-		if(dev->smb_init_status == HAL_OK)
-		{
-			baseline_status = adbms6830_establish_diagnostic_baseline(&dev->smb);
-#if AMS_ENABLE_ADBMS_STARTUP_POST
-            if(baseline_status == HAL_OK)
-            {
-                baseline_status = adbms6830_run_startup_post(&dev->smb);
-            }
-#endif
-			health = adbms6830_diag_health_get(&dev->smb);
-
-			/* Keep the legacy safety-ready result strict, but preserve a separate
-			 * read-only transport capability when the only blocking class is the
-			 * reported C-vs-S comparison.  Identity/configuration integrity and all
-			 * non-CS status/reference classes must still be clean. */
-			dev->smb_transport_ready = dev->delay_timer_ready &&
-#if AMS_ENABLE_ADBMS_STARTUP_POST
-                dev->smb.post.passed &&
-#endif
-				adbms6830_diagnostic_transport_ok(&dev->smb) &&
-				adbms6830_non_cs_diagnostics_ok(&dev->smb) &&
-				(health != NULL) &&
-				(health->config_mismatch_mask == 0u);
-			dev->smb_init_status = baseline_status;
-		}
-		adbms_spi_unlock();
-	}
-	dev->smb_ready = (dev->smb_init_status == HAL_OK);
-	if(dev->smb_ready)
-	{
-		dev->smb_transport_ready = true;
-	}
+	accumulator_smb_bring_up(dev);
 
 
 #endif
@@ -931,7 +980,11 @@ int smb_prepare_temp(adbms6830_driver_t* dev)
     /* All three muxes select the same local channel first, settle, and are
      * then captured one at a time. This avoids publishing a sample whose mux
      * address/ACK did not belong to that exact sensor. */
-    sensor_num = (sensor_num % (NTEMPS / ADBMS6830_MUX_COUNT)) + 1u;
+    if(!dev->temp_repeat_visit || (sensor_num == 0u))
+    {
+        sensor_num = (sensor_num % (NTEMPS / ADBMS6830_MUX_COUNT)) + 1u;
+    }
+    dev->temp_repeat_visit = false;
     selected[0] = (uint8_t)(sensor_num - 1u);
     selected[1] = (uint8_t)(sensor_num + 7u);
     selected[2] = (uint8_t)(sensor_num + 15u);
@@ -1743,6 +1796,7 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
                  (dev->temp_sample_generation_consumed[ic][sensor] !=
                   dev->smb.temp_sample_generation[ic][sensor]));
             bool usable = false;
+            bool bad_reading = false;
 
             if(updated_this_scan && (ic < ic_count))
             {
@@ -1819,17 +1873,26 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
                 }
                 else
                 {
-                    dev->temp_sensor_valid[ic][sensor] = false;
-                    dev->temp_filter_valid_mask[ic] &= ~bit;
+                    bad_reading = true;
+                    if(!had_previous || ((dev->temp_failed_visits[ic][sensor] + 1u) >=
+                                         ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT))
+                    {
+                        dev->temp_sensor_valid[ic][sensor] = false;
+                        dev->temp_filter_valid_mask[ic] &= ~bit;
+                    }
                     dev->temp_sample_status[ic][sensor] = (uint8_t)thermistor_status;
                 }
             }
             if(new_visit && ((dev->smb.temp_scheduled_mask[ic] & bit) != 0u) &&
-               (!updated_this_scan || !dev->temp_sensor_valid[ic][sensor]))
+               (!updated_this_scan || bad_reading || !dev->temp_sensor_valid[ic][sensor]))
             {
                 if(dev->temp_failed_visits[ic][sensor] < UINT8_MAX)
                 {
                     dev->temp_failed_visits[ic][sensor]++;
+                }
+                if(dev->temp_failed_visits[ic][sensor] < ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT)
+                {
+                    dev->smb.temp_repeat_visit = true;
                 }
             }
             dev->temp_consecutive_misses[ic][sensor] = dev->temp_failed_visits[ic][sensor];
@@ -1859,7 +1922,8 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
                 uint32_t age_ms = (uint32_t)(now - dev->temp_last_update_ms[ic][sensor]);
 
                 usable = ams_temperature_age_fresh(age_ms, 0u) &&
-                         (dev->temp_failed_visits[ic][sensor] == 0u);
+                         (dev->temp_failed_visits[ic][sensor] <
+                          ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT);
 
                 if(usable)
                 {

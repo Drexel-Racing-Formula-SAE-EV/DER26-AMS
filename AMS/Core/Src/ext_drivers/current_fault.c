@@ -1,6 +1,6 @@
 /*
  * current_fault.c
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * DER26 AMS current fault policy.
  *
@@ -41,6 +41,8 @@
 #define CURRENT_CHARGE_FAST_TRIP_MS          100u
 
 #define CURRENT_REGEN_ENABLED_PLACEHOLDER     0u
+/* Driving: two samples, so one bad reading does not latch the AMS. */
+#define CURRENT_EXTREME_TRIP_MS              40u
 #define CURRENT_REGEN_UNEXPECTED_A           5.0f
 #define CURRENT_REGEN_WARN_A                 20.0f
 #define CURRENT_REGEN_TRIP_A                 25.0f
@@ -65,6 +67,8 @@ typedef struct
     current_fault_reason_t extreme_reason;
     float threshold_a;
     uint32_t confirm_ms;
+    uint32_t slow_confirm_ms;   /* slow trip time of the same direction */
+    uint32_t fast_confirm_ms;   /* fast trip time, 0 below the fast level */
 } current_fault_eval_t;
 
 static bool current_is_discharge(float current_a)
@@ -106,7 +110,9 @@ static current_fault_eval_t eval_discharge(float abs_current_a)
         eval.extreme_reason = CURRENT_FAULT_REASON_DISCHARGE_EXTREME;
         eval.pending_reason = CURRENT_FAULT_REASON_DISCHARGE_EXTREME;
         eval.threshold_a = CURRENT_DISCHARGE_EXTREME_A;
-        eval.confirm_ms = 0u;
+        eval.confirm_ms = CURRENT_EXTREME_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_DISCHARGE_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_DISCHARGE_FAST_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_DISCHARGE_FAST_TRIP_A)
     {
@@ -115,6 +121,8 @@ static current_fault_eval_t eval_discharge(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_DISCHARGE_FAST_OVERCURRENT;
         eval.threshold_a = CURRENT_DISCHARGE_FAST_TRIP_A;
         eval.confirm_ms = CURRENT_DISCHARGE_FAST_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_DISCHARGE_FAST_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_DISCHARGE_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_DISCHARGE_TRIP_A)
     {
@@ -122,6 +130,7 @@ static current_fault_eval_t eval_discharge(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_DISCHARGE_OVERCURRENT;
         eval.threshold_a = CURRENT_DISCHARGE_TRIP_A;
         eval.confirm_ms = CURRENT_DISCHARGE_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_DISCHARGE_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_DISCHARGE_WARN_A)
     {
@@ -144,7 +153,9 @@ static current_fault_eval_t eval_charge(float abs_current_a)
         eval.extreme_reason = CURRENT_FAULT_REASON_CHARGE_EXTREME;
         eval.pending_reason = CURRENT_FAULT_REASON_CHARGE_EXTREME;
         eval.threshold_a = CURRENT_CHARGE_EXTREME_A;
-        eval.confirm_ms = 0u;
+        eval.confirm_ms = 0u;   /* charging: first sample */
+        eval.slow_confirm_ms = CURRENT_CHARGE_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_CHARGE_FAST_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_CHARGE_FAST_TRIP_A)
     {
@@ -153,6 +164,8 @@ static current_fault_eval_t eval_charge(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_CHARGE_FAST_OVERCURRENT;
         eval.threshold_a = CURRENT_CHARGE_FAST_TRIP_A;
         eval.confirm_ms = CURRENT_CHARGE_FAST_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_CHARGE_FAST_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_CHARGE_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_CHARGE_TRIP_A)
     {
@@ -160,6 +173,7 @@ static current_fault_eval_t eval_charge(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_CHARGE_OVERCURRENT;
         eval.threshold_a = CURRENT_CHARGE_TRIP_A;
         eval.confirm_ms = CURRENT_CHARGE_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_CHARGE_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_CHARGE_WARN_A)
     {
@@ -193,7 +207,9 @@ static current_fault_eval_t eval_regen(float abs_current_a)
         eval.extreme_reason = CURRENT_FAULT_REASON_REGEN_EXTREME;
         eval.pending_reason = CURRENT_FAULT_REASON_REGEN_EXTREME;
         eval.threshold_a = CURRENT_REGEN_EXTREME_A;
-        eval.confirm_ms = 0u;
+        eval.confirm_ms = CURRENT_EXTREME_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_REGEN_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_REGEN_FAST_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_REGEN_FAST_TRIP_A)
     {
@@ -202,6 +218,8 @@ static current_fault_eval_t eval_regen(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_REGEN_FAST_OVERCURRENT;
         eval.threshold_a = CURRENT_REGEN_FAST_TRIP_A;
         eval.confirm_ms = CURRENT_REGEN_FAST_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_REGEN_FAST_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_REGEN_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_REGEN_TRIP_A)
     {
@@ -209,6 +227,7 @@ static current_fault_eval_t eval_regen(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_REGEN_OVERCURRENT;
         eval.threshold_a = CURRENT_REGEN_TRIP_A;
         eval.confirm_ms = CURRENT_REGEN_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_REGEN_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_REGEN_WARN_A)
     {
@@ -232,6 +251,8 @@ static current_fault_eval_t eval_precharge(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_PRECHARGE_FAST_OVERCURRENT;
         eval.threshold_a = CURRENT_PRECHARGE_FAST_TRIP_A;
         eval.confirm_ms = CURRENT_PRECHARGE_FAST_TRIP_MS;
+        eval.fast_confirm_ms = CURRENT_PRECHARGE_FAST_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_PRECHARGE_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_PRECHARGE_TRIP_A)
     {
@@ -239,6 +260,7 @@ static current_fault_eval_t eval_precharge(float abs_current_a)
         eval.pending_reason = CURRENT_FAULT_REASON_PRECHARGE_OVERCURRENT;
         eval.threshold_a = CURRENT_PRECHARGE_TRIP_A;
         eval.confirm_ms = CURRENT_PRECHARGE_TRIP_MS;
+        eval.slow_confirm_ms = CURRENT_PRECHARGE_TRIP_MS;
     }
     else if(abs_current_a >= CURRENT_PRECHARGE_WARN_A)
     {
@@ -260,6 +282,8 @@ static void clear_non_latched_faults(current_fault_state_t *state)
     state->reason = CURRENT_FAULT_REASON_NONE;
     state->pending_reason = CURRENT_FAULT_REASON_NONE;
     state->pending_ms = 0u;
+    state->over_trip_ms = 0u;
+    state->over_fast_ms = 0u;
     state->threshold_a = 0.0f;
 }
 
@@ -322,8 +346,8 @@ void current_fault_update(current_fault_state_t *state,
         state->warning = false;
         state->pending = false;
         state->confirmed = false;
-        state->pending_reason = CURRENT_FAULT_REASON_NONE;
-        state->pending_ms = 0u;
+        /* A bad sample neither counts towards an overcurrent trip nor restarts
+         * its timers; a lasting loss is a sensor fault. */
         state->threshold_a = 0.0f;
         state->reason = sensor_reason_to_fault_reason(measurement_reason);
 
@@ -374,6 +398,8 @@ void current_fault_update(current_fault_state_t *state,
         state->pending = false;
         state->confirmed = false;
         state->pending_ms = 0u;
+        state->over_trip_ms = 0u;
+        state->over_fast_ms = 0u;
         state->pending_reason = CURRENT_FAULT_REASON_NONE;
         state->reason = eval.warning_reason;
         return;
@@ -388,10 +414,16 @@ void current_fault_update(current_fault_state_t *state,
         state->pending_ms = 0u;
     }
 
+    /* Current hovering around a level restarts pending_ms at every crossing, so
+     * time above the slow and the fast level is counted separately. */
     state->pending_ms += sample_period_ms;
+    state->over_trip_ms += sample_period_ms;
+    state->over_fast_ms = (eval.fast_confirm_ms != 0u) ? (state->over_fast_ms + sample_period_ms) : 0u;
     state->reason = eval.pending_reason;
 
-    if((eval.confirm_ms == 0u) || (state->pending_ms >= eval.confirm_ms))
+    if((state->pending_ms >= eval.confirm_ms) ||
+       (state->over_trip_ms >= eval.slow_confirm_ms) ||
+       ((eval.fast_confirm_ms != 0u) && (state->over_fast_ms >= eval.fast_confirm_ms)))
     {
         state->pending = false;
         state->confirmed = true;

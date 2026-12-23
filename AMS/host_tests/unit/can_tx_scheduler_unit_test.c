@@ -398,8 +398,53 @@ static void test_randomized_transition_stress(void)
     }
 }
 
+static void test_fast_newest_wins(void)
+{
+    ams_can_tx_scheduler_t s;
+    ams_can_tx_token_t tok, tok2;
+    ams_can_tx_frame_t f;
+    ams_can_tx_scheduler_init(&s);
+    uint8_t d[8] = {1u};
+    ams_can_tx_frame_t prot[8];
+    for(unsigned i = 0u; i < 8u; i++)
+        prot[i] = frame(0x680u + i, AMS_CAN_TX_CLASS_PROTECTED_REQUIRED);
+    CHECK(ams_can_tx_publish_protected(&s, 1u, 100u, prot, 8u, 8u, NULL));
+
+    /* Two values before a mailbox frees: only the newest goes, ahead of 0x680. */
+    CHECK(ams_can_tx_push_fast(&s, 0x68Cu, d));
+    d[0] = 2u;
+    CHECK(ams_can_tx_push_fast(&s, 0x68Cu, d));
+    CHECK(ams_can_tx_reserve_next(&s, &tok, &f));
+    CHECK(f.id == 0x68Cu && f.data[0] == 2u && f.dlc == 8u);
+
+    /* A failed mailbox load puts it back. */
+    ams_can_tx_load_failed(&s, &tok);
+    CHECK(ams_can_tx_reserve_next(&s, &tok, &f) && f.id == 0x68Cu);
+    ams_can_tx_mark_loaded(&s, &tok);
+
+    /* One in flight: the next value waits and the 100 ms set carries on. */
+    d[0] = 3u;
+    CHECK(ams_can_tx_push_fast(&s, 0x68Cu, d));
+    CHECK(ams_can_tx_reserve_next(&s, &tok2, &f) && f.id == 0x680u);
+    ams_can_tx_mark_loaded(&s, &tok2);
+    ams_can_tx_mark_complete(&s, &tok, true, 101u);
+    CHECK(ams_can_tx_reserve_next(&s, &tok, &f) && f.id == 0x68Cu && f.data[0] == 3u);
+    ams_can_tx_mark_loaded(&s, &tok);
+
+    /* Bus recovery drops it and an old completion cannot confuse the next. */
+    d[0] = 4u;
+    CHECK(ams_can_tx_push_fast(&s, 0x68Cu, d));
+    ams_can_tx_controller_epoch_reset(&s);
+    ams_can_tx_mark_complete(&s, &tok, true, 102u);
+    CHECK(ams_can_tx_reserve_next(&s, &tok, &f) && f.id == 0x680u);
+    d[0] = 5u;
+    CHECK(ams_can_tx_push_fast(&s, 0x68Cu, d));
+    CHECK(ams_can_tx_reserve_next(&s, &tok, &f) && f.id == 0x68Cu && f.data[0] == 5u);
+}
+
 int main(void)
 {
+    test_fast_newest_wins();
     test_detail_retry_and_pending_visibility();
     test_generation_wrap();
     test_priority_order();

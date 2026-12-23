@@ -2,8 +2,8 @@
  * charger.h
  *
  *  Created on: Jun 9, 2026
- *      Author: logan
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Logan Sauerwald
  */
 
 #ifndef INC_EXT_DRIVERS_CHARGER_H_

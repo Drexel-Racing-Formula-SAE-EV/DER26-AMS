@@ -2,8 +2,8 @@
  * charger.c
  *
  *  Created on: Jun 9, 2026
- *      Author: logan
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (2026 changes)
+ *      First version by: Logan Sauerwald
  */
 
 

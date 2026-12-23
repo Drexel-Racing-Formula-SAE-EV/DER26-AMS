@@ -1,6 +1,6 @@
 /*
  * current_fault.h
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * Current measurement/fault policy for DER26 AMS.
  *
@@ -69,6 +69,8 @@ typedef struct
 
     uint32_t sensor_invalid_ms;
     uint32_t pending_ms;
+    uint32_t over_trip_ms;      /* time above the slow trip level, whatever the level now */
+    uint32_t over_fast_ms;      /* the same for the fast trip level */
 
     float abs_current_a;
     float threshold_a;

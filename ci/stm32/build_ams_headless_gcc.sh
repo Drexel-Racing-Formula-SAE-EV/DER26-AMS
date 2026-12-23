@@ -87,6 +87,30 @@ case "$AMS_ECU_CAN_BENCH" in
   *) echo "AMS_ECU_CAN_BENCH must be zero or one" >&2; exit 2 ;;
 esac
 
+# CAN bootloader layout: application at 0x08020200, image packed for the ECU.
+AMS_CAN_BOOT="${AMS_CAN_BOOT:-0}"
+case "$AMS_CAN_BOOT" in
+  0) linker_script="$AMS_DIR/STM32F767ZITX_FLASH.ld" ;;
+  1) [[ "$AMS_WHEELS_UP_60S" == 1 ]] || { echo "AMS_CAN_BOOT requires wheels-up-60s" >&2; exit 2; }
+     linker_script="$AMS_DIR/STM32F767ZITX_FLASH_CANBOOT.ld" ;;
+  *) echo "AMS_CAN_BOOT must be 0 or 1" >&2; exit 2 ;;
+esac
+
+# USB port of the vehicle image: off, flash (only `dfu`/`dfu id`), read (status CLI) or
+# full (service CLI, wheels-up only).
+AMS_VEHICLE_CLI="${AMS_VEHICLE_CLI:-off}"
+cli_flags=()
+case "$AMS_VEHICLE_CLI" in
+  off) ;;
+  flash) cli_flags=(-DAMS_DFU_SERIAL=1) ;;
+  read) cli_flags=(-DAMS_ENABLE_CLI=1) ;;
+  full) cli_flags=(-DAMS_ENABLE_CLI=1 -DAMS_ENABLE_SERVICE_CLI=1) ;;
+  *) echo "AMS_VEHICLE_CLI must be off, flash, read or full" >&2; exit 2 ;;
+esac
+if [[ "$AMS_VEHICLE_CLI" != off && "$AMS_WHEELS_UP_60S" != 1 ]]; then
+  echo "AMS_VEHICLE_CLI requires wheels-up-60s" >&2; exit 2
+fi
+
 AMS_FLIGHT_RECORDER_RETAINED="${AMS_FLIGHT_RECORDER_RETAINED:-0}"
 case "$AMS_FLIGHT_RECORDER_RETAINED" in
   0) ;;
@@ -161,6 +185,8 @@ echo "Build artifacts: $BUILD_DIR"
   echo "build_profile=$AMS_BUILD_PROFILE"
   echo "build_profile_name=$AMS_BUILD_PROFILE_NAME"
   echo "ecu_can_bench=$AMS_ECU_CAN_BENCH"
+  echo "can_boot=$AMS_CAN_BOOT"
+  echo "vehicle_cli=$AMS_VEHICLE_CLI"
   echo "can_bitrate_kbps=$can_bitrate_kbps"
   echo "flight_recorder_retained=$AMS_FLIGHT_RECORDER_RETAINED"
   echo "bench_validation_single_smb=$AMS_BENCH_VALIDATION_SINGLE_SMB"
@@ -217,6 +243,13 @@ CFLAGS=(
   -DDER26_CAN_BITRATE_KBPS="$can_bitrate_kbps"
 )
 
+CFLAGS+=("${cli_flags[@]}")
+AMS_ICACHE="${AMS_ICACHE:-0}"
+[[ "$AMS_ICACHE" =~ ^[01]$ ]] || { echo "AMS_ICACHE must be 0 or 1" >&2; exit 2; }
+CFLAGS+=("-DAMS_BENCHMARK_ICACHE=$AMS_ICACHE")
+if [[ "$AMS_CAN_BOOT" == 1 ]]; then
+  CFLAGS+=(-DAMS_CAN_BOOT=1 -DFAST_CODE_ITCM -DUSER_VECT_TAB_ADDRESS -DVECT_TAB_OFFSET=0x20200U)
+fi
 if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
   CFLAGS+=("${target_flags[@]}")
   CFLAGS+=("${dhab_flags[@]}")
@@ -231,6 +264,7 @@ if [[ "$AMS_WHEELS_UP_60S" == 1 ]] &&
    git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
    source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
      AMS/Core AMS/Drivers AMS/Middlewares AMS/STM32F767ZITX_FLASH.ld \
+     AMS/STM32F767ZITX_FLASH_CANBOOT.ld AMS/Bootloader \
      AMS/DER26-AMS.ioc AMS/.cproject ci/stm32/build_ams_headless_gcc.sh)" &&
    [[ -z "$source_status" ]]; then
   source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
@@ -260,6 +294,8 @@ done < <(find "$AMS_DIR/Core/Src" -name "*.c" -print | sort)
 while IFS= read -r src; do
   SOURCES+=("$src")
 done < <(find "$AMS_DIR/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
+
+[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$AMS_DIR/Bootloader/dfu_shared.c")
 
 FREERTOS_SOURCES=(
   "$AMS_DIR/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
@@ -309,7 +345,7 @@ LDFLAGS=(
   -mthumb
   -mfpu=fpv5-d16
   -mfloat-abi=hard
-  -T"$AMS_DIR/STM32F767ZITX_FLASH.ld"
+  -T"$linker_script"
   -Wl,-Map="$BUILD_DIR/DER26-AMS.map"
   -Wl,--gc-sections
   -specs=nano.specs
@@ -319,9 +355,9 @@ LDFLAGS=(
   -lnosys
 )
 # Bench/charger profiles carry the service CLI, which formats floats; newlib-nano
-# prints %f as empty unless float printf is linked. The vehicle profile (3) has
-# no CLI, so it stays without the extra ~15 KB.
-if [[ "$AMS_BUILD_PROFILE" != 3 ]]; then
+# prints %f as empty unless float printf is linked. A vehicle image
+# without the CLI stays without the extra ~15 KB.
+if [[ "$AMS_BUILD_PROFILE" != 3 || "$AMS_VEHICLE_CLI" =~ ^(read|full)$ ]]; then
   LDFLAGS+=(-u _printf_float)
 fi
 
@@ -332,6 +368,12 @@ arm-none-eabi-gcc "${OBJECTS[@]}" "${LDFLAGS[@]}" -o "$BUILD_DIR/DER26-AMS.elf"
 arm-none-eabi-size "$BUILD_DIR/DER26-AMS.elf"
 arm-none-eabi-objcopy -O ihex "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.hex"
 arm-none-eabi-objcopy -O binary "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.bin"
+if [[ "$AMS_CAN_BOOT" == 1 ]]; then
+  bash "$ROOT_DIR/ci/stm32/build_ams_bootloader.sh" "$BUILD_DIR"
+  python3 "$ROOT_DIR/Tools/can_dfu/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" \
+    --boot "$BUILD_DIR/AMS-bootloader.bin" --out "$BUILD_DIR" --cells 60 --profile "$AMS_BUILD_PROFILE" \
+    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) wheels-up-60s usb:$AMS_VEHICLE_CLI"
+fi
 arm-none-eabi-objdump -h -S "$BUILD_DIR/DER26-AMS.elf" > "$BUILD_DIR/DER26-AMS.list"
 
 (

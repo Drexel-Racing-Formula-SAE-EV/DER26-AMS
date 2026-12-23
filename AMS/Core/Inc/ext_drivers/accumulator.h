@@ -2,8 +2,8 @@
  * accumulator.h
  *
  *  Created on: Feb 1, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_EXT_DRIVERS_ACCUMULATOR_H_
@@ -30,15 +30,17 @@
 /* Treat SMB balance resistors as 20 ohm / 0.75 W until assembly confirms otherwise. */
 #define BALANCE_PWM_DUTY       PWM_33_0_PCT
 #define ACCUMULATOR_CELL_STALE_TIMEOUT_MS      2500u
-#define ACCUMULATOR_CELL_MAX_CONSEC_MISSES     2u
+#define ACCUMULATOR_CELL_MAX_CONSEC_MISSES     3u /* VOLTAGE_READ_FAULT_CONFIRM_SCANS - 1 */
 #define ACCUMULATOR_CELL_VALID_MIN_MV          500u
 #define ACCUMULATOR_CELL_VALID_MAX_MV          5000u
 #define ACCUMULATOR_TEMP_STALE_TIMEOUT_MS      12000u
-#define ACCUMULATOR_TEMP_MAX_CONSEC_MISSES     10u
-/* Preserve the old nominal eleven-missed-iteration bound in elapsed time.
- * At 10 Hz: eight-position sweep 800 ms, revisit deadline 1100 ms.
- * Failed scheduled visits fail closed immediately rather than waiting for
- * unrelated mux positions to accumulate spurious misses. */
+#define ACCUMULATOR_TEMP_MAX_CONSEC_MISSES     14u
+/* A failed thermistor visit is repeated on the next scan. The sensor is lost on
+ * the fifth failure in a row, one scan after lost cell data trips: at most 0.8 s
+ * + 4 scans after its last good read. */
+#define ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT    5u
+/* At 10 Hz: 800 ms sweep, 200 ms for repeated visits, 1500 ms deadline. It only
+ * matters when no visits happen at all; failed visits have their own limit. */
 #define ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS \
     ((ACCUMULATOR_TEMP_MAX_CONSEC_MISSES + 1u) * ((1000u + AMS_ADBMS_SCAN_HZ - 1u) / AMS_ADBMS_SCAN_HZ))
 #define ACCUMULATOR_TEMP_FILTER_TAU_MS \
@@ -349,6 +351,12 @@ typedef enum
 
 int accumulator_set_balance(accumulator_t *dev);
 int accumulator_clear_balance(accumulator_t *dev);
+/* Start the cell-chip chain again from its power-up state (about 0.4 s). Only
+ * with BMS_OK low: no cell data exists meanwhile. True when it is usable. */
+bool accumulator_restart_smb(accumulator_t *dev,
+                             adbms6830_cooperative_wait_fn_t wait_fn,
+                             adbms6830_time_us_fn_t time_fn,
+                             void *ctx);
 int accumulator_emergency_balance_inhibit(accumulator_t *dev,
                                           accumulator_balance_inhibit_reason_t reason);
 int accumulator_balance_requalify_and_unmute(accumulator_t *dev);

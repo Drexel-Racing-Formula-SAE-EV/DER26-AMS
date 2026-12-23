@@ -2,8 +2,8 @@
  * board.h
  *
  *  Created on: Jan 29, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (2026 changes)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_BOARD_H_

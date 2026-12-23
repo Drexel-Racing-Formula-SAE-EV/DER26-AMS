@@ -1,3 +1,5 @@
+#include "can_dfu_app.h"
+#include <math.h>
 #include "ext_drivers/ams_spi6_board.h"
 #include "ext_drivers/ams_spi_session.h"
 #include "diagnostics/ams_perf.h"
@@ -5,8 +7,8 @@
 #include "ams_diag_budget.h"
 /**
 * @file cli_task.c
-* @author Cole Bardin (cab572@drexel.edu)
-* @author Mahad Faisal (major firmware updates, 2026)
+* @author Mahad Faisal* (current implementation, 2026)
+* @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief
 * @version 0.1
 * @date 2023-10-24
@@ -48,6 +50,7 @@ int help(int argc, char *argv[]);
 int get_status(int argc, char *argv[]);
 int get_faults(int argc, char *argv[]);
 int get_version(int argc, char *argv[]);
+static int dfu_command(int argc, char *argv[]);
 int get_voltage(int argc, char *argv[]);
 int get_temperature(int argc, char *argv[]);
 int get_temperature_sensor(int argc, char *argv[]);
@@ -262,6 +265,7 @@ command_t cmds[] =
 	{"status", &get_status, "compact bring-up status banner"},
 	{"fault", &get_faults, "gets the faults of the system"},
 	{"ver", &get_version, "gets the firmware version"},
+	{"dfu", &dfu_command, "update over this USB port (Tools/derflash.py): dfu [id]"},
 	{"volt", &get_voltage, "snapshot summary: volt [detail <SMB index>|raw]"},
 	{"temp", &get_temperature, "snapshot summary: temp [detail <SMB index>|raw]"},
 	{"tempsns", &get_temperature_sensor, "one explicit mux attempt: tempsns <ic> <sensor 0-23>"},
@@ -569,19 +573,24 @@ void cli_task_fn(void *arg)
                 local_cli->stop_ack_pending=false;
             taskEXIT_CRITICAL();
         }
-		if(local_cli->msg_pending == true && !local_cli->stop_requested)
-		{
-
-			taskENTER_CRITICAL();
-            bool have_line=cli_take_line(local_cli,buf);
+        bool have_line=false;
+        if(!local_cli->stop_requested)
+        {
+            taskENTER_CRITICAL();
+            have_line=local_cli->msg_pending && cli_take_line(local_cli,buf);
+#if AMS_CAN_BOOT
+            local_cli->can_session=!have_line && can_link_take_line(buf);
+            have_line=have_line || local_cli->can_session;
+#endif
             if(have_line)
             {
                 local_cli->report_cancel=false;
                 local_cli->command_stop_count=local_cli->stop_count;
             }
 			taskEXIT_CRITICAL();
-            if(!have_line)continue;
-
+        }
+		if(have_line)
+		{
             int accepted=cli_printline(local_cli,"\r\nCMD accepted");
             if(accepted==HAL_OK)
             {
@@ -604,9 +613,60 @@ void cli_task_fn(void *arg)
             if(after!=last_transport_failures)data->cli_fault=true;
             else if(accepted==HAL_OK && outcome==HAL_OK && complete==HAL_OK)data->cli_fault=false;
             last_transport_failures=after;
+            local_cli->can_session=false;
 		}
 		ams_task_delay_until(entry + (1000 / CLI_FREQ));
 	}
+}
+
+static int dfu_command(int argc, char *argv[])
+{
+    return can_dfu_cli(data, argc, argv);
+}
+
+/* Read-only vehicle build: nothing typed may change the car. `dfu` stays, and
+ * refuses by itself while the pack carries current. */
+static bool cli_blocked_read_only(int argc, char *argv[])
+{
+#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && !AMS_ENABLE_SERVICE_CLI
+    static const char *const verbs[] = {"inhibit", "disable", "enable", "release", "clear",
+        "recover", "stop", "off", "charge", "discharge", "scan", "trigger-test"};
+    if(!strcmp(argv[0], "tempsns") || !strcmp(argv[0], "cause_fault"))
+    {
+        return true;
+    }
+    for(size_t i = 0u; (argc >= 2) && (i < (sizeof(verbs) / sizeof(verbs[0]))); i++)
+    {
+        if(!strcmp(argv[1], verbs[i]))
+        {
+            return true;
+        }
+    }
+#else
+    (void)argc; (void)argv;
+#endif
+    return false;
+}
+
+/* With the car powered, commands that take the cell-measurement bus can make
+ * BMS_OK drop. Allow them only while the pack carries no real current. The
+ * `spi` service actions already demand `bmsok inhibit`. */
+static bool cli_disturbs_measurement(int argc, char *argv[])
+{
+#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && AMS_ENABLE_SERVICE_CLI
+    const bool takes_bus = !strcmp(argv[0], "tempsns") ||
+        (!strcmp(argv[0], "tempbus") && (argc >= 2) && !strcmp(argv[1], "scan")) ||
+        (!strcmp(argv[0], "apm") && (argc >= 2) && strcmp(argv[1], "help") &&
+         strcmp(argv[1], "status")) ||
+        (!strcmp(argv[0], "balance") && (argc >= 2) && strcmp(argv[1], "status") &&
+         strcmp(argv[1], "shadow")) ||
+        (!strcmp(argv[0], "state") && (argc >= 2) && strcmp(argv[1], "stop"));
+    return takes_bus && !cli_service_inhibited() &&
+           (!data->current_valid || (fabsf(data->current) > 5.0f));
+#else
+    (void)argc; (void)argv;
+    return false;
+#endif
 }
 
 int cli_handle_cmd(int argc, char *argv[])
@@ -619,6 +679,15 @@ int cli_handle_cmd(int argc, char *argv[])
     if((argc <= 0) || (argv[0] == NULL))
     {
         return CLI_RESULT_BAD_ARGS;
+    }
+    if(cli_blocked_read_only(argc, argv))
+    {
+        return cli_result(CLI_RESULT_REFUSED, "REFUSED: this build's CLI is read-only");
+    }
+    if(cli_disturbs_measurement(argc, argv))
+    {
+        return cli_result(CLI_RESULT_REFUSED,
+            "REFUSED: could open the AIRs while pack current is above 5 A or unknown");
     }
 
 	for(i = 0; i < num_cmds; i++)

@@ -254,6 +254,9 @@ HAL_StatusTypeDef canbus_tx_build_commit(canbus_device_t *dev,
                                          uint16_t required_count);
 void canbus_tx_build_cancel(canbus_device_t *dev);
 void canbus_tx_kick(canbus_device_t *dev);
+/* Any task: queue one lowest-priority standard frame. False when full. */
+bool canbus_tx_fast(canbus_device_t *dev, uint32_t id, const uint8_t data[8]);
+bool canbus_tx_aux(canbus_device_t *dev, uint32_t id, const uint8_t data[8]);
 void canbus_irq_handler(CAN_HandleTypeDef *hcan);
 void canbus_tx_note_busoff(canbus_device_t *dev);
 /* Returns false until hardware bus-off and old mailbox ownership have settled.

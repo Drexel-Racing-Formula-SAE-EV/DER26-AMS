@@ -9,6 +9,7 @@
 #define AMS_CAN_TX_PROTECTED_MAX_FRAMES 12u
 #define AMS_CAN_TX_DETAIL_MAX_FRAMES   192u
 #define AMS_CAN_TX_PROTECTED_PERIOD_MS 100u
+#define AMS_CAN_TX_AUX_DEPTH           64u /* firmware status, CLI text */
 
 #if AMS_CAN_TX_PROTECTED_MAX_FRAMES < 8u
 #error "Protected TX storage must hold the complete required 0x680-0x687 set"
@@ -43,7 +44,9 @@ typedef enum {
 typedef enum {
     AMS_CAN_TX_STREAM_CRITICAL = 0,
     AMS_CAN_TX_STREAM_PROTECTED,
-    AMS_CAN_TX_STREAM_DETAIL
+    AMS_CAN_TX_STREAM_DETAIL,
+    AMS_CAN_TX_STREAM_AUX,
+    AMS_CAN_TX_STREAM_FAST
 } ams_can_tx_stream_t;
 
 typedef struct {
@@ -92,7 +95,27 @@ typedef struct {
 } ams_can_tx_detail_generation_t;
 
 typedef struct {
+    uint32_t id;
+    uint8_t data[8];
+} ams_can_tx_aux_frame_t;
+
+typedef struct {
     uint32_t controller_epoch;
+
+    /* Best-effort queue behind everything else, one frame in a mailbox at a
+     * time so the order on the wire is the order queued. */
+    ams_can_tx_aux_frame_t aux[AMS_CAN_TX_AUX_DEPTH];
+    uint16_t aux_head;
+    uint16_t aux_tail;
+    uint32_t aux_generation;
+    ams_can_tx_frame_state_t aux_state;
+
+    /* One periodic frame outside the 100 ms sets. A newer value replaces one
+     * still waiting, so a busy bus delays it but never builds a backlog. */
+    ams_can_tx_aux_frame_t fast;
+    bool fast_pending;
+    uint32_t fast_generation;
+    ams_can_tx_frame_state_t fast_state;
 
     ams_can_tx_critical_generation_t critical_active;
     ams_can_tx_critical_generation_t critical_pending;
@@ -166,6 +189,12 @@ bool ams_can_tx_publish_tuning(ams_can_tx_scheduler_t *sched,
                                uint32_t publish_tick,
                                const ams_can_tx_frame_t *frames,
                                uint16_t frame_count);
+
+/* False when the queue is full. */
+bool ams_can_tx_push_fast(ams_can_tx_scheduler_t *sched, uint32_t id,
+                          const uint8_t data[8]);
+bool ams_can_tx_push_aux(ams_can_tx_scheduler_t *sched, uint32_t id,
+                         const uint8_t data[8]);
 
 bool ams_can_tx_reserve_next(ams_can_tx_scheduler_t *sched,
                              ams_can_tx_token_t *token,

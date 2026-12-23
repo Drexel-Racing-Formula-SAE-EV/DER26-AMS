@@ -2,8 +2,8 @@
  * shared.c
  *
  *  Created on: Jun 9, 2025
- *      Author: realb
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (2026 changes)
+ *      First version by: Brendan Hoag
  */
 
 #include "ext_drivers/adbms_shared.h"

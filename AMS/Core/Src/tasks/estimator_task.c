@@ -1,7 +1,7 @@
 #include "ams_task_schedule.h"
 /*
  * estimator_task.c
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * Runs the P42A DADEKF estimator and the SoH/finite-horizon SoP pipeline at
  * 10 Hz. The estimator never directly drives BMS_OK, AIRs, charging, shutdown,
@@ -1346,6 +1346,9 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
     return !data->estimator_fault;
 }
 
+_Static_assert((2u * ESTIMATOR_BACKUP_PERIOD_MS) < AMS_HEARTBEAT_ESTIMATOR_TIMEOUT_MS,
+               "one missed wake-up must not look like a dead estimator");
+
 void estimator_task_fn(void *argument)
 {
     app_data_t *data = (app_data_t *)argument;
@@ -1390,6 +1393,10 @@ void estimator_task_fn(void *argument)
 #endif
         ams_heartbeat_kick(data, AMS_HEARTBEAT_ESTIMATOR,
                            osKernelGetTickCount());
+#if defined(AMS_HOST_TEST) && AMS_HOST_TEST
         ams_task_delay_until(entry + (1000U / ESTIMATOR_FREQ));
+#else
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ESTIMATOR_BACKUP_PERIOD_MS));
+#endif
     }
 }

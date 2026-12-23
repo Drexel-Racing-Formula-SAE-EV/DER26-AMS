@@ -1,7 +1,7 @@
 /**
  * @file canbus.c
- * @author Cole Bardin (cab572@drexel.edu)
- * @author Mahad Faisal (major firmware updates, 2026)
+ * @author Mahad Faisal* (current implementation, 2026)
+ * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief
  * @version 0.1
  * @date 2023-04-24
@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "ext_drivers/canbus.h"
+#include "can_dfu_app.h"
 #include "ext_drivers/charger.h"
 #include "app.h"
 
@@ -169,8 +170,13 @@ HAL_StatusTypeDef canbus_configure_rx_filters(CAN_HandleTypeDef *hcan)
     filter.FilterFIFOAssignment = CAN_RX_FIFO0;
     filter.FilterIdHigh = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
     filter.FilterIdLow = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
+#if AMS_CAN_BOOT
+    filter.FilterMaskIdHigh = canbus_filter_std16(CAN_DFU_CLI_ID);
+    filter.FilterMaskIdLow = canbus_filter_std16(CAN_DFU_CMD_ID);
+#else
     filter.FilterMaskIdHigh = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
     filter.FilterMaskIdLow = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
+#endif
     filter.FilterScale = CAN_FILTERSCALE_16BIT;
     filter.FilterActivation = ENABLE;
     filter.SlaveStartFilterBank = CANBUS_SLAVE_FILTER_START;
@@ -1249,10 +1255,49 @@ void canbus_tx_kick(canbus_device_t *dev)
     {
         return;
     }
+    /* The transmitter has one owner at a time and its interrupt is masked while
+     * a mailbox is loaded. A task preempted in here would stop every AMS frame
+     * until it ran again, so load the (at most three) mailboxes in one go. */
+    taskENTER_CRITICAL();
     if(canbus_tx_claim_task(dev))
     {
         canbus_tx_pump_owned(dev, false);
     }
+    taskEXIT_CRITICAL();
+}
+
+/* Newest-value-wins send for one periodic frame. Ignored until the CAN task has
+ * started the controller, so a higher-priority task may call it at any time. */
+bool canbus_tx_fast(canbus_device_t *dev, uint32_t id, const uint8_t data[8])
+{
+    if((dev == NULL) || !dev->started)
+    {
+        return false;
+    }
+    taskENTER_CRITICAL();
+    const bool queued = ams_can_tx_push_fast(&dev->tx_scheduler, id, data);
+    taskEXIT_CRITICAL();
+    if(queued)
+    {
+        canbus_tx_kick(dev);
+    }
+    return queued;
+}
+
+bool canbus_tx_aux(canbus_device_t *dev, uint32_t id, const uint8_t data[8])
+{
+    if(dev == NULL)
+    {
+        return false;
+    }
+    taskENTER_CRITICAL();
+    const bool queued = ams_can_tx_push_aux(&dev->tx_scheduler, id, data);
+    taskEXIT_CRITICAL();
+    if(queued)
+    {
+        canbus_tx_kick(dev);
+    }
+    return queued;
 }
 
 static void canbus_tx_kick_from_isr(canbus_device_t *dev)
@@ -1743,6 +1788,8 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
     /* Every genuine physical-equivalent BOFF transition gets a sequence
      * number immediately. The 10 Hz CAN task later consumes the sequence
      * delta; it is not allowed to collapse clustered events. */
+    const bool same_outage = (dev->busoff_event_sequence != 0u) &&
+        ((uint32_t)(event_tick - dev->busoff_event_tick) < AMS_CAN_BUSOFF_SAME_OUTAGE_MS);
     dev->busoff_event_tick = event_tick;
     dev->busoff_event_state = event_state;
     dev->busoff_event_sequence++;
@@ -1763,7 +1810,13 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
         }
         count--;
     }
-    if(count < AMS_CAN_BUSOFF_REPEAT_LIMIT)
+    if(same_outage && (count > 0u))
+    {
+        /* A shorted pair makes the controller drop off again at every retry.
+         * That is one outage; its length is judged by the delivery timeouts. */
+        dev->busoff_recent_ticks[count - 1u] = event_tick;
+    }
+    else if(count < AMS_CAN_BUSOFF_REPEAT_LIMIT)
     {
         dev->busoff_recent_ticks[count++] = event_tick;
     }
@@ -1781,7 +1834,7 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
 
     /* Revoke authority immediately and expose the physical-equivalent fault
      * to the higher-priority supervisor before task-context accounting runs.
-     * The first event owns the 500 ms discharge epoch; later BOFFs do not
+     * The first event owns the discharge epoch; later BOFFs do not
      * move that safety deadline. */
     data->can_authority_ready = false;
     data->can_busoff_fault = true;
@@ -1819,7 +1872,7 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
         }
     }
 
-    /* The third genuine event in the sliding 10-second window is itself the
+    /* The third genuine event in the sliding window is itself the
      * safety boundary. Latch in ISR context rather than waiting for the CAN
      * task, otherwise three clustered BOFFs could be hidden by task latency. */
     if(count >= AMS_CAN_BUSOFF_REPEAT_LIMIT)
@@ -2753,6 +2806,18 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
         canbus_increment_u32_sat(&dev->rx_filtered_count);
         return;
     }
+#if AMS_CAN_BOOT
+    if((rx_header.IDE == CAN_ID_STD) &&
+       ((rx_header.StdId == CAN_DFU_CMD_ID) || (rx_header.StdId == CAN_DFU_CLI_ID)))
+    {
+        if(rx_header.DLC == 8u)
+        {
+            if(rx_header.StdId == CAN_DFU_CMD_ID) can_dfu_app_on_frame_isr(rx_data);
+            else can_link_on_frame_isr(rx_data);
+        }
+        return;
+    }
+#endif
     if(!canbus_rx_header_allowed(&rx_header))
     {
         /* Hardware filters should already reject almost all unrelated IDs. A

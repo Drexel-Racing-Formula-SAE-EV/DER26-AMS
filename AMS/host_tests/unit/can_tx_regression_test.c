@@ -320,7 +320,8 @@ static void test_busoff_latch_counts_once(void)
         regs.ESR = 0u;
         canbus_poll_errors(dev, &app);
         CHECK(app.can_recover_count == n);
-        tick += 100u;
+        CHECK(dev->tx_latched_inhibit == (n >= 3u));
+        tick += AMS_CAN_BUSOFF_SAME_OUTAGE_MS;
     }
     CHECK(dev->tx_latched_inhibit && app.can_busoff_fault);
     for(unsigned i = 0u; i < 5u; i++) canbus_poll_errors(dev, &app);
@@ -345,9 +346,22 @@ static void test_clustered_busoff_events_are_preserved(void)
     dev->notification_active = true;
     tick = 1000u;
 
+    /* A shorted pair: every retry drops off again. All events are counted, but
+     * it is one outage, judged by the delivery timeouts from its start. */
+    for(uint32_t at = 1000u; at < 1000u + 3u * AMS_CAN_BUSOFF_REPEAT_WINDOW_MS; at += 100u)
+        canbus_record_busoff_event(dev, &app, at, (uint8_t)app.state);
+    CHECK(dev->busoff_window_count == 1u);
+    CHECK(!dev->tx_latched_inhibit && !app.can_busoff_hard_fault_latched);
+    CHECK(app.can_busoff_recovery_active && app.can_busoff_recovery_start_tick == 1000u);
+
+    /* Three separate outages close together. */
+    dev = reset();
+    app.state = STATE_DISCARGE;
+    dev->started = true;
+    dev->notification_active = true;
     canbus_record_busoff_event(dev, &app, 1000u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 1002u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 1004u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 1000u + AMS_CAN_BUSOFF_SAME_OUTAGE_MS, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 1000u + 2u * AMS_CAN_BUSOFF_SAME_OUTAGE_MS, (uint8_t)app.state);
 
     CHECK(dev->busoff_event_sequence == 3u);
     CHECK(dev->busoff_window_count == 3u);
@@ -388,7 +402,7 @@ static void test_busoff_sliding_window_boundary_and_wrap(void)
     canbus_device_t *dev = reset();
     app.state = STATE_DISCARGE;
     canbus_record_busoff_event(dev, &app, 100u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 5100u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 100u + (AMS_CAN_BUSOFF_REPEAT_WINDOW_MS / 2u), (uint8_t)app.state);
     canbus_record_busoff_event(dev, &app,
         100u + AMS_CAN_BUSOFF_REPEAT_WINDOW_MS, (uint8_t)app.state);
     CHECK(dev->busoff_window_count == 3u);
@@ -397,7 +411,7 @@ static void test_busoff_sliding_window_boundary_and_wrap(void)
     dev = reset();
     app.state = STATE_DISCARGE;
     canbus_record_busoff_event(dev, &app, 100u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 5100u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 100u + (AMS_CAN_BUSOFF_REPEAT_WINDOW_MS / 2u), (uint8_t)app.state);
     canbus_record_busoff_event(dev, &app,
         101u + AMS_CAN_BUSOFF_REPEAT_WINDOW_MS, (uint8_t)app.state);
     CHECK(dev->busoff_window_count == 2u);
@@ -405,9 +419,9 @@ static void test_busoff_sliding_window_boundary_and_wrap(void)
 
     dev = reset();
     app.state = STATE_DISCARGE;
-    const uint32_t first = UINT32_MAX - 4999u;
+    const uint32_t first = UINT32_MAX - (AMS_CAN_BUSOFF_REPEAT_WINDOW_MS / 4u);
     canbus_record_busoff_event(dev, &app, first, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, first + 5000u,
+    canbus_record_busoff_event(dev, &app, first + (AMS_CAN_BUSOFF_REPEAT_WINDOW_MS / 2u),
                                (uint8_t)app.state);
     canbus_record_busoff_event(dev, &app,
         first + AMS_CAN_BUSOFF_REPEAT_WINDOW_MS, (uint8_t)app.state);
@@ -475,14 +489,14 @@ static void test_service_recovery_cannot_clear_new_busoff(void)
     tick = 5000u;
 
     canbus_record_busoff_event(dev, &app, 5000u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 5001u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 5002u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 5300u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 5600u, (uint8_t)app.state);
     CHECK(dev->tx_latched_inhibit);
     CHECK(dev->busoff_window_count == 3u);
 
     regs.ESR = 0u;
     hal_error = HAL_CAN_ERROR_NONE;
-    injected_busoff_tick = 5010u;
+    injected_busoff_tick = 5900u;
     on_state_read = inject_physical_equivalent_busoff_without_sticky_hw;
     CHECK(canbus_recover(dev, &app) == HAL_BUSY);
 
@@ -502,8 +516,8 @@ static void test_post_commit_busoff_survives_service_recovery(void)
 
     /* Build the service-resettable repeated-bus-off state. */
     canbus_record_busoff_event(dev, &app, 6000u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 6001u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 6002u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 6300u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 6600u, (uint8_t)app.state);
     CHECK(dev->tx_latched_inhibit);
     CHECK(app.can_busoff_hard_fault_latched);
 
@@ -522,12 +536,12 @@ static void test_post_commit_busoff_survives_service_recovery(void)
      * after successful transport settlement. Because application cleanup now
      * committed atomically inside canbus_recover(), there is no later CLI-side
      * clear that can erase the newly asserted event. */
-    canbus_record_busoff_event(dev, &app, 6010u, (uint8_t)app.state);
+    canbus_record_busoff_event(dev, &app, 6900u, (uint8_t)app.state);
     CHECK(dev->busoff_event_sequence == 4u);
     CHECK(app.can_busoff_fault);
     CHECK(app.canbus_fault);
     CHECK(app.can_busoff_recovery_active);
-    CHECK(app.can_busoff_recovery_start_tick == 6010u);
+    CHECK(app.can_busoff_recovery_start_tick == 6900u);
     CHECK(app.can_busoff_recovery_state == (uint8_t)STATE_DISCARGE);
     CHECK(!app.can_authority_ready);
     CHECK(dev->tx_phase != CANBUS_TX_RUNNING);

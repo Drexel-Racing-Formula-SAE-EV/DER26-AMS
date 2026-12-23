@@ -1,7 +1,7 @@
 /**
  * @file cli.c
- * @author Cole Bardin (cab572@drexel.edu)
- * @author Mahad Faisal (major firmware updates, 2026)
+ * @author Mahad Faisal* (current implementation, 2026)
+ * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief
  * @version 0.1
  * @date 2023-10-19
@@ -14,6 +14,9 @@
 #include "cmsis_os.h"
 
 #include "ext_drivers/cli.h"
+#if defined(AMS_CAN_BOOT) && AMS_CAN_BOOT
+#include "can_dfu_app.h"
+#endif
 
 #if AMS_CLI_UART_DMA
 #include "cli_uart_dma.inc"
@@ -376,6 +379,12 @@ int cli_printline(cli_device_t *dev, char *line)
 		dev->report_used += line_len + 1u;
 		return HAL_OK;
 	}
+#if defined(AMS_CAN_BOOT) && AMS_CAN_BOOT
+	else if(dev->can_session)
+	{
+		return can_link_print(dev, line, (uint32_t)line_len);
+	}
+#endif
 	else
 	{
         uint32_t start=osKernelGetTickCount();

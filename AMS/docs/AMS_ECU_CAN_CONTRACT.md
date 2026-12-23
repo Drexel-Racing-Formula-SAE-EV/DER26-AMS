@@ -36,7 +36,7 @@ ECU consumes it as physical feedback.
 - Byte order for 16-bit fields: big-endian, MSB first
 - Send rate: 10 Hz target
 - ECU freshness check: use the rolling sequence byte in frame `0x680`
-- ECU safety timeout: if no fresh changing `0x680` sequence is received for **300 ms**, remove nonzero torque/inverter authority
+- ECU safety timeout: if no fresh changing `0x680` sequence is received for **1000 ms**, remove nonzero torque/inverter authority
 
 Firmware freezes all four compact-frame inputs before sending a bundle, so a
 mid-bundle task update cannot mix old and new thermal/fan/fault state. Only
@@ -51,19 +51,19 @@ not require parsing those slower bulk frames.
 
 ### Bus-off / heartbeat safety timing
 
-The 300 ms ECU timeout is part of the cross-controller safety contract, not merely a
+The 1000 ms ECU timeout is part of the cross-controller safety contract, not merely a
 diagnostic recommendation. The ECU must command zero torque and remove inverter-enable
-authority no later than 300 ms after the last accepted fresh/changing `0x680` heartbeat.
+authority no later than 1000 ms after the last accepted fresh/changing `0x680` heartbeat.
 A repeated copy of the same sequence does not refresh this timer.
 
 AMS v0.5.30 intentionally orders its discharge bus-off policy after that remote action:
 a discharge-state bus-off starts one continuous recovery epoch at the physical
-BOFF ISR timestamp, and AMS hard-fails BMS_OK at 500 ms if a fresh required
+BOFF ISR timestamp, and AMS hard-fails BMS_OK at 2000 ms if a fresh required
 protected `0x680`–`0x687` generation did not complete on the wire strictly before
 that deadline. Task-observation order does not change the 499/500/501 ms result. A completion
 marker is eligible only after CAN task-context recovery has settled the old controller
 epoch and moved the authority baseline past all pre-bus-off completions; if transport
-settlement itself is still pending at 500 ms, AMS fails low rather than crediting a
+settlement itself is still pending at 2000 ms, AMS fails low rather than crediting a
 late old-epoch callback.
 CHARGE, BALANCE, and HIL configurations where CAN replaces ADBMS measurements fail low
 immediately on bus-off. Three bus-off events in 10 seconds or the AMS application TX
@@ -180,7 +180,7 @@ ECU rules:
 
 Before ECU sends nonzero torque or inverter enable, it should require:
 
-- `0x680` is fresh; sequence must be changing at the expected rate, and any 300 ms gap/lack of sequence advance removes torque/inverter authority.
+- `0x680` is fresh; sequence must be changing at the expected rate, and any 1000 ms gap or lack of sequence advance removes torque/inverter authority.
 - `BMS_OK == 1`.
 - `HARD_FAULT == 0`.
 - `VOLTAGE_VALID == 1`, `CURRENT_VALID == 1`, and `TEMP_VALID == 1`.
@@ -190,6 +190,13 @@ Before ECU sends nonzero torque or inverter enable, it should require:
 - Thermal fatal flags in `0x682` are clear.
 
 Do not use any reserved bit as a safety-good signal.
+
+## Frame 0x68C: Fast pack current (wheels-up)
+
+Sent by the current task after every 50 Hz sample. Bytes 0-1: signed current,
+0.1 A, big-endian, same sign as `0x681`. Byte 2 bit 0: sample valid. Byte 3:
+sequence. Bytes 4-7: zero. It says nothing about the rest of the AMS, so a
+receiver must not use it as a heartbeat. `0x681` is unchanged.
 
 ## Frame 0x68B: Current source and freshness diagnostic
 

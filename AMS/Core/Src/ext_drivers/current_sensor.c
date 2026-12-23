@@ -2,8 +2,8 @@
  * current_sensor.c
  *
  *  Created on: Mar 3th, 2024
- *      Author: Justin Nguyen
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Justin Nguyen
  */
 
 #include <ext_drivers/current_sensor.h>
@@ -37,6 +37,11 @@
 #define CURRENT_CHANNEL_COMPARE_MIN_A           10.0f
 #define CURRENT_CHANNEL_AGREE_ABS_A             7.5f
 #define CURRENT_CHANNEL_AGREE_PCT               0.15f
+/* Below CURRENT_CHANNEL_COMPARE_MIN_A the 800 A channel is mostly offset error,
+ * but a dead 50 A channel also reads near zero there. */
+#define CURRENT_CHANNEL_AGREE_NEAR_ZERO_A       25.0f
+/* 50 A channel at its end: the 800 A channel must show at least this. */
+#define CURRENT_CHANNEL_800A_MIN_WHEN_FULL_A    20.0f
 
 #define CURRENT_ZERO_CAPTURE_MAX_50A_A          5.0f
 #define CURRENT_ZERO_CAPTURE_MAX_800A_A         25.0f
@@ -640,11 +645,12 @@ float current_sensor_convert(current_sensor_t *dev)
         dev->current = dev->current_50a;
         dev->selected_range = CURRENT_SENSOR_RANGE_50A;
 
-        if((fabsf(dev->current_50a) >= CURRENT_CHANNEL_COMPARE_MIN_A) &&
-           !current_sensor_voltage_at_clamp(sensor_voltage_800a))
+        /* An 800 A channel at its end disagrees with any reading here. */
         {
-            agreement_limit = CURRENT_CHANNEL_AGREE_ABS_A +
-                              (CURRENT_CHANNEL_AGREE_PCT * fabsf(dev->current_50a));
+            agreement_limit = (fabsf(dev->current_50a) >= CURRENT_CHANNEL_COMPARE_MIN_A) ?
+                (CURRENT_CHANNEL_AGREE_ABS_A +
+                 (CURRENT_CHANNEL_AGREE_PCT * fabsf(dev->current_50a))) :
+                CURRENT_CHANNEL_AGREE_NEAR_ZERO_A;
 
             if(fabsf(dev->current_50a - dev->current_800a) > agreement_limit)
             {
@@ -658,6 +664,13 @@ float current_sensor_convert(current_sensor_t *dev)
         if(current_sensor_voltage_at_clamp(sensor_voltage_800a))
         {
             current_sensor_set_invalid(dev, CURRENT_SENSOR_REASON_SENSOR_SATURATION);
+            return dev->current;
+        }
+
+        if(((dev->current_50a < 0.0f) ? -dev->current_800a : dev->current_800a) <
+           CURRENT_CHANNEL_800A_MIN_WHEN_FULL_A)
+        {
+            current_sensor_set_invalid(dev, CURRENT_SENSOR_REASON_CHANNEL_MISMATCH);
             return dev->current;
         }
 
@@ -836,6 +849,57 @@ bool current_sensor_calibration_record_seal(
     record->reserved = 0u;
     record->crc32 = current_cal_record_crc(record);
     return current_sensor_calibration_record_valid(record);
+}
+
+#define CURRENT_ZERO_AVERAGE_SPREAD_50A_A 1.0f
+
+bool current_sensor_zero_average_step(current_sensor_zero_average_t *avg,
+                                      const current_sensor_t *dev,
+                                      uint16_t samples_needed,
+                                      current_sensor_calibration_record_t *record)
+{
+    if((avg == NULL) || (dev == NULL) || (record == NULL) || (samples_needed == 0u))
+    {
+        return false;
+    }
+    if(!dev->current_valid || !isfinite(dev->current_50a_raw) ||
+       !isfinite(dev->current_800a_raw))
+    {
+        avg->samples = 0u;
+        return false;
+    }
+    if(avg->samples == 0u)
+    {
+        avg->sum_50a = 0.0f;
+        avg->sum_800a = 0.0f;
+        avg->min_50a = dev->current_50a_raw;
+        avg->max_50a = dev->current_50a_raw;
+    }
+    avg->min_50a = fminf(avg->min_50a, dev->current_50a_raw);
+    avg->max_50a = fmaxf(avg->max_50a, dev->current_50a_raw);
+    avg->sum_50a += dev->current_50a_raw;
+    avg->sum_800a += dev->current_800a_raw;
+    avg->samples++;
+    if((avg->max_50a - avg->min_50a) > CURRENT_ZERO_AVERAGE_SPREAD_50A_A)
+    {
+        avg->samples = 0u;      /* still moving: start again */
+        return false;
+    }
+    if(avg->samples < samples_needed)
+    {
+        return false;
+    }
+    const float zero_50a = avg->sum_50a / (float)avg->samples;
+    const float zero_800a = avg->sum_800a / (float)avg->samples;
+    avg->samples = 0u;
+    if((fabsf(zero_50a) > CURRENT_ZERO_AVERAGE_MAX_50A_A) ||
+       (fabsf(zero_800a) > CURRENT_ZERO_AVERAGE_MAX_800A_A))
+    {
+        return false;
+    }
+    record->zero_offset_50a_mA = (int32_t)lroundf(zero_50a * 1000.0f);
+    record->zero_offset_800a_mA = (int32_t)lroundf(zero_800a * 1000.0f);
+    return current_sensor_calibration_record_seal(record);
 }
 
 bool current_sensor_calibration_apply(

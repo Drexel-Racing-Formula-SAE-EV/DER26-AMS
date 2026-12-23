@@ -2,8 +2,8 @@
  * adbms6830.h
  *
  *  Created on: May 13, 2025
- *      Author: realb
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Brendan Hoag
  */
 
 #ifndef INC_EXT_DRIVERS_ADBMS6830_DATA_H_
@@ -896,6 +896,7 @@ typedef struct
   adbms6830_therm_phase_t therm_phase;
   uint32_t diagnostic_integrity_epoch;
   bool temp_prepare_attempted, temp_prepare_ok;
+  bool temp_repeat_visit; /* read the same mux position again */
   uint8_t temp_prepared_sensors[3];
   uint32_t temp_prepared_tick, temp_prepared_us, temp_settle_saved_us, temp_prepared_integrity_epoch;
 

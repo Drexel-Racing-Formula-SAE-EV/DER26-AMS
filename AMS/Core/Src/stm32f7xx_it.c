@@ -19,6 +19,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "can_dfu_app.h"
 #include "stm32f7xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -212,6 +213,8 @@ void USART3_IRQHandler(void)
   /* USER CODE END USART3_IRQn 0 */
 #if AMS_ENABLE_CLI
   HAL_UART_IRQHandler(&huart3);
+#elif AMS_DFU_SERIAL
+  can_dfu_serial_irq();
 #endif
   /* USER CODE BEGIN USART3_IRQn 1 */
 

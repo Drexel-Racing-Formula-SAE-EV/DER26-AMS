@@ -1,6 +1,6 @@
 /*
  * voltage_fault.h
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * DER26 AMS cell-voltage fault policy.
  *
@@ -44,10 +44,11 @@
 #define ADBMS_OVUV_COMPARE_MARGIN_MV      20u
 
 /* Availability policy for transport/read faults only. A fresh electrical
- * SEVERE/HARD OV/UV remains immediate. After at least one clean scan, one or
- * two failed full scans revoke measurement/torque authority but keep BMS_OK
- * eligible; the third consecutive failed scan confirms a shutdown fault. */
-#define VOLTAGE_READ_FAULT_CONFIRM_SCANS   3u
+ * SEVERE/HARD OV/UV follows its own confirmation below. After at least one clean scan, up to
+ * three failed full scans revoke measurement/torque authority but keep BMS_OK
+ * eligible; the fourth in a row, 0.4 s after the last good scan, confirms a
+ * shutdown fault. Inspection expects 0.5 s, so do not raise this further. */
+#define VOLTAGE_READ_FAULT_CONFIRM_SCANS   4u
 
 /* Under-voltage trip policy (voltage_fault_update_at; the legacy
  * voltage_fault_update() keeps the old immediate single-scan latch for the
@@ -69,6 +70,9 @@
 #define CELL_UV_HARD_PERSIST_MS          500u
 #define CELL_UV_RECOVER_MV              2550u
 #define CELL_UV_CONFIRM_SCANS              2u
+/* Over-voltage: two scans in a row (0.1 s), so one bad contact on a sense wire
+ * cannot latch the AMS. The limits are unchanged. */
+#define CELL_OV_CONFIRM_SCANS              2u
 #define CELL_UV_LOAD_CURRENT_A           5.0f
 
 typedef enum
@@ -142,6 +146,7 @@ typedef struct
     bool uv_hard_timing;
     uint8_t uv_hard_rest_streak;
     uint8_t uv_severe_streak;
+    uint8_t ov_streak;
     uint32_t uv_hard_since_ms;
     uint32_t uv_hard_pending_ms;
 } voltage_fault_state_t;

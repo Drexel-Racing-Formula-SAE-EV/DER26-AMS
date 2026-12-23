@@ -2,8 +2,8 @@
  * adbms_task.h
  *
  *  Created on: June 3, 2025
- *      Author: Cole Bardin
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (2026 changes)
+ *      First version by: Cole Bardin
  */
 
 #ifndef __ADBMS_TASK_H_

@@ -3,8 +3,8 @@
  * air_task.c
  *
  *  Created on: Apr 3, 2024
- *      Author: Cole Bardin
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 #include "tasks/air_task.h"
 

@@ -1,7 +1,7 @@
 /**
  * @file cli.h
- * @author Cole Bardin (cab572@drexel.edu)
- * @author Mahad Faisal (major firmware updates, 2026)
+ * @author Mahad Faisal* (current implementation, 2026)
+ * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief
  * @version 0.1
  * @date 2023-10-19
@@ -87,6 +87,8 @@ typedef struct {
     size_t report_capacity;
     size_t report_used;
     bool report_truncated;
+    /* The command being run came over CAN: answer there. CLI task only. */
+    bool can_session;
 
     /* USART3 RX health and recovery diagnostics. These fields are shared
      * between interrupt and task context, so keep them volatile. */
@@ -111,6 +113,9 @@ typedef struct {
  * lexical request; only the supervisor applies control policy. */
 static inline bool cli_stop_line(const char *s)
 {
+#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && !AMS_ENABLE_SERVICE_CLI
+    return (void)s, false; /* read-only build: STOP would open the AIRs */
+#endif
     while(*s==' ' || *s=='\t')s++;
     const char *verb;
     size_t len;

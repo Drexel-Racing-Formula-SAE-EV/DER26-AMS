@@ -1,8 +1,9 @@
+#include "can_dfu_app.h"
 #include "ams_task_schedule.h"
 /**
  * @file canbus_task.c
- * @author Cole Bardin (cab572@drexel.edu)
- * @author Mahad Faisal (major firmware updates, 2026)
+ * @author Mahad Faisal* (current implementation, 2026)
+ * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief
  * @version 0.1
  * @date 2024-03-25
@@ -185,9 +186,11 @@ static void can_measurement_view_build(const app_data_t *data,
 
     view->measurement_sequence = snapshot->sequence;
     view->voltage_valid =
-        ((snapshot->validity_flags & AMS_MEAS_VALID_VOLTAGE) != 0u);
+        ((snapshot->validity_flags & AMS_MEAS_VALID_VOLTAGE) != 0u) &&
+        !data->adbms_chain_restart_needed;
     view->temperature_valid =
-        ((snapshot->validity_flags & AMS_MEAS_VALID_TEMPERATURE) != 0u);
+        ((snapshot->validity_flags & AMS_MEAS_VALID_TEMPERATURE) != 0u) &&
+        !data->adbms_chain_restart_needed;
     view->current_valid =
         ((snapshot->validity_flags & AMS_MEAS_VALID_CURRENT) != 0u) &&
         snapshot->current.valid &&
@@ -2955,9 +2958,9 @@ static void canbus_update_authority_from_wire_completion(
         data->can_authority_complete_generation_baseline))
     {
         /* For a physical DISCHARGE bus-off, only an on-wire completion whose
-         * event time is strictly before the 500 ms deadline can close the
+         * event time is strictly before the bus-off deadline can close the
          * recovery epoch. This prevents 10/20 Hz task phasing from changing
-         * the safety decision at the 499/500/501 ms boundary. */
+         * the safety decision at the boundary. */
         if(data->can_busoff_recovery_active &&
            (data->can_busoff_recovery_state == (uint8_t)STATE_DISCARGE) &&
            ((uint32_t)(completed_tick - data->can_busoff_recovery_start_tick) >=
@@ -3233,6 +3236,12 @@ void canbus_task_fn(void *arg)
          * ABOM recovery and software publication acceptance are insufficient. */
         canbus_update_authority_from_wire_completion(data, canbus);
 
+#if AMS_CAN_BOOT
+        can_link_publish(data);
+#if AMS_DFU_SERIAL
+        can_dfu_serial_poll(data);
+#endif
+#endif
         ams_heartbeat_kick(data, AMS_HEARTBEAT_CAN, entry);
         canbus_wait_next_period(data, entry);
     }

@@ -1,6 +1,6 @@
 /*
  * temperature_fault.h
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  *
  * DER26 AMS temperature validity, fault, and fan policy.
  */
@@ -21,8 +21,10 @@
 #define TEMP_HOT_WARNING_C                 50.0f
 #define TEMP_HOT_HARD_C                    60.0f
 #define TEMP_HOT_SEVERE_C                  65.0f
-#define TEMP_HOT_HARD_CONFIRM_MS           0u
-#define TEMP_HOT_SEVERE_CONFIRM_MS         0u
+/* Longer than one 0.8 s sweep (1.0 s with retries): the same sensor must read
+ * hot twice, so one bad reading cannot latch an over-temperature fault. */
+#define TEMP_HOT_HARD_CONFIRM_MS        1200u
+#define TEMP_HOT_SEVERE_CONFIRM_MS      1200u
 #define TEMP_FAULT_DEFAULT_SAMPLE_MS       1000u
 
 typedef enum

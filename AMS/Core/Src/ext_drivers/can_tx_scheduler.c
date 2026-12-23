@@ -439,6 +439,97 @@ static bool reserve_class_from_generation(ams_can_tx_frame_t *frames,
     }
     return false;
 }
+bool ams_can_tx_push_fast(ams_can_tx_scheduler_t *sched, uint32_t id,
+                          const uint8_t data[8])
+{
+    if((sched == NULL) || (data == NULL))
+    {
+        return false;
+    }
+    sched->fast.id = id;
+    memcpy(sched->fast.data, data, 8u);
+    sched->fast_pending = true;
+    return true;
+}
+
+static bool reserve_fast(ams_can_tx_scheduler_t *sched, ams_can_tx_token_t *token,
+                         ams_can_tx_frame_t *frame)
+{
+    if((sched->fast_state == AMS_CAN_TX_FRAME_COMPLETE) ||
+       (sched->fast_state == AMS_CAN_TX_FRAME_DISCARDED))
+    {
+        sched->fast_generation++;
+        sched->fast_state = AMS_CAN_TX_FRAME_PENDING;
+    }
+    if(!sched->fast_pending || (sched->fast_state != AMS_CAN_TX_FRAME_PENDING))
+    {
+        return false;
+    }
+    sched->fast_pending = false;
+    sched->fast_state = AMS_CAN_TX_FRAME_RESERVED;
+    token->stream = AMS_CAN_TX_STREAM_FAST;
+    token->generation = sched->fast_generation;
+    token->frame_index = 0u;
+    token->controller_epoch = sched->controller_epoch;
+    token->valid = true;
+    memset(frame, 0, sizeof(*frame));
+    frame->id = sched->fast.id;
+    frame->dlc = 8u;
+    frame->tx_class = AMS_CAN_TX_CLASS_PROTECTED_ADVISORY;
+    memcpy(frame->data, sched->fast.data, 8u);
+    return true;
+}
+
+bool ams_can_tx_push_aux(ams_can_tx_scheduler_t *sched, uint32_t id,
+                         const uint8_t data[8])
+{
+    if((sched == NULL) || (data == NULL))
+    {
+        return false;
+    }
+    const uint16_t next = (uint16_t)((sched->aux_head + 1u) % AMS_CAN_TX_AUX_DEPTH);
+    if(next == sched->aux_tail)
+    {
+        return false;
+    }
+    sched->aux[sched->aux_head].id = id;
+    memcpy(sched->aux[sched->aux_head].data, data, 8u);
+    sched->aux_head = next;
+    return true;
+}
+
+static bool reserve_aux(ams_can_tx_scheduler_t *sched, ams_can_tx_token_t *token,
+                        ams_can_tx_frame_t *frame)
+{
+    if((sched->aux_state == AMS_CAN_TX_FRAME_COMPLETE) ||
+       (sched->aux_state == AMS_CAN_TX_FRAME_DISCARDED))
+    {
+        if(sched->aux_state == AMS_CAN_TX_FRAME_COMPLETE)
+        {
+            sched->aux_tail = (uint16_t)((sched->aux_tail + 1u) % AMS_CAN_TX_AUX_DEPTH);
+        }
+        sched->aux_generation++;
+        sched->aux_state = AMS_CAN_TX_FRAME_PENDING;
+    }
+    if((sched->aux_head == sched->aux_tail) ||
+       (sched->aux_state != AMS_CAN_TX_FRAME_PENDING))
+    {
+        return false;
+    }
+    sched->aux_state = AMS_CAN_TX_FRAME_RESERVED;
+    token->stream = AMS_CAN_TX_STREAM_AUX;
+    token->generation = sched->aux_generation;
+    token->frame_index = 0u;
+    token->controller_epoch = sched->controller_epoch;
+    token->valid = true;
+    memset(frame, 0, sizeof(*frame));
+    frame->id = sched->aux[sched->aux_tail].id;
+    frame->dlc = 8u;
+    frame->tx_class = AMS_CAN_TX_CLASS_DETAIL;
+    memcpy(frame->data, sched->aux[sched->aux_tail].data, 8u);
+    return true;
+}
+
 bool ams_can_tx_reserve_next(ams_can_tx_scheduler_t *sched,
                              ams_can_tx_token_t *token,
                              ams_can_tx_frame_t *frame)
@@ -458,6 +549,11 @@ bool ams_can_tx_reserve_next(ams_can_tx_scheduler_t *sched,
                                AMS_CAN_TX_STREAM_CRITICAL,
                                sched->critical_active.generation,
                                sched->controller_epoch, token, frame))
+    {
+        return true;
+    }
+
+    if(reserve_fast(sched, token, frame))
     {
         return true;
     }
@@ -499,7 +595,7 @@ bool ams_can_tx_reserve_next(ams_can_tx_scheduler_t *sched,
         return true;
     }
 
-    return false;
+    return reserve_aux(sched, token, frame);
 }
 
 static ams_can_tx_frame_state_t *find_state(ams_can_tx_scheduler_t *sched,
@@ -537,6 +633,18 @@ static ams_can_tx_frame_state_t *find_state(ams_can_tx_scheduler_t *sched,
             return &sched->detail[sched->active_slot].state[token->frame_index];
         }
         break;
+    case AMS_CAN_TX_STREAM_AUX:
+        if(sched->aux_generation == token->generation)
+        {
+            return &sched->aux_state;
+        }
+        break;
+    case AMS_CAN_TX_STREAM_FAST:
+        if(sched->fast_generation == token->generation)
+        {
+            return &sched->fast_state;
+        }
+        break;
     default:
         break;
     }
@@ -561,6 +669,10 @@ void ams_can_tx_load_failed(ams_can_tx_scheduler_t *sched,
         }
         *state = ams_can_tx_token_requires_abort(sched, token) ?
             AMS_CAN_TX_FRAME_DISCARDED : AMS_CAN_TX_FRAME_PENDING;
+        if(token->stream == AMS_CAN_TX_STREAM_FAST)
+        {
+            sched->fast_pending = true;
+        }
         promote_all(sched);
     }
 }
@@ -801,6 +913,12 @@ void ams_can_tx_controller_epoch_reset(ams_can_tx_scheduler_t *sched)
     }
     sched->detail[sched->active_slot].valid = false;
     sched->detail[sched->pending_slot].valid = false;
+    sched->aux_generation++;
+    sched->aux_state = AMS_CAN_TX_FRAME_PENDING;
+    /* A reading from before the bus fault is worthless; wait for the next. */
+    sched->fast_pending = false;
+    sched->fast_generation++;
+    sched->fast_state = AMS_CAN_TX_FRAME_PENDING;
 }
 
 static uint16_t count_class_in_generation(const ams_can_tx_frame_t *frames,

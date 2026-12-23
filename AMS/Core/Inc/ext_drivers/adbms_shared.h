@@ -2,8 +2,8 @@
  * adbms_shared.h
  *
  *  Created on: Jun 9, 2025
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (2026 changes)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_EXT_DRIVERS_ADBMS_SHARED_H_

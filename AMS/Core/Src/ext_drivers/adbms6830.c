@@ -2,8 +2,8 @@
  * adbms6830.c
  *
  *  Created on: May 13, 2025
- *      Author: realb
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Brendan Hoag
  */
 
 #include <math.h>
@@ -4593,10 +4593,30 @@ void adbms6830_rd48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* rx_dat
 
 /* Recursive bus ownership covers the complete checked operation. */
 static HAL_StatusTypeDef adbms6830_rd48_checked_owned(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data);
+/* Line noise: a data checksum failed on some chips, others answered, and none
+ * missed a command. */
+static bool adbms6830_read_is_noise(const adbms6830_driver_t *dev)
+{
+    return (dev->health.last_pec_fail_mask != 0u) &&
+           (dev->health.last_pec_pass_mask != 0u) &&
+           (dev->health.last_cmd_counter_mismatch_mask == 0u);
+}
+
+/* Guarded by the SPI lock. */
+static bool rd48_first_try;
+
 static HAL_StatusTypeDef adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data)
 {
     adbms_spi_lock();
+    rd48_first_try = true;
     HAL_StatusTypeDef result = adbms6830_rd48_checked_owned(dev, cmd, rx_data);
+    rd48_first_try = false;
+    /* Registers do not change by being read, so read once more. A missed
+     * command is never retried away. The error counters keep both attempts. */
+    if((result == HAL_OK) && (dev != NULL) && adbms6830_read_is_noise(dev))
+    {
+        result = adbms6830_rd48_checked_owned(dev, cmd, rx_data);
+    }
     adbms_spi_unlock();
     return result;
 }
@@ -4725,7 +4745,7 @@ static HAL_StatusTypeDef adbms6830_rd48_checked_owned(adbms6830_driver_t* dev,
         dev->wake.verified = true;
         dev->wake.verified_ms = dev->wake.activity_ms;
     }
-    else
+    else if(!rd48_first_try || !adbms6830_read_is_noise(dev))
     {
         adbms6830_link_forget(dev);
     }

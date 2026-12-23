@@ -2,8 +2,8 @@
  * app.h
  *
  *  Created on: Jan 29, 2024
- *      Author: cole
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Cole Bardin
  */
 
 #ifndef INC_APP_H_
@@ -242,16 +242,24 @@
 #define FAN_FREQ 5
 #define CAN_FREQ 2
 #define ESTIMATOR_FREQ 10
+/* The ADBMS task wakes the estimator when a measurement is published. This is
+ * the longest it sleeps without one; it must cover a late scan and stay well
+ * below AMS_HEARTBEAT_ESTIMATOR_TIMEOUT_MS. */
+#define ESTIMATOR_BACKUP_PERIOD_MS 150u
 
+/* Cell chips unusable this long with BMS_OK low: start them again, then
+ * once per retry time. */
+#define AMS_ADBMS_RESTART_AFTER_MS 1000u
+#define AMS_ADBMS_RESTART_RETRY_MS 2000u
 #define AMS_HEARTBEAT_STARTUP_GRACE_MS 3000u
 #define AMS_HEARTBEAT_ADBMS_TIMEOUT_MS 3000u
-#define AMS_HEARTBEAT_CURRENT_TIMEOUT_MS 200u
+#define AMS_HEARTBEAT_CURRENT_TIMEOUT_MS 400u
 #define AMS_HEARTBEAT_TEMP_TIMEOUT_MS 3000u
 #define AMS_HEARTBEAT_CAN_TIMEOUT_MS 2000u
 #define AMS_HEARTBEAT_LOGGER_TIMEOUT_MS 2000u
-#define AMS_HEARTBEAT_IMD_TIMEOUT_MS 500u
+#define AMS_HEARTBEAT_IMD_TIMEOUT_MS 1000u
 #define AMS_HEARTBEAT_FAN_TIMEOUT_MS 1000u
-#define AMS_HEARTBEAT_ESTIMATOR_TIMEOUT_MS 500u
+#define AMS_HEARTBEAT_ESTIMATOR_TIMEOUT_MS 1000u
 
 /* CMSIS-RTOS mutex timeouts are expressed in kernel ticks.  The generated
  * FreeRTOS configuration uses a 1 kHz kernel tick, so this is 500 ms on the
@@ -261,7 +269,13 @@
 #define AMS_ADBMS_MUTE_FAST_RETRIES 3u
 #define AMS_ADBMS_MUTE_BACKOFF_MS 1000u
 #define AMS_ADBMS_CLI_MUTEX_TIMEOUT_TICKS 50u
-#define AMS_CURRENT_WINDOW_MUTEX_TIMEOUT_TICKS 20u
+#define AMS_CURRENT_WINDOW_MUTEX_TIMEOUT_TICKS 100u /* a timeout is a panic */
+/* Cell-chip status and configuration checks: this many failed checks in a row
+ * are a fault. A failed check is repeated after AMS_ADBMS_DIAG_RETRY_MS. */
+#define AMS_ADBMS_DIAG_CONFIRM_FAILS 5u
+#define AMS_ADBMS_DIAG_RETRY_MS 200u
+/* Invalid DHAB samples are ridden through for this long. */
+#define AMS_CURRENT_INVALID_GRACE_MS 400u
 
 /* Isolate the onboard 6822/one-SMB link for an LV-only CLI bench test.
  * No periodic ADBMS traffic or measurement authority is published. */
@@ -290,14 +304,14 @@
  * Cortex-M7 uses 32-bit StackType_t, so multiply by 4 for bytes.
  */
 #define AMS_STACK_ERROR_WORDS       512u
-#define AMS_STACK_CURRENT_WORDS     256u
+#define AMS_STACK_CURRENT_WORDS     512u /* sends CAN */
 #define AMS_STACK_ADBMS_WORDS      1536u
 #define AMS_STACK_CAN_WORDS        1536u
 #define AMS_STACK_ESTIMATOR_WORDS  1536u
-#define AMS_STACK_FAN_WORDS         192u
-#define AMS_STACK_AIR_WORDS         192u
-#define AMS_STACK_IMD_WORDS         192u
-#define AMS_STACK_CLI_WORDS         512u
+#define AMS_STACK_FAN_WORDS         384u
+#define AMS_STACK_AIR_WORDS         384u
+#define AMS_STACK_IMD_WORDS         384u
+#define AMS_STACK_CLI_WORDS         1536u /* float reports need ~2.3 KB; low stack is a hard fault */
 
 /* Stack margin policy. Warn early enough to investigate on bench, and
  * fail-low before a task is close to corrupting adjacent RTOS state.
@@ -331,16 +345,21 @@
 #define AMS_ECU_CAN_ID_STRATEGY_STATUS 0x689u
 #define AMS_ECU_CAN_ID_SOP_BINDINGS  0x68Au
 #define AMS_ECU_CAN_ID_CURRENT_DIAG  0x68Bu
+/* Pack current after every DHAB sample (CURRENT_FREQ). Adds to 0x681, which
+ * keeps its 100 ms average. */
+#define AMS_ECU_CAN_ID_FAST_CURRENT  0x68Cu
 #define AMS_CAN_ECU_FAST_FREQ_HZ   10u
 #define AMS_CAN_ECU_FAST_PERIOD_MS (1000u / AMS_CAN_ECU_FAST_FREQ_HZ)
 
 /* CAN safety-policy timing. ECU torque authority must expire before the AMS
  * opens the shutdown loop for a persistent drive-state bus-off, so the remote
  * controller has time to command zero torque first. The AMS itself cannot
- * enforce the ECU timeout; 300 ms is the cross-controller contract. */
-#define AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS       300u
-#define AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS 500u
-#define AMS_CAN_BUSOFF_REPEAT_WINDOW_MS        10000u
+ * enforce the ECU timeout; 1000 ms is the cross-controller contract. */
+#define AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS       1000u
+#define AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS 2000u
+#define AMS_CAN_BUSOFF_REPEAT_WINDOW_MS        1500u
+/* Bus-offs closer together than this are retries inside one outage. */
+#define AMS_CAN_BUSOFF_SAME_OUTAGE_MS          250u
 #define AMS_CAN_BUSOFF_REPEAT_LIMIT            3u
 
 #if AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS >= AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS
@@ -637,6 +656,8 @@ struct app_data_t
 	float current;
 	bool current_valid;
 	uint32_t current_sample_tick;
+	uint32_t current_last_valid_tick;
+	bool current_seen_valid;
 	uint32_t current_sample_sequence;
 	current_sensor_range_t current_selected_range;
 	current_sensor_reason_t current_meas_reason;
@@ -889,6 +910,8 @@ struct app_data_t
 	uint32_t adbms_last_fault_tick;
 	uint32_t adbms_last_recovery_tick;
 	uint32_t adbms_fault_transition_count;
+	uint32_t adbms_chain_restart_count;
+	bool adbms_chain_restart_needed; /* a cell chip restarted by itself */
 	uint32_t adbms_device_reset_count;
 	uint32_t adbms_device_reset_driver_count_seen;
 	uint16_t adbms_last_device_reset_mask;

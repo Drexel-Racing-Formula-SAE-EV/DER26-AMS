@@ -1,6 +1,6 @@
 /*
  * ams_measurement.c
- * Author: Mahad Faisal (2026)
+ * Author: Mahad Faisal* (2026)
  */
 
 #include "measurement/ams_measurement.h"

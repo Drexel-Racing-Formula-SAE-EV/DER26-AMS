@@ -606,7 +606,8 @@ int main(void)
     accumulator_update_temp_stats_at(&acc,osKernelGetTickCount());
     CHECK(acc.updated_temp_count==0u && acc.temp_sweep_count==1u);
     CHECK(acc.temp_filtered_deci_c[0][0]==filtered);
-    /* One scheduled transport failure fails that channel immediately. */
+    /* A failed visit keeps the last good reading and asks for the same mux
+     * position again; ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT in a row lose it. */
     memset(acc.smb.last_temp_updated_mask,0,sizeof(acc.smb.last_temp_updated_mask));
     memset(acc.smb.temp_scheduled_mask,0,sizeof(acc.smb.temp_scheduled_mask));
     acc.smb.temp_visit_generation++;
@@ -614,7 +615,18 @@ int main(void)
     accumulator_update_temp_stats_at(&acc,last_sweep+100u);
     CHECK(acc.temp_consecutive_misses[0][0]==1u);
     CHECK(acc.temp_consecutive_misses[0][1]==0u);
-    CHECK(!(acc.usable_temp_mask[0]&1u));
+    CHECK((acc.usable_temp_mask[0]&1u) && acc.temp_full_usable);
+    CHECK(acc.smb.temp_repeat_visit); acc.smb.temp_repeat_visit=false;
+    for(unsigned miss=2u;miss<ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT;miss++)
+    {
+        acc.smb.temp_visit_generation++;
+        accumulator_update_temp_stats_at(&acc,last_sweep+120u);
+        CHECK((acc.usable_temp_mask[0]&1u) && acc.smb.temp_repeat_visit); acc.smb.temp_repeat_visit=false;
+    }
+    acc.smb.temp_visit_generation++;
+    accumulator_update_temp_stats_at(&acc,last_sweep+140u);
+    CHECK(!(acc.usable_temp_mask[0]&1u) && !acc.temp_full_usable);
+    CHECK(!acc.smb.temp_repeat_visit); /* a dead sensor must not stall the sweep */
     CHECK(acc.usable_temp_mask[0]&2u);
     CHECK(acc.temp_last_sweep_tick==last_sweep);
     acc.smb.temp_visit_generation++;
@@ -636,8 +648,17 @@ int main(void)
     acc.smb.temp_sample_generation[0][3]++;
     acc.smb.temp_capture_tick_ms[0][3]=last_sweep+202u;
     ics[0].temp.raw[3]=-10000;
-    accumulator_update_temp_stats_at(&acc,last_sweep+202u);
-    CHECK(acc.temp_open_mask[0]&8u);
+    for(unsigned visit=1u;visit<=ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT;visit++)
+    {
+        /* The first open readings keep the last good value; the last one counts. */
+        acc.smb.temp_scheduled_mask[0]=8u;
+        acc.smb.temp_visit_generation++;
+        if(visit>1u) acc.smb.temp_sample_generation[0][3]++;
+        accumulator_update_temp_stats_at(&acc,last_sweep+202u);
+        CHECK(((acc.temp_open_mask[0]&8u)!=0u)==(visit==ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT));
+        CHECK(((acc.usable_temp_mask[0]&8u)!=0u)==(visit!=ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT));
+    }
+    acc.smb.temp_scheduled_mask[0]=0u;
     memset(acc.smb.last_temp_updated_mask,0,sizeof(acc.smb.last_temp_updated_mask));
     accumulator_update_temp_stats_at(&acc,last_sweep+203u);
     CHECK(acc.temp_open_mask[0]&8u);
@@ -647,6 +668,34 @@ int main(void)
     CHECK(accumulator_iir_deci_c(0,800,1600u)>100);
     CHECK(accumulator_iir_deci_c(-100,100,0u)==-100);
     puts("PASS rolling sweep, duplicate rejection, failed visit, recovery, timestamp provenance and time filter");
+    /* Real driver path: a sweep with a few failed scans in a row
+     * keeps every sensor and re-reads the same position; a dead link is lost
+     * ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT scans after it dies. */
+    for(unsigned bad=1u;bad<=ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT+1u;bad++)
+    {
+        static accumulator_t live;
+        reset_dev(NSMBS);read_clean();memset(&live,0,sizeof(live));live.smb=dev;
+        unsigned lost_scan=0u;
+        for(unsigned step=0u;step<30u;step++)
+        {
+            sim_us=(step+1u)*100000u;
+            const bool fail=(step>=12u)&&(step<12u+bad);
+            fail_spi=fail;
+            (void)smb_read_temp(&live.smb);
+            fail_spi=false;
+            for(unsigned ic=0;ic<NSMBS;ic++)
+                for(unsigned s=0;s<24;s++)
+                    if(live.smb.last_temp_updated_mask[ic]&(1u<<s))live.smb.ics[ic].temp.raw[s]=5000;
+            accumulator_update_temp_stats_at(&live,osKernelGetTickCount());
+            if(step>=8u && !live.temp_full_usable && !lost_scan) lost_scan=step-12u+1u;
+        }
+        printf("temperature scans failing in a row: %u -> %s", bad, lost_scan?"lost at scan ":"all sensors kept\n");
+        if(lost_scan) printf("%u\n",lost_scan);
+        CHECK((lost_scan!=0u)==(bad>=ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT));
+        if(lost_scan) CHECK(lost_scan==ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT);
+        CHECK(live.temp_full_usable); /* recovered by the end */
+        CHECK(live.temp_oldest_required_age_ms<=ACCUMULATOR_TEMP_REVISIT_TIMEOUT_MS);
+    }
     /* Persistent SPI failure remains bounded and cannot publish freshness. */
     reset_dev(5);read_clean();fail_spi=true;
     before=sim_us;CHECK(smb_read_temp(&dev)!=0);

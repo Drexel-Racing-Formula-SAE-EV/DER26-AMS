@@ -2,8 +2,8 @@
  * adbms6830_functions.h
  *
  *  Created on: May 13, 2025
- *      Author: realb
- *      Modified by: Mahad Faisal (major firmware updates, 2026)
+ *      Author: Mahad Faisal* (current implementation, 2026)
+ *      First version by: Brendan Hoag
  */
 
 #ifndef INC_EXT_DRIVERS_ADBMS6830_FUNCTIONS_H_
