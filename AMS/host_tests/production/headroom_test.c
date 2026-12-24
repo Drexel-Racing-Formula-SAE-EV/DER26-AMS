@@ -7,6 +7,7 @@
 #include "app/tasks/adbms_task.c"
 #include "app/tasks/adbms_diagnostics.c"
 #include "app/tasks/adbms_faults.c"
+#include "app/tasks/adbms_recovery.c"
 #include "app/tasks/current_task.c"
 #include "logic/current/current_fault.c"
 #include "logic/cells/temperature_fault.h"

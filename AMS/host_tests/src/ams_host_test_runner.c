@@ -84,6 +84,7 @@
 #include "app/tasks/adbms_task.c"
 #include "app/tasks/adbms_diagnostics.c"
 #include "app/tasks/adbms_faults.c"
+#include "app/tasks/adbms_recovery.c"
 #include "app/tasks/error_task.c"
 #include "app/tasks/fan_task.c"
 #include "app/tasks/current_task.c"

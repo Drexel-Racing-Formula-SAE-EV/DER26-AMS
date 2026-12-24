@@ -463,7 +463,8 @@ void adbms_task_update_fault_classification(app_data_t *data)
         data->adbms_last_device_reset_mask = reset_mask;
     }
     log_device_reset = (reset_delta != 0u);
-    if(log_device_reset)
+    /* adbms_recovery.c already decided; this covers resets seen elsewhere. */
+    if(log_device_reset && !data->chip_recovery.unclassified)
     {
 #if !(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS)
         /* That chip lost its configuration. */
@@ -472,6 +473,7 @@ void adbms_task_update_fault_classification(app_data_t *data)
         data->adbms_diag_fault = true;
         data->adbms_last_diag_status = HAL_ERROR;
     }
+    data->chip_recovery.unclassified = false;
 
 #if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
     data->adbms_voltage_redundancy_degraded = true;

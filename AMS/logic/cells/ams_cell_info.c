@@ -217,3 +217,23 @@ void ams_cell_info_encode(const ams_cell_info_t *info,
         }
     }
 }
+
+void ams_chip_reset_encode(const ams_chip_reset_event_t *event, uint8_t payload[8])
+{
+    if((event == NULL) || (payload == NULL))
+    {
+        return;
+    }
+
+    payload[0] = event->sequence;
+    payload[1] = event->chip_mask;
+    payload[2] = (uint8_t)((event->full ? AMS_CHIP_RESET_FULL : 0u) |
+                           (event->bms_dropped ? AMS_CHIP_RESET_BMS_DROPPED : 0u) |
+                           (((event->chip_mask != 0u) && (event->duration_ms != 0xFFFFu)) ?
+                            AMS_CHIP_RESET_FINISHED : 0u));
+    payload[3] = (uint8_t)(event->duration_ms >> 8u);
+    payload[4] = (uint8_t)event->duration_ms;
+    payload[5] = count_u8(event->quiet_count);
+    payload[6] = count_u8(event->full_count);
+    payload[7] = 0u;
+}

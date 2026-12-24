@@ -37,14 +37,17 @@ AMS_TUNING_FPS = (12 * 10) + (50 * 2) + (27 * 5) + (5 * 1)
 AMS_CRITICAL_FPS = 10
 # 0x6C1 cell information, 1 Hz. Not sent by charger-only builds.
 AMS_CELL_INFO_FPS = 1
+# 0x6C2 chip resets: 1 Hz, and at once after an event. An event takes at least
+# 0.2 s, so 5 more frames in the worst second.
+AMS_CHIP_RESET_FPS = 1 + 5
 AMS_BASE_FPS = (AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS +
-                AMS_CELL_INFO_FPS)
+                AMS_CELL_INFO_FPS + AMS_CHIP_RESET_FPS)
 
 # 60S wheels-up image: four SMBs (20 detail frames, 2 + 10 tuning frames and one
 # acquisition record fewer), plus 0x68C pack current after every 50 Hz sample.
 # 0x68C is compiled only under AMS_WHEELS_UP_60S, never with five SMBs.
 WHEELS_UP_60S_FPS = (AMS_PROTECTED_FPS + 50 + ((AMS_DETAIL_FRAMES_PER_SNAPSHOT - 20) *
-                     AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS + AMS_CELL_INFO_FPS +
+                     AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS + AMS_CELL_INFO_FPS + AMS_CHIP_RESET_FPS +
                      (10 * 10) + (40 * 2) + (27 * 5) + (4 * 1))
 
 # Whole-vehicle planning load: six ECU-required CM200 broadcasts at 100 Hz,
@@ -69,6 +72,7 @@ print(f"  detail:    {AMS_DETAIL_FPS} frame/s "
       f"({AMS_DETAIL_FRAMES_PER_SNAPSHOT} frames x {AMS_DETAIL_SNAPSHOT_HZ} Hz)")
 print(f"  critical:  {AMS_CRITICAL_FPS} frame/s allowance")
 print(f"  cell info: {AMS_CELL_INFO_FPS} frame/s")
+print(f"  chip resets: {AMS_CHIP_RESET_FPS} frame/s")
 print(f"  tuning:    {AMS_TUNING_FPS} frame/s (1M/500 kbps)")
 print(f"  AMS base:  {AMS_BASE_FPS} frame/s")
 

@@ -287,6 +287,8 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
 		    !acc->delay_timer_ready || !acc->smb_transport_ready;
         if(status_fault)
         {
+            /* A chip that reset shows its power-up flags. Checked right after. */
+            smb->health.suspect_reset_mask |= expected_mask;
             data->adbms_status_next_due_tick = now + AMS_ADBMS_DIAG_RETRY_MS;
         }
         if(transport_ok)
@@ -372,7 +374,13 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             data->adbms_config_last_valid_tick = now;
         }
         taskEXIT_CRITICAL();
-        if(config_rewrite)
+        if(health != NULL)
+        {
+            /* Wrong settings without a wrong counter can be a reset too. */
+            smb->health.suspect_reset_mask |= health->configa_mismatch_mask | health->configb_mismatch_mask;
+            adbms_task_check_chip_reset(data);
+        }
+        if(config_rewrite && !data->chip_recovery.active)
         {
             /* A test setting can stay behind when the link drops during the
              * thermistor test: thermistors then read wrong. Write the normal

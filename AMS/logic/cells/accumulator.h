@@ -278,6 +278,9 @@ typedef struct
     bool last_balance_unmute_ok;
     uint8_t last_balance_inhibit_reason;
 
+	/* Chips read again after a reset: their missing readings are expected. */
+	uint8_t recovering_chip_mask;
+
 	adbms2950_asic apm_ics[NAPMS];
 	adbms2950_driver_t apm;
 
@@ -357,6 +360,11 @@ bool accumulator_restart_smb(accumulator_t *dev,
                              adbms6830_cooperative_wait_fn_t wait_fn,
                              adbms6830_time_us_fn_t time_fn,
                              void *ctx);
+/* After a chip reset. All its cells and temperatures count as missing. */
+void accumulator_invalidate_chip(accumulator_t *dev, uint8_t ic);
+/* A write always reaches the whole chain: the other chips get the settings they
+ * already have. True once everything reads back right. */
+bool accumulator_rewrite_chip_settings(accumulator_t *dev, uint8_t ic);
 int accumulator_emergency_balance_inhibit(accumulator_t *dev,
                                           accumulator_balance_inhibit_reason_t reason);
 int accumulator_balance_requalify_and_unmute(accumulator_t *dev);
