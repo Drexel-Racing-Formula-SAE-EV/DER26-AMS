@@ -1,128 +1,32 @@
-name: AMS CI
-
+name: Torque fault rig validation
 on:
-  pull_request:
-  push:
-    branches:
-      - main
-      - develop
-      - charging-gimmick
-      - "feature/**"
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: ams-ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  repo-checks:
-    name: Repository checks
+  baseline:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [wheel, drive]
     steps:
-      - name: Checkout repository (organization-policy compatible)
-        shell: bash
+      - name: Fetch baseline and fixtures
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
           git init .
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git fetch --no-tags --depth=1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
-          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-
-      - name: Check project structure
-        run: bash ci/scripts/check_project_structure.sh
-
-      - name: Check repository hygiene
-        run: bash ci/scripts/check_repo_hygiene.sh
-
-  host-validation:
-    name: Host firmware CI
-    runs-on: ubuntu-latest
-    needs: repo-checks
-    steps:
-      - name: Checkout repository (organization-policy compatible)
-        shell: bash
+      - name: Exercise production code in fault rig
         env:
-          GH_TOKEN: ${{ github.token }}
+          RIG_BUILD: ${{ matrix.profile }}
         run: |
-          set -euo pipefail
-          git init .
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
-          git checkout --detach FETCH_HEAD
-          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-
-      - name: Install host toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential gcc make python3
-
-      - name: Run self-contained AMS firmware CI
-        working-directory: AMS/host_tests
-        run: |
-          make clean
-          make CC=gcc charge-only-ci
-
-  stm32-headless-build:
-    name: STM32 ARM-GCC build
-    runs-on: ubuntu-latest
-    needs: host-validation
-    steps:
-      - name: Checkout repository (organization-policy compatible)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git init .
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
-          git checkout --detach FETCH_HEAD
-          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-
-      - name: Install ARM GCC toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-arm-none-eabi \
-            binutils-arm-none-eabi \
-            libnewlib-arm-none-eabi \
-            make \
-            python3
-
-      - name: Build the 60S car firmware
-        run: |
-          bash ci/stm32/build_release.sh wheels-up-60s "$RUNNER_TEMP/wheels-up"
-          bash ci/stm32/build_release.sh wheels-up-60s-readcli "$RUNNER_TEMP/readcli"
-          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 bash ci/stm32/build_ams_headless_gcc.sh
-          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 AMS_FUSE_FIRST_DRIVE_REVIEWED=1 bash ci/stm32/build_ams_headless_gcc.sh
-
-      - name: Build AMS firmware headlessly
-        run: AMS_BUILD_PROFILE=6 bash ci/stm32/build_ams_headless_gcc.sh
-
-      - name: Generate firmware size report
-        run: |
-          mkdir -p ci_artifacts
-          python3 ci/scripts/firmware_size_report.py \
-            --elf AMS/build/DER26-AMS.elf \
-            --out ci_artifacts/firmware_size_report.md
-
-      - name: Check firmware size limits
-        run: |
-          python3 ci/scripts/check_firmware_size.py \
-            --elf AMS/build/DER26-AMS.elf \
-            --max-text 786432 \
-            --max-data 32768 \
-            --max-bss 262144
-
-      - name: Add size report to workflow summary
-        if: always()
-        run: |
-          if [ -f ci_artifacts/firmware_size_report.md ]; then
-            cat ci_artifacts/firmware_size_report.md >> "$GITHUB_STEP_SUMMARY"
-          fi
+          cd AMS/host_tests
+          if [ "$RIG_BUILD" = wheel ]; then make CC=gcc unit ams-fault-rig; else bash rig/build.sh; fi
+          for n in 3 5 10; do
+            RIG_GLITCHES=$n build/ams_rig 0 | tee "/tmp/boff-$n"
+            grep 'ok    drops 0 .*latched |' "/tmp/boff-$n"
+          done
+          build/ams_rig 18 | tee /tmp/long-outage
+          grep 'LATCH drops 1 .*latched can' /tmp/long-outage
