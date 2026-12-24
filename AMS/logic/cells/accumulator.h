@@ -301,6 +301,22 @@ typedef struct
 	adbms6830_driver_t smb;
 } accumulator_t;
 
+static inline uint32_t ams_temperature_coverage_mask(const accumulator_t *acc, uint8_t segment)
+{
+    const uint32_t usable = acc->usable_temp_mask[segment];
+#if AMS_VEHICLE_60S
+    /* A diagnosed open or short has no new temperature to contribute.
+     * Keep the normal lost-coverage confirmation if too many are affected. */
+    const uint32_t degraded = usable &
+        ~(acc->temp_open_mask[segment] | acc->temp_short_mask[segment]);
+    if(ams_temperature_coverage_ok(degraded))
+    {
+        return degraded;
+    }
+#endif
+    return usable;
+}
+
 void accumulator_init(accumulator_t *dev,
 				      SPI_HandleTypeDef *hspi,
 					  GPIO_TypeDef *cs_port_a,

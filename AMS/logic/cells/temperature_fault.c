@@ -222,7 +222,8 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
     }
 
     state->temp_valid = true;
-    if(!acc->temp_full_usable)
+    if(!acc->temp_full_usable ||
+       (AMS_VEHICLE_60S && (acc->temp_open_count != 0u || acc->temp_short_count != 0u)))
     {
         state->warning = true;
         state->reason = TEMPERATURE_FAULT_REASON_PARTIAL_SCAN;

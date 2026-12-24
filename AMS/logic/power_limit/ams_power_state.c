@@ -72,7 +72,7 @@ static void snapshot_effective_max_ages(
         }
         for(uint8_t sensor = 0u; sensor < NTEMPS; sensor++)
         {
-            if((measurement->temp_usable_mask[segment] & (1UL << sensor)) == 0u)
+            if(AMS_VEHICLE_60S && (measurement->temp_usable_mask[segment] & (1UL << sensor)) == 0u)
             {
                 continue;
             }
@@ -172,7 +172,7 @@ static void snapshot_statistics(const ams_measurement_snapshot_t *measurement,
         }
         for(uint8_t sensor = 0u; sensor < NTEMPS; sensor++)
         {
-            if((measurement->temp_usable_mask[segment] & (1UL << sensor)) == 0u)
+            if(AMS_VEHICLE_60S && (measurement->temp_usable_mask[segment] & (1UL << sensor)) == 0u)
             {
                 continue;
             }

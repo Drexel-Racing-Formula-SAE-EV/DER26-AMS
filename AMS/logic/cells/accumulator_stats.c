@@ -624,6 +624,8 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
                     dev->temp_sample_status[ic][sensor] = (uint8_t)thermistor_status;
                 }
             }
+            const bool open = dev->temp_sample_status[ic][sensor] == THERMISTOR_STATUS_OPEN_CIRCUIT;
+            const bool shorted = dev->temp_sample_status[ic][sensor] == THERMISTOR_STATUS_SHORT_CIRCUIT;
             if(new_visit && ((dev->smb.temp_scheduled_mask[ic] & bit) != 0u) &&
                (!updated_this_scan || bad_reading || !dev->temp_sensor_valid[ic][sensor]))
             {
@@ -631,7 +633,10 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
                 {
                     dev->temp_failed_visits[ic][sensor]++;
                 }
-                if(dev->temp_failed_visits[ic][sensor] < ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT)
+                /* A diagnosed circuit failure cannot be resolved by blocking
+                 * the other mux positions. Keep visiting it each sweep. */
+                if(dev->temp_failed_visits[ic][sensor] < ACCUMULATOR_TEMP_FAILED_VISIT_LIMIT &&
+                   !(AMS_VEHICLE_60S && (open || shorted)))
                 {
                     dev->smb.temp_repeat_visit = true;
                 }
@@ -642,12 +647,15 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
             {
                 dev->invalid_temp_mask[ic] |= bit;
                 invalid_count++;
-                if(dev->temp_sample_status[ic][sensor] == THERMISTOR_STATUS_OPEN_CIRCUIT)
+            }
+            if(!dev->temp_sensor_valid[ic][sensor] || AMS_VEHICLE_60S)
+            {
+                if(open)
                 {
                     dev->temp_open_mask[ic] |= bit;
                     open_count++;
                 }
-                else if(dev->temp_sample_status[ic][sensor] == THERMISTOR_STATUS_SHORT_CIRCUIT)
+                else if(shorted)
                 {
                     dev->temp_short_mask[ic] |= bit;
                     short_count++;
