@@ -72,6 +72,10 @@ static void snapshot_effective_max_ages(
         }
         for(uint8_t sensor = 0u; sensor < NTEMPS; sensor++)
         {
+            if((measurement->temp_usable_mask[segment] & (1UL << sensor)) == 0u)
+            {
+                continue;
+            }
             const uint32_t age = effective_reading_age_ms(
                 measurement->temp_age_ms[segment][sensor],
                 measurement->publication_tick,
@@ -122,7 +126,7 @@ static bool estimator_has_segment_topology(const ams_estimator_t *estimator)
     return true;
 }
 
-static bool snapshot_all_cells_and_temps(const ams_measurement_snapshot_t *m)
+static bool snapshot_cell_and_temp_coverage(const ams_measurement_snapshot_t *m)
 {
     if(m == NULL)
     {
@@ -131,7 +135,7 @@ static bool snapshot_all_cells_and_temps(const ams_measurement_snapshot_t *m)
     for(uint8_t segment = 0u; segment < AMS_SOP_SEGMENTS; segment++)
     {
         if((m->cell_usable_mask[segment] != AMS_SOP_FULL_CELL_MASK) ||
-           ((m->temp_usable_mask[segment] & 0x00FFFFFFu) != 0x00FFFFFFu))
+           !ams_temperature_coverage_ok(m->temp_usable_mask[segment]))
         {
             return false;
         }
@@ -168,6 +172,10 @@ static void snapshot_statistics(const ams_measurement_snapshot_t *measurement,
         }
         for(uint8_t sensor = 0u; sensor < NTEMPS; sensor++)
         {
+            if((measurement->temp_usable_mask[segment] & (1UL << sensor)) == 0u)
+            {
+                continue;
+            }
             const float temperature_c =
                 (float)measurement->temp_deci_c[segment][sensor] / 10.0f;
             temperature_sum += temperature_c;
@@ -328,7 +336,7 @@ static void build_sop_input(ams_power_state_t *state,
         (float)measurement->current.uncertainty_mA / 1000.0f;
     input->operating_mode = policy->operating_mode;
     input->measurement_valid =
-        snapshot_all_cells_and_temps(measurement) &&
+        snapshot_cell_and_temp_coverage(measurement) &&
         ((measurement->validity_flags &
           (AMS_MEAS_VALID_VOLTAGE | AMS_MEAS_VALID_TEMPERATURE |
            AMS_MEAS_VALID_CURRENT)) ==

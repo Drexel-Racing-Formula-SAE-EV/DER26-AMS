@@ -458,7 +458,6 @@ static void adbms_task_publish_temperature_state(app_data_t *data,
     data->temp_authority_oldest_tick = acc->temp_stats_tick -
                                        acc->temp_oldest_required_age_ms;
     data->temp_authority_valid = fault->temp_valid && !fault->read_fault &&
-        acc->temp_full_usable && acc->usable_temp_count == (NSMBS * NTEMPS) &&
         ams_temperature_age_fresh(acc->temp_oldest_required_age_ms, 0u);
     data->temp_read_fault = fault->read_fault;
     data->temp_warning = fault->warning;
@@ -523,9 +522,8 @@ static void adbms_task_restart_chain(app_data_t *data)
     accumulator_t *const acc = &data->acc;
     const uint32_t now = osKernelGetTickCount();
 
-    /* A started chain is trusted once every cell and thermistor and both
-     * chip checks are newer than the start. */
-    if(restarted && data->adbms_last_voltage_scan_ok &&
+    /* Require fresh measurements and both chip checks after restart. */
+    if(restarted && data->adbms_last_voltage_scan_ok && data->temp_authority_valid &&
        after_tick(data->adbms_c_last_valid_tick, restart_tick) &&
        after_tick(acc->temp_stats_tick - acc->temp_oldest_required_age_ms, restart_tick) &&
        (acc->temp_oldest_required_age_ms < ACCUMULATOR_TEMP_STALE_TIMEOUT_MS) &&

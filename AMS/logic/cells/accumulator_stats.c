@@ -656,7 +656,9 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
 
             uint32_t sensor_age = ((dev->temp_seen_mask[ic] & bit) != 0u) ?
                 (uint32_t)(now - dev->temp_last_update_ms[ic][sensor]) : UINT32_MAX;
+#if !AMS_VEHICLE_60S
             if(sensor_age > oldest_age) oldest_age = sensor_age;
+#endif
 
             if(dev->temp_sensor_valid[ic][sensor])
             {
@@ -671,6 +673,9 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
                     int16_t deci_c = dev->temp_deci_c[ic][sensor];
                     dev->usable_temp_mask[ic] |= bit;
                     usable_count++;
+#if AMS_VEHICLE_60S
+                    if(sensor_age > oldest_age) oldest_age = sensor_age;
+#endif
                     sum_deci_c += deci_c;
 
                     if(deci_c > max_deci_c)
@@ -756,7 +761,17 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
     dev->temp_full_updated = (expected_count > 0u) && (updated_count == expected_count);
     dev->temp_full_usable = (expected_count > 0u) && (usable_count == expected_count);
 
-    if(dev->temp_full_usable)
+    bool startup_coverage = dev->temp_full_usable;
+#if AMS_VEHICLE_60S
+    startup_coverage = (ic_count == NSMBS);
+    for(uint8_t ic = 0u; ic < NSMBS; ic++)
+    {
+        startup_coverage = startup_coverage &&
+            (dev->temp_seen_mask[ic] == ((1UL << NTEMPS) - 1UL)) &&
+            ams_temperature_coverage_ok(dev->usable_temp_mask[ic]);
+    }
+#endif
+    if(startup_coverage)
     {
         dev->temp_startup_scan_complete = true;
     }

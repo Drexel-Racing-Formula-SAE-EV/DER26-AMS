@@ -39,7 +39,7 @@ static uint64_t now; static bool trace, running; static uint32_t base_tick;
 #define MS ((uint32_t)(now / 1000u))
 
 /* ---------------------------------------------------------------- faults */
-static struct { double pec, cmdloss, late, busload, spi_err; bool chain_dead, adc_dead, can_dead, can_short, can_noack, mux_nack, spi_timeout; int cut_at, adc50, adc800; int open_cell, spike_cell, therm_open, mux_stuck; double cell_dv[60], temp_dc[96], amps; int imd_hz; bool reset_chip[N]; uint32_t late_us; } Flt;
+static struct { double pec, cmdloss, late, busload, spi_err; bool chain_dead, adc_dead, can_dead, can_short, can_noack, mux_nack, spi_timeout; int cut_at, adc50, adc800; int open_cell, spike_cell, therm_open, therm_open_extra, mux_stuck; double cell_dv[60], temp_dc[96], amps; int imd_hz; bool reset_chip[N]; uint32_t late_us; } Flt;
 static double pack_ocv = 3900, amps, cell_mv_now[60], temp_now[96]; static bool air;
 
 /* ------------------------------------------------------------------ RTOS */
@@ -101,7 +101,7 @@ static void chip_flags(chip_t *c) { const uint8_t f = c->cfga[1]; if(f & 3) c->c
 static void chip_aux(int i)
 { chip_t *c = &ch[i]; if(!c->aux_at || now < c->aux_at) return; c->aux_at = 0;
   for(int m = 0; m < 3; m++) if(c->aux_ch == 0x10 || c->aux_ch == 0x11 + m) { int s = -1; for(int b = 0; b < 8; b++) if(c->mux[m] == (1u << b)) s = m * 8 + b; if(s >= 0 && Flt.mux_stuck == i * 3 + m + 1) s = m * 8 + 3; int16_t code = mvcode(5000);
-      if(s >= 0) { const int g = i * 24 + s; if(Flt.therm_open == g + 1) code = mvcode(5); else { (void)thermistor_adbms_raw_from_temperature_c((float)temp_now[g], 5.0f, &code); code = (int16_t)(code + g * 53 % 161 - 80); /* 1 % part tolerance */ } } c->aux[m] = code; } }
+      if(s >= 0) { const int g = i * 24 + s; if(Flt.therm_open && g + 1 >= Flt.therm_open && g + 1 <= Flt.therm_open + Flt.therm_open_extra) code = mvcode(5); else { (void)thermistor_adbms_raw_from_temperature_c((float)temp_now[g], 5.0f, &code); code = (int16_t)(code + g * 53 % 161 - 80); /* 1 % part tolerance */ } } c->aux[m] = code; } }
 static bool chain_ok(int i) { return !Flt.chain_dead && !(Flt.cut_at && i >= Flt.cut_at - 1); }
 static void put16(uint8_t *p, int v) { p[0] = (uint8_t)v; p[1] = (uint8_t)((unsigned)v >> 8); }
 static void chip_read(int i, uint16_t cmd, uint8_t *p)
@@ -286,13 +286,23 @@ S(s_qualify) { static uint8_t k; uint8_t d[8]; if(t % 50u == 0) { ams_mission_re
 S(s_oc78) { HOLD_A = 78; (void)t; } S(s_oc95) { HOLD_A = 95; if(t == 460u && !bms) rule("95 A tripped before 0.5 s"); } S(s_oc130) { HOLD_A = 130; (void)t; } S(s_oc300) { HOLD_A = 300; (void)t; }
 S(s_low) { if(t > 2000u && app.power_can_snapshot.limp_latched) rule("limp mode above 10 % charge"); } S(s_limp) { if(t > 2000u && (!app.power_can_snapshot.limp_latched || app.power_can_snapshot.discharge_current_a[0] > 35.1f)) rule("no limp mode below 10 % charge"); }
 S(s_late) { Flt.late = .3; Flt.late_us = 3000; (void)t; }
+static void check_degraded_temp(uint32_t t)
+{
+    if(t == 3500u && (!bms || !app.temp_warning ||
+       app.power_can_snapshot.discharge_current_a[0] <= 0.0f))
+        rule("degraded temperatures must warn and retain a positive limit");
+}
+S(s_topen_checked) { s_topen(t); check_degraded_temp(t); }
+S(s_topen_two) { s_topen(t); Flt.therm_open_extra = 1; check_degraded_temp(t); }
+S(s_topen_three) { s_topen(t); Flt.therm_open_extra = 2; }
+S(s_topen_hot) { s_topen(t); Flt.therm_open_extra = 1; Flt.temp_dc[42] = 36; }
 static const struct { const char *name; void (*f)(uint32_t); } sc[] = { {"nothing wrong", s_none}, {"1 % of cell replies corrupted", s_pec1}, {"5 % of cell replies corrupted", s_pec5}, {"0.2 % of commands missed by a chip", s_cmd1},
  {"cell chain dead 0.1 s", s_dead100}, {"cell chain dead 0.3 s", s_dead300}, {"cell chain dead 2 s", s_dead2s}, {"chain cut after chip 2, 3 s", s_cut}, {"one cell chip restarts", s_rst}, {"all cell chips restart", s_rstall}, {"SPI stuck 50 ms", s_spi}, {"1 % SPI errors", s_spi1},
  {"current ADC dead 0.2 s", s_adc}, {"current ADC dead 2 s", s_adc2s}, {"50 A channel open 0.1 s", s_a50}, {"800 A channel open 0.1 s", s_a800},
  {"CAN dead 0.1 s", s_can100}, {"CAN dead 1 s", s_can1}, {"CAN dead 4 s", s_can4}, {"CAN dead 50 ms every second", s_canflap}, {"nobody answers on CAN 0.8 s", s_noack}, {"CANH-CANL short 20 ms", s_short20}, {"CANH-CANL short 0.1 s", s_short100}, {"CANH-CANL short 0.6 s", s_short600}, {"CAN bus 85 % busy", s_load},
- {"one cell reads high for 1 scan", s_spike}, {"sense wire open 3 s", s_open}, {"REAL: cell over-voltage", s_ov}, {"REAL: cell under-voltage", s_uv}, {"REAL: cell at 66 C", s_hot}, {"thermistor open 4 s", s_topen}, {"thermistor mux silent 0.3 s", s_mux},
+ {"one cell reads high for 1 scan", s_spike}, {"sense wire open 3 s", s_open}, {"REAL: cell over-voltage", s_ov}, {"REAL: cell under-voltage", s_uv}, {"REAL: cell at 66 C", s_hot}, {"thermistor open 4 s", s_topen_checked}, {"thermistor mux silent 0.3 s", s_mux},
  {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late}, {"pack at -4 C", s_cold}, {"pack at 47 C", s_47}, {"pack at 53 C", s_53}, {"current sensor 2 A off", s_zero}, {"thermistor selector stuck", s_muxstuck}, {"IMD PWM says ground fault", s_imdfault}, {"IMD PWM out of range", s_imdbad}, {"3 A standing, contactors at 25 s", s_stand}, {"ECU asks for Qualify", s_qualify},
- {"steady 78 A", s_oc78}, {"REAL: steady 95 A", s_oc95}, {"REAL: steady 130 A", s_oc130}, {"REAL: steady 300 A", s_oc300}, {"start at 13 % charge", s_low}, {"start at 9.5 % charge", s_limp} };
+ {"steady 78 A", s_oc78}, {"REAL: steady 95 A", s_oc95}, {"REAL: steady 130 A", s_oc130}, {"REAL: steady 300 A", s_oc300}, {"start at 13 % charge", s_low}, {"start at 9.5 % charge", s_limp}, {"two thermistors open 4 s", s_topen_two}, {"three thermistors open 4 s", s_topen_three}, {"REAL: hot with two thermistors open", s_topen_hot} };
 
 enum { X_PEC, X_CMD, X_DEAD, X_CUT, X_RST, X_SPI, X_SPIERR, X_ADC, X_A50, X_A800, X_CAN, X_SHORT, X_NOACK, X_LOAD, X_SPIKE, X_OPEN, X_OV, X_UV, X_HOT, X_TOPEN, X_MUX, X_OC, X_LATE, X_N };
 static const char *const xn[X_N] = {"cell reply noise","commands missed","chain dead","chain cut","chip restart","spi stuck","spi errors","adc dead","50A channel stuck","800A channel stuck","can dead","can short","can no answer","can busy","cell reads high","sense wire open","REAL over-voltage","REAL under-voltage","REAL hot cell","thermistor open","mux silent","REAL overcurrent","late tasks"};

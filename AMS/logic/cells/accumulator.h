@@ -54,6 +54,22 @@ static inline bool ams_temperature_age_fresh(uint32_t age, uint32_t elapsed)
                            ACCUMULATOR_TEMP_STALE_TIMEOUT_MS;
     return age <= limit && elapsed <= limit - age;
 }
+/* The vehicle can report a degraded segment with up to two missing sensors. */
+static inline bool ams_temperature_coverage_ok(uint32_t usable_mask)
+{
+    uint32_t missing = ((1UL << NTEMPS) - 1UL) & ~usable_mask;
+#if AMS_VEHICLE_60S
+    if(missing != 0u)
+    {
+        missing &= missing - 1u;
+    }
+    if(missing != 0u)
+    {
+        missing &= missing - 1u;
+    }
+#endif
+    return missing == 0u;
+}
 #define ACCUMULATOR_TEMP_VALID_MIN_DECI_C      (-400)
 #define ACCUMULATOR_TEMP_VALID_MAX_DECI_C      1500
 #define ACCUMULATOR_TEMP_IMPLAUSIBLE_JUMP_DECI_C 250

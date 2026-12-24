@@ -180,7 +180,19 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
         return;
     }
 
-    if(!acc->temp_full_usable)
+    bool coverage_ok = acc->temp_full_usable;
+#if AMS_VEHICLE_60S
+    if(!coverage_ok)
+    {
+        coverage_ok = true;
+        for(uint8_t seg = 0u; seg < NSMBS; seg++)
+        {
+            coverage_ok = coverage_ok &&
+                ams_temperature_coverage_ok(acc->usable_temp_mask[seg]);
+        }
+    }
+#endif
+    if(!coverage_ok)
     {
         state->read_fault = true;
         state->confirmed = true;
@@ -210,6 +222,11 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
     }
 
     state->temp_valid = true;
+    if(!acc->temp_full_usable)
+    {
+        state->warning = true;
+        state->reason = TEMPERATURE_FAULT_REASON_PARTIAL_SCAN;
+    }
 
     if(acc->max_temp_deci_c >= (int16_t)(TEMP_HOT_SEVERE_C * 10.0f))
     {
