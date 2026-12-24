@@ -125,7 +125,7 @@ assert "AUX_PUP_PULL_UP" in adbms_c or "0x80u" in adbms_c, (
 assert "config_restore_fail_count" in cli_c, "thermistor OW config restore failure must be visible"
 assert "publish_sample" in adbms_c, "diagnostic AUX path must preserve normal temperature ownership"
 assert "RDACA" in adbms_c and "RDFCA" in adbms_c, "AVG8/IIR group read products missing"
-can_task_c = read("app/tasks/canbus_task.c")
+can_task_c = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [ROOT / "app/tasks/canbus_task.c", *sorted((ROOT / "app/can").glob("*.c"))])
 logger_h = read("drivers/can/ams_can_logger.h")
 assert "send_estimator_voltage_compare" in can_task_c, (
     "passive RAW/AVG8/IIR comparison telemetry missing")

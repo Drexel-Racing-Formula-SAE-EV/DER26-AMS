@@ -5,6 +5,10 @@ missing=0
 for p in \
   app/app.h \
   app/tasks/canbus_task.c \
+  app/can/can_charger.c \
+  app/can/can_ecu_frames.c \
+  app/can/can_frames_common.c \
+  app/can/can_log_frames.c \
   app/tasks/adbms_task.c \
   app/tasks/error_task.c \
   logic/cells/accumulator.c \

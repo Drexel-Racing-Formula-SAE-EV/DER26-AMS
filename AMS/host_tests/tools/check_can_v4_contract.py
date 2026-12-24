@@ -10,7 +10,7 @@ logger = (ROOT / "drivers/can/ams_can_logger.h").read_text()
 profile = (ROOT / "config/ams_build_profile.h").read_text()
 canbus_h = (ROOT / "drivers/can/canbus.h").read_text()
 canbus = (ROOT / "drivers/can/canbus.c").read_text()
-task = (ROOT / "app/tasks/canbus_task.c").read_text()
+task = "\n".join(p.read_text() for p in [ROOT / "app/tasks/canbus_task.c", *sorted((ROOT / "app/can").glob("*.c"))])
 estimator = (ROOT / "logic/estimator/ams_soc_ekf.h").read_text()
 
 
