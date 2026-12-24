@@ -12,6 +12,7 @@ Start with the [main README](../README.md) for the folder map, build and flash c
 - [Contactor monitoring](AIR_CONTACTOR_MONITORING.md)
 - [Fuse heat model](FUSE_HEAT_MODEL.md): the new model, watching only for now
 - [Validation strategy](VALIDATION.md)
+- [Driving build for the 60S pack](DRIVING_BUILD_60S.md): what differs from wheels-up and what is still to prove
 
 ## Contracts with other boards and tools
 

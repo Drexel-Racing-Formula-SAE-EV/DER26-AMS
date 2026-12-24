@@ -11,7 +11,7 @@
 #include "app/app.h"
 #include "cmsis_os.h"
 
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 void estimator_invalidate_fuse_checkpoint(void);
 #endif
 

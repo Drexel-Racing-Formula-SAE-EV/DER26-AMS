@@ -109,7 +109,7 @@ static void current_task_publish_fault_state(app_data_t *app_data,
                               calibration_record_confident,
                               calibration_id);
 
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
     ams_current_window_set_sensor_metadata(&app_data->can_current_window,
         current_task_selected_uncertainty_mA(sensor), (uint8_t)sensor->selected_range);
     ams_current_window_update(&app_data->can_current_window, sample_tick,
@@ -180,7 +180,7 @@ TaskHandle_t current_task_start(app_data_t *data)
     return current_task_handle;
 }
 
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 /* Measured DHAB calibration, compiled in from the build inputs. */
 static current_sensor_calibration_record_t g_dhab_boot_record = {
     .calibration_id = (uint32_t)(AMS_DHAB_CAL_ID),
@@ -234,7 +234,7 @@ static float current_task_fault_current(const app_data_t *app_data,
 }
 #endif
 
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 /* 0x68C: i16 current 0.1 A, valid flag, sequence, four reserved zeros. */
 static void current_task_send_fast(app_data_t *app_data, float current_a, bool valid)
 {
@@ -288,7 +288,7 @@ void current_task_fn(void *argument)
 
         current_fault_update(&next_fault,
                              current_task_fault_mode_from_state(app_data->state),
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
                              current_task_fault_current(app_data, current_sensor, published_current),
 #else
                              published_current,
@@ -301,11 +301,11 @@ void current_task_fn(void *argument)
                                          current_sensor,
                                          published_current,
                                          sample_tick);
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
         current_task_try_boot_calibration(app_data, current_sensor);
 #endif
         ams_current_window_unlock();
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
         current_task_send_fast(app_data, published_current,
                                current_sensor->current_valid && !next_fault.sensor_fault);
 #endif

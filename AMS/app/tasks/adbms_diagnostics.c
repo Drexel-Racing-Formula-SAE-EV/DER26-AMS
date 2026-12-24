@@ -153,7 +153,7 @@ static bool adbms_open_wire_auto_allowed(const app_data_t *data)
 }
 
 #if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
-     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_WHEELS_UP_60S) && \
+     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_VEHICLE_60S) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
 static HAL_StatusTypeDef adbms_task_refresh_disabled_discharge_timer(accumulator_t *acc)
 {
@@ -334,7 +334,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
 
         status = adbms6830_verify_config_readback(smb);
 #if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
-     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_WHEELS_UP_60S) && \
+     (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_VEHICLE_60S) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
         if(status == HAL_OK)
         {

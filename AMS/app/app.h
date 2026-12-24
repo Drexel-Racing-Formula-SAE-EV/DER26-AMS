@@ -998,7 +998,7 @@ struct app_data_t
 	ams_weak_cell_t weak_cell; /* Estimator task writes, CAN task reads. */
 	ams_mission_request_state_t mission_request;
 	ams_current_window_accumulator_t current_window;
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
     /* Same DHAB samples, separate CAN and estimator publication clocks. */
     ams_current_window_accumulator_t can_current_window;
 #endif

@@ -890,6 +890,37 @@ charge-review-test: check-core-root make-build-dir
 ams-fault-rig: | make-build-dir
 	bash rig/build.sh "$(BUILD_DIR)/ams_rig"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig" 400
+	RIG_BUILD=drive bash rig/build.sh "$(BUILD_DIR)/ams_rig_drive"
+	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_drive" 400
+
+# The 60S car profiles: what the driving build shares with wheels-up and what not,
+# and that the driving build is locked until every flag is proven.
+CAR_60S := -std=gnu11 -Wall -Werror -fsyntax-only -I$(AMS_ROOT) -DAMS_BUILD_PROFILE=3 -DDER26_CAN_BITRATE_KBPS=1000 -DAMS_BUILD_GIT_COMMIT=\"test\" \
+	$(foreach v,ID=2 CAPTURE_TIME_S=1 ZERO_OFFSET_50A_MA=0 ZERO_OFFSET_800A_MA=0 ADC_VREF_UV=1 SUPPLY_UV=1 TEMP_DECI_C=1 UNCERTAINTY_50A_MA=1 UNCERTAINTY_800A_MA=1,-DAMS_DHAB_CAL_$(v))
+CAR_60S_FLAGS := AMS_IWDG_TARGET_VALIDATED AMS_CURRENT_POLARITY_VALIDATED AMS_CURRENT_CALIBRATION_VALIDATED \
+	AMS_SOP_MODEL_VALIDATED AMS_SOP_CALIBRATION_VALIDATED AMS_TEMP_PULLUPS_TARGET_VALIDATED AMS_TEMP_THRESHOLDS_VALIDATED \
+	AMS_FUSE_MODEL_VALIDATED AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED AMS_VEHICLE_PROFILE_REVIEWED \
+	AMS_CAN_VEHICLE_CONTRACT_VALIDATED AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED
+DRIVE_60S := $(CAR_60S) -DAMS_DRIVE_60S=1 -DAMS_CURRENT_CALIBRATION_REVISION=\"test\"
+DRIVE_60S_FLAGS := $(CAR_60S_FLAGS) AMS_IMD_SHUTDOWN_VALIDATED
+.PHONY: drive-60s-test
+charge-only-ci: drive-60s-test
+drive-60s-test:
+	@$(CC) $(CAR_60S) -DAMS_WHEELS_UP_60S=1 -DAMS_IMD_TARGET_VALIDATED=1 $(CAR_60S_FLAGS:%=-D%=1) production/drive_60s_profile_test.c
+	@$(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) production/drive_60s_profile_test.c
+	@$(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_DRIVE_60S_TEST=1 production/drive_60s_profile_test.c
+	@$(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_DRIVE_60S_TEST=1 -D__arm__ production/drive_60s_profile_test.c
+	@for flag in $(DRIVE_60S_FLAGS); do \
+		! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -U$$flag production/drive_60s_profile_test.c 2>/dev/null || \
+			{ echo "ERROR: the driving build compiles without $$flag"; exit 1; }; \
+		grep -q "^$$flag=0$$" $(REPO_ROOT)/ci/stm32/presets/drive-60s.env || \
+			echo "note: $$flag is set in the driving preset"; \
+	done
+	@! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_ENABLE_CLI=1 -DAMS_ENABLE_SERVICE_CLI=1 production/drive_60s_profile_test.c 2>/dev/null || \
+		{ echo "ERROR: the driving build accepts the service CLI"; exit 1; }
+	@! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_ENABLE_AUTO_C_OPEN_WIRE=1 -DAMS_C_OPEN_WIRE_TARGET_VALIDATED=1 production/drive_60s_profile_test.c 2>/dev/null || \
+		{ echo "ERROR: the driving build accepts the automatic open-wire check"; exit 1; }
+	@echo "PASS 60S driving profile: settings, and locked on each of $(words $(DRIVE_60S_FLAGS)) flags"
 
 # SD card log replay (Tools/log_replay) on a log recorded from the rig.
 .PHONY: power-hold-test

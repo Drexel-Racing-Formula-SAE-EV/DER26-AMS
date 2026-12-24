@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 preset="${1:-wheels-up-60s}"; out="$(realpath -m "${2:-release/$preset}")"
+[[ "${AMS_DRIVE_TEST:-0}" == 0 ]] || { echo "AMS_DRIVE_TEST cannot make a release" >&2; exit 2; }
 set -a; . "ci/stm32/presets/$preset.env"; set +a
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 bash ci/stm32/build_ams_headless_gcc.sh

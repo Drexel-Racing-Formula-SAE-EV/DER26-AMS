@@ -599,7 +599,7 @@ void app_create(void)
 	ams_mission_request_init(&app.mission_request);
 	app.power_limit_fault = true;
 	ams_current_window_init(&app.current_window, osKernelGetTickCount());
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
     ams_current_window_init(&app.can_current_window, osKernelGetTickCount());
 #endif
 	ams_measurement_store_init(&app.measurement_store);
@@ -1022,7 +1022,7 @@ void set_bms(bool state)
 	}
 
 	if(state && (!assertion_owner ||
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 	             app.state != STATE_DISCARGE ||
 	             !app.bms_supervisor_ready ||
 #endif
@@ -1041,7 +1041,7 @@ void set_bms(bool state)
 	}
 
 	app.bms_state = state;
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 	if(state)
 		estimator_invalidate_fuse_checkpoint();
 #endif
