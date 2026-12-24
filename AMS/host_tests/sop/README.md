@@ -35,6 +35,6 @@ still requires the HIL/segment/vehicle validation path.
 ## Fuse observer companion validation
 
 The SoP directory's directed fuse tests are supplemented by an independent
-fuse oracle in `../fuse` and the replay tooling in `Tools/fuse_replay`. Run
+fuse oracle in `../fuse` and the replay tooling in `sim/models/fuse_replay`. Run
 `make -C .. fuse-oracle` from this directory's parent. The independent oracle
 does not call production fuse integration code.

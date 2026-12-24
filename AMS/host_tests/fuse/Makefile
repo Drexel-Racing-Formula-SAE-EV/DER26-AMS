@@ -1,6 +1,6 @@
 AMS_ROOT ?= ../..
 REPO_ROOT := $(abspath $(AMS_ROOT)/..)
-TOOL_DIR := $(REPO_ROOT)/Tools/fuse_replay
+TOOL_DIR := $(REPO_ROOT)/sim/models/fuse_replay
 CC ?= gcc
 CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
 	-Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion \

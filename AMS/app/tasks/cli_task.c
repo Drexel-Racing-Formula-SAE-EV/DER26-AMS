@@ -265,7 +265,7 @@ command_t cmds[] =
 	{"status", &get_status, "compact bring-up status banner"},
 	{"fault", &get_faults, "gets the faults of the system"},
 	{"ver", &get_version, "gets the firmware version"},
-	{"dfu", &dfu_command, "update over this USB port (Tools/derflash.py): dfu [id]"},
+	{"dfu", &dfu_command, "update over this USB port (Tools/flash/derflash.py): dfu [id]"},
 	{"volt", &get_voltage, "snapshot summary: volt [detail <SMB index>|raw]"},
 	{"temp", &get_temperature, "snapshot summary: temp [detail <SMB index>|raw]"},
 	{"tempsns", &get_temperature_sensor, "one explicit mux attempt: tempsns <ic> <sensor 0-23>"},

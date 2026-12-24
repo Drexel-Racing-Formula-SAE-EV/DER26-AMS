@@ -59,7 +59,7 @@ For a host-side soak, close any terminal using the COM port, then run from the b
 
 ```powershell
 python -m pip install pyserial
-python Tools/ams_bench/soak.py --port COM4 --log ams-soak.jsonl --samples 1800 --interval 2
+python Tools/bench/soak.py --port COM4 --log ams-soak.jsonl --samples 1800 --interval 2
 ```
 
 The tool expects an already running Profile 4 board with BMS_OK low and inhibited. It saves timestamped command replies to a new JSONL file and checks boot identity after each sample. It stops on a missing or failed reply and preserves what it received. Press Ctrl+C to close the port and reopen it in your terminal on the same boot. Use the output counts to assess fixture coverage.

@@ -45,15 +45,15 @@ AMS/host_tests/scan-build*/
 AMS/host_tests/analyzer*/
 
 # HIL / ESP32 / Simulink outputs
-HiL/**/build/
-HiL/**/managed_components/
-HiL/**/sdkconfig.old
-HiL/**/slprj/
-HiL/**/*_ert_rtw/
-HiL/**/*.slxc
-HiL/**/*.asv
-HiL/**/*.autosave
-HiL/**/codegen/
+sim/hil/**/build/
+sim/hil/**/managed_components/
+sim/hil/**/sdkconfig.old
+sim/**/slprj/
+sim/**/*_ert_rtw/
+sim/**/*.slxc
+sim/**/*.asv
+sim/**/*.autosave
+sim/**/codegen/
 
 # Generic CMake / Python outputs
 **/cmake-build-*/
@@ -67,3 +67,4 @@ HiL/**/codegen/
 ci_artifacts/
 release/
 __pycache__/
+AMS/host_tests/sop/sop_benchmark
