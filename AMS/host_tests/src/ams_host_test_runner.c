@@ -1602,6 +1602,8 @@ uint16_t stm32f767z_adc_read(ADC_HandleTypeDef *hadc){ return stm32f767z_adc_rea
 #include "logic/cells/temperature_fault.c"
 #include "drivers/imd.c"
 #include "logic/cells/accumulator.c"
+#include "logic/cells/accumulator_stats.c"
+#include "logic/cells/accumulator_balance.c"
 #include "logic/faults/ams_safety.c"
 #include "logic/faults/ams_fault_log.c"
 #include "logic/faults/ams_watchdog.c"

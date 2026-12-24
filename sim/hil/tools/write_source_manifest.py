@@ -24,6 +24,9 @@ INPUT_ARCHIVE_SHA256 = (
 IMPORTANT_FILES = [
     "AMS/logic/cells/accumulator.h",
     "AMS/logic/cells/accumulator.c",
+    "AMS/logic/cells/accumulator_balance.c",
+    "AMS/logic/cells/accumulator_internal.h",
+    "AMS/logic/cells/accumulator_stats.c",
     "AMS/app/tasks/cli_task.c",
     "AMS/app/cli/cli_adbms.c",
     "AMS/app/cli/cli_adc.c",

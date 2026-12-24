@@ -55,6 +55,7 @@ RUNTIME_MANIFEST_SRC := \
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
 PERF_SRC := $(AMS_ROOT)/app/diagnostics/ams_perf.c production/can_dfu_stub.c
+ACCUMULATOR_SRC := $(addprefix $(AMS_ROOT)/logic/cells/,accumulator.c accumulator_stats.c accumulator_balance.c)
 ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
@@ -402,9 +403,9 @@ bench-validation-lock-test: check-core-root make-build-dir
 apm-bench-gates: apm-hardening-test apm-cli-test can-logger-contract-test
 	$(CC) $(CFLAGS_COMMON) -Werror -fsyntax-only $(ADBMS2950_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		-fsyntax-only $(AMS_ROOT)/logic/cells/accumulator.c
+		-fsyntax-only $(ACCUMULATOR_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=0 -DNSMBS=5 \
-		-fsyntax-only $(AMS_ROOT)/logic/cells/accumulator.c
+		-fsyntax-only $(ACCUMULATOR_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_ENABLE_SERVICE_CLI=1 \
 		-fsyntax-only $(CLI_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
@@ -899,7 +900,7 @@ log-replay-test: | make-build-dir
 headroom-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Wno-unused-function -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
 		production/headroom_test.c $(AMS_ROOT)/logic/cells/voltage_fault.c $(AMS_ROOT)/logic/cells/temperature_fault.c \
-		$(AMS_ROOT)/logic/cells/accumulator.c $(AMS_ROOT)/logic/cells/ams_measurement.c \
+		$(ACCUMULATOR_SRC) $(AMS_ROOT)/logic/cells/ams_measurement.c \
 		$(AMS_ROOT)/drivers/current_sensor.c \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/headroom_test" $(LDLIBS)
 	"$(BUILD_DIR)/headroom_test"
