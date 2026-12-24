@@ -339,8 +339,51 @@ static void test_busoff_latch_counts_once(void)
     for(unsigned i = 0u; i < 5u; i++) canbus_poll_errors(dev, &app);
     CHECK(app.can_recover_count == 3u);
     CHECK(dev->busoff_window_count == 3u);
+    CHECK(app.can_busoff_hard_fault_latched && dev->tx_latched_inhibit);
+
+    /* The bus is back: status frames go out again, a charger enable does not.
+     * set_bms() above fails the test on any BMS_OK high. */
+    app.state = STATE_CHARGE;
+    app.bms_state = true;
     canbus_tx_resume_after_refresh(dev);
-    CHECK(dev->tx_phase != CANBUS_TX_RUNNING);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING && dev->tx_latched_inhibit);
+    publish(CANBUS_TX_BUILD_PROTECTED, 2u, 0u);
+    CHECK(regs.sTxMailBox[0].TIR == ((0x680u << CAN_TI0R_STID_Pos) | CAN_TI0R_TXRQ));
+    CHECK(regs.sTxMailBox[1].TIR == ((0x681u << CAN_TI0R_STID_Pos) | CAN_TI0R_TXRQ));
+    const uint8_t enable[8] = {12u, 48u, 0u, 100u, CHARGER_CMD_ENABLE, 0u, 0u, 0u};
+    CHECK(canbus_tx_build_begin(dev, CANBUS_TX_BUILD_CRITICAL, canbus_tx_next_generation(dev),
+                                tick, CANBUS_TX_TAG_CHARGER_NORMAL) == HAL_OK);
+    CHECK(canbus_tx_build_append(dev, CAN_ID_EXT, CCS_CANBUS_ID, enable) == HAL_OK);
+    CHECK(canbus_tx_build_commit(dev, 0u) == HAL_OK);
+    CHECK((regs.sTxMailBox[2].TIR & CAN_TI0R_TXRQ) != 0u);
+    CHECK(regs.sTxMailBox[2].TDLR == 0u && (regs.sTxMailBox[2].TDHR & 0xFFu) == CHARGER_CMD_DISABLE);
+
+    /* It drops off again: stop, settle, and go on once more. */
+    canbus_record_busoff_event(dev, &app, tick, (uint8_t)app.state);
+    CHECK(dev->tx_phase == CANBUS_TX_SETTLING);
+    for(unsigned i = 0u; i < 3u; i++) finish(i, 0u);
+    canbus_irq_handler(&hcan);
+    canbus_poll_errors(dev, &app);
+    canbus_poll_errors(dev, &app);
+    canbus_tx_resume_after_refresh(dev);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING && dev->tx_latched_inhibit);
+    CHECK(app.can_busoff_hard_fault_latched);
+}
+
+/* At the end of the critical section that marks the stale mailboxes, before any
+ * higher-priority task can run, the abort is already written. */
+static void abort_is_written(void) { CHECK(abort_mask == CAN_TX_MAILBOX0); }
+
+static void test_stale_abort_leaves_no_gap(void)
+{
+    canbus_device_t *dev = reset();
+    publish(CANBUS_TX_BUILD_PROTECTED, 1u, 0u);
+    CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_LOADED);
+    dev->tx_scheduler.protected_active.stale = true;
+    abort_mask = 0u;
+    critical_exit_hook = abort_is_written;
+    canbus_tx_abort_stale(dev);
+    CHECK(critical_exit_hook == NULL && abort_mask == CAN_TX_MAILBOX0);
 }
 
 static void inject_physical_equivalent_busoff_without_sticky_hw(void)
@@ -870,6 +913,7 @@ int main(void)
     test_rx_irq_respects_masked_tx_transaction();
     test_busoff_settlement_and_freshness();
     test_busoff_latch_counts_once();
+    test_stale_abort_leaves_no_gap();
     test_clustered_busoff_events_are_preserved();
     test_busoff_during_pending_recovery_is_preserved();
     test_busoff_sliding_window_boundary_and_wrap();

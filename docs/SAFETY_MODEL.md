@@ -54,7 +54,9 @@ torque/inverter authority after 300 ms without a fresh changing `0x680` heartbea
 and AMS hard-fails BMS_OK at 500 ms if a fresh required protected generation has
 not completed on the wire. Three bus-off events within 10 seconds or the application
 TX inhibit latch hard-latch the CAN policy immediately. ABOM/controller recovery
-alone does not restore authority.
+alone does not restore authority. Once the bus is back the status frames continue, also
+after the TX inhibit latch, so they can say why BMS_OK is off; the charger command
+stays at disable.
 
 ## What host tests cannot prove
 

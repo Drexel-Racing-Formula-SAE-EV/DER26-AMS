@@ -310,8 +310,10 @@ void canbus_task_fn(void *arg)
         canbus_tuning_health_guard(data, canbus);
 #endif
 
-        if(data->can_busoff_fault || data->can_recover_pending ||
-           canbus->tx_latched_inhibit)
+        /* After the repeated bus-off latch the bus can be back while the fault
+         * stays: go on and send the status frames. */
+        if((data->can_busoff_fault && !canbus->tx_latched_inhibit) ||
+           data->can_recover_pending)
         {
             data->can_authority_ready = false;
             data->canbus_fault = true;

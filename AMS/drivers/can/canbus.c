@@ -931,6 +931,7 @@ static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
        AMS_VEHICLE_ONLY_BUILD || !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED ||
        (app.state != STATE_CHARGE) || !app.bms_state ||
        app.hard_fault || app.state_transition_in_progress ||
+       app.board.canbus.tx_latched_inhibit ||
        app.bms_output_inhibit || app.can_authority_refresh_pending ||
        app.task_heartbeat_fault || app.fuse_fault || app.adbms_diag_fault ||
        !app.imd_valid || !app.imd_ok || app.imd_fault ||
@@ -1197,7 +1198,7 @@ static void canbus_tx_pump_owned(canbus_device_t *dev, bool from_isr)
 {
     for(;;)
     {
-        while(dev->tx_phase == CANBUS_TX_RUNNING && !dev->tx_latched_inhibit &&
+        while(dev->tx_phase == CANBUS_TX_RUNNING &&
               !canbus_hardware_busoff(dev) &&
               (HAL_CAN_GetTxMailboxesFreeLevel(dev->hcan) > 0u))
         {
@@ -1409,14 +1410,15 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
             canbus_increment_u32_sat(&dev->tx_abort_request_count);
         }
     }
-    taskEXIT_CRITICAL();
 
+    /* Still in the critical section: canbus_tx_fast() from a higher-priority
+     * task switches the TX interrupt back on, and a marked mailbox could be
+     * freed and filled again before the abort reaches it. */
     if(abort_mask != 0u)
     {
         HAL_StatusTypeDef status = canbus_abort_mailboxes(dev->hcan, abort_mask);
         if(status != HAL_OK)
         {
-            taskENTER_CRITICAL();
             for(uint8_t i = 0u; i < 3u; i++)
             {
                 canbus_tx_mailbox_meta_t *meta = &dev->tx_mailbox_meta[i];
@@ -1430,9 +1432,9 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
                     canbus_increment_u32_sat(&dev->tx_abort_request_fail_count);
                 }
             }
-            taskEXIT_CRITICAL();
         }
     }
+    taskEXIT_CRITICAL();
 
     (void)canbus_tx_tme_irq_restore(dev);
 }
@@ -1558,8 +1560,10 @@ void canbus_tx_resume_after_refresh(canbus_device_t *dev)
     taskENTER_CRITICAL();
     if(dev->tx_phase == CANBUS_TX_REFRESH &&
        dev->busoff_event_sequence == dev->busoff_event_consumed_sequence &&
-       !dev->tx_latched_inhibit && !canbus_hardware_busoff(dev))
+       !canbus_hardware_busoff(dev))
     {
+        /* Also with tx_latched_inhibit set: BMS_OK stays off, but the status
+         * frames can say why. */
         dev->tx_phase = CANBUS_TX_RUNNING;
     }
     taskEXIT_CRITICAL();

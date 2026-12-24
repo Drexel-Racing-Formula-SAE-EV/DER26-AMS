@@ -688,6 +688,7 @@ static void test_vehicle_variant(void)
     init_fake_app();sil_prepare_cli_capture();
     fill_nominal_pack(&app,3.700f);
     app.board.canbus.hcan=&hcan;
+    app.board.stm32f767z.hcan1=&hcan;   /* the CAN task starts the controller from here */
     app.state = AMS_ECU_CAN_BENCH ? STATE_START : STATE_DISCARGE;
     CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == CLI_RESULT_REFUSED);
     CHECK(app.bms_output_inhibit && !app.bms_state && bms_pin_state == GPIO_PIN_RESET);

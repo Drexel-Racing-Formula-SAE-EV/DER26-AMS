@@ -91,7 +91,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/build_variant_tests.c",
-      "sha256": "e87c67dd63d76533707fcc70ed4b3be1a6726b181381c3d014769363573a9a76"
+      "sha256": "382882811eb734a3391e6b4f53e1f4fd12d5249207cd75395cbccefb1ed7bf41"
     },
     {
       "path": "AMS/host_tests/src/parts/can_recovery_tests.c",
@@ -103,7 +103,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/can_tests.c",
-      "sha256": "9b783cad98bea79af30917c1a514a249b4cf112a9c40acc1f5aeb7abe64fb6a2"
+      "sha256": "438eb55785b7b72953a6fb6029847a16180d0fed95f0776be9735ac902576c46"
     },
     {
       "path": "AMS/host_tests/src/parts/cell_monitor_resilience_tests.c",
@@ -159,7 +159,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/helpers.c",
-      "sha256": "4e4d1b78461aecd63567bd7720307db73071b4da1d855325e8351bded19e5943"
+      "sha256": "730a6a6057d3192640a51b76347c7dfa603f903be68b0e22ecb2842fd9d9c3e0"
     },
     {
       "path": "AMS/host_tests/src/parts/production_gate_tests.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-24T17:47:34.967228+00:00",
+  "generated_utc": "2026-12-24T18:32:19.156950+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",
