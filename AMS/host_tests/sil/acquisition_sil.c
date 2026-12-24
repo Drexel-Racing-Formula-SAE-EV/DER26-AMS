@@ -52,7 +52,11 @@ static void test_spi_unlock(void);
 #define adbms_spi_lock test_spi_lock
 #define adbms_spi_unlock test_spi_unlock
 /* Include the real source so static helpers are tested without exported APIs. */
-#include "drivers/cell_monitor/adbms6830.c"
+#include "drivers/cell_monitor/adbms6830_bus.c"
+#include "drivers/cell_monitor/adbms6830_config.c"
+#include "drivers/cell_monitor/adbms6830_cells.c"
+#include "drivers/cell_monitor/adbms6830_temps.c"
+#include "drivers/cell_monitor/adbms6830_diag.c"
 #include "logic/cells/accumulator.c"
 
 static void test_spi_lock(void) { test_lock_depth++; }
@@ -177,7 +181,7 @@ static void reset_dev(unsigned count)
 static void read_clean(void)
 {
     uint8_t response[40];
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
     CHECK(adbms6830_last_read_integrity_ok(&dev));
     CHECK(dev.wake.verified);
 }
@@ -207,7 +211,7 @@ int main(void)
 #if AMS_ADBMS_SPI_PRESCALER_DIV == 256
     CHECK((uint32_t)(HAL_GetTick()-dev.wake.activity_ms)>=3u);
 #endif
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
     pause_every=0;
 #endif
     puts("scenario,scans,accepted,rejected,temp_rejected,mean_us,max_us,over_100ms,transfers,restarts,warm_wakes");

@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import sys
 root = Path(__file__).resolve().parents[2]
-source = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'drivers/cell_monitor/adbms6830.c'
+source = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'drivers/cell_monitor/adbms6830_diag.c'
 s = source.read_text()
 def function(signature):
     start = s.index(signature)
