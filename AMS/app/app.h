@@ -25,6 +25,7 @@
 #include "logic/current/main_fuse_monitor.h"
 #include "logic/cells/ams_cell_info.h"
 #include "logic/cells/parallel_connection_observer.h"
+#include "logic/cells/stuck_thermistor.h"
 #include "logic/faults/ams_safety.h"
 #include "app/diagnostics/ams_tuning_telemetry.h"
 #include "logic/cells/ams_measurement.h"
@@ -756,6 +757,7 @@ struct app_data_t
 	 * until independent load-side voltage and AIR auxiliary feedback exist. */
 	ams_main_fuse_monitor_t main_fuse_monitor;
 	ams_parallel_connection_observer_t parallel_connection_observer;
+	ams_stuck_thermistor_t stuck_thermistor; /* warning only */
 	bool temp_fault;
 	bool temp_valid;
 	bool temp_read_fault;

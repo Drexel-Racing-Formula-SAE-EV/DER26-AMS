@@ -532,6 +532,7 @@ void app_create(void)
 	app.fuse_fault = false;
 	ams_main_fuse_monitor_init(&app.main_fuse_monitor);
 	ams_parallel_connection_observer_init(&app.parallel_connection_observer);
+	ams_stuck_thermistor_init(&app.stuck_thermistor);
 	app.temp_fault = true;
 	app.temp_valid = false;
 	app.temp_read_fault = true;
