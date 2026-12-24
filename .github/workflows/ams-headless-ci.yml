@@ -23,8 +23,12 @@ jobs:
           RIG_BUILD: ${{ matrix.profile }}
         run: |
           cd AMS/host_tests
-          env -u RIG_BUILD make CC=gcc ams-fault-rig
+          bash rig/build.sh build/ams_rig_drive
           for a in 0 0.9 3; do
             RIG_IDLE=$a build/ams_rig_drive 44 | tee "/tmp/idle-$a"
-            grep -E 'limit from [1-9][0-9]{3} ms' "/tmp/idle-$a"
+            if [ "$a" = 3 ]; then
+              grep -E 'limit from 2[0-7][0-9]{3} ms .*lost 0 ms' "/tmp/idle-$a"
+            else
+              grep -E 'limit from [1-9][0-9]{3} ms .*lost 0 ms' "/tmp/idle-$a"
+            fi
           done
