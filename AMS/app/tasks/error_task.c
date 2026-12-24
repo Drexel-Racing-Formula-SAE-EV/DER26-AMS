@@ -669,6 +669,7 @@ void error_task_update(app_data_t *data, uint32_t now)
                         data->current_overcurrent_warning ||
                         data->current_overcurrent_pending ||
                         data->temp_warning ||
+                        data->estimator.segment_soc_spread_warning ||
                         data->stuck_thermistor.warning ||
                         data->temp_overtemp_pending ||
                         data->fan_fault ||

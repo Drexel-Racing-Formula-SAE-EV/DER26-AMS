@@ -631,9 +631,7 @@ static void test_fixed_basis_acquisition_and_consensus(void)
         ams_ekf_init(&est.inst[s], &cfg);
     }
 
-    /* Segment 0 has a coherent +20 mV/cell bias for the entire first
-     * acquisition window. The other three segments should anchor together,
-     * while segment 0 must be rejected by cross-segment consensus. */
+    /* A coherent segment voltage difference must preserve the separate SoC. */
     for(uint16_t k = 0u; k <= 200u; k++)
     {
         const float elapsed_s = 0.1f * (float)k;
@@ -674,10 +672,8 @@ static void test_fixed_basis_acquisition_and_consensus(void)
     const float expected_vp2_finish = vp2_start_V *
         expf(-20.0f / AMS_EKF_ACQ_TAU2_S);
 
-    EXPECT_FALSE(ams_ekf_acquisition_complete(&est.inst[0]));
-    EXPECT_TRUE(est.inst[0].acquisition.reject_count >= 1u);
-    EXPECT_TRUE(est.inst[0].acquisition.reason ==
-                AMS_EKF_ACQ_REASON_SEGMENT_CONSENSUS_RETRY);
+    EXPECT_TRUE(ams_ekf_acquisition_complete(&est.inst[0]));
+    EXPECT_TRUE(est.inst[0].soc > est.inst[1].soc + 0.015f);
 
     for(uint8_t s = 1u; s < est.instance_count; s++)
     {

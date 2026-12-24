@@ -1354,9 +1354,9 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
     const float current_abs_A = values_finite ?
         (fabsf(i_pack_A) + current_uncertainty_A) : INFINITY;
 
-    /* A candidate that is waiting for pack consensus remains valid only while
+    /* A candidate awaiting application remains valid only while
      * the same low-current/valid epoch continues. If the operating condition
-     * changes before consensus is possible, discard it rather than applying a
+     * changes before application, discard it rather than applying a
      * stale relaxation estimate later. */
     if(acq->candidate_ready != 0u)
     {
@@ -1455,20 +1455,10 @@ static void sort_small_float(float *values, uint8_t count)
     }
 }
 
-static float acquisition_consensus_median(const ams_estimator_t *est,
-                                          uint8_t *pool_count)
+static float acquisition_consensus_median(ams_estimator_t *est)
 {
     float pool[AMS_EKF_MAX_INSTANCES];
     uint8_t count = 0u;
-    if(est == NULL)
-    {
-        if(pool_count != NULL)
-        {
-            *pool_count = 0u;
-        }
-        return NAN;
-    }
-
     for(uint8_t i = 0u;
         (i < est->instance_count) && (i < AMS_EKF_MAX_INSTANCES);
         i++)
@@ -1499,16 +1489,14 @@ static float acquisition_consensus_median(const ams_estimator_t *est,
         }
     }
 
-    if(pool_count != NULL)
-    {
-        *pool_count = count;
-    }
     if(count == 0u)
     {
         return NAN;
     }
 
     sort_small_float(pool, count);
+    est->segment_soc_spread_warning = (pool[count - 1u] - pool[0]) >
+        AMS_EKF_ACQ_CONSENSUS_SOC_DEVIATION;
     if((count & 1u) != 0u)
     {
         return pool[count / 2u];
@@ -1570,80 +1558,16 @@ void ams_estimator_acquisition_resolve(ams_estimator_t *est)
         return;
     }
 
-    uint8_t enabled_count = 0u;
-    uint8_t ready_count = 0u;
-    for(uint8_t i = 0u;
-        (i < est->instance_count) && (i < AMS_EKF_MAX_INSTANCES);
-        i++)
-    {
-        if(est->inst[i].cfg.enabled != 0u)
-        {
-            enabled_count++;
-            if(est->inst[i].acquisition.candidate_ready != 0u)
-            {
-                ready_count++;
-            }
-        }
-    }
-    if(ready_count == 0u)
-    {
-        return;
-    }
-
-    uint8_t pool_count = 0u;
-    const float consensus = acquisition_consensus_median(est, &pool_count);
-    uint8_t required = AMS_EKF_ACQ_MIN_CONSENSUS_SEGMENTS;
-    if(enabled_count < required)
-    {
-        required = enabled_count;
-    }
-    if(required == 0u)
-    {
-        required = 1u;
-    }
-
-    if(!isfinite(consensus) || (pool_count < required))
-    {
-        /* Keep ready candidates pending rather than throwing away a good fit
-         * merely because another valid segment finishes a few epochs later.
-         * Observe() will invalidate them if low-current/validity conditions
-         * cease before consensus becomes available. */
-        for(uint8_t i = 0u;
-            (i < est->instance_count) && (i < AMS_EKF_MAX_INSTANCES);
-            i++)
-        {
-            if(est->inst[i].acquisition.candidate_ready != 0u)
-            {
-                est->inst[i].acquisition.reason =
-                    AMS_EKF_ACQ_REASON_INSUFFICIENT_CONSENSUS_RETRY;
-            }
-        }
-        return;
-    }
-
+    est->segment_soc_spread_warning = false;
+    const float consensus = acquisition_consensus_median(est);
     for(uint8_t i = 0u;
         (i < est->instance_count) && (i < AMS_EKF_MAX_INSTANCES);
         i++)
     {
         ams_ekf_instance_t *inst = &est->inst[i];
-        ams_ekf_acquisition_t *acq = &inst->acquisition;
-        if(acq->candidate_ready == 0u)
-        {
-            continue;
-        }
-
-        acq->consensus_soc = consensus;
-        if(fabsf(acq->candidate_soc - consensus) <=
-           AMS_EKF_ACQ_CONSENSUS_SOC_DEVIATION)
+        if(inst->cfg.enabled != 0u && inst->acquisition.candidate_ready != 0u)
         {
             acquisition_apply_anchor(inst, consensus);
-        }
-        else
-        {
-            saturating_increment_u8(&acq->reject_count);
-            acquisition_window_clear(
-                acq, AMS_EKF_ACQ_REASON_SEGMENT_CONSENSUS_RETRY);
-            acq->consensus_soc = consensus;
         }
     }
 }
