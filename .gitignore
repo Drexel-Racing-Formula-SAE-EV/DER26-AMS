@@ -67,6 +67,7 @@ sim/**/codegen/
 ci_artifacts/
 release/
 __pycache__/
+AMS/host_tests/fuse/fuse_heat_test
 AMS/host_tests/fuse/fuse_oracle_test
 AMS/host_tests/sop/sop_benchmark
 sim/models/fuse_replay/fuse_replay

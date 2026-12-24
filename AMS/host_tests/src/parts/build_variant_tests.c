@@ -50,8 +50,26 @@ static void test_testday_known_missing_cell(void)
 #endif
 
 #if defined(AMS_HOST_CHARGER_ONLY_TEST) || defined(AMS_HOST_CHARGE_REVIEW_TEST)
+static void test_power_command_shows_both_fuse_models(void)
+{
+    init_fake_app();
+    sil_prepare_cli_capture();
+    ams_power_state_init(&app.power_state);
+    app.power_state.fuse_result.discharge_current_cap_a[1] = 71.0f;
+    const ams_fuse_heat_input_t input = { .rms_a = 20.0f, .uncertainty_a = 5.0f,
+        .hottest_cell_c = 45.0f, .tick_ms = fake_tick,
+        .current_valid = true, .temperature_valid = true };
+    ams_fuse_heat_update(&app.power_state.fuse_heat, &app.power_state.sop_config, &input);
+    CHECK(cli_handle_cmd(1, (char *[]){"power"}) == HAL_OK);
+    CHECK(strstr(cli_capture, "Fuse limits now (0.1/1/10/30s): 0/71/0/0A\n") != NULL);
+    CHECK(strstr(cli_capture, "New fuse model (not used): 115/80/70/70A lowest 115/80/70/70A valid:1\n") != NULL);
+    CHECK(strstr(cli_capture, "New fuse heat:89% peak:89% stages:3.2/5.9/21.3/58.1% restarts:0\n") != NULL);
+    ams_power_state_init(&app.power_state);
+}
+
 static void test_charger_cli_dispatch_outcomes(void)
 {
+    test_power_command_shows_both_fuse_models();
     init_fake_app();
     sil_prepare_cli_capture();
     app.state = STATE_START;

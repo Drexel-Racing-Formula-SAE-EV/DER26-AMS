@@ -9,7 +9,7 @@ python Tools/log_replay/replay.py CAN000.BIN --initial-soc 64    # the log start
 
 Needs Python 3 and gcc. The CSV from the ECU repo's `decode_can_log.py` works too. Each run compiles `estimator_task.c`, `logic/estimator/`, the current window and the measurement store from this checkout, unmodified, as the 60S wheels-up build (4 segments of 15 cells). `replay_runner.c` only replaces the RTOS and hands over the measurements.
 
-It writes `<log>_replay.csv`, one row per cell scan: SoC, core temperature, R0, innovation, valid and fault flags for each segment, next to the SoC and R0 the AMS sent. `time_ms` is the ECU clock, moved back to when the cells were read. It prints the largest and RMS SoC difference, the gaps and the rejected records.
+It writes `<log>_replay.csv`, one row per cell scan: SoC, core temperature, R0, innovation, valid and fault flags for each segment, next to the SoC and R0 the AMS sent. The `fuse_` columns show heat and the 1 s limit of today's fuse model (`now`) and the [new one](../../docs/FUSE_HEAT_MODEL.md) (`new`). `time_ms` is the ECU clock, moved back to when the cells were read. It prints the largest and RMS SoC difference, the gaps and the rejected records.
 
 ## What it reads
 

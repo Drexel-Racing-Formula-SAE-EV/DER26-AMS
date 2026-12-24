@@ -817,6 +817,7 @@ static void estimator_invalidate_power(app_data_t *data,
         return;
     }
     ams_power_state_invalidate(&data->power_state, now, reason_flags);
+    ams_power_state_fuse_heat_missed(&data->power_state, now);
     estimator_publish_power_snapshot(data);
 }
 

@@ -1389,6 +1389,29 @@ static bool test_power_state_integration(void)
                     state.can_snapshot.discharge_current_a[3] + 0.001f);
     }
 
+    /* The new fuse model is only watched.  Whatever it says, every other
+     * result stays the same, down to the last byte. */
+    TEST_ASSERT(state.fuse_heat.started && state.fuse_heat.valid);
+    static ams_power_state_t cool, hot;
+    cool = state;
+    hot = state;
+    for(uint8_t i = 0u; i < AMS_FUSE_HEAT_STAGES; i++)
+    {
+        hot.fuse_heat.stage[i] = 1.0f;
+    }
+    measurement.voltage_complete_tick = 1000u;
+    TEST_ASSERT(ams_power_state_update(&cool, &measurement, &estimator,
+                                       &policy, 1050u, 0.1f));
+    TEST_ASSERT(ams_power_state_update(&hot, &measurement, &estimator,
+                                       &policy, 1050u, 0.1f));
+    TEST_ASSERT(hot.fuse_heat.discharge_limit_a[0] == 0.0f);
+    TEST_ASSERT(cool.fuse_heat.discharge_limit_a[0] > 0.0f);
+    TEST_ASSERT(offsetof(ams_power_state_t, fuse_heat) +
+                sizeof(ams_fuse_heat_t) + sizeof(double) >
+                sizeof(ams_power_state_t));
+    TEST_ASSERT(memcmp(&cool, &hot,
+                       offsetof(ams_power_state_t, fuse_heat)) == 0);
+
     policy.requested_mission = AMS_MISSION_QUALIFY;
     policy.mission_request_valid = 1u;
     policy.stationary_confirmed = 1u;
@@ -1416,8 +1439,13 @@ static bool test_power_state_integration(void)
     measurement.temp_usable_mask[AMS_SOP_SEGMENTS - 1u] &= ~(1u << 23u);
     measurement.sequence++;
     measurement.publication_tick = 1250u;
+    measurement.voltage_complete_tick = 1250u;
     TEST_ASSERT(!ams_power_state_update(&state, &measurement, &estimator,
                                         &policy, 1300u, 0.1f));
+    /* The fuse heat still counts when the solver gives no limit. */
+    TEST_ASSERT(state.fuse_heat.tick_ms == 1250u && state.fuse_heat.valid);
+    ams_power_state_fuse_heat_missed(&state, 1350u);
+    TEST_ASSERT(state.fuse_heat.tick_ms == 1350u && !state.fuse_heat.valid);
     TEST_ASSERT(!state.can_snapshot.valid);
     TEST_ASSERT(state.can_snapshot.discharge_current_a[1] == 0.0f);
 

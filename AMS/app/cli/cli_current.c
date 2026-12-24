@@ -476,6 +476,8 @@ int get_power_diag(int argc, char *argv[])
     uint32_t solver_status;
     bool power_limit_fault;
     ams_mission_request_state_t mission_request;
+    ams_fuse_heat_t fuse_heat;
+    float fuse_limit_a[AMS_SOP_HORIZONS];
     taskENTER_CRITICAL();
     snapshot = data->power_can_snapshot;
     soh = data->power_state.soh.result;
@@ -486,6 +488,9 @@ int get_power_diag(int argc, char *argv[])
     solver_status = data->power_state.last_solver_status;
     power_limit_fault = data->power_limit_fault;
     mission_request = data->mission_request;
+    fuse_heat = data->power_state.fuse_heat;
+    memcpy(fuse_limit_a, data->power_state.fuse_result.discharge_current_cap_a,
+           sizeof(fuse_limit_a));
     taskEXIT_CRITICAL();
 
     int ret = 0;
@@ -521,6 +526,34 @@ int get_power_diag(int argc, char *argv[])
              (double)snapshot.thermal_energy_to_target_wh,
              (unsigned)snapshot.thermal_ready,
              (unsigned)snapshot.r0_bootstrap_progress_pct);
+    ret |= cli_printline(cli, outline);
+
+    snprintf(outline, CLI_LINESZ,
+             "Fuse limits now (0.1/1/10/30s): %.0f/%.0f/%.0f/%.0fA",
+             (double)fuse_limit_a[0], (double)fuse_limit_a[1],
+             (double)fuse_limit_a[2], (double)fuse_limit_a[3]);
+    ret |= cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ,
+             "New fuse model (not used): %.0f/%.0f/%.0f/%.0fA lowest %.0f/%.0f/%.0f/%.0fA valid:%u",
+             (double)fuse_heat.discharge_limit_a[0],
+             (double)fuse_heat.discharge_limit_a[1],
+             (double)fuse_heat.discharge_limit_a[2],
+             (double)fuse_heat.discharge_limit_a[3],
+             (double)fuse_heat.lowest_discharge_limit_a[0],
+             (double)fuse_heat.lowest_discharge_limit_a[1],
+             (double)fuse_heat.lowest_discharge_limit_a[2],
+             (double)fuse_heat.lowest_discharge_limit_a[3],
+             (unsigned)fuse_heat.valid);
+    ret |= cli_printline(cli, outline);
+    snprintf(outline, CLI_LINESZ,
+             "New fuse heat:%.0f%% peak:%.0f%% stages:%.1f/%.1f/%.1f/%.1f%% restarts:%lu",
+             (double)(fuse_heat.heat * 100.0f),
+             (double)(fuse_heat.peak_heat * 100.0f),
+             (double)(ams_fuse_heat_stage_share(&fuse_heat, 0u) * 100.0f),
+             (double)(ams_fuse_heat_stage_share(&fuse_heat, 1u) * 100.0f),
+             (double)(ams_fuse_heat_stage_share(&fuse_heat, 2u) * 100.0f),
+             (double)(ams_fuse_heat_stage_share(&fuse_heat, 3u) * 100.0f),
+             (unsigned long)fuse_heat.restart_count);
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,

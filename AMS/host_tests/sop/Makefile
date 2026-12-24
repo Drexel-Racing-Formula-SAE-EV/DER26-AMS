@@ -13,6 +13,7 @@ CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror \
 POWER_CORE_SRC := \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
+	$(AMS_ROOT)/logic/current/ams_fuse_heat.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_state.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_can.c \

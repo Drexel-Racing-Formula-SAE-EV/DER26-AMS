@@ -9,6 +9,7 @@
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/cells/ams_measurement.h"
 #include "logic/health/ams_soh.h"
+#include "logic/current/ams_fuse_heat.h"
 #include "logic/current/ams_fuse_observer.h"
 #include "logic/power_limit/ams_power_strategy.h"
 #include "logic/power_limit/ams_sop.h"
@@ -99,12 +100,17 @@ typedef struct
     double charge_soc_hold_charge_as;
     uint8_t discharge_soc_hold_active;
     uint8_t charge_soc_hold_active;
+    ams_fuse_heat_t fuse_heat; /* New fuse model, watching only. */
 } ams_power_state_t;
 
 void ams_power_state_init(ams_power_state_t *state);
 void ams_power_state_invalidate(ams_power_state_t *state,
                                 uint32_t now_ms,
                                 uint32_t reason_flags);
+/* Keep the new fuse model's clock running when no measurement arrived.
+ * ams_power_state_update() feeds it every measurement. */
+void ams_power_state_fuse_heat_missed(ams_power_state_t *state,
+                                      uint32_t now_ms);
 bool ams_power_state_update(ams_power_state_t *state,
                             const ams_measurement_snapshot_t *measurement,
                             const ams_estimator_t *estimator,
