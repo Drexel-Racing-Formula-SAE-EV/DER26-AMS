@@ -51,6 +51,7 @@ typedef struct
 {
     bool temp_valid;
     bool read_fault;
+    bool read_fault_pending;    /* only a resetting chip is missing: BMS_OK stays */
     bool warning;
     bool fan_max;
     bool charge_stop;

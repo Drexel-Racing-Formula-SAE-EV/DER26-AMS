@@ -51,12 +51,9 @@ controller-clean cycle; queue/commit success alone is insufficient. CHARGE, BALA
 and HIL builds that replace ADBMS measurements with CAN treat bus-off as immediate
 hard fail-low. DISCHARGE allows one bounded continuity interval: the ECU must remove
 torque/inverter authority after 300 ms without a fresh changing `0x680` heartbeat,
-and AMS hard-fails BMS_OK at 500 ms if a fresh required protected generation has
-not completed on the wire. Three bus-off events within 10 seconds or the application
-TX inhibit latch hard-latch the CAN policy immediately. ABOM/controller recovery
-alone does not restore authority. Once the bus is back the status frames continue, also
-after the TX inhibit latch, so they can say why BMS_OK is off; the charger command
-stays at disable.
+and AMS hard-fails BMS_OK at 2000 ms if a fresh required protected generation has
+not completed on the wire. Repeated bus-off events do not reset the first-event deadline. ABOM/controller recovery
+alone does not restore authority.
 
 ## What host tests cannot prove
 

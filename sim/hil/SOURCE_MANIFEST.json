@@ -3,11 +3,11 @@
   "file_records": [
     {
       "path": "AMS/logic/cells/accumulator.h",
-      "sha256": "562d5ceafb307e1346ed912993a15ce69cc6d05178b0ead2c7bbb2c45e10527b"
+      "sha256": "d380d7a5115f56e9bd02d07fbd8737241f9af99f5e7090559a92f03f20e71405"
     },
     {
       "path": "AMS/logic/cells/accumulator.c",
-      "sha256": "1215581d809f1b8e90fbafc49841879ce2da1528cdf88ac666374ec4d44f0830"
+      "sha256": "78939088358e931e8803b4cbbfc731a4fdbd55f3ed63d0f47c3cd9bae30f826c"
     },
     {
       "path": "AMS/logic/cells/accumulator_balance.c",
@@ -19,7 +19,7 @@
     },
     {
       "path": "AMS/logic/cells/accumulator_stats.c",
-      "sha256": "77639a5f55abd2a8d95ad0c82cfe6efb012ce52f81a340e8406332ba1d74bb5a"
+      "sha256": "11f86eab68fec3d82f6247051e84e10ebafc5e0d49a2bf06cd05573824fa659a"
     },
     {
       "path": "AMS/app/tasks/cli_task.c",
@@ -27,7 +27,7 @@
     },
     {
       "path": "AMS/app/cli/cli_adbms.c",
-      "sha256": "b2cf9fb502281231b22758a05f1ef3325b8f5f45d5be8baae0691cbd8f8b9293"
+      "sha256": "cc153d7657f19d49d3c05417e231730dc6bff0b4fa798d786a58a43f20c09ec0"
     },
     {
       "path": "AMS/app/cli/cli_adc.c",
@@ -87,7 +87,7 @@
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "507ad5924006ba467ce14091d2cae9b6bbdce6a9c1e76dc8cb0e89e31726f434"
+      "sha256": "3f6f0db655b953c91e450ffc84ebba9a8892ebfdda7aa68f6ebe73c070d128ee"
     },
     {
       "path": "AMS/host_tests/src/parts/build_variant_tests.c",
@@ -95,7 +95,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/can_recovery_tests.c",
-      "sha256": "49407cae318ca4f97270c672c0597d7f8efeb3e3173ceaba85ed2eb1b5aeaed4"
+      "sha256": "2ada4b1f71921a9b0860952651afff2d94996a1df39988c5621a936a5f14a012"
     },
     {
       "path": "AMS/host_tests/src/parts/can_rx_tests.c",
@@ -139,7 +139,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cell_monitor.c",
-      "sha256": "9eb33569f205677d21c95aae4825e7adafee0510af10b49a50f39902b796f6fc"
+      "sha256": "e7795e503d92d8603c5beb97d92fde28ae12f7cbbdcaa7c961a2f8c9c3ad66f1"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cli.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-24T18:32:19.156950+00:00",
+  "generated_utc": "2026-12-24T18:58:22.892280+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

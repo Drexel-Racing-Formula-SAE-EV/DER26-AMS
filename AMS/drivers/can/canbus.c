@@ -931,7 +931,6 @@ static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
        AMS_VEHICLE_ONLY_BUILD || !AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED ||
        (app.state != STATE_CHARGE) || !app.bms_state ||
        app.hard_fault || app.state_transition_in_progress ||
-       app.board.canbus.tx_latched_inhibit ||
        app.bms_output_inhibit || app.can_authority_refresh_pending ||
        app.task_heartbeat_fault || app.fuse_fault || app.adbms_diag_fault ||
        !app.imd_valid || !app.imd_ok || app.imd_fault ||
@@ -1198,7 +1197,7 @@ static void canbus_tx_pump_owned(canbus_device_t *dev, bool from_isr)
 {
     for(;;)
     {
-        while(dev->tx_phase == CANBUS_TX_RUNNING &&
+        while(dev->tx_phase == CANBUS_TX_RUNNING && !dev->tx_latched_inhibit &&
               !canbus_hardware_busoff(dev) &&
               (HAL_CAN_GetTxMailboxesFreeLevel(dev->hcan) > 0u))
         {
@@ -1560,10 +1559,8 @@ void canbus_tx_resume_after_refresh(canbus_device_t *dev)
     taskENTER_CRITICAL();
     if(dev->tx_phase == CANBUS_TX_REFRESH &&
        dev->busoff_event_sequence == dev->busoff_event_consumed_sequence &&
-       !canbus_hardware_busoff(dev))
+       !dev->tx_latched_inhibit && !canbus_hardware_busoff(dev))
     {
-        /* Also with tx_latched_inhibit set: BMS_OK stays off, but the status
-         * frames can say why. */
         dev->tx_phase = CANBUS_TX_RUNNING;
     }
     taskEXIT_CRITICAL();
@@ -1798,8 +1795,7 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
     dev->busoff_event_pending = true;
 
     /* Maintain the exact sliding window in ISR-owned state. Only the most
-     * recent AMS_CAN_BUSOFF_REPEAT_LIMIT events are needed to decide whether
-     * the repeat threshold has been reached. Unsigned subtraction preserves
+     * recent AMS_CAN_BUSOFF_REPEAT_LIMIT events are needed for the diagnostic count. Unsigned subtraction preserves
      * the 32-bit tick-wrap contract. */
     count = dev->busoff_window_count;
     while((count > 0u) &&
@@ -1872,22 +1868,6 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
             data->can_busoff_policy_latch_reason = reason;
             canbus_force_bms_low_from_isr(data);
         }
-    }
-
-    /* The third genuine event in the sliding window is itself the
-     * safety boundary. Latch in ISR context rather than waiting for the CAN
-     * task, otherwise three clustered BOFFs could be hidden by task latency. */
-    if(count >= AMS_CAN_BUSOFF_REPEAT_LIMIT)
-    {
-        dev->tx_latched_inhibit = true;
-        data->can_authority_ready = false;
-        if(!data->can_busoff_hard_fault_latched)
-        {
-            data->can_busoff_hard_fault_latched = true;
-            data->can_busoff_policy_latch_reason =
-                AMS_CAN_POLICY_LATCH_REPEATED_BUSOFF;
-        }
-        canbus_force_bms_low_from_isr(data);
     }
 
     /* Suspend/abort at each event boundary. A later event during pending

@@ -51,8 +51,6 @@ typedef struct
 
 typedef struct
 {
-    /* The driver only recognises a chip reset when the next reply still shows
-     * command counter 0. A missed one shows as a chain restart. */
     uint32_t reset_count;
     uint32_t chain_restart_count;
     ams_weak_cell_t weakest;
@@ -61,6 +59,26 @@ typedef struct
     bool parallel_valid;
     bool parallel_warning;
 } ams_cell_info_t;
+
+/* 0x6C2: the last cell chip that reset by itself. Log and display only. */
+#define AMS_CHIP_RESET_CAN_ID     0x6C2u
+#define AMS_CHIP_RESET_PERIOD_MS  1000u
+#define AMS_CHIP_RESET_FULL         (1u << 0u)  /* full restart, not quiet */
+#define AMS_CHIP_RESET_BMS_DROPPED  (1u << 1u)
+#define AMS_CHIP_RESET_FINISHED     (1u << 2u)
+
+typedef struct
+{
+    uint8_t sequence;       /* one step per event, two for a full restart */
+    uint8_t chip_mask;
+    bool full;
+    bool bms_dropped;
+    uint16_t duration_ms;   /* from the last valid voltage, 0xFFFF: still running */
+    uint32_t quiet_count;
+    uint32_t full_count;
+} ams_chip_reset_event_t;
+
+void ams_chip_reset_encode(const ams_chip_reset_event_t *event, uint8_t payload[8]);
 
 /* Call after each estimator step. Reads the estimator, never changes it. */
 void ams_weak_cell_update(ams_weak_cell_t *weak,

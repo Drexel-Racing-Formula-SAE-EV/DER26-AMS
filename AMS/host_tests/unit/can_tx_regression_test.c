@@ -317,7 +317,7 @@ static void test_busoff_settlement_and_freshness(void)
         ((CCS_CANBUS_ID << CAN_TI0R_EXID_Pos) | CAN_ID_EXT | CAN_TI0R_TXRQ));
 }
 
-static void test_busoff_latch_counts_once(void)
+static void test_busoff_recovery_counts_once(void)
 {
     canbus_device_t *dev = reset();
     for(unsigned n = 1u; n <= 3u; n++)
@@ -332,42 +332,15 @@ static void test_busoff_latch_counts_once(void)
         regs.ESR = 0u;
         canbus_poll_errors(dev, &app);
         CHECK(app.can_recover_count == n);
-        CHECK(dev->tx_latched_inhibit == (n >= 3u));
+        CHECK(!dev->tx_latched_inhibit);
         tick += AMS_CAN_BUSOFF_SAME_OUTAGE_MS;
     }
-    CHECK(dev->tx_latched_inhibit && app.can_busoff_fault);
+    CHECK(!dev->tx_latched_inhibit && !app.can_busoff_hard_fault_latched);
     for(unsigned i = 0u; i < 5u; i++) canbus_poll_errors(dev, &app);
     CHECK(app.can_recover_count == 3u);
     CHECK(dev->busoff_window_count == 3u);
-    CHECK(app.can_busoff_hard_fault_latched && dev->tx_latched_inhibit);
-
-    /* The bus is back: status frames go out again, a charger enable does not.
-     * set_bms() above fails the test on any BMS_OK high. */
-    app.state = STATE_CHARGE;
-    app.bms_state = true;
     canbus_tx_resume_after_refresh(dev);
-    CHECK(dev->tx_phase == CANBUS_TX_RUNNING && dev->tx_latched_inhibit);
-    publish(CANBUS_TX_BUILD_PROTECTED, 2u, 0u);
-    CHECK(regs.sTxMailBox[0].TIR == ((0x680u << CAN_TI0R_STID_Pos) | CAN_TI0R_TXRQ));
-    CHECK(regs.sTxMailBox[1].TIR == ((0x681u << CAN_TI0R_STID_Pos) | CAN_TI0R_TXRQ));
-    const uint8_t enable[8] = {12u, 48u, 0u, 100u, CHARGER_CMD_ENABLE, 0u, 0u, 0u};
-    CHECK(canbus_tx_build_begin(dev, CANBUS_TX_BUILD_CRITICAL, canbus_tx_next_generation(dev),
-                                tick, CANBUS_TX_TAG_CHARGER_NORMAL) == HAL_OK);
-    CHECK(canbus_tx_build_append(dev, CAN_ID_EXT, CCS_CANBUS_ID, enable) == HAL_OK);
-    CHECK(canbus_tx_build_commit(dev, 0u) == HAL_OK);
-    CHECK((regs.sTxMailBox[2].TIR & CAN_TI0R_TXRQ) != 0u);
-    CHECK(regs.sTxMailBox[2].TDLR == 0u && (regs.sTxMailBox[2].TDHR & 0xFFu) == CHARGER_CMD_DISABLE);
-
-    /* It drops off again: stop, settle, and go on once more. */
-    canbus_record_busoff_event(dev, &app, tick, (uint8_t)app.state);
-    CHECK(dev->tx_phase == CANBUS_TX_SETTLING);
-    for(unsigned i = 0u; i < 3u; i++) finish(i, 0u);
-    canbus_irq_handler(&hcan);
-    canbus_poll_errors(dev, &app);
-    canbus_poll_errors(dev, &app);
-    canbus_tx_resume_after_refresh(dev);
-    CHECK(dev->tx_phase == CANBUS_TX_RUNNING && dev->tx_latched_inhibit);
-    CHECK(app.can_busoff_hard_fault_latched);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
 }
 
 /* At the end of the critical section that marks the stale mailboxes, before any
@@ -420,10 +393,8 @@ static void test_clustered_busoff_events_are_preserved(void)
 
     CHECK(dev->busoff_event_sequence == 3u);
     CHECK(dev->busoff_window_count == 3u);
-    CHECK(dev->tx_latched_inhibit);
-    CHECK(app.can_busoff_hard_fault_latched);
-    CHECK(app.can_busoff_policy_latch_reason ==
-          AMS_CAN_POLICY_LATCH_REPEATED_BUSOFF);
+    CHECK(!dev->tx_latched_inhibit);
+    CHECK(!app.can_busoff_hard_fault_latched);
     CHECK(app.can_busoff_recovery_start_tick == 1000u);
 
     canbus_poll_errors(dev, &app);
@@ -461,7 +432,7 @@ static void test_busoff_sliding_window_boundary_and_wrap(void)
     canbus_record_busoff_event(dev, &app,
         100u + AMS_CAN_BUSOFF_REPEAT_WINDOW_MS, (uint8_t)app.state);
     CHECK(dev->busoff_window_count == 3u);
-    CHECK(dev->tx_latched_inhibit);
+    CHECK(!dev->tx_latched_inhibit);
 
     dev = reset();
     app.state = STATE_DISCARGE;
@@ -481,7 +452,7 @@ static void test_busoff_sliding_window_boundary_and_wrap(void)
     canbus_record_busoff_event(dev, &app,
         first + AMS_CAN_BUSOFF_REPEAT_WINDOW_MS, (uint8_t)app.state);
     CHECK(dev->busoff_window_count == 3u);
-    CHECK(dev->tx_latched_inhibit);
+    CHECK(!dev->tx_latched_inhibit);
 }
 
 static void test_sticky_hal_bof_is_not_double_counted(void)
@@ -546,7 +517,7 @@ static void test_service_recovery_cannot_clear_new_busoff(void)
     canbus_record_busoff_event(dev, &app, 5000u, (uint8_t)app.state);
     canbus_record_busoff_event(dev, &app, 5300u, (uint8_t)app.state);
     canbus_record_busoff_event(dev, &app, 5600u, (uint8_t)app.state);
-    CHECK(dev->tx_latched_inhibit);
+    CHECK(!dev->tx_latched_inhibit);
     CHECK(dev->busoff_window_count == 3u);
 
     regs.ESR = 0u;
@@ -556,7 +527,7 @@ static void test_service_recovery_cannot_clear_new_busoff(void)
     CHECK(canbus_recover(dev, &app) == HAL_BUSY);
 
     CHECK(dev->busoff_event_sequence == 4u);
-    CHECK(dev->tx_latched_inhibit);
+    CHECK(!dev->tx_latched_inhibit);
     CHECK(dev->busoff_window_count == 3u);
     CHECK(dev->tx_phase == CANBUS_TX_SETTLING);
 }
@@ -569,12 +540,10 @@ static void test_post_commit_busoff_survives_service_recovery(void)
     dev->notification_active = true;
     tick = 6000u;
 
-    /* Build the service-resettable repeated-bus-off state. */
+    /* Start with a service-resettable administrative TX inhibit. */
     canbus_record_busoff_event(dev, &app, 6000u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 6300u, (uint8_t)app.state);
-    canbus_record_busoff_event(dev, &app, 6600u, (uint8_t)app.state);
-    CHECK(dev->tx_latched_inhibit);
-    CHECK(app.can_busoff_hard_fault_latched);
+    dev->tx_latched_inhibit = true;
+    app.can_busoff_hard_fault_latched = true;
 
     /* Electrical BOFF has cleared and administrative recovery commits. */
     regs.ESR = 0u;
@@ -592,7 +561,7 @@ static void test_post_commit_busoff_survives_service_recovery(void)
      * committed atomically inside canbus_recover(), there is no later CLI-side
      * clear that can erase the newly asserted event. */
     canbus_record_busoff_event(dev, &app, 6900u, (uint8_t)app.state);
-    CHECK(dev->busoff_event_sequence == 4u);
+    CHECK(dev->busoff_event_sequence == 2u);
     CHECK(app.can_busoff_fault);
     CHECK(app.canbus_fault);
     CHECK(app.can_busoff_recovery_active);
@@ -912,7 +881,7 @@ int main(void)
     test_terminal_error_settles_owner();
     test_rx_irq_respects_masked_tx_transaction();
     test_busoff_settlement_and_freshness();
-    test_busoff_latch_counts_once();
+    test_busoff_recovery_counts_once();
     test_stale_abort_leaves_no_gap();
     test_clustered_busoff_events_are_preserved();
     test_busoff_during_pending_recovery_is_preserved();

@@ -265,6 +265,8 @@ void canbus_task_fn(void *arg)
 #if !AMS_CHARGER_ONLY_BUILD
     uint8_t cell_info_sequence = 0u;
     uint32_t last_cell_info_tick = osKernelGetTickCount();
+    uint32_t last_chip_reset_tick = last_cell_info_tick;
+    uint8_t sent_chip_reset_sequence = 0u;
 #endif
 #if AMS_ENABLE_TUNING_CAN
     uint32_t last_tuning_publish_tick = osKernelGetTickCount();
@@ -310,10 +312,8 @@ void canbus_task_fn(void *arg)
         canbus_tuning_health_guard(data, canbus);
 #endif
 
-        /* After the repeated bus-off latch the bus can be back while the fault
-         * stays: go on and send the status frames. */
-        if((data->can_busoff_fault && !canbus->tx_latched_inhibit) ||
-           data->can_recover_pending)
+        if(data->can_busoff_fault || data->can_recover_pending ||
+           canbus->tx_latched_inhibit)
         {
             data->can_authority_ready = false;
             data->canbus_fault = true;
@@ -440,6 +440,15 @@ void canbus_task_fn(void *arg)
         {
             last_cell_info_tick = entry;
             canbus_send_cell_info(canbus, data, cell_info_sequence++);
+        }
+        /* An event goes out at once, and again every second. */
+        if(((uint32_t)(entry - last_chip_reset_tick) >= AMS_CHIP_RESET_PERIOD_MS) ||
+           (data->chip_recovery.event.sequence != sent_chip_reset_sequence))
+        {
+            if(canbus_send_chip_reset(canbus, data, &sent_chip_reset_sequence))
+            {
+                last_chip_reset_tick = entry;
+            }
         }
 #endif
 

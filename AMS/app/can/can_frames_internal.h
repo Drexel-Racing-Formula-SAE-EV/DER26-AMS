@@ -84,6 +84,9 @@ HAL_StatusTypeDef canbus_publish_detail_snapshot(
 void canbus_send_cell_info(canbus_device_t *canbus,
                            const app_data_t *data,
                            uint8_t sequence);
+bool canbus_send_chip_reset(canbus_device_t *canbus,
+                            const app_data_t *data,
+                            uint8_t *sequence);
 #endif
 #if AMS_ENABLE_TUNING_CAN
 bool canbus_copy_tuning_snapshot(app_data_t *data,

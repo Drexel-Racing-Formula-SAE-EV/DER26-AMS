@@ -191,6 +191,22 @@ bool accumulator_restart_smb(accumulator_t *dev,
 #endif
 }
 
+bool accumulator_rewrite_chip_settings(accumulator_t *dev, uint8_t ic)
+{
+    adbms6830_driver_t *const smb = &dev->smb;
+
+    adbms_spi_lock();
+    adbms6830_link_forget(smb);     /* its reference is off */
+    smb->filtered_voltage_ready = false;
+    smb->filtered_successful_epoch_count = 0u;
+    const bool ok = (adbms6830_wrcfga_checked(smb) == HAL_OK) &&
+        (accumulator_emergency_balance_inhibit(dev, ACCUMULATOR_BALANCE_INHIBIT_CONFIG) == 0) &&
+        (adbms6830_clear_chip_flags(smb, ic) == HAL_OK) &&
+        (adbms6830_verify_config_readback(smb) == HAL_OK);
+    adbms_spi_unlock();
+    return ok;
+}
+
 void accumulator_init(accumulator_t *dev,
 				      SPI_HandleTypeDef *hspi,
 					  GPIO_TypeDef *cs_port_a,

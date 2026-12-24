@@ -490,14 +490,15 @@ static void adbms_task_publish_temperature_state(app_data_t *data,
     data->min_temp_seg = fault->min_temp_segment;
     data->min_temp_sensor = fault->min_temp_sensor;
 
-    data->temp_fault = (fault->read_fault ||
+    const bool read_lost = fault->read_fault && !fault->read_fault_pending;
+    data->temp_fault = (read_lost ||
                         fault->overtemp_fault ||
                         fault->latched);
     taskEXIT_CRITICAL();
 
     /* Temperature availability and >=60 C trips are shutdown-authoritative
      * immediately when the completed scan is evaluated. */
-    if(fault->read_fault || fault->overtemp_fault || fault->latched)
+    if(read_lost || fault->overtemp_fault || fault->latched)
     {
         set_bms(false);
     }
@@ -534,6 +535,7 @@ static void adbms_task_restart_chain(app_data_t *data)
     {
         restarted = false;
         data->adbms_chain_restart_needed = false;
+        adbms_task_chain_restarted(data);
     }
 
     if(data->bms_state || (data->state == STATE_CHARGE) || (data->state == STATE_BALANCE) ||
@@ -672,6 +674,10 @@ void adbms_task_fn(void *argument)
 	    adbms_task_restart_chain(data);
 #endif
 	    adbms_task_run_periodic_diagnostics(data, false);
+#if !AMS_HIL_REPLACE_ADBMS
+	    adbms_task_check_chip_reset(data);
+	    (void)adbms_task_chip_recovery_step(data);
+#endif
         adbms_phase_end(data, 1u, &phase_start_us, phase_elapsed_us);
 	    for(uint8_t seg = 0u; seg < NSMBS; seg++)
 	    {
@@ -805,10 +811,22 @@ void adbms_task_fn(void *argument)
         (void)accumulator_prepare_temp(acc);
 #endif
         int voltage_scan_result = accumulator_read_volt(acc);
+        adbms_task_check_chip_reset(data);
+        if(adbms_task_chip_recovery_step(data))
+        {
+            /* Found by this very reading: read again with the settings back. */
+#if AMS_ENABLE_AUTO_TEMP_MUX_SCAN
+            (void)accumulator_prepare_temp(acc);
+#endif
+            voltage_scan_result = accumulator_read_volt(acc);
+            adbms_task_check_chip_reset(data);
+        }
+        const bool chip_waits = data->chip_recovery.active && !data->chip_recovery.settings_ok;
         taskENTER_CRITICAL();
         data->adbms_voltage_scan_attempted = voltage_scan_attempted;
         data->adbms_last_voltage_scan_ok =
-            voltage_scan_attempted && (voltage_scan_result == 0);
+            voltage_scan_attempted && (voltage_scan_result == 0) && !chip_waits &&
+            (acc->smb.health.suspect_reset_mask == 0u);
         if(voltage_scan_attempted && (voltage_scan_result != 0) &&
            (data->adbms_comm_failure_count != UINT32_MAX))
         {
@@ -934,6 +952,7 @@ void adbms_task_fn(void *argument)
                                              AMS_HIL_ADBMS_IMAGE_TIMEOUT_MS);
 #elif AMS_ENABLE_AUTO_TEMP_MUX_SCAN
         (void)accumulator_read_temp(acc);
+        adbms_task_check_chip_reset(data);
 #else
         /* Explicit-only profiles do not publish stale mux samples as fresh. */
         for(uint8_t ic = 0u; ic < ADBMS6830_MAX_TRACKED_ICS; ic++)
@@ -943,6 +962,20 @@ void adbms_task_fn(void *argument)
 #endif
         accumulator_update_temp_stats_at(acc, osKernelGetTickCount());
         ams_stuck_thermistor_step(&data->stuck_thermistor, acc);
+#if !AMS_HIL_REPLACE_ADBMS && AMS_ENABLE_AUTO_TEMP_MUX_SCAN
+        /* One step reads 3 of a chip's 24 sensors. Take as many steps as this
+         * scan has time for, so the next voltage reading stays on time. */
+        while(adbms_task_chip_recovery_pending(data) && data->chip_recovery.settings_ok &&
+              ((uint32_t)(osKernelGetTickCount() - entry) <
+               (AMS_ADBMS_TASK_PERIOD_MS - AMS_CHIP_RECOVERY_TEMP_STEP_MS)))
+        {
+            (void)accumulator_prepare_temp(acc);
+            (void)accumulator_read_temp(acc);
+            adbms_task_check_chip_reset(data);
+            accumulator_update_temp_stats_at(acc, osKernelGetTickCount());
+            ams_stuck_thermistor_step(&data->stuck_thermistor, acc);
+        }
+#endif
         temperature_fault_state_t next_temp_fault = data->temp_fault_state;
         temperature_fault_update_with_period(&next_temp_fault,
                                              acc,
@@ -990,7 +1023,11 @@ void adbms_task_fn(void *argument)
 	    data->adbms_last_diag_status = data->adbms_diag_fault ? HAL_ERROR : HAL_OK;
 	    taskEXIT_CRITICAL();
 #else
-	    adbms_task_run_periodic_diagnostics(data, true);
+	    if(!data->chip_recovery.active)
+	    {
+	        adbms_task_run_periodic_diagnostics(data, true);
+	        adbms_task_check_chip_reset(data);
+	    }
         if(data->adbms_diag_fault && !adbms_diag_was_faulted)
         {
             ams_fault_log_event(AMS_FAULT_LOG_ADBMS_DIAG_FAIL,

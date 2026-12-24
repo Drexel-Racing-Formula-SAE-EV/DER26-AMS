@@ -164,11 +164,38 @@ static void test_frame(void)
            AMS_CELL_INFO_PARALLEL_VALID);
 }
 
+/* The ECU decodes these bytes in ECU/host_tests/power/ams_chip_reset_test.c. */
+static void test_chip_reset_frame(void)
+{
+    static const uint8_t none[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    static const uint8_t quiet[8] = { 0x07, 0x04, 0x04, 0x01, 0x04, 0x06, 0x01, 0x00 };
+    static const uint8_t running[8] = { 0x08, 0x09, 0x03, 0xFF, 0xFF, 0x06, 0x02, 0x00 };
+    ams_chip_reset_event_t event;
+    uint8_t d[8];
+
+    memset(&event, 0, sizeof(event));
+    ams_chip_reset_encode(&event, d);
+    assert(memcmp(d, none, 8u) == 0);
+    event = (ams_chip_reset_event_t){ .sequence = 7u, .chip_mask = 0x04u,
+        .duration_ms = 260u, .quiet_count = 6u, .full_count = 1u };
+    ams_chip_reset_encode(&event, d);
+    assert(memcmp(d, quiet, 8u) == 0);
+    event = (ams_chip_reset_event_t){ .sequence = 8u, .chip_mask = 0x09u, .full = true,
+        .bms_dropped = true, .duration_ms = 0xFFFFu, .quiet_count = 6u, .full_count = 2u };
+    ams_chip_reset_encode(&event, d);
+    assert(memcmp(d, running, 8u) == 0);
+    event.quiet_count = 300u;
+    event.duration_ms = 1200u;
+    ams_chip_reset_encode(&event, d);
+    assert(d[2] == 0x07u && d[3] == 0x04u && d[4] == 0xB0u && d[5] == 0xFEu);
+}
+
 int main(void)
 {
     test_weakest_cell();
     test_not_known();
     test_frame();
-    puts("PASS weakest-cell charge and 0x6C1 frame bytes");
+    test_chip_reset_frame();
+    puts("PASS weakest-cell charge, 0x6C1 and 0x6C2 frame bytes");
     return 0;
 }

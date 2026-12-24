@@ -676,6 +676,10 @@ HAL_StatusTypeDef adbms6830_clear_all_flags(adbms6830_driver_t *dev){
 const adbms6830_diag_health_t *adbms6830_diag_health_get(const adbms6830_driver_t *dev){ return dev ? &dev->health : NULL; }
 void adbms6830_diag_health_clear(adbms6830_driver_t *dev){ if(dev){ bool startup_ok = dev->health.startup_baseline_passed; uint16_t sid_valid = dev->health.sid_valid_ic_mask; uint16_t sid_mismatch = dev->health.sid_identity_mismatch_ic_mask; memset(&dev->health, 0, sizeof(dev->health)); dev->health.last_status = HAL_OK; dev->health.startup_baseline_passed = startup_ok; dev->health.sid_valid_ic_mask = sid_valid; dev->health.sid_identity_mismatch_ic_mask = sid_mismatch; } }
 HAL_StatusTypeDef adbms6830_wrcfga_checked(adbms6830_driver_t *dev){ return dev ? HAL_OK : HAL_ERROR; }
+/* A chip reset by itself is tested on the rig (host_tests/rig, r0 to r13). */
+void adbms6830_link_forget(adbms6830_driver_t *dev) { (void)dev; }
+HAL_StatusTypeDef adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic) { (void)dev; (void)ic; return HAL_OK; }
+uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev) { dev->health.suspect_reset_mask = 0u; return 0u; }
 HAL_StatusTypeDef adbms6830_verify_config_readback(adbms6830_driver_t *dev){
     if(dev == NULL) return HAL_ERROR;
     dev->health.config_readback_count++;

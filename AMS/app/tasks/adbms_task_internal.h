@@ -1,4 +1,4 @@
-/* Shared by adbms_task.c, adbms_diagnostics.c and adbms_faults.c only. */
+/* Shared by the adbms_*.c files of this folder only. */
 #ifndef ADBMS_TASK_INTERNAL_H_
 #define ADBMS_TASK_INTERNAL_H_
 
@@ -21,5 +21,11 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
 /* adbms_faults.c */
 uint16_t adbms_task_diag_reason_bits(const app_data_t *data);
 void adbms_task_update_fault_classification(app_data_t *data);
+
+/* adbms_recovery.c */
+void adbms_task_check_chip_reset(app_data_t *data);
+bool adbms_task_chip_recovery_step(app_data_t *data);
+bool adbms_task_chip_recovery_pending(app_data_t *data);
+void adbms_task_chain_restarted(app_data_t *data);
 
 #endif

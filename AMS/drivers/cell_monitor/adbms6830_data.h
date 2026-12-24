@@ -525,10 +525,10 @@ typedef struct
   uint32_t pec_pass_count[ADBMS6830_MAX_TRACKED_ICS];
   uint32_t pec_fail_count[ADBMS6830_MAX_TRACKED_ICS];
   uint32_t cmd_counter_mismatch_count[ADBMS6830_MAX_TRACKED_ICS];
-  /* A PEC-valid observed command counter of zero while a nonzero count was
-   * expected indicates that the remote monitor lost state without the MCU
-   * issuing SRST/RSTCC or explicitly resynchronizing.  This is useful evidence
-   * for brownout/VREG-collapse and unexpected sleep/reset investigations. */
+  /* The chip lost its settings without the MCU issuing SRST. A wrong command
+   * counter only makes it a suspect: a missed command does the same.
+   * adbms6830_confirm_resets() reads the settings back and decides. */
+  uint16_t suspect_reset_mask;
   uint16_t unexpected_counter_reset_mask;
   uint16_t sticky_unexpected_counter_reset_mask;
   uint16_t config_write_guard_fault_mask;

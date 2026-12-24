@@ -251,6 +251,12 @@
 
 /* Cell chips unusable this long with BMS_OK low: start them again, then
  * once per retry time. */
+/* One cell chip reset while driving: BMS_OK stays up at most this long after the
+ * chip's last valid voltage. The supervisor runs every 1000 / ERR_FREQ ms, so it
+ * stops one period early. */
+#define AMS_CHIP_RECOVERY_MAX_MS 400u
+#define AMS_CHIP_RECOVERY_REPEAT_MS 10000u
+#define AMS_CHIP_RECOVERY_TEMP_STEP_MS 20u   /* about 12 ms, with margin */
 #define AMS_ADBMS_RESTART_AFTER_MS 1000u
 #define AMS_ADBMS_RESTART_RETRY_MS 2000u
 #define AMS_HEARTBEAT_STARTUP_GRACE_MS 3000u
@@ -634,6 +640,23 @@ typedef enum
 /* No CAN logger is present on the standalone charger bus. */
 #define AMS_HEARTBEAT_LOGGER_MASK 0u
 
+/* A cell chip that reset by itself, see adbms_recovery.c. */
+typedef struct
+{
+	bool active;            /* quiet recovery running */
+	bool settings_ok;
+	bool unclassified;      /* quiet one, not seen by the fault classification yet */
+	bool full_running;
+	bool bms_dropped;
+	bool no_answer;         /* a suspect did not answer in this scan */
+	uint32_t no_answer_scan;
+	uint8_t chip_mask;
+	uint32_t last_valid_tick;
+	bool reset_seen[NSMBS];
+	uint32_t reset_tick[NSMBS];
+	ams_chip_reset_event_t event;
+} ams_chip_recovery_t;
+
 typedef struct
 {
 	uint32_t boot_tick;
@@ -915,6 +938,7 @@ struct app_data_t
 	uint32_t adbms_fault_transition_count;
 	uint32_t adbms_chain_restart_count;
 	bool adbms_chain_restart_needed; /* a cell chip restarted by itself */
+	ams_chip_recovery_t chip_recovery;
 	uint32_t adbms_device_reset_count;
 	uint32_t adbms_device_reset_driver_count_seen;
 	uint16_t adbms_last_device_reset_mask;
@@ -1171,6 +1195,14 @@ static inline const char *ams_state_transition_reason_str(
 
 /* Caller holds the safety/transport critical section. Acquisition publishes
  * validity and the oldest required acquisition timestamp in one section. */
+/* The readings of the resetting chip may be missing for now. */
+static inline bool ams_chip_recovery_holds(const app_data_t *data, uint32_t now)
+{
+    return data->chip_recovery.active &&
+           ((uint32_t)(now - data->chip_recovery.last_valid_tick) <
+            (AMS_CHIP_RECOVERY_MAX_MS - (1000u / ERR_FREQ)));
+}
+
 static inline bool ams_temperature_authority_fresh(const app_data_t *data,
                                                   uint32_t now)
 {

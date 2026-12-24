@@ -118,9 +118,15 @@ bool adbms6830_diagnostic_transport_ok(const adbms6830_driver_t *dev);
 bool adbms6830_non_cs_diagnostics_ok(const adbms6830_driver_t *dev);
 bool adbms6830_safety_diagnostics_ok(const adbms6830_driver_t *dev);
 HAL_StatusTypeDef adbms6830_clear_all_flags(adbms6830_driver_t *dev);
+/* Status, OV and UV flags of one chip. The other chips keep theirs. */
+HAL_StatusTypeDef adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic);
 const adbms6830_diag_health_t *adbms6830_diag_health_get(const adbms6830_driver_t *dev);
 void adbms6830_diag_health_clear(adbms6830_driver_t *dev);
 HAL_StatusTypeDef adbms6830_verify_config_readback(adbms6830_driver_t *dev);
+/* Chips of suspect_reset_mask that are back at their power-up settings. Counts
+ * them. A suspect that did not answer stays a suspect. */
+uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev);
+void adbms6830_link_forget(adbms6830_driver_t *dev);
 HAL_StatusTypeDef adbms6830_verify_balance_readback(adbms6830_driver_t *dev);
 HAL_StatusTypeDef adbms6830_run_cell_adc_self_test(adbms6830_driver_t *dev);
 /* Bench diagnostic: recreate the startup redundant conversion, snapshot both
