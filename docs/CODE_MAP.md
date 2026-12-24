@@ -10,6 +10,8 @@ Paths are under `AMS/`. Each header sits next to its source file, and includes s
 | Pack monitor (APM) | `drivers/pack_monitor/` | ADBMS2950 driver |
 | Current | `drivers/current_sensor.c`, `logic/current/`, `app/tasks/current_task.c` | DHAB acquisition, filtering, validity, current limits and fuse models |
 | Safety | `logic/faults/ams_safety.c`, `app/tasks/error_task.c` | `BMS_OK` permission, fault aggregation and panic behavior |
+| Fault log | `logic/faults/ams_fault_log.c` | fault events kept across a reset |
+| Watchdog | `logic/faults/ams_watchdog.c` | independent watchdog start, feed and block reasons |
 | Contactors | `logic/contactors/air_monitor.c` | AIR state checks |
 | Estimator | `logic/estimator/` | state of charge, electrical and thermal estimates |
 | Power limits | `logic/power_limit/` | allowed current, strategy and power-state publication |
