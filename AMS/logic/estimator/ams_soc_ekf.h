@@ -93,7 +93,7 @@ extern "C" {
 /* No torque is allowed until the state of charge is anchored, so a pack that
  * already feeds more than this at start-up never drives. In the 6P pack 2.5 A
  * is about 6 mV per cell, or roughly 1 % state of charge. */
-#if defined(AMS_WHEELS_UP_60S) && AMS_WHEELS_UP_60S
+#if AMS_WHEELS_UP_60S || AMS_DRIVE_60S
 #define AMS_EKF_ACQ_CURRENT_ENTER_A               2.50f
 #define AMS_EKF_ACQ_CURRENT_ABORT_A               3.50f
 #else
@@ -109,11 +109,11 @@ extern "C" {
 #define AMS_EKF_ACQ_MAX_FIT_RMSE_MV_CELL          5.0f
 #define AMS_EKF_ACQ_MAX_ABS_VP_STATE_V             0.15f
 #define AMS_EKF_ACQ_MAX_ABS_TOTAL_POLARIZATION_V   0.20f
-/* Wheels-up rested-pack fast path (see acquisition_try_rested_candidate).
+/* 60S vehicle rested-pack fast path (see acquisition_try_rested_candidate).
  * 5 samples / >=4 s span, flat to 1 mV/cell RMS (a linear drift of ~3.5 mV
  * over the window). Off for every other build. */
 #ifndef AMS_EKF_ACQ_RESTED_FAST_PATH
-#if defined(AMS_WHEELS_UP_60S) && AMS_WHEELS_UP_60S
+#if AMS_WHEELS_UP_60S || AMS_DRIVE_60S
 #define AMS_EKF_ACQ_RESTED_FAST_PATH 1
 #else
 #define AMS_EKF_ACQ_RESTED_FAST_PATH 0
