@@ -852,6 +852,7 @@ bool ams_power_state_update(ams_power_state_t *state,
             sop_input.current_polarity_validated;
         fuse_input.temperature_measured_at_fuse = 0u;
         fuse_input.model_validated = policy->fuse_model_validated;
+        fuse_input.first_drive_reviewed = policy->fuse_first_drive_reviewed;
         (void)ams_fuse_observer_update(&state->fuse, &state->fuse_config,
                                       &state->sop_config, &fuse_input,
                                       &state->fuse_result);

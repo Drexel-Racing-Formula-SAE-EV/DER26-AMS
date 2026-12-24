@@ -1,5 +1,7 @@
 #include "logic/power_limit/ams_power_strategy.h"
 
+#include "config/ams_build_profile.h"
+
 #include "logic/power_limit/ams_power_can.h"
 
 #include <math.h>
@@ -135,6 +137,7 @@ void ams_power_strategy_default_config(ams_power_strategy_config_t *cfg)
     cfg->cells_per_segment =
         (float)(AMS_PACK_CELLS_PER_SEGMENT * AMS_PACK_PARALLEL_CELLS);
     cfg->resistance_confidence_required_pct = 100u;
+    cfg->qualify_blocked = AMS_FUSE_FIRST_DRIVE_REVIEWED;
 }
 
 bool ams_power_strategy_config_valid(const ams_power_strategy_config_t *cfg)
@@ -276,8 +279,9 @@ bool ams_power_strategy_update(ams_power_strategy_state_t *state,
         strategy_result->reason_flags |= AMS_STRATEGY_REASON_REQUEST_STALE;
     }
     else if((input->requested_profile == AMS_MISSION_QUALIFY) &&
-            (state->active_profile != AMS_MISSION_QUALIFY) &&
-            (input->stationary_confirmed == 0u))
+            ((cfg->qualify_blocked != 0u) ||
+             ((state->active_profile != AMS_MISSION_QUALIFY) &&
+              (input->stationary_confirmed == 0u))))
     {
         state->active_profile = AMS_MISSION_ENDURANCE;
         strategy_result->reason_flags |= AMS_STRATEGY_REASON_QUALIFY_BLOCKED;

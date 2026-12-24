@@ -1,5 +1,7 @@
 #include "logic/power_limit/ams_sop.h"
 
+#include "config/ams_build_profile.h"
+
 #include "logic/estimator/ams_estimator_lut.h"
 
 #include <float.h>
@@ -131,6 +133,13 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     cfg->discharge_current_max_a[1] = 80.0f;
     cfg->discharge_current_max_a[2] = 70.0f;
     cfg->discharge_current_max_a[3] = 70.0f;
+#if AMS_FUSE_FIRST_DRIVE_REVIEWED
+    for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+    {
+        cfg->discharge_current_max_a[h] =
+            fminf(cfg->discharge_current_max_a[h], AMS_FIRST_DRIVE_CAP_A);
+    }
+#endif
 
     /* The installed charger is nominally 10 A and the charging branches are
      * fused at 15 A.  Regeneration uses the same magnitude envelope only after

@@ -91,7 +91,7 @@
     (((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BALANCE_RELEASE_ALLOWED) && \
      ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BALANCE_RELEASE_ALLOWED) && \
      (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) && !AMS_VEHICLE_60S)
-#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055860u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_SPI6_CHECKED ? 0x10000000u : 0u) ^ (AMS_SPI6_REGISTER_POLL ? 0x20000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u) ^ (AMS_DRIVE_60S ? 0x40000000u : 0u) ^ (AMS_DRIVE_60S_TEST ? 0x80000000u : 0u))
+#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055860u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_SPI6_CHECKED ? 0x10000000u : 0u) ^ (AMS_SPI6_REGISTER_POLL ? 0x20000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u) ^ (AMS_DRIVE_60S ? 0x40000000u : 0u) ^ (AMS_DRIVE_60S_TEST ? 0x80000000u : 0u) ^ (AMS_FUSE_FIRST_DRIVE_REVIEWED ? 0x00100000u : 0u))
 
 #ifndef AMS_BUILD_PROFILE
 #define AMS_BUILD_PROFILE AMS_PROFILE_BENCH
@@ -416,6 +416,25 @@
 #define AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED 0
 #endif
 
+/* First drives of the 60S car, before the fuse model has evidence from a loaded
+ * drive. It may stand in for both fuse flags above, because this build caps every
+ * discharge limit at AMS_FIRST_DRIVE_CAP_A and ignores mission requests for more.
+ * docs/DRIVING_BUILD_60S.md lists what has to be checked before it is set. */
+#ifndef AMS_FUSE_FIRST_DRIVE_REVIEWED
+#define AMS_FUSE_FIRST_DRIVE_REVIEWED 0
+#endif
+#define AMS_FIRST_DRIVE_CAP_A 70.0f
+#if AMS_FUSE_FIRST_DRIVE_REVIEWED != 0 && AMS_FUSE_FIRST_DRIVE_REVIEWED != 1
+#error "AMS_FUSE_FIRST_DRIVE_REVIEWED must be 0 or 1"
+#endif
+#if AMS_FUSE_FIRST_DRIVE_REVIEWED && !AMS_DRIVE_60S
+#error "AMS_FUSE_FIRST_DRIVE_REVIEWED belongs to the 60S driving build"
+#endif
+#if AMS_FUSE_FIRST_DRIVE_REVIEWED && AMS_FUSE_MODEL_VALIDATED && \
+    AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED
+#error "Both fuse flags are validated: clear AMS_FUSE_FIRST_DRIVE_REVIEWED"
+#endif
+
 /* The open-wire implementation can use the C path while the known S-input
  * routing defect is under repair. Automatic C-path testing is release-gated
  * because it temporarily repurposes the authoritative C conversion registers;
@@ -671,6 +690,10 @@
 
 #if AMS_WHEELS_UP_60S
 #define AMS_BUILD_PROFILE_NAME "wheels-up-60s-1m"
+#elif AMS_FUSE_FIRST_DRIVE_REVIEWED && AMS_DRIVE_60S_TEST
+#define AMS_BUILD_PROFILE_NAME "drive-60s-first-TEST"
+#elif AMS_FUSE_FIRST_DRIVE_REVIEWED
+#define AMS_BUILD_PROFILE_NAME "drive-60s-first"
 #elif AMS_DRIVE_60S_TEST
 #define AMS_BUILD_PROFILE_NAME "drive-60s-TEST"
 #elif AMS_DRIVE_60S
@@ -778,10 +801,10 @@
 #if !AMS_MISSION_CAN_CONTRACT_VALIDATED
 #error "Vehicle profile requires validated ECU-to-AMS mission request CAN contract"
 #endif
-#if !AMS_FUSE_MODEL_VALIDATED
+#if !AMS_FUSE_MODEL_VALIDATED && !AMS_FUSE_FIRST_DRIVE_REVIEWED
 #error "Vehicle profile requires installed EAC14-80 thermal-model calibration"
 #endif
-#if !AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED
+#if !AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED && !AMS_FUSE_FIRST_DRIVE_REVIEWED
 #error "Vehicle profile requires evidence for EAC14-80 low-current curve extrapolation"
 #endif
 #if AMS_DRIVE_60S && AMS_ENABLE_AUTO_C_OPEN_WIRE

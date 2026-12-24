@@ -60,6 +60,7 @@ typedef struct
     float surface_capacity_j_per_k_per_cell;
     float cells_per_segment;
     uint8_t resistance_confidence_required_pct;
+    uint8_t qualify_blocked;    /* a request for Qualify gives Endurance */
 } ams_power_strategy_config_t;
 
 typedef struct

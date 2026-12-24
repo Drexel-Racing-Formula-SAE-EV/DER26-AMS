@@ -30,6 +30,7 @@ typedef struct
     uint8_t mission_request_valid;
     uint8_t stationary_confirmed;
     uint8_t fuse_model_validated;
+    uint8_t fuse_first_drive_reviewed;
 } ams_power_policy_t;
 
 /* Small immutable transport snapshot. The application publishes/copies this

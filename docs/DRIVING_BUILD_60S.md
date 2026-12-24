@@ -2,6 +2,8 @@
 
 `bash ci/stm32/build_release.sh drive-60s out` builds it. It is locked: every VALIDATED and REVIEWED flag in `ci/stm32/presets/drive-60s.env` is 0, and the build names the ones still at 0. The ECU has a matching `drive-60s` preset.
 
+With `AMS_FUSE_FIRST_DRIVE_REVIEWED=1` it is the first-drive build, `drive-60s-first`, see below.
+
 It is called `drive-60s` in `build` and in the image version, and has its own config fingerprint. Over CAN the AMS sends only the CRC of its image, so `ams fw` and the log on the ECU tell the two builds apart by that CRC. `build_release.sh` prints it. Write it down for each release.
 
 ## What differs from wheels-up
@@ -39,7 +41,7 @@ It is called `drive-60s` in `build` and in the image version, and has its own co
 | `AMS_CURRENT_POLARITY_VALIDATED` | Discharge reads positive and charge negative, on both ranges |
 | `AMS_TEMP_THRESHOLDS_VALIDATED` | Limits checked against the cell data sheet and the rules |
 | `AMS_TEMP_PULLUPS_TARGET_VALIDATED` | All 96 readings plausible on this pack. The team confirmed the pull-ups for charging |
-| `AMS_FUSE_MODEL_VALIDATED` | Written evidence from a loaded drive, see `FUSE_HEAT_MODEL.md`. There is none yet, and no bench test is planned |
+| `AMS_FUSE_MODEL_VALIDATED` | Written evidence from a loaded drive, see `FUSE_HEAT_MODEL.md`. There is none yet, see First drive |
 | `AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED` | Fuse data between 80 and 154 A, where the model extends the data sheet curve |
 | `AMS_SOP_MODEL_VALIDATED` | Cell voltage and temperature under load match the model. The thermal values are provisional. Worst execution time measured |
 | `AMS_SOP_CALIBRATION_VALIDATED` | The uncertainties and hardware limits reviewed for this pack |
@@ -50,15 +52,53 @@ It is called `drive-60s` in `build` and in the image version, and has its own co
 | `AMS_C_ONLY_MVP_RELEASE_REVIEWED` | The team accepts driving without the second (S) voltage reading |
 | `AMS_VEHICLE_PROFILE_REVIEWED` | Set last, when the rest is done |
 
-A fuse with no bench test cannot get evidence before the first loaded drive, and this build does not compile without it. The team has to decide what evidence is enough for that drive.
-
 Also open, with no flag:
 
-- **Standing current.** The first charge estimate needs about 20 s below 0.5 A with the contactors closed. In the fault rig a steady 0.6 A still starts and 0.9 A never gets a power limit. Measure what the car draws before the pedal is pressed.
+- **Standing current.** Not measured yet. The limits stay at 0.5 A and 1.0 A, and the start-up order below avoids the problem. Measure what the car draws before the pedal is pressed.
 - **Limp mode.** The rules are not agreed yet. Today it latches at 30% charge and limits to 35 A.
 - **Missing thermistors.** The rules are not agreed yet. The ECU gives no torque unless all 96 temperatures are usable.
 - **Open-wire check.** `spi owc` runs only in the charging firmware. Do it there, with the pack at rest, before driving.
 
+## First drive
+
+The fuse has no bench test, so its two flags cannot get evidence before a loaded drive. Both stay at 0. For the first drives, `AMS_FUSE_FIRST_DRIVE_REVIEWED` stands in for both. All other flags in the table are still needed.
+
+What it changes:
+
+- Every discharge limit is at most 70 A. The normal build allows up to 118 A in the calculation and 80 A when the ECU asks for Qualify.
+- An ECU request for Qualify gives Endurance.
+- Today's fuse model limits the current as in the normal build. The code allows this only while all limits are at 70 A or less.
+- The image is called `drive-60s-first` and has its own config fingerprint.
+- It compiles only as the driving build, and not when both fuse flags are 1.
+
+Set it to 1 only after:
+
+- the label on the fitted fuse reads EAC14-80
+- the curve points in `ams_fuse_observer.c` are checked against Eaton's January 2026 data sheet
+- the current sensor is checked against a known current up to 70 A
+- the overcurrent trips are tested in the fault rig on this build. `make ams-fault-rig` in `AMS/host_tests` runs them: 95 A trips after 0.5 s, 130 A after 0.1 s, 300 A after about 0.05 s, 78 A does not trip
+
+The drive: keep it short, SD logging on, temperature sticker on the fuse. Afterwards replay the log with `python Tools/log_replay/replay.py CAN000.BIN` and compare the two fuse models, see `FUSE_HEAT_MODEL.md`.
+
+The cap is a limit the ECU follows, not a trip. The AMS opens the contactors at 85 A for 0.5 s, as in every build.
+
+`AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED` covers 80 to 154 A. It needs data from Eaton or a test, so the 70 A cap stays until then. A good first drive does not change that.
+
+## Start-up order
+
+The first charge estimate needs about 20 s below 0.5 A. In the fault rig a steady 0.6 A still starts, and 0.9 A never gets a power limit. The car's standing current is not measured yet, so let the estimate finish before the contactors close:
+
+1. Switch the AMS on with the contactors open.
+2. Wait at least 25 s. Do not close them earlier.
+3. Check that the power limit is not 0: `ams why` on the ECU, line `SoP / DCL`, or `power` on the AMS USB port.
+4. Close the contactors.
+
+Do all of it again after any AMS reset. If the limit stays at 0, open the contactors and start again.
+
+BMS_OK has to be high in step 2, or the limit stays 0. Something else, such as the shutdown circuit, has to hold the contactors open.
+
+In the fault rig, 3 A standing current with the contactors closing at 25 s gives the full 70 A. With the contactors closing right away, the same 3 A never gets a limit.
+
 ## Test build
 
-`AMS_DRIVE_TEST=1 AMS_BUILD_PROFILE=drive-60s bash ci/stm32/build_ams_headless_gcc.sh` sets every flag to check that the code compiles. It is named `drive-60s-TEST`, can never turn BMS_OK on, and leaves no image. `build_release.sh` refuses it.
+`AMS_DRIVE_TEST=1 AMS_BUILD_PROFILE=drive-60s bash ci/stm32/build_ams_headless_gcc.sh` sets every flag to check that the code compiles. Add `AMS_FUSE_FIRST_DRIVE_REVIEWED=1` for the first-drive build. It is named `drive-60s-TEST` or `drive-60s-first-TEST`, can never turn BMS_OK on, and leaves no image. `build_release.sh` refuses it.

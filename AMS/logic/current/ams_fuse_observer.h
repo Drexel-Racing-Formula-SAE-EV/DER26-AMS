@@ -89,6 +89,9 @@ typedef struct
     uint8_t current_polarity_validated;
     uint8_t temperature_measured_at_fuse;
     uint8_t model_validated;
+    /* AMS_FUSE_FIRST_DRIVE_REVIEWED: stands in for model_validated while every
+     * discharge limit is at or below AMS_FIRST_DRIVE_CAP_A. */
+    uint8_t first_drive_reviewed;
 } ams_fuse_observer_input_t;
 
 typedef struct

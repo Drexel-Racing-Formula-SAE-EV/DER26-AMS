@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "config/ams_build_profile.h"
+
 /* Rounded centerline readings of the EAC14-80 current-versus-time curve in
  * Eaton ELX1308, January 2026, page 4.  The chart itself spans 0.01 s to
  * 100 s.  The 800 A point is anchored to the tabulated 8020 A^2s typical
@@ -402,6 +404,18 @@ static float solve_horizon_cap(const ams_fuse_observer_t *observer,
     return low;
 }
 
+static bool first_drive_capped(const ams_sop_config_t *sop_cfg)
+{
+    for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+    {
+        if(!(sop_cfg->discharge_current_max_a[h] <= AMS_FIRST_DRIVE_CAP_A))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void zero_result(ams_fuse_observer_result_t *result)
 {
     if(result != NULL)
@@ -571,7 +585,9 @@ bool ams_fuse_observer_update(ams_fuse_observer_t *observer,
     {
         result->reason_flags |= AMS_FUSE_REASON_BUDGET_EXHAUSTED;
     }
-    result->authority_valid = ((input->model_validated != 0u) &&
+    const bool trusted = (input->model_validated != 0u) ||
+        ((input->first_drive_reviewed != 0u) && first_drive_capped(sop_cfg));
+    result->authority_valid = (trusted &&
         (observer->thermal_state_initialized != 0u)) ? 1u : 0u;
     return true;
 }
