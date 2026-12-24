@@ -343,6 +343,22 @@ static void test_busoff_recovery_counts_once(void)
     CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
 }
 
+/* At the end of the critical section that marks the stale mailboxes, before any
+ * higher-priority task can run, the abort is already written. */
+static void abort_is_written(void) { CHECK(abort_mask == CAN_TX_MAILBOX0); }
+
+static void test_stale_abort_leaves_no_gap(void)
+{
+    canbus_device_t *dev = reset();
+    publish(CANBUS_TX_BUILD_PROTECTED, 1u, 0u);
+    CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_LOADED);
+    dev->tx_scheduler.protected_active.stale = true;
+    abort_mask = 0u;
+    critical_exit_hook = abort_is_written;
+    canbus_tx_abort_stale(dev);
+    CHECK(critical_exit_hook == NULL && abort_mask == CAN_TX_MAILBOX0);
+}
+
 static void inject_physical_equivalent_busoff_without_sticky_hw(void)
 {
     canbus_device_t *dev = &app.board.canbus;
@@ -866,6 +882,7 @@ int main(void)
     test_rx_irq_respects_masked_tx_transaction();
     test_busoff_settlement_and_freshness();
     test_busoff_recovery_counts_once();
+    test_stale_abort_leaves_no_gap();
     test_clustered_busoff_events_are_preserved();
     test_busoff_during_pending_recovery_is_preserved();
     test_busoff_sliding_window_boundary_and_wrap();

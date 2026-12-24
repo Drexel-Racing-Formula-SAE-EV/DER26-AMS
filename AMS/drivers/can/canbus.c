@@ -1409,14 +1409,15 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
             canbus_increment_u32_sat(&dev->tx_abort_request_count);
         }
     }
-    taskEXIT_CRITICAL();
 
+    /* Still in the critical section: canbus_tx_fast() from a higher-priority
+     * task switches the TX interrupt back on, and a marked mailbox could be
+     * freed and filled again before the abort reaches it. */
     if(abort_mask != 0u)
     {
         HAL_StatusTypeDef status = canbus_abort_mailboxes(dev->hcan, abort_mask);
         if(status != HAL_OK)
         {
-            taskENTER_CRITICAL();
             for(uint8_t i = 0u; i < 3u; i++)
             {
                 canbus_tx_mailbox_meta_t *meta = &dev->tx_mailbox_meta[i];
@@ -1430,9 +1431,9 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
                     canbus_increment_u32_sat(&dev->tx_abort_request_fail_count);
                 }
             }
-            taskEXIT_CRITICAL();
         }
     }
+    taskEXIT_CRITICAL();
 
     (void)canbus_tx_tme_irq_restore(dev);
 }

@@ -418,6 +418,7 @@ static void test_logger_can_contract_packets(void){
     app.acc.smb_ics[NSMBS - 1u].cell.c_codes[NCELLS - 1u] = code_for_volts(4.014f);
     app.acc.smb_ics[NSMBS - 1u].temp.raw[NTEMPS - 1u] = raw_for_temp_c(44.4f);
     app.acc.smb_ics[0].temp.raw[5] = -1;
+    fake_tick = 12345u;   /* read just before they are sent */
     host_mark_updated_cells(&app);
     host_mark_updated_temps(&app, (1UL << NTEMPS) - 1UL);
     accumulator_update_voltage_stats_at(&app.acc, fake_tick);
@@ -432,6 +433,10 @@ static void test_logger_can_contract_packets(void){
     app.min_voltage_seg = app.voltage_fault_state.min_cell_segment;
     app.min_voltage_cell = app.voltage_fault_state.min_cell_index;
     sil_publish_temp_state(&app);
+    /* One dead thermistor is within the fault rules; the others are logged. */
+    app.temp_valid = app.temp_authority_valid = true;
+    app.temp_fault = app.temp_read_fault = false;
+    app.temp_authority_oldest_tick = fake_tick;
 
     app.acc.smb.spi_debug.enabled = true;
     app.acc.smb.spi_debug.last_status = HAL_TIMEOUT;

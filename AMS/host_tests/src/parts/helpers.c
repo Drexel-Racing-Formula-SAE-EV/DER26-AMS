@@ -87,6 +87,14 @@ static void host_mark_updated_temps(app_data_t *d, uint32_t mask)
     for(uint8_t ic = 0u; ic < NSMBS; ic++)
     {
         d->acc.smb.last_temp_updated_mask[ic] = (ic < (uint8_t)d->acc.smb.num_ics) ? (mask & ((1UL << NTEMPS) - 1UL)) : 0u;
+        /* A reading counts only with its capture time and a new sample number. */
+        d->acc.smb.temp_capture_tick_valid_mask[ic] |= d->acc.smb.last_temp_updated_mask[ic];
+        for(uint8_t sensor = 0u; sensor < NTEMPS; sensor++)
+        {
+            if((d->acc.smb.last_temp_updated_mask[ic] & (1UL << sensor)) == 0u) continue;
+            d->acc.smb.temp_capture_tick_ms[ic][sensor] = fake_tick;
+            d->acc.smb.temp_sample_generation[ic][sensor]++;
+        }
     }
 }
 

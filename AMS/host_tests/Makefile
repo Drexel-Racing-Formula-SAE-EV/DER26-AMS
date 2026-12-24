@@ -335,9 +335,8 @@ apm-cli-test: check-core-root make-build-dir
 	"$(BUILD_DIR)/adbms2950_cli_tests"
 
 can-logger-contract-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror $(HOST_EXERCISE_DEFS) \
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 \
 		-DAMS_HOST_ONLY_CAN_LOGGER_TEST=1 \
-		-DAMS_APM_STANDALONE_EVAL_BENCH=0 \
 		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
 		-o "$(BUILD_DIR)/can_logger_contract_tests" $(LDLIBS)
 	"$(BUILD_DIR)/can_logger_contract_tests"
@@ -1005,6 +1004,7 @@ wheels-up-stm32-sil: check-core-root make-build-dir
 		$(SIL_LINK_FLAGS) -Wl,-Map,"$(BUILD_DIR)/DER26-AMS-60S-WHEELS-UP-SIL.map" \
 		-o "$(BUILD_DIR)/DER26-AMS-60S-WHEELS-UP-SIL.elf" $(LDLIBS)
 
+charge-only-ci: ecu-can-bench-test can-logger-contract-test
 ecu-can-bench-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 \
 		-DAMS_HOST_VEHICLE_VARIANT_TEST=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
