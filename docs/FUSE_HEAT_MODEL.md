@@ -90,7 +90,7 @@ The last fuse melts at a steady 77 A, below its own rating. No model that allows
 
 ## What we do not know yet
 
-- **Slow cooling.** The melt curve stops at 100 s. A fuse whose slowest stage takes 300 s fits the same curve within 2%, but melts at a steady 103 A instead of 150 A. Setting 100% at the 80 A rating keeps the limit safe either way. The bench test settles which is right.
+- **Slow cooling.** The melt curve stops at 100 s. A fuse whose slowest stage takes 300 s fits the same curve within 2%, but melts at a steady 103 A instead of 150 A. Setting 100% at the 80 A rating keeps the limit safe either way. Only a measurement on the real fuse could settle which is right.
 - **Fuse temperature.** Hottest cell plus 15 °C is a guess.
 - **The curve.** The points were read from the chart by eye and show a typical fuse, not the weakest one Eaton would ship. Check them against the January 2026 data sheet.
 
@@ -124,11 +124,13 @@ New fuse heat:76% peak:99% stages:2.1/4.9/18.3/50.7% restarts:0
 
 ## What is left to do
 
-1. **Bench test.** Put the real fuse in its real holder with the real cables and a thermocouple on its body. Use a low-voltage, current-limited supply: the heating depends on current, not voltage. Run a steady 60 A, then 70 A, until the temperature stops rising. Note how long that takes and how the fuse compares with the 15 °C assumption.
-2. **Update the table.** If the fuse cools more slowly than 41 s, set the slowest stage from the bench test and fit the other three again.
-3. **One car session.** Replay its log and compare the two models. Look for a 1 s limit below 80 A, restarts, and heat above 100%.
+No bench test of the fuse is planned: the team has neither the time nor the parts. The model goes into the wheels-up builds, still watching only, and the evidence has to come from the car.
+
+1. **Wheels-up run.** Check that the model runs: `valid:1`, no unexpected restarts, heat falling from its start value. Wheels-up current is far below 80 A, so this says nothing about whether the heat is right.
+2. **First loaded drive.** Replay its SD card log and compare the two models. Look for a 1 s limit below 80 A, restarts, and heat above 100%.
+3. **Accept or measure the slow cooling.** Without a bench test, the 41 s slowest stage stays a guess. The 80 A budget is what keeps the limit safe, so do not raise it. A temperature sticker on the fuse body during a loaded drive would be a cheap check of the 15 °C assumption.
 4. **Switch over, in one PR.** `ams_power_strategy.c` takes the new limits, the saved record grows to four stages with a new marker, and today's model and its search code are deleted. The CAN heat byte keeps its place and scale but can then go above 100%.
-5. **Set the "validated" flags** only when steps 1 to 3 are written up. `AMS_FUSE_MODEL_VALIDATED` is already 1 in both wheels-up presets, and the repo has no evidence for it.
+5. **Set the "validated" flags** only when there is written evidence from a loaded drive. `AMS_FUSE_MODEL_VALIDATED` is already 1 in both wheels-up presets, and the repo has no evidence for it.
 
 ## Decisions made
 
