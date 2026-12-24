@@ -10,6 +10,8 @@
 #ifndef INC_SOH_AMS_SOH_H_
 #define INC_SOH_AMS_SOH_H_
 
+#include "config/ams_pack_config.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -17,9 +19,9 @@
 extern "C" {
 #endif
 
-#define AMS_SOH_SEGMENTS 5u
-#define AMS_SOH_PERSIST_MAGIC 0x534F4833u /* "SOH3" */
-#define AMS_SOH_PERSIST_SCHEMA 3u
+#define AMS_SOH_SEGMENTS AMS_PACK_SEGMENTS
+#define AMS_SOH_PERSIST_MAGIC 0x534F4834u /* "SOH4" */
+#define AMS_SOH_PERSIST_SCHEMA 4u
 #define AMS_SOH_ALL_SEGMENTS_MASK ((1u << AMS_SOH_SEGMENTS) - 1u)
 
 /* Resistance ageing is deliberately slow state.  Fresh R0 estimates often
@@ -170,7 +172,7 @@ typedef struct
     uint8_t segment_resistance_confidence_pct[AMS_SOH_SEGMENTS];
     uint8_t segment_resistance_valid_mask;
     uint8_t validity_flags;
-    uint8_t reserved[1];
+    uint8_t reserved[6]; /* Keep the 64-byte record and CRC offset. */
     uint32_t crc32;
 } ams_soh_persist_record_t;
 

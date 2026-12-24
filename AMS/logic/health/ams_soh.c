@@ -1,15 +1,13 @@
 #include "logic/health/ams_soh.h"
 
-#include "config/ams_pack_config.h"
-
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
 
 _Static_assert(sizeof(ams_soh_persist_record_t) == 64u,
-               "SoH persistence schema-3 size changed");
+               "SoH persistence schema-4 size changed");
 _Static_assert(offsetof(ams_soh_persist_record_t, crc32) == 60u,
-               "SoH persistence schema-3 CRC offset changed");
+               "SoH persistence schema-4 CRC offset changed");
 
 static float clampf_local(float value, float lower, float upper)
 {
