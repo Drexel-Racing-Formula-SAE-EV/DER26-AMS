@@ -340,7 +340,7 @@ static void test_busoff_recovery_counts_once(void)
     CHECK(app.can_recover_count == 3u);
     CHECK(dev->busoff_window_count == 3u);
     canbus_tx_resume_after_refresh(dev);
-    CHECK(dev->tx_phase != CANBUS_TX_RUNNING);
+    CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
 }
 
 static void inject_physical_equivalent_busoff_without_sticky_hw(void)
