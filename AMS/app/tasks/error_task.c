@@ -341,6 +341,7 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
     }
     data->bms_supervisor_tick = now;
     data->bms_supervisor_blockers = mask;
+    data->bms_blockers_seen |= mask;
     data->bms_supervisor_sampled = true;
     return mask == 0u;
 }

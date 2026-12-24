@@ -49,6 +49,8 @@
 #include "logic/cells/accumulator.c"
 #include "logic/cells/accumulator_stats.c"
 #include "logic/cells/accumulator_balance.c"
+#include "logic/faults/crash_log.c"
+#include "app/update/crash_flash.c"
 #include "logic/faults/ams_safety.c"
 #include "logic/faults/ams_fault_log.c"
 #include "logic/faults/ams_watchdog.c"

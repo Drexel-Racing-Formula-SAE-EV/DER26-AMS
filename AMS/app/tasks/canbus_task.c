@@ -267,6 +267,10 @@ void canbus_task_fn(void *arg)
     uint32_t last_cell_info_tick = osKernelGetTickCount();
     uint32_t last_chip_reset_tick = last_cell_info_tick;
     uint8_t sent_chip_reset_sequence = 0u;
+#if AMS_VEHICLE_60S
+    uint32_t last_noise_tick = last_cell_info_tick;
+    const uint32_t can_task_start_tick = last_cell_info_tick;
+#endif
 #endif
 #if AMS_ENABLE_TUNING_CAN
     uint32_t last_tuning_publish_tick = osKernelGetTickCount();
@@ -450,6 +454,15 @@ void canbus_task_fn(void *arg)
                 last_chip_reset_tick = entry;
             }
         }
+#if AMS_VEHICLE_60S
+        canbus_send_status_reason(canbus, data, entry);
+        if((uint32_t)(entry - last_noise_tick) >= AMS_NOISE_PERIOD_MS)
+        {
+            last_noise_tick = entry;
+            canbus_send_noise(canbus, data);
+        }
+        canbus_send_crash(canbus, entry - can_task_start_tick);
+#endif
 #endif
 
 #if AMS_ENABLE_TUNING_CAN

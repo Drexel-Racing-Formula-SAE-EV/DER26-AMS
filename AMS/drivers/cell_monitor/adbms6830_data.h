@@ -524,6 +524,7 @@ typedef struct
 
   uint32_t pec_pass_count[ADBMS6830_MAX_TRACKED_ICS];
   uint32_t pec_fail_count[ADBMS6830_MAX_TRACKED_ICS];
+  uint32_t spi_error_count;     /* transfers that failed in the SPI peripheral */
   uint32_t cmd_counter_mismatch_count[ADBMS6830_MAX_TRACKED_ICS];
   /* The chip lost its settings without the MCU issuing SRST. A wrong command
    * counter only makes it a suspect: a missed command does the same.

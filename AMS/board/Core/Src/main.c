@@ -133,6 +133,7 @@ int main(void)
    * on the SPI6 DMA semaphore's side effect. HAL timeouts keep working via
    * the DWT-backed HAL_GetTick() in pre_kernel_tick.c. */
   pre_kernel_mask_irqs();
+  ams_safety_store_last_crash(crash_flash());
 
   /* USER CODE END SysInit */
 
@@ -998,7 +999,7 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
   __disable_irq();
-  ams_safety_panic(AMS_PANIC_ERROR_HANDLER);
+  ams_safety_panic_at(AMS_PANIC_ERROR_HANDLER, __builtin_return_address(0), 0u);
   while (1)
   {
   }
@@ -1019,7 +1020,7 @@ void assert_failed(uint8_t *file, uint32_t line)
   (void)file;
   (void)line;
   __disable_irq();
-  ams_safety_panic(AMS_PANIC_ASSERT_FAILED);
+  ams_safety_panic_at(AMS_PANIC_ASSERT_FAILED, __builtin_return_address(0), line);
   while (1)
   {
   }

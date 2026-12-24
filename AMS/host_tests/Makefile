@@ -64,6 +64,7 @@ MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c
 POWER_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_cell_info.c \
+	$(AMS_ROOT)/logic/faults/ams_problem_log.c \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
@@ -1098,14 +1099,22 @@ stage4-test: | make-build-dir
 	$(BUILD_DIR)/current_timer_test
 vehicle-ci: stage4-test
 
+.PHONY: crash-log-test
+crash-log-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/crash_log_test.c $(AMS_ROOT)/logic/faults/ams_fault_log.c \
+		$(AMS_ROOT)/logic/faults/ams_watchdog.c $(AMS_ROOT)/logic/faults/crash_log.c $(AMS_ROOT)/app/update/crash_flash.c \
+		-o $(BUILD_DIR)/crash_log_test $(LDLIBS)
+	$(BUILD_DIR)/crash_log_test
+
 .PHONY: cell-info-test
 cell-info-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/cell_info_test.c $(AMS_ROOT)/logic/cells/ams_cell_info.c \
+		$(AMS_ROOT)/logic/faults/ams_problem_log.c \
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)
 	$(BUILD_DIR)/cell_info_test
 
-charge-only-ci: cell-info-test
+charge-only-ci: cell-info-test crash-log-test
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir

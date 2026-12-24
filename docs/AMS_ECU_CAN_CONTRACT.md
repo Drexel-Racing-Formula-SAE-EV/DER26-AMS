@@ -280,6 +280,61 @@ full restart with BMS_OK low.
 A reset that leaves the command counter right by chance (1 in 63) is found by the
 status or settings check, which runs once a second.
 
+## Frame 0x6C3: What blocks BMS_OK and lowers the limit
+
+Sent when it changes, at most ten times a second, and again every second. Same
+rules as `0x6C1`: for the log only, neither board may act on it.
+
+| Byte | Field | Meaning |
+|---:|---|---|
+| 0 | Flags, sequence | bit 0: BMS_OK is on, 1: the current limit is held from an earlier scan, 2-3: zero, 4-7: sequence |
+| 1-3 | Blockers | `AMS_BMS_BLOCK_*` bits of `error_task.h`, big-endian. Also those that came and went since the last frame |
+| 4 | Limit reason | 0: not lowered, 1: BMS_OK is off, `0x40` + number: limited by that `ams_sop_binding_t`, `0x80` + number: no new limit because of that `AMS_SOP_REASON_*` bit |
+| 5 | Place | high four bits 1: cell, 2: thermistor, 3: chip, 0: none. Low four bits: segment from 0 |
+| 6 | Cell or thermistor | from 0 |
+| 7 | Detail | fault reason number of the first of voltage, temperature, current that blocks |
+
+## Frame 0x6C4: Noise counters
+
+Once a second, for the log only. Each value counts since the last frame and stops
+at its largest value.
+
+| Byte | Field |
+|---:|---|
+| 0 | bits 0-3: CAN bus-offs, 4-7: sequence |
+| 1-4 | bad replies of the cell chips of segments 1 to 4 |
+| 5 | failed SPI transfers |
+| 6 | rejected current samples |
+| 7 | 0 |
+
+## Frame 0x6C5: The last crash
+
+For the log only. Seven frames, sent three times after every start (after 3, 6 and
+9 s). The record is the last one the AMS saved, also from before a power-off, and
+not sent if there never was one. Words are big-endian.
+
+| Byte | Field |
+|---:|---|
+| 0 | bits 0-3: part, 4-7: copy |
+| 1 | low byte of the record number |
+| 2-3 | small value of the part |
+| 4-7 | word of the part |
+
+| Part | Small value | Word |
+|---:|---|---|
+| 0 | kind (1: panic, 2: watchdog), reason (`ams_panic_reason_t` or `ams_watchdog_block_reason_t`) | number of the run that crashed |
+| 1 | stuck tasks, `AMS_HEARTBEAT_*` bits | PC |
+| 2 | reset cause of the start after it, top byte of `RCC_CSR` | LR |
+| 3 | record number, bits 8-23 | CFSR |
+| 4 | board, 1 | CRC of the firmware that crashed |
+| 5 | 0 | time since the start of that run, ms |
+| 6 | 0 | assert line, task whose stack overflowed, or fault address |
+
+A panic sets BMS_OK low, saves the record in RAM and resets the board at once. The
+third within 60 s waits for the watchdog instead. The next start copies a new
+record to the crash log in flash (`0x08010000`, 64 KB, `logic/faults/crash_log.h`)
+before the scheduler runs. `fault crashes` lists the last 20.
+
 ## Passive logger/diagnostic stream 0x690-0x6C0
 
 AMS also publishes a read-only telemetry stream for ECU SD logging and external

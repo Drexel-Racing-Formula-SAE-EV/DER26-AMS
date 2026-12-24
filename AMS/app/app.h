@@ -27,6 +27,7 @@
 #include "logic/cells/parallel_connection_observer.h"
 #include "logic/cells/stuck_thermistor.h"
 #include "logic/faults/ams_safety.h"
+#include "logic/faults/ams_problem_log.h"
 #include "app/diagnostics/ams_tuning_telemetry.h"
 #include "logic/cells/ams_measurement.h"
 #include "logic/estimator/ams_thermal_observer.h"
@@ -994,6 +995,7 @@ struct app_data_t
     bool bms_supervisor_ready;
     bool bms_supervisor_sampled;
     uint32_t bms_supervisor_blockers;
+    uint32_t bms_blockers_seen;     /* since the last 0x6C3 */
     uint32_t bms_supervisor_tick;
     volatile bool bms_can_drop_pending;
     volatile uint32_t bms_can_drop_tick;

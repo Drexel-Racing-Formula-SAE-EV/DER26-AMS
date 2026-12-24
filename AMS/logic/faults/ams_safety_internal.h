@@ -23,6 +23,8 @@ uint32_t ams_safety_now_tick(void);
 extern ams_fault_log_t g_fault_log;
 void ams_fault_log_init_if_needed(void);
 void ams_fault_log_begin_boot(void);
+/* Why the watchdog was last left unfed in that boot. No entry: unchanged. */
+void ams_fault_log_last_feed_stop(uint32_t boot_sequence, crash_record_t *out);
 void ams_fault_log_event_raw_tick(uint32_t tick,
                                   ams_fault_log_event_t event,
                                   uint16_t reason,

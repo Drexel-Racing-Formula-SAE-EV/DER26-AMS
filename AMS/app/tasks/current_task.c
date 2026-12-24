@@ -277,6 +277,7 @@ void current_task_fn(void *argument)
         {
             (void)current_sensor_convert(current_sensor);
         }
+        if(!current_sensor->current_valid) current_sensor->rejected_sample_count++;
         /* Sample completion, not task release before waiting on the mutex. */
         uint32_t sample_tick = osKernelGetTickCount();
 

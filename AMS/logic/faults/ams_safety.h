@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "config/ams_build_profile.h"
+#include "logic/faults/crash_log.h"
 #include "stm32f7xx_hal.h"
 
 #ifndef AMS_ENABLE_IWDG
@@ -20,7 +21,7 @@
 #define AMS_IWDG_TIMEOUT_MS 5000u
 #endif
 
-#define AMS_PANIC_RECORD_MAGIC 0x414D5351u /* v2 includes exception context */
+#define AMS_PANIC_RECORD_MAGIC 0x414D5352u /* v3 includes uptime, image and detail */
 #define AMS_FAULT_LOG_MAGIC    0x414D534Cu /* 'AMSL' */
 #define AMS_FAULT_LOG_VERSION  2u
 #define AMS_FAULT_LOG_ENTRY_COMMIT 0xC04D17EDu
@@ -135,6 +136,9 @@ typedef struct
     uint32_t stacked_pc;
     uint32_t stacked_xpsr;
     uint32_t frame_valid;
+    uint32_t uptime_ms;
+    uint32_t firmware_crc;  /* payload CRC, 0 without the bootloader */
+    uint32_t detail;        /* assert line, or the task whose stack overflowed */
 } ams_panic_record_t;
 
 typedef struct
@@ -166,12 +170,17 @@ void ams_safety_force_bms_low(void);
 __attribute__((noreturn))
 void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp, uint32_t exception_return);
 void ams_safety_panic(ams_panic_reason_t reason);
+/* caller: where it went wrong. detail: assert line or task number. */
+void ams_safety_panic_at(ams_panic_reason_t reason, const void *caller, uint32_t detail);
 void ams_safety_unexpected_irq_panic_loop(void);
 bool ams_safety_panic_active(void);
 void ams_safety_enable_cpu_faults(void);
 void ams_safety_record_reset_cause(void);
 void ams_safety_sync_app(app_data_t *data);
 
+/* How the last run ended, or the newest record in flash. NULL: no crash known. */
+const crash_record_t *ams_safety_last_crash(void);
+void ams_safety_store_last_crash(const crash_flash_t *flash);
 uint32_t ams_safety_reset_flags(void);
 const ams_panic_record_t *ams_safety_panic_record(void);
 const char *ams_safety_panic_reason_str(uint32_t reason);
@@ -208,6 +217,7 @@ void ams_safety_host_reset_state(void);
 void ams_safety_host_set_reset_csr(uint32_t csr);
 void ams_safety_host_set_fault_regs(uint32_t cfsr, uint32_t hfsr, uint32_t mmfar, uint32_t bfar);
 bool ams_safety_host_bms_forced_low(void);
+uint32_t ams_safety_host_reset_count(void);
 void ams_safety_host_fault_log_invalidate_entry(uint32_t index);
 void ams_safety_host_fault_log_corrupt_entry_crc(uint32_t index);
 void ams_safety_host_fault_log_corrupt_metadata(uint32_t write_index,

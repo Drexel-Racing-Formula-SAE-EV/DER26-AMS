@@ -351,11 +351,12 @@ void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 #endif
     /* A stack-overflow hook is already running with potentially corrupted
      * task state. Make the physical safety action the first operation that
-     * can affect the application: ams_safety_panic() forces BMS_OK low
-     * before touching retained diagnostics. Task attribution below is only
-     * best-effort observability after the fail-low action. */
-    ams_safety_panic(AMS_PANIC_RTOS_STACK_OVERFLOW);
+     * can affect the application: BMS_OK goes low before anything touches
+     * retained diagnostics. Task attribution is only best-effort
+     * observability after the fail-low action. */
+    ams_safety_force_bms_low();
     ams_rtos_task_id_t id = ams_rtos_task_id_from_handle(xTask);
+    ams_safety_panic_at(AMS_PANIC_RTOS_STACK_OVERFLOW, NULL, (uint32_t)id);
     ams_rtos_set_fault(&app, AMS_RTOS_FAULT_STACK_OVERFLOW, id, 0u);
     for(;;)
     {
@@ -386,7 +387,7 @@ void vApplicationMallocFailedHook(void)
 void ams_rtos_assert_failed(const char *file, int line)
 {
     (void)file;
-    ams_safety_panic(AMS_PANIC_RTOS_ASSERT_FAILED);
+    ams_safety_panic_at(AMS_PANIC_RTOS_ASSERT_FAILED, __builtin_return_address(0), (uint32_t)line);
     ams_rtos_set_fault(&app,
                        AMS_RTOS_FAULT_ASSERT_FAILED,
                        AMS_RTOS_TASK_COUNT,

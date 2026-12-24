@@ -127,6 +127,7 @@ typedef struct
     uint16_t count_low;
     bool count_high_fresh;
     bool count_low_fresh;
+    uint32_t rejected_sample_count; /* readings that were not usable */
 
     bool last_read_ok;
     bool current_valid;

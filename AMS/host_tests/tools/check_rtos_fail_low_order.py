@@ -15,10 +15,13 @@ def function_body(source, name):
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", match.group(1), flags=re.S).lstrip()
 
 
-for name in ("ams_safety_panic", "ams_safety_exception_panic"):
+for name in ("ams_safety_panic_at", "ams_safety_exception_panic"):
     body = function_body(safety, name)
     if not re.match(r"ams_safety_record_panic\s*\([^;]*\);", body):
         raise SystemExit(f"FAIL {name} must call the fail-low panic helper first")
+
+if not re.match(r"ams_safety_panic_at\s*\([^;]*\);", function_body(safety, "ams_safety_panic")):
+    raise SystemExit("FAIL ams_safety_panic must go straight to ams_safety_panic_at")
 
 panic = function_body(safety, "ams_safety_record_panic")
 if not re.match(r"ams_safety_force_bms_low\s*\(\s*\);", panic):
@@ -33,9 +36,16 @@ checks = [
 ]
 for func, reason, diagnostic in checks:
     b = function_body(text, func)
-    p = b.find(f"ams_safety_panic({reason});")
+    call = re.search(rf"\bams_safety_panic(?:_at)?\({reason}\b", b)
+    p = call.start() if call else -1
     d = b.find(diagnostic)
     if p < 0 or d < 0 or p > d:
         raise SystemExit(f"FAIL {func} performs diagnostic work before fail-low panic")
+
+# The overflow hook looks up the task for the record: BMS_OK low comes first.
+b = function_body(text, "vApplicationStackOverflowHook")
+low = b.find("ams_safety_force_bms_low();")
+if low < 0 or low > b.find("ams_rtos_task_id_from_handle"):
+    raise SystemExit("FAIL vApplicationStackOverflowHook looks up the task before fail-low")
 
 print("PASS fatal RTOS hooks force fail-low panic before diagnostic bookkeeping")

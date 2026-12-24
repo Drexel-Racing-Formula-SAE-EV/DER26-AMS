@@ -229,6 +229,34 @@ int get_faults(int argc, char *argv[])
             return ret;
         }
 
+        if(!strcmp(argv[1], "crashes"))
+        {
+            crash_record_t r;
+            uint32_t shown = 0u;
+            for(; (shown < CRASH_LOG_SHOWN) && crash_log_read(crash_flash(), shown, &r); shown++)
+            {
+                snprintf(outline, CLI_LINESZ,
+                         "#%lu run %lu after %lu ms: %s %s, stuck 0x%03lX, detail 0x%lX",
+                         (unsigned long)r.sequence, (unsigned long)r.boot,
+                         (unsigned long)r.uptime_ms, (r.kind == CRASH_PANIC) ? "panic" : "watchdog",
+                         (r.kind == CRASH_PANIC) ? ams_safety_panic_reason_str(r.reason) :
+                                                   ams_safety_watchdog_block_reason_str(r.reason),
+                         (unsigned long)r.stuck_tasks, (unsigned long)r.detail);
+                ret |= cli_printline(cli, outline);
+                snprintf(outline, CLI_LINESZ,
+                         "   pc 0x%08lX lr 0x%08lX cfsr 0x%08lX firmware %08lX",
+                         (unsigned long)r.pc, (unsigned long)r.lr, (unsigned long)r.cfsr,
+                         (unsigned long)r.firmware_crc);
+                ret |= cli_printline(cli, outline);
+            }
+            if(shown == 0u)
+            {
+                ret |= cli_printline(cli, (crash_flash() != NULL) ? "no crash saved" :
+                                     "no crash log: this build has no bootloader");
+            }
+            return ret;
+        }
+
         if(!strcmp(argv[1], "fuse"))
         {
             if((argc >= 3) && (argv[2] != NULL) && !strcmp(argv[2], "clear"))
@@ -359,7 +387,7 @@ int get_faults(int argc, char *argv[])
         }
 #endif
 
-        ret |= cli_printline(cli, "Usage: fault [resetcause|panic|fuse|fuse clear|log|log clear]");
+        ret |= cli_printline(cli, "Usage: fault [resetcause|panic|crashes|fuse|fuse clear|log|log clear]");
         return ret;
     }
 
