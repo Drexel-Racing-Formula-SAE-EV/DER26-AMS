@@ -20,4 +20,4 @@ Paths are under `AMS/`. Each header sits next to its source file, and includes s
 | CAN update | `app/update/`, `shared/boot/` | update receiver and bootloader |
 | Diagnostics | `app/cli.c`, `app/tasks/cli_task.c`, `app/cli/`, `app/diagnostics/` | service and bench observability |
 | Pins and MCU | `board/` | CubeMX start-up code, `stm32f767z.c`, HAL and FreeRTOS |
-| Tests | `host_tests/` | host unit, stress, profile and source checks, and the fault simulator |
+| Tests | `host_tests/`, the main test program is `host_tests/src/` | host unit, stress, profile and source checks, and the fault simulator |
