@@ -37,7 +37,8 @@ ADBMS2950_SRC := \
 AIR_MONITOR_SRC := \
 	$(AMS_ROOT)/logic/contactors/air_monitor.c \
 	$(AMS_ROOT)/logic/current/main_fuse_monitor.c \
-	$(AMS_ROOT)/logic/cells/parallel_connection_observer.c
+	$(AMS_ROOT)/logic/cells/parallel_connection_observer.c \
+	$(AMS_ROOT)/logic/cells/stuck_thermistor.c
 
 THERMISTOR_SRC := \
 	$(AMS_ROOT)/logic/cells/thermistor_model.c
@@ -891,6 +892,14 @@ headroom-test: | make-build-dir
 		$(AMS_ROOT)/drivers/current_sensor.c \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/headroom_test" $(LDLIBS)
 	"$(BUILD_DIR)/headroom_test"
+
+.PHONY: stuck-thermistor-test
+stuck-thermistor-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/stuck_thermistor_unit_test.c \
+		$(AMS_ROOT)/logic/cells/stuck_thermistor.c -o $(BUILD_DIR)/stuck_thermistor_test
+	$(BUILD_DIR)/stuck_thermistor_test
+
+charge-only-ci: stuck-thermistor-test
 
 adbms-wake-policy-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \

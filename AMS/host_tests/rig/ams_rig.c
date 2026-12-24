@@ -35,7 +35,7 @@ static uint64_t now; static bool trace, running; static uint32_t base_tick;
 #define MS ((uint32_t)(now / 1000u))
 
 /* ---------------------------------------------------------------- faults */
-static struct { double pec, cmdloss, late, busload, spi_err; bool chain_dead, adc_dead, can_dead, can_short, can_noack, mux_nack, spi_timeout; int cut_at, adc50, adc800; int open_cell, spike_cell, therm_open; double cell_dv[60], temp_dc[96], amps; bool reset_chip[N]; uint32_t late_us; } Flt;
+static struct { double pec, cmdloss, late, busload, spi_err; bool chain_dead, adc_dead, can_dead, can_short, can_noack, mux_nack, spi_timeout; int cut_at, adc50, adc800; int open_cell, spike_cell, therm_open, mux_stuck; double cell_dv[60], temp_dc[96], amps; bool reset_chip[N]; uint32_t late_us; } Flt;
 static double pack_ocv = 3900, amps, cell_mv_now[60], temp_now[96]; static bool air;
 
 /* ------------------------------------------------------------------ RTOS */
@@ -96,8 +96,8 @@ static void chip_convert(int i)     /* continuous C conversion: always the lates
 static void chip_flags(chip_t *c) { const uint8_t f = c->cfga[1]; if(f & 3) c->c5 |= 1; if((f & 0x0C) == 4) c->c4 |= 0x40; if((f & 0x0C) == 0x0C) c->c4 |= 0x80; if(f & 0x10) c->c5 |= 4; if(f & 0x20) c->c4 |= 0x0A; if(f & 0x40) c->c4 |= 5; if(f & 0x80) c->c5 |= 2; }
 static void chip_aux(int i)
 { chip_t *c = &ch[i]; if(!c->aux_at || now < c->aux_at) return; c->aux_at = 0;
-  for(int m = 0; m < 3; m++) if(c->aux_ch == 0x10 || c->aux_ch == 0x11 + m) { int s = -1; for(int b = 0; b < 8; b++) if(c->mux[m] == (1u << b)) s = m * 8 + b; int16_t code = mvcode(5000);
-      if(s >= 0) { const int g = i * 24 + s; if(Flt.therm_open == g + 1) code = mvcode(5); else (void)thermistor_adbms_raw_from_temperature_c((float)temp_now[g], 5.0f, &code); } c->aux[m] = code; } }
+  for(int m = 0; m < 3; m++) if(c->aux_ch == 0x10 || c->aux_ch == 0x11 + m) { int s = -1; for(int b = 0; b < 8; b++) if(c->mux[m] == (1u << b)) s = m * 8 + b; if(s >= 0 && Flt.mux_stuck == i * 3 + m + 1) s = m * 8 + 3; int16_t code = mvcode(5000);
+      if(s >= 0) { const int g = i * 24 + s; if(Flt.therm_open == g + 1) code = mvcode(5); else { (void)thermistor_adbms_raw_from_temperature_c((float)temp_now[g], 5.0f, &code); code = (int16_t)(code + g * 53 % 161 - 80); /* 1 % part tolerance */ } } c->aux[m] = code; } }
 static bool chain_ok(int i) { return !Flt.chain_dead && !(Flt.cut_at && i >= Flt.cut_at - 1); }
 static void put16(uint8_t *p, int v) { p[0] = (uint8_t)v; p[1] = (uint8_t)((unsigned)v >> 8); }
 static void chip_read(int i, uint16_t cmd, uint8_t *p)
@@ -240,6 +240,7 @@ static void plant_ms(void)
   if(SINCE(ok_chain, !(Flt.chain_dead || Flt.cut_at || Flt.spi_timeout)) > 650u) rule("BMS_OK high 0.65 s without cell data");
   if(SINCE(ok_adc, !Flt.adc_dead) > 600u) rule("BMS_OK high 0.6 s without current data");
   if(SINCE(ok_can, !Flt.can_dead && !Flt.can_short && !Flt.can_noack) > 2300u) rule("BMS_OK high 2.3 s with CAN dead");
+  if(!Flt.mux_stuck && app.stuck_thermistor.warning) rule("stuck selector warning on a healthy pack");
   static uint32_t bus_ok; if(Flt.can_dead || Flt.can_short || Flt.can_noack || !bus_ok) bus_ok = t;
   if(t - bus_ok > 2000u && t - rxd[0].at > 1000u && !app.board.canbus.tx_latched_inhibit) rule("no status 2 s after the CAN bus came back"); }
 static uint64_t hw_next(void) { uint64_t n = next_ms; if(on_wire >= 0 && wire_end < n) n = wire_end; if(hcan1.State == HAL_CAN_STATE_LISTENING && now + 20u < n) for(int i = 0; i < 3; i++) if(on_wire < 0 && !boff && (hcan1.Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)) n = now + 20u; return n; }
@@ -254,7 +255,7 @@ S(s_rst) { if(t == 0) Flt.reset_chip[1] = true; } S(s_rstall) { if(t == 0) for(i
 S(s_adc) { Flt.adc_dead = WIN(200); } S(s_adc2s) { Flt.adc_dead = WIN(2000); } S(s_a50) { Flt.adc50 = WIN(100) ? 1 : 0; } S(s_a800) { Flt.adc800 = WIN(100) ? 1 : 0; }
 S(s_can100) { Flt.can_dead = WIN(100); } S(s_can1) { Flt.can_dead = WIN(1000); } S(s_can4) { Flt.can_dead = WIN(4000); } S(s_canflap) { Flt.can_dead = WIN(5000) && t % 1000u < 50u; } S(s_short20) { Flt.can_short = WIN(20); } S(s_short100) { Flt.can_short = WIN(100); } S(s_short600) { Flt.can_short = WIN(600); } S(s_noack) { Flt.can_noack = WIN(800); } S(s_load) { Flt.busload = .85; (void)t; }
 S(s_spike) { Flt.spike_cell = WIN(40) ? 7 : 0; } S(s_open) { Flt.open_cell = WIN(3000) ? 20 : 0; } S(s_ov) { Flt.cell_dv[31] = WIN(4000) ? 400 : 0; } S(s_uv) { Flt.cell_dv[31] = WIN(4000) ? -1500 : 0; }
-S(s_hot) { Flt.temp_dc[40] = 36; (void)t; } S(s_topen) { Flt.therm_open = WIN(4000) ? 41 : 0; } S(s_mux) { Flt.mux_nack = WIN(300); }
+S(s_hot) { Flt.temp_dc[40] = 36; (void)t; } S(s_topen) { Flt.therm_open = WIN(4000) ? 41 : 0; } S(s_mux) { Flt.mux_nack = WIN(300); } S(s_muxstuck) { Flt.mux_stuck = 8; (void)t; }
 S(s_oc1) { Flt.amps = WIN(3000) ? 90 : 0; } S(s_oc2) { Flt.amps = WIN(3000) ? 118 + (t / 30 % 2 ? 12 : -8) : 0; } S(s_oc50) { Flt.amps = WIN(50) ? 150 : 0; } S(s_regen) { Flt.amps = WIN(2000) ? -80 : 0; }
 S(s_cold) { (void)t; for(int i = 0; i < 96; i++) Flt.temp_dc[i] = -32 - i % 5; } S(s_47) { (void)t; for(int i = 0; i < 96; i++) Flt.temp_dc[i] = 15; } S(s_53) { (void)t; for(int i = 0; i < 96; i++) Flt.temp_dc[i] = getenv("RIG_DT") ? atoi(getenv("RIG_DT")) : 21; }
 S(s_zero) { (void)t; }   /* set from power-up in main */
@@ -264,7 +265,7 @@ static const struct { const char *name; void (*f)(uint32_t); } sc[] = { {"nothin
  {"current ADC dead 0.2 s", s_adc}, {"current ADC dead 2 s", s_adc2s}, {"50 A channel open 0.1 s", s_a50}, {"800 A channel open 0.1 s", s_a800},
  {"CAN dead 0.1 s", s_can100}, {"CAN dead 1 s", s_can1}, {"CAN dead 4 s", s_can4}, {"CAN dead 50 ms every second", s_canflap}, {"nobody answers on CAN 0.8 s", s_noack}, {"CANH-CANL short 20 ms", s_short20}, {"CANH-CANL short 0.1 s", s_short100}, {"CANH-CANL short 0.6 s", s_short600}, {"CAN bus 85 % busy", s_load},
  {"one cell reads high for 1 scan", s_spike}, {"sense wire open 3 s", s_open}, {"REAL: cell over-voltage", s_ov}, {"REAL: cell under-voltage", s_uv}, {"REAL: cell at 66 C", s_hot}, {"thermistor open 4 s", s_topen}, {"thermistor mux silent 0.3 s", s_mux},
- {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late}, {"pack at -4 C", s_cold}, {"pack at 47 C", s_47}, {"pack at 53 C", s_53}, {"current sensor 2 A off", s_zero} };
+ {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late}, {"pack at -4 C", s_cold}, {"pack at 47 C", s_47}, {"pack at 53 C", s_53}, {"current sensor 2 A off", s_zero}, {"thermistor selector stuck", s_muxstuck} };
 
 enum { X_PEC, X_CMD, X_DEAD, X_CUT, X_RST, X_SPI, X_SPIERR, X_ADC, X_A50, X_A800, X_CAN, X_SHORT, X_NOACK, X_LOAD, X_SPIKE, X_OPEN, X_OV, X_UV, X_HOT, X_TOPEN, X_MUX, X_OC, X_LATE, X_N };
 static const char *const xn[X_N] = {"cell reply noise","commands missed","chain dead","chain cut","chip restart","spi stuck","spi errors","adc dead","50A channel stuck","800A channel stuck","can dead","can short","can no answer","can busy","cell reads high","sense wire open","REAL over-voltage","REAL under-voltage","REAL hot cell","thermistor open","mux silent","REAL overcurrent","late tasks"};
@@ -277,8 +278,8 @@ static void explore(uint32_t t)
       case X_OC: Flt.amps = 60 + v * 250; break; case X_LATE: Flt.late = .3; Flt.late_us = 1 + (uint32_t)(v * 20000); break; } } }
 static void finish(const char *why)
 { const bool lat = app.current_fault_latched || app.voltage_fault_latched || app.temp_fault_latched || app.can_busoff_hard_fault_latched;
-  printf("%s drops %u first %d | latched %s%s%s%s| blockers %x v%d t%d i%d diag%d(%x) hb%x can%d | gap680 %u gap681 %u gap68C %u zero-limit %u ms | limit from %u ms lost %u ms | lost cmds %u ", why ? why : bad_rules ? "RULE " : bms && air ? "ok   " : lat ? "LATCH" : "LOW  ", bms_drops, bms_drops ? (int)(first_drop - T_INJ) : -1,
-    app.current_fault_latched ? "current " : "", app.voltage_fault_latched ? "voltage " : "", app.temp_fault_latched ? "temp " : "", app.can_busoff_hard_fault_latched ? "can " : "", app.bms_supervisor_blockers, app.voltage_fault, app.temp_fault, app.current_fault, app.adbms_diag_fault, app.adbms_fault_active_mask, app.heartbeat_stale_mask, app.can_authority_ready, rxd[0].max_gap, rxd[1].max_gap, rxd[12].max_gap, zero_auth_ms, limit_at, no_limit_ms, lost_cmds);
+  printf("%s drops %u first %d | latched %s%s%s%s| blockers %x v%d t%d i%d diag%d(%x) hb%x can%d | gap680 %u gap681 %u gap68C %u zero-limit %u ms | stuck selector %d soft %d hard %d | limit from %u ms lost %u ms | lost cmds %u ", why ? why : bad_rules ? "RULE " : bms && air ? "ok   " : lat ? "LATCH" : "LOW  ", bms_drops, bms_drops ? (int)(first_drop - T_INJ) : -1,
+    app.current_fault_latched ? "current " : "", app.voltage_fault_latched ? "voltage " : "", app.temp_fault_latched ? "temp " : "", app.can_busoff_hard_fault_latched ? "can " : "", app.bms_supervisor_blockers, app.voltage_fault, app.temp_fault, app.current_fault, app.adbms_diag_fault, app.adbms_fault_active_mask, app.heartbeat_stale_mask, app.can_authority_ready, rxd[0].max_gap, rxd[1].max_gap, rxd[12].max_gap, zero_auth_ms, app.stuck_thermistor.warning ? app.stuck_thermistor.stuck_groups[2] : 0, app.soft_fault, app.hard_fault, limit_at, no_limit_ms, lost_cmds);
   for(int i = 0; i < nev; i++) printf("| %s @%u %ums %.2f/%d ", xn[ev[i].e], ev[i].at, ev[i].len, ev[i].v, ev[i].w); printf("\n"); }
 
 int main(int argc, char **argv)

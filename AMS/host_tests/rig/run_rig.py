@@ -4,7 +4,7 @@ D  BMS_OK stays high   R  BMS_OK drops, comes back by itself   L  drops and stay
 import concurrent.futures as cf, subprocess, sys
 rig = sys.argv[1]; runs = int(sys.argv[2]) if len(sys.argv) > 2 else 200
 #         0-3    4-7: chain  8-11      12-15   16-21 CAN  22-25    26-30     31-33   34-37
-expect = 'DDDD' + 'DDRR' + 'RRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'RD' + 'LLDLD' + 'DDDD'
+expect = 'DDDD' + 'DDRR' + 'RRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'RD' + 'LLDLD' + 'DDDD' + 'D'
 def one(i): return subprocess.run([rig, str(i)], capture_output=True, text=True, timeout=300)
 n = int(subprocess.run([rig], capture_output=True, text=True).stdout); bad = 0
 def code(o): return 'L' if 'LATCH' in o else 'D' if 'ok    drops 0 ' in o else 'R' if 'ok    drops' in o or 'LOW ' in o else '?'
@@ -12,6 +12,7 @@ with cf.ThreadPoolExecutor() as ex:
     res = list(ex.map(one, range(n)))
     for i, r in enumerate(res):
         o = r.stdout.strip().split('\n')[-1]; got = code(o); got = '0' if i == 40 and 'lost 0 ms' not in o else got;   # 40: torque limit must open
+        got = '0' if i == 41 and 'stuck selector 2 soft 1 hard 0' not in o else got   # 41: warns, BMS_OK stays high
         ok = got == expect[i:i+1] and r.returncode == 0; bad += not ok
         print(('  ' if ok else '!!') + f' {i:2} {got} ' + o.split(' | gap')[0])
     out = [r.stdout for r in ex.map(one, [f'x{k}' for k in range(runs)])]

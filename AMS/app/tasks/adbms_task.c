@@ -2088,6 +2088,7 @@ void adbms_task_fn(void *argument)
         }
 #endif
         accumulator_update_temp_stats_at(acc, osKernelGetTickCount());
+        ams_stuck_thermistor_step(&data->stuck_thermistor, acc);
         temperature_fault_state_t next_temp_fault = data->temp_fault_state;
         temperature_fault_update_with_period(&next_temp_fault,
                                              acc,

@@ -895,6 +895,22 @@ int get_status(int argc, char *argv[])
     return ret;
 }
 
+static int cli_print_stuck_thermistor(void)
+{
+    char segs[NSMBS * 2u + 1u];
+
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
+    {
+        segs[seg * 2u] = ' ';
+        segs[(seg * 2u) + 1u] = (char)('0' + data->stuck_thermistor.stuck_groups[seg]);
+    }
+    segs[NSMBS * 2u] = '\0';
+    snprintf(outline, CLI_LINESZ,
+             "  stuck thermistor selector: warn:%d per SMB:%s (1=S0-7 2=S8-15 4=S16-23)",
+             data->stuck_thermistor.warning, segs);
+    return cli_printline(cli, outline);
+}
+
 int get_faults(int argc, char *argv[])
 {
 	int ret = 0;
@@ -1135,6 +1151,7 @@ int get_faults(int argc, char *argv[])
              temperature_fault_reason_str(data->temp_fault_reason),
              temperature_fault_reason_str(data->temp_fault_latched_reason));
     ret |= cli_printline(cli, outline);
+    ret |= cli_print_stuck_thermistor();
 	return ret;
 }
 
@@ -1287,6 +1304,7 @@ static int get_temperature_raw(int argc, char *argv[])
              (unsigned)data->min_temp_seg,
              (unsigned)data->min_temp_sensor);
     ret |= cli_printline(cli, outline);
+    ret |= cli_print_stuck_thermistor();
 
     snprintf(outline, CLI_LINESZ,
              "Temp sweep count:%lu tick:%lu span:%lums oldest:%lums revisit_limit:%lums",
