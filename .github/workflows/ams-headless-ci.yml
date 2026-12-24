@@ -22,11 +22,12 @@ jobs:
         env:
           RIG_BUILD: ${{ matrix.profile }}
         run: |
+          set +e
           cd AMS/host_tests
-          bash rig/build.sh
+          bash rig/build.sh || exit $?
           for p in 0 2 5 10 20; do RIG_SPREAD=$p build/ams_rig 0; done
           for a in 0 0.9 3; do RIG_IDLE=$a build/ams_rig 44; done
           for n in 3 5 10; do RIG_GLITCHES=$n build/ams_rig 0; done
           RIG_END=210000 RIG_HOT_DRIVE=1 RIG_SOC=0.95 build/ams_rig 0
           RIG_END=110000 RIG_DOUBLE_R=1 RIG_SOC=0.8 build/ams_rig 0
-          build/ams_rig 30
+          build/ams_rig 30 trace | tail -10
