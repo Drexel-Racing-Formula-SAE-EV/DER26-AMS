@@ -11,11 +11,71 @@
     },
     {
       "path": "AMS/app/tasks/cli_task.c",
-      "sha256": "7523b15a083e0f3651d582d77c11177a0f5af1bd48863191c1c054af5c996ec1"
+      "sha256": "2aae3084f359ab2288d9ba6f9e7ac2f39495e20c508fa51214c47d298e5b7a61"
+    },
+    {
+      "path": "AMS/app/cli/cli_adbms.c",
+      "sha256": "b2cf9fb502281231b22758a05f1ef3325b8f5f45d5be8baae0691cbd8f8b9293"
+    },
+    {
+      "path": "AMS/app/cli/cli_adc.c",
+      "sha256": "8d69d5c25e3b1d13d84c87f1fafcd2174c1bc2d48771a884e90a00dbb2c9b408"
+    },
+    {
+      "path": "AMS/app/cli/cli_apm.c",
+      "sha256": "c4bc92cdb43809c5a72728fe8729f16aa86d5b1aecddd86a8e847695f848fd29"
+    },
+    {
+      "path": "AMS/app/cli/cli_bringup.c",
+      "sha256": "df8c08eb3ad000a5f7626f8ede9b5caf48d9c6ee372da032d14c7b039713d639"
+    },
+    {
+      "path": "AMS/app/cli/cli_can.c",
+      "sha256": "3bd9ab7b7eda25f7027a147db0d40a257b524a8b8eb9a9b4224f1f82fd44f710"
+    },
+    {
+      "path": "AMS/app/cli/cli_cells.c",
+      "sha256": "b38f0a817e22ff8ee9ae951238386b8422f927b82ca68e6822a2924bab17d8f5"
+    },
+    {
+      "path": "AMS/app/cli/cli_charger.c",
+      "sha256": "327319c09f5068194d76c1e1873d0e44a8a72f4bbf4813ce8649ee411c9a1d95"
+    },
+    {
+      "path": "AMS/app/cli/cli_common.c",
+      "sha256": "497dc51d7b08bfb15130b335e38e5ce94b93ae07985f163a7c48ae0e29e1cae4"
+    },
+    {
+      "path": "AMS/app/cli/cli_current.c",
+      "sha256": "2873b518c889af75008458be5af5674e70c64119c5624b1e20385a4ad6ccebd1"
+    },
+    {
+      "path": "AMS/app/cli/cli_internal.h",
+      "sha256": "19033dd82822025205dd68f9c20dc8de4a1136837cb46bef58809790b1ff1599"
+    },
+    {
+      "path": "AMS/app/cli/cli_spi.c",
+      "sha256": "aeac7e1b779a94e08f7070d367c1335e875c2fa7ac62c02af78b8c3164cab537"
+    },
+    {
+      "path": "AMS/app/cli/cli_spi_pins.c",
+      "sha256": "441bf57524c8bd2058027ce45dc972767ef735bfaa006761fe8f9a0d04aa7720"
+    },
+    {
+      "path": "AMS/app/cli/cli_status.c",
+      "sha256": "0cd15efbd393f2badd7ce24dfa117a619dc593e76776e3249c7b259080a87390"
+    },
+    {
+      "path": "AMS/app/cli/cli_system.c",
+      "sha256": "d14b654b63aff7c6c30b09c67f64b312b144040099cde73b984902c1f5bbe9d7"
+    },
+    {
+      "path": "AMS/app/cli/cli_temps.c",
+      "sha256": "a76a7d6f27246c145907d9e9f72b5f4d78aee5159a71f8a25d06c559de60bd99"
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "e905b829feb2fabb71bf5e8e071f7722318f3641c4dfdcfd95418cc07d5ec09e"
+      "sha256": "735e642c25e8dac8148898dc3bca864819f87cf4cba44bedc5cf6cd70ef83649"
     },
     {
       "path": "sim/hil/docs/ATOMIC_CAN_IMAGE_PROTOCOL.md",
@@ -179,10 +239,10 @@
     },
     {
       "path": "sim/hil/tools/write_source_manifest.py",
-      "sha256": "c1262f1e1cde224781b9aaf36940bb830f0b2374dcbca7de4bbb0ad5bf37d71e"
+      "sha256": "17d1d3edf4c6cf604f058555a7761a75ef91990e6c0efe614187f2a9c9e001f6"
     }
   ],
-  "generated_utc": "2026-12-24T00:45:05.378452+00:00",
+  "generated_utc": "2026-12-24T01:47:31.820898+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

@@ -7,6 +7,7 @@ dry=subprocess.check_output(['make','-n','adbms-wake-policy-test'],cwd=host,text
 command=next(shlex.split(x) for x in dry.splitlines() if x.startswith('cc '))
 flags=command[:command.index('production/adbms_wake_policy_test.c')]
 sources=['logic/cells/accumulator.c','app/diagnostics/ams_perf.c','drivers/cell_monitor/ams_spi6_transport.c','drivers/cell_monitor/adbms6830_bus.c','drivers/cell_monitor/adbms6830_config.c','drivers/cell_monitor/adbms6830_cells.c','drivers/cell_monitor/adbms6830_temps.c','drivers/cell_monitor/adbms6830_diag.c','board/Core/Src/main.c','board/Core/Src/stm32f7xx_it.c','app/tasks/cli_task.c']
+sources += sorted(p.relative_to(host.parent).as_posix() for p in (host.parent/'app/cli').glob('*.c'))
 for div in (256,128,64):
     args=flags+[f'-DAMS_ADBMS_SPI_PRESCALER_DIV={div}','-DAMS_ADBMS_SPI_DMA=1','-D__ARM_ARCH_7EM__=1','-fsyntax-only']+['../'+x for x in sources]
     subprocess.run(args,cwd=host,check=True)

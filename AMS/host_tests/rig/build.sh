@@ -10,6 +10,6 @@ D="$D -DAMS_CURRENT_CALIBRATION_REVISION=\"rig\" ${RIG_DEFS:-}"
 F="$A/board/Middlewares/Third_Party/FreeRTOS/Source"; H="$A/board/Drivers"
 I="-I$here -I$here/../include -I$A -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/shared/boot"
 cd "$A"
-src="$(find app drivers logic board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE 'cli_task|ams_spi6_transport')"
+src="$(find app drivers logic board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE 'cli_task|app/cli/|ams_spi6_transport')"
 for f in $src "$here/ams_rig.c"; do echo "$f"; done | xargs -P 4 -I{} sh -c 'gcc -std=gnu11 -g -O2 -w -no-pie -fno-pie -include rig_pre.h '"$(printf '%s' "$D" | sed 's/"/\\"/g')"' '"$I"' -c "{}" -o "'"$obj"'/$(echo "{}" | tr / _).o"'
 mkdir -p "$(dirname "$out")"; gcc -no-pie "$obj"/*.o -lm -o "$out"

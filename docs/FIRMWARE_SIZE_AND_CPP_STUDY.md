@@ -45,7 +45,7 @@ Map values count retained input-section contributions. GNU ld pooled roughly 42.
 
 The control paths worth preserving through every cut are the supervisor's fail-low decision, STOP cancellation and inhibit, strict `cfgchk`, open-wire restoration and freshness, current and temperature authority, and retained crash evidence. Build both profiles, keep the host policy checks, and exercise the UART and acquisition on the isolated Profile 4 fixture before calling a change qualified.
 
-Relevant source includes the [CLI task](../AMS/app/tasks/cli_task.c), [ADBMS6830 driver](../AMS/drivers/cell_monitor), [charger build constraints](../AMS/config/ams_charger_project.h), [application state](../AMS/app/app.h), and [RTOS measurements](../AMS/app/diagnostics/ams_rtos_diag.c).
+Relevant source includes the [CLI task](../AMS/app/tasks/cli_task.c) and [CLI commands](../AMS/app/cli/), [ADBMS6830 driver](../AMS/drivers/cell_monitor), [charger build constraints](../AMS/config/ams_charger_project.h), [application state](../AMS/app/app.h), and [RTOS measurements](../AMS/app/diagnostics/ams_rtos_diag.c).
 
 ## C versus C++ on this target
 
