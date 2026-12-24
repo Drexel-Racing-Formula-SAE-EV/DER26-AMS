@@ -1603,6 +1603,8 @@ uint16_t stm32f767z_adc_read(ADC_HandleTypeDef *hadc){ return stm32f767z_adc_rea
 #include "drivers/imd.c"
 #include "logic/cells/accumulator.c"
 #include "logic/faults/ams_safety.c"
+#include "logic/faults/ams_fault_log.c"
+#include "logic/faults/ams_watchdog.c"
 #include "app/diagnostics/ams_rtos_diag.c"
 #include "drivers/can/canbus.c"
 #include "logic/cells/ams_measurement.c"

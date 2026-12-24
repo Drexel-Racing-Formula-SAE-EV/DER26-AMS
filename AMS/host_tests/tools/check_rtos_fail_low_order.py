@@ -5,7 +5,8 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 text = (ROOT / "app/diagnostics/ams_rtos_diag.c").read_text()
-safety = (ROOT / "logic/faults/ams_safety.c").read_text()
+safety = "\n".join((ROOT / "logic/faults" / name).read_text()
+                   for name in ("ams_safety.c", "ams_fault_log.c", "ams_watchdog.c"))
 
 def function_body(source, name):
     match = re.search(rf"\bvoid\s+{name}\s*\([^)]*\)\s*\{{(.*?)^\}}", source, re.S | re.M)

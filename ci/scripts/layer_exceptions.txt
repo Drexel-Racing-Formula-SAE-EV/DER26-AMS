@@ -24,6 +24,6 @@ logic/cells/ams_measurement.c -> task.h
 logic/current/current_fault.h -> drivers/current_sensor.h
 logic/faults/ams_safety.c -> FreeRTOS.h
 logic/faults/ams_safety.c -> app/app.h
-logic/faults/ams_safety.c -> main.h
 logic/faults/ams_safety.c -> task.h
 logic/faults/ams_safety.h -> stm32f7xx_hal.h
+logic/faults/ams_watchdog.c -> app/app.h
