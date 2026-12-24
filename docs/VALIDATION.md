@@ -41,4 +41,4 @@ Target hardware remains mandatory for properties host tests cannot measure, espe
 
 ## HIL
 
-`HiL/` contains the plant/support side used to exercise firmware behavior beyond pure host logic. HIL qualification does not replace final electrical/vehicle validation.
+`sim/hil/` contains the plant/support side used to exercise firmware behavior beyond pure host logic. HIL qualification does not replace final electrical/vehicle validation.

@@ -15,11 +15,14 @@ AMS/            the firmware
   shared/         same files as in DER26-ECU: CAN bootloader and small MCU helpers
   board/          STM32CubeIDE project, pins and startup, plus ST and FreeRTOS code
   host_tests/     tests that run on a PC, including the fault simulator
-MiL/            battery model tests (MATLAB and Python)
-HiL/            simulated pack hardware (ESP32 and Simulink)
-STM32-SIL/      runs the host tests on an emulated Cortex-M7
-Tools/          flashing, logger, fuse and power-limit tools
-ci/             build scripts and release presets
+sim/            everything that simulates the pack or checks the battery math
+  plant/          the battery model that mil/ and hil/ share (MATLAB, Simulink)
+  mil/            battery algorithms against that model on a PC
+  hil/            an ESP32 that plays the pack for a real AMS board
+  sil/            AMS and ECU code on an emulated Cortex-M7
+  models/         separate fuse, power-limit and thermistor models used as a second opinion
+Tools/          things you run by hand: flash/, bench/ and dashboard_logger/
+ci/             build scripts, release presets and repo checks
 docs/           guides and contracts; old notes are in docs/history
 ```
 
@@ -54,9 +57,9 @@ HV off, serial terminal closed, USB cable in the ECU. The image goes through the
 
 ```sh
 python -m pip install pyserial
-python Tools/can_dfu/derflash.py out/AMS-image.bin --port COM3
-python Tools/can_dfu/derflash.py --status
-python Tools/can_dfu/derflash.py --rollback ams
+python Tools/flash/derflash.py out/AMS-image.bin --port COM3
+python Tools/flash/derflash.py --status
+python Tools/flash/derflash.py --rollback ams
 ```
 
 New firmware must run healthy for 5 s to be kept.

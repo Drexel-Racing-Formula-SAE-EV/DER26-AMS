@@ -70,12 +70,12 @@ OBSERVER_SAFETY_UNIT_SRC := unit/observer_safety_unit_test.c
 OBSERVER_SAFETY_UNIT_BIN = $(BUILD_DIR)-adbms-resilience/observer_safety_unit_tests
 TEMP_ACK_DECODER_UNIT_SRC := unit/adbms_temp_ack_decoder_unit_test.c
 TEMP_ACK_DECODER_UNIT_BIN = $(BUILD_DIR)/adbms_temp_ack_decoder_unit_tests
-THERMISTOR_TOOL_DIR := $(REPO_ROOT)/Tools/thermistor_model
+THERMISTOR_TOOL_DIR := $(REPO_ROOT)/sim/models/thermistor_model
 THERMISTOR_SOURCE_CSV := $(THERMISTOR_TOOL_DIR)/source/NTC_RT_Calculation_Vishay_NTCLE350E4103FHB0.csv
 THERMISTOR_COMPILED_REPORT := $(BUILD_DIR)/thermistor_compiled_validation.json
-SOP_REFERENCE_DIR := $(REPO_ROOT)/Tools/sop_reference
-FUSE_REPLAY_DIR := $(REPO_ROOT)/Tools/fuse_replay
-DASHBOARD_TEST_DIR := $(REPO_ROOT)/Tools/esp32_ams_dashboard_logger/tests
+SOP_REFERENCE_DIR := $(REPO_ROOT)/sim/models/sop_reference
+FUSE_REPLAY_DIR := $(REPO_ROOT)/sim/models/fuse_replay
+DASHBOARD_TEST_DIR := $(REPO_ROOT)/Tools/dashboard_logger/tests
 POWER_CONSUMER_SRC := \
 	$(SOP_REFERENCE_DIR)/tests/ecu_power_consumer_test.c \
 	$(SOP_REFERENCE_DIR)/ecu_power_consumer.c
@@ -917,7 +917,7 @@ wheels-up-sil-build: check-core-root make-build-dir
 		-DAMS_HOST_WHEELS_UP_SIL=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
 		-o "$(BUILD_DIR)/ams_wheels_up_sil" $(LDLIBS)
 
-SIL_COMMON ?= ../../STM32-SIL
+SIL_COMMON ?= ../../sim/sil
 ifneq ($(filter wheels-up-stm32-sil,$(MAKECMDGOALS)),)
 include $(SIL_COMMON)/arm.mk
 endif

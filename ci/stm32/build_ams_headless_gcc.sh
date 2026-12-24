@@ -372,7 +372,7 @@ arm-none-eabi-objcopy -O ihex "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.h
 arm-none-eabi-objcopy -O binary "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.bin"
 if [[ "$AMS_CAN_BOOT" == 1 ]]; then
   bash "$ROOT_DIR/ci/stm32/build_ams_bootloader.sh" "$BUILD_DIR"
-  python3 "$ROOT_DIR/Tools/can_dfu/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" \
+  python3 "$ROOT_DIR/Tools/flash/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" \
     --boot "$BUILD_DIR/AMS-bootloader.bin" --out "$BUILD_DIR" --cells 60 --profile "$AMS_BUILD_PROFILE" \
     --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) wheels-up-60s usb:$AMS_VEHICLE_CLI"
 fi

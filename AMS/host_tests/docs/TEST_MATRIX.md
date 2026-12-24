@@ -140,7 +140,7 @@ Hardware bring-up notes:
 | Target / source | Purpose |
 |---|---|
 | `make fuse-oracle` / `fuse/fuse_oracle_test.c` | CI-gating independent validation of the production fuse observer. Checks an exact `long double` zero-order-hold reference against high-resolution trapezoidal integration, then compares 50,000 randomized production updates for no thermal-state underestimate, no nonconservative current cap, bounded numeric error, conservative latch behavior, and fail-closed invalid inputs. |
-| `Tools/fuse_replay/fuse_replay` | Strict per-sample CSV replay through production and independent reference paths. Reports state/cap deltas, initialization, authority, exhaustion, recovery, reason flags, and reset behavior. |
+| `sim/models/fuse_replay/fuse_replay` | Strict per-sample CSV replay through production and independent reference paths. Reports state/cap deltas, initialization, authority, exhaustion, recovery, reason flags, and reset behavior. |
 | `make fuse-replay` | Non-gating generation and characterization of pulse, corner-exit, autocross, endurance, invalid-input, and warm-reset traces over startup/reset, budget-fraction, and cooling-time policies. Does not enable fuse authority or select final calibration. |
 
 

@@ -1,6 +1,6 @@
 /*
  * dfu_shared.h - DER26 firmware update: image format, flash map, protocol.
- * IDENTICAL COPY in DER26-AMS (AMS/shared/boot) and DER26-ECU (shared/boot).
+ * IDENTICAL COPY in DER26-AMS (AMS/shared/boot) and DER26-ECU (ECU/shared/boot).
  *
  * Both boards (boundaries are sector boundaries in single and dual bank):
  *   0x08000000   32K  bootloader

@@ -8,8 +8,8 @@ forbidden_dirs=(
   "AMS/Release"
   "AMS/build"
   "AMS/host_tests/build"
-  "HiL/esp32_plant/build"
-  "HiL/simulink/slprj"
+  "sim/hil/esp32_plant/build"
+  "sim/plant/slprj"
   "ci_artifacts"
 )
 

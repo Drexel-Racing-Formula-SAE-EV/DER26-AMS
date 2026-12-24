@@ -55,7 +55,7 @@ Historical example, for checkouts that include a compatible incident packer:
 ```bash
 python3 Tools/ams_incident_pack.py session03.txt \
   --incident-id 2026-09-17-bench-session03-shutdown02 \
-  --output-dir MiL/incidents/2026-09-17-bench-session03-shutdown02 \
+  --output-dir sim/mil/incidents/2026-09-17-bench-session03-shutdown02 \
   --raw-can logs/session03.asc \
   --fault-log logs/session03_fault.txt \
   --notes "five-SMB ring, charger disconnected"

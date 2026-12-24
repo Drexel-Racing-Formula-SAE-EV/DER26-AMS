@@ -9,13 +9,13 @@ The firmware. Our code is in `app/`, `logic/`, `drivers/`, `config/` and `shared
 - `board/` is the STM32CubeIDE project. Import that folder in CubeIDE; it links the code folders next to it. It also holds the CubeMX files, linker scripts, ST HAL/CMSIS and FreeRTOS.
 - `host_tests/` holds host unit, SIL, stress, sanitizer and source-contract tests.
 
-## `HiL/`
+## `sim/`
 
-Hardware-in-the-loop plant/support assets. HIL code is kept outside the STM32 project so target firmware and test-plant dependencies remain separated.
+Everything that simulates the pack or checks the battery math, described in [`sim/README.md`](../sim/README.md). `plant/` is the shared battery model, `mil/`, `hil/` and `sil/` are the three test setups, and `models/` holds the separate fuse, power-limit and thermistor models. None of it is built into the firmware.
 
 ## `Tools/`
 
-Reference models and offline utilities used to validate production algorithms or inspect data. These are support tools, not target firmware dependencies unless a test target explicitly references them.
+Things you run by hand: `flash/` updates a board, `bench/` holds bench scripts, and `dashboard_logger/` is the ESP32 logger.
 
 ## `ci/`
 
