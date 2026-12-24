@@ -10,6 +10,11 @@
      AMS_EKF_FAULT_DT_CLAMPED)
 #define AMS_POWER_BRIEF_ESTIMATOR_FAULT_MS 1000u
 
+/* A single bad scan can cause these. Any other fatal reason gives 0 A at once. */
+#define AMS_POWER_HOLD_REASONS \
+    (AMS_SOP_REASON_MEASUREMENT_INVALID | AMS_SOP_REASON_MEASUREMENT_STALE | \
+     AMS_SOP_REASON_ESTIMATOR_INVALID)
+
 static uint32_t saturating_increment(uint32_t value)
 {
     return (value == UINT32_MAX) ? UINT32_MAX : value + 1u;
@@ -652,6 +657,7 @@ void ams_power_state_invalidate(ams_power_state_t *state,
     state->raw_result.reason_flags = reason_flags;
     state->raw_result.fallback_active = 1u;
     state->published_result = state->raw_result;
+    state->limit_held = 0u;
     state->last_update_tick = now_ms;
     state->invalid_count = saturating_increment(state->invalid_count);
     refresh_can_snapshot(state);
@@ -702,6 +708,73 @@ static void update_fuse_heat(ams_power_state_t *state,
         }
     }
     ams_fuse_heat_update(&state->fuse_heat, &state->sop_config, &input);
+}
+
+uint32_t ams_power_state_hold_left_ms(const ams_power_state_t *state,
+                                      uint32_t now_ms)
+{
+    if((state == NULL) || (state->limit_held == 0u))
+    {
+        return UINT32_MAX;
+    }
+    const uint32_t age_ms = (uint32_t)(now_ms - state->last_valid_tick);
+    return (age_ms > AMS_POWER_LIMIT_HOLD_MS) ? 0u :
+        AMS_POWER_LIMIT_HOLD_MS + 1u - age_ms;
+}
+
+/* Keep the last limit through a rejected scan. Its timestamps stay as they
+ * are, so the CAN age check still counts from the last good solve. A direction
+ * that is no longer allowed goes to 0 A and stays there. */
+static bool hold_last_limit(ams_power_state_t *state,
+                            const ams_power_policy_t *policy,
+                            uint32_t now_ms)
+{
+    ams_sop_result_t *held = &state->published_result;
+    const uint32_t fatal = state->raw_result.reason_flags &
+                           ams_sop_fatal_reasons();
+    if((held->valid == 0u) || (held->authority_valid == 0u) || (fatal == 0u) ||
+       ((fatal & ~AMS_POWER_HOLD_REASONS) != 0u) ||
+       ((uint32_t)(now_ms - state->last_valid_tick) > AMS_POWER_LIMIT_HOLD_MS) ||
+       /* The 1 s allowance above is used up: do not add to it. */
+       ((uint32_t)(now_ms - state->estimator_good_tick) >
+        AMS_POWER_BRIEF_ESTIMATOR_FAULT_MS))
+    {
+        return false;
+    }
+
+    const bool drive = policy->operating_mode == AMS_SOP_MODE_DRIVE;
+    const bool charging = policy->operating_mode == AMS_SOP_MODE_CHARGE;
+    const bool allow_discharge = drive && (policy->discharge_authorized != 0u);
+    const bool allow_charge =
+        (charging && (policy->charger_authorized != 0u)) ||
+        (drive && (policy->regen_authorized != 0u));
+    if(!allow_discharge)
+    {
+        held->reason_flags |= AMS_SOP_REASON_DISCHARGE_INHIBITED;
+    }
+    if(!allow_charge)
+    {
+        held->reason_flags |= charging ? AMS_SOP_REASON_CHARGE_INHIBITED :
+                                         AMS_SOP_REASON_REGEN_INHIBITED;
+    }
+    for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+    {
+        if(!allow_discharge)
+        {
+            held->discharge_current_a[h] = 0.0f;
+            held->discharge_power_w[h] = 0.0f;
+            held->discharge_binding[h] = AMS_SOP_BIND_DIRECTION_INHIBIT;
+        }
+        if(!allow_charge)
+        {
+            held->charge_current_a[h] = 0.0f;
+            held->charge_power_w[h] = 0.0f;
+            held->charge_binding[h] = AMS_SOP_BIND_DIRECTION_INHIBIT;
+        }
+    }
+    state->limit_held = 1u;
+    state->hold_count = saturating_increment(state->hold_count);
+    return true;
 }
 
 bool ams_power_state_update(ams_power_state_t *state,
@@ -816,13 +889,18 @@ bool ams_power_state_update(ams_power_state_t *state,
                 AMS_SOP_REASON_MISSION_FALLBACK;
         }
         state->published_result = state->strategy_limited_result;
+        state->limit_held = 0u;
         state->valid_count = saturating_increment(state->valid_count);
         state->last_valid_tick = now_ms;
         refresh_can_snapshot(state);
         return true;
     }
 
-    state->published_result = state->raw_result;
+    if(!hold_last_limit(state, policy, now_ms))
+    {
+        state->published_result = state->raw_result;
+        state->limit_held = 0u;
+    }
     state->invalid_count = saturating_increment(state->invalid_count);
     if(status == AMS_SOP_NUMERIC_FAILURE)
     {

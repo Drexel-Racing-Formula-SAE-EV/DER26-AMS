@@ -892,6 +892,14 @@ ams-fault-rig: | make-build-dir
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig" 400
 
 # SD card log replay (Tools/log_replay) on a log recorded from the rig.
+.PHONY: power-hold-test
+charge-only-ci: power-hold-test
+power-hold-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 -DAMS_ENABLE_APM_2950=0 \
+		-ffunction-sections -fdata-sections unit/power_hold_test.c $(POWER_SRC) $(MEASUREMENT_SRC) $(ESTIMATOR_SRC) \
+		-Wl,--gc-sections -o "$(BUILD_DIR)/power_hold_test" $(LDLIBS)
+	"$(BUILD_DIR)/power_hold_test"
+
 .PHONY: log-replay-test
 charge-only-ci: log-replay-test
 log-replay-test: | make-build-dir

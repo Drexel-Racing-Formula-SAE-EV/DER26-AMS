@@ -473,6 +473,7 @@ int get_power_diag(int argc, char *argv[])
     uint32_t valid_count;
     uint32_t invalid_count;
     uint32_t numeric_count;
+    uint32_t hold_count;
     uint32_t solver_status;
     bool power_limit_fault;
     ams_mission_request_state_t mission_request;
@@ -485,6 +486,7 @@ int get_power_diag(int argc, char *argv[])
     valid_count = data->power_state.valid_count;
     invalid_count = data->power_state.invalid_count;
     numeric_count = data->power_state.numeric_failure_count;
+    hold_count = data->power_state.hold_count;
     solver_status = data->power_state.last_solver_status;
     power_limit_fault = data->power_limit_fault;
     mission_request = data->mission_request;
@@ -557,12 +559,13 @@ int get_power_diag(int argc, char *argv[])
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,
-             "Reasons:0x%08lX updates:%lu valid:%lu invalid:%lu numeric:%lu",
+             "Reasons:0x%08lX updates:%lu valid:%lu invalid:%lu numeric:%lu held:%lu",
              (unsigned long)snapshot.reason_flags,
              (unsigned long)updates,
              (unsigned long)valid_count,
              (unsigned long)invalid_count,
-             (unsigned long)numeric_count);
+             (unsigned long)numeric_count,
+             (unsigned long)hold_count);
     ret |= cli_printline(cli, outline);
 
     for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
