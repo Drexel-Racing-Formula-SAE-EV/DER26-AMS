@@ -614,7 +614,7 @@ static bool test_mission_strategy_and_request(void)
     memset(&input, 0, sizeof(input));
     input.requested_profile = AMS_MISSION_ENDURANCE;
     input.request_valid = 1u;
-    input.minimum_segment_soc_lower = 0.50f;
+    input.minimum_segment_soc = 0.50f;
     input.resistance_confidence_pct = 50u;
     for(uint8_t segment = 0u; segment < AMS_SOP_SEGMENTS; segment++)
     {
@@ -684,13 +684,17 @@ static bool test_mission_strategy_and_request(void)
     TEST_ASSERT((result.reason_flags &
                  AMS_STRATEGY_REASON_FUSE_DERATED) != 0u);
 
-    input.minimum_segment_soc_lower = 0.299f;
+    input.minimum_segment_soc = 0.101f;
+    TEST_ASSERT(ams_power_strategy_update(&state, &cfg, &input, NULL,
+                                          &hard, &limited, &result));
+    TEST_ASSERT(!result.limp_latched);
+    input.minimum_segment_soc = 0.10f;
     TEST_ASSERT(ams_power_strategy_update(&state, &cfg, &input, NULL,
                                           &hard, &limited, &result));
     TEST_ASSERT(result.active_profile == AMS_MISSION_LIMP_HOME);
     TEST_ASSERT(result.limp_latched);
     TEST_ASSERT(limited.discharge_current_a[0] <= 35.01f);
-    input.minimum_segment_soc_lower = 0.80f;
+    input.minimum_segment_soc = 0.80f;
     input.requested_profile = AMS_MISSION_QUALIFY;
     TEST_ASSERT(ams_power_strategy_update(&state, &cfg, &input, NULL,
                                           &hard, &limited, &result));
@@ -788,7 +792,7 @@ static bool test_strategy_fuse_randomized_invariants(void)
             (lcg_next(&seed) % 3u);
         strategy_input.request_valid = 1u;
         strategy_input.stationary_confirmed = 1u;
-        strategy_input.minimum_segment_soc_lower =
+        strategy_input.minimum_segment_soc =
             lcg_range(&seed, 0.20f, 0.90f);
         strategy_input.pack_current_a = lcg_range(&seed, -10.0f, 90.0f);
         strategy_input.resistance_confidence_pct =
@@ -1454,9 +1458,9 @@ static bool test_power_state_integration(void)
 
     for(uint8_t segment = 0u; segment < AMS_SOP_SEGMENTS; segment++)
     {
-        estimator.inst[segment].soc = 0.299f;
+        estimator.inst[segment].soc = 0.099f;
         estimator.inst[segment].r0_ohm =
-            ams_p42a_r0_ohm(0.299f, 28.0f);
+            ams_p42a_r0_ohm(0.099f, 28.0f);
     }
     measurement.sequence++;
     measurement.publication_tick = 1150u;

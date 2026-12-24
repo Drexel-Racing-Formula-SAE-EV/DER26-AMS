@@ -625,13 +625,15 @@ static void build_strategy_input(const ams_power_state_t *state,
     strategy_input->requested_profile = policy->requested_mission;
     strategy_input->request_valid = policy->mission_request_valid;
     strategy_input->stationary_confirmed = policy->stationary_confirmed;
-    strategy_input->minimum_segment_soc_lower =
-        minimum_segment_soc_lower(sop_input, &state->sop_config);
+    strategy_input->minimum_segment_soc = 1.0f;
     strategy_input->pack_current_a = sop_input->pack_current_a;
     strategy_input->resistance_confidence_pct =
         state->soh.result.resistance_confidence_pct;
     for(uint8_t segment = 0u; segment < AMS_SOP_SEGMENTS; segment++)
     {
+        strategy_input->minimum_segment_soc =
+            fminf(strategy_input->minimum_segment_soc,
+                  sop_input->segment[segment].soc);
         strategy_input->segment_core_temp_c[segment] =
             sop_input->segment[segment].core_temp_c;
         strategy_input->segment_surface_temp_c[segment] =

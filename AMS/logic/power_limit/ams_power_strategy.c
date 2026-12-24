@@ -129,7 +129,7 @@ void ams_power_strategy_default_config(ams_power_strategy_config_t *cfg)
         return;
     }
     memset(cfg, 0, sizeof(*cfg));
-    cfg->limp_trigger_soc_lower = 0.30f;
+    cfg->limp_trigger_soc = 0.10f;    /* for testing, review before competition */
     cfg->limp_current_max_a = 35.0f;
     cfg->thermal_ready_target_c = 25.0f;
     cfg->core_capacity_j_per_k_per_cell = 55.0f;
@@ -142,9 +142,9 @@ void ams_power_strategy_default_config(ams_power_strategy_config_t *cfg)
 
 bool ams_power_strategy_config_valid(const ams_power_strategy_config_t *cfg)
 {
-    return (cfg != NULL) && isfinite(cfg->limp_trigger_soc_lower) &&
-           (cfg->limp_trigger_soc_lower > 0.0f) &&
-           (cfg->limp_trigger_soc_lower < 1.0f) &&
+    return (cfg != NULL) && isfinite(cfg->limp_trigger_soc) &&
+           (cfg->limp_trigger_soc > 0.0f) &&
+           (cfg->limp_trigger_soc < 1.0f) &&
            isfinite(cfg->limp_current_max_a) &&
            (cfg->limp_current_max_a > 0.0f) &&
            isfinite(cfg->thermal_ready_target_c) &&
@@ -211,7 +211,7 @@ static bool cap_charge_horizon(ams_sop_result_t *result,
 static bool strategy_input_valid(const ams_power_strategy_input_t *input)
 {
     if((input == NULL) || !valid_profile((uint8_t)input->requested_profile) ||
-       !isfinite(input->minimum_segment_soc_lower) ||
+       !isfinite(input->minimum_segment_soc) ||
        !isfinite(input->pack_current_a))
     {
         return false;
@@ -263,7 +263,9 @@ bool ams_power_strategy_update(ams_power_strategy_state_t *state,
         state->update_count++;
     }
 
-    if(input->minimum_segment_soc_lower <= cfg->limp_trigger_soc_lower)
+    /* The estimate itself, not its lower bound: the bound is 5 to 9 points lower
+     * after start-up, and the latch does not clear. */
+    if(input->minimum_segment_soc <= cfg->limp_trigger_soc)
     {
         state->limp_latched = 1u;
     }

@@ -53,7 +53,7 @@ typedef struct
 
 typedef struct
 {
-    float limp_trigger_soc_lower;
+    float limp_trigger_soc;
     float limp_current_max_a;
     float thermal_ready_target_c;
     float core_capacity_j_per_k_per_cell;
@@ -73,7 +73,7 @@ typedef struct
 typedef struct
 {
     ams_mission_profile_t requested_profile;
-    float minimum_segment_soc_lower;
+    float minimum_segment_soc;
     float segment_core_temp_c[AMS_SOP_SEGMENTS];
     float segment_surface_temp_c[AMS_SOP_SEGMENTS];
     float segment_r0_ohm[AMS_SOP_SEGMENTS];

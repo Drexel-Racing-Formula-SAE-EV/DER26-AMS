@@ -55,7 +55,7 @@ It is called `drive-60s` in `build` and in the image version, and has its own co
 Also open, with no flag:
 
 - **Standing current.** Not measured yet. The limits stay at 0.5 A and 1.0 A, and the start-up order below avoids the problem. Measure what the car draws before the pedal is pressed.
-- **Limp mode.** The rules are not agreed yet. Today it latches at 30% charge and limits to 35 A.
+- **Limp mode.** It latches when the lowest segment is estimated at 10% charge, limits to 35 A, and stays until the AMS restarts. 10% is for testing. Review it before the competition.
 - **Missing thermistors.** The rules are not agreed yet. The ECU gives no torque unless all 96 temperatures are usable.
 - **Open-wire check.** `spi owc` runs only in the charging firmware. Do it there, with the pack at rest, before driving.
 
