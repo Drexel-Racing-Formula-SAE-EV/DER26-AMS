@@ -289,6 +289,49 @@ static bool test_randomized_production_vs_independent_oracle(void)
     return true;
 }
 
+/* 70 A plus 5 A uncertainty is just above the hot fuse rating with 45 C
+ * cells.  Heat must level off below 1.0 instead of creeping past it. */
+static bool test_steady_70a_never_cuts_out(void)
+{
+    static const float step_s[] = {0.1f, 0.12f, 0.5f, 1.0f};
+    ams_fuse_observer_config_t pcfg;
+    ams_sop_config_t scfg;
+    ams_fuse_observer_default_config(&pcfg);
+    ams_sop_default_config(&scfg);
+
+    for(size_t s = 0u; s < sizeof(step_s) / sizeof(step_s[0]); ++s)
+    {
+        ams_fuse_observer_t pstate;
+        ams_fuse_observer_input_t pin;
+        ams_fuse_observer_result_t pout;
+        ASSERT_TRUE(ams_fuse_observer_init_conservative(&pstate, &pcfg));
+        memset(&pin, 0, sizeof(pin));
+        pin.pack_current_a = 70.0f;
+        pin.current_uncertainty_a = 5.0f;
+        pin.temperature_proxy_c = 45.0f;
+        pin.elapsed_s = step_s[s];
+        pin.measurement_valid = 1u;
+        pin.current_calibrated = 1u;
+        pin.current_polarity_validated = 1u;
+        pin.model_validated = 1u;
+
+        const uint32_t steps = (uint32_t)(36000.0f / step_s[s]);
+        for(uint32_t i = 0u; i < steps; ++i)
+        {
+            ASSERT_TRUE(ams_fuse_observer_update(&pstate, &pcfg, &scfg,
+                                                 &pin, &pout));
+            ASSERT_TRUE(pout.budget_exhausted == 0u);
+            for(uint32_t h = 0u; h < FUSE_REF_HORIZON_COUNT; ++h)
+            {
+                ASSERT_TRUE(pout.discharge_current_cap_a[h] > 0.0f);
+                ASSERT_TRUE(pout.charge_current_cap_a[h] > 0.0f);
+            }
+        }
+        ASSERT_TRUE(pout.utilization > 0.99f);
+    }
+    return true;
+}
+
 static bool test_invalid_fail_closed(void)
 {
     ams_fuse_observer_config_t pcfg;
@@ -339,6 +382,7 @@ int main(void)
          test_directed_production_comparison},
         {"50k randomized production/reference comparison",
          test_randomized_production_vs_independent_oracle},
+        {"70 A for 10 hours never cuts out", test_steady_70a_never_cuts_out},
         {"invalid input fail-closed", test_invalid_fail_closed},
     };
 

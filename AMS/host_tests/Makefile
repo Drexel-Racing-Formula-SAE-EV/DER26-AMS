@@ -444,6 +444,7 @@ power-consumer: check-root make-build-dir
 	"$(POWER_CONSUMER_BIN)"
 
 
+charge-only-ci: fuse-oracle
 fuse-oracle: check-root
 	$(MAKE) -C fuse clean test
 	$(MAKE) -C "$(FUSE_REPLAY_DIR)" clean all smoke-ci
