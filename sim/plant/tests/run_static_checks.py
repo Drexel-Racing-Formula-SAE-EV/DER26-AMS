@@ -465,9 +465,10 @@ def check_source_contracts() -> None:
         "controller_retry_events",
     ):
         require(token in mcp_driver, f"MCP2515 completion contract lost {token}")
-    receiver = (
-        REPO_ROOT / "AMS" / "logic" / "cells" / "accumulator.c"
-    ).read_text(encoding="utf-8")
+    receiver = "\n".join(
+        (REPO_ROOT / "AMS" / "logic" / "cells" / name).read_text(encoding="utf-8")
+        for name in ("accumulator.c", "accumulator_stats.c", "accumulator_balance.c")
+    )
     for token in (
         "accumulator_hil_image_begin",
         "accumulator_hil_image_stage_cell_triplet",

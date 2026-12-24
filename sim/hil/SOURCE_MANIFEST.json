@@ -7,7 +7,19 @@
     },
     {
       "path": "AMS/logic/cells/accumulator.c",
-      "sha256": "4b094c55514371aed782be2099ed3e95671ef6e4fb5566351ffe8ed5a41d3c9b"
+      "sha256": "1215581d809f1b8e90fbafc49841879ce2da1528cdf88ac666374ec4d44f0830"
+    },
+    {
+      "path": "AMS/logic/cells/accumulator_balance.c",
+      "sha256": "a8488d7272e7b0076bcffae2a4ee44f3e045ba15964d3824fa222d7c7022e9d1"
+    },
+    {
+      "path": "AMS/logic/cells/accumulator_internal.h",
+      "sha256": "d7ac7ba8c6bd7b7b8c72dc9fbb18e9e9edb730e2ba881aabbf49501d120e2ed0"
+    },
+    {
+      "path": "AMS/logic/cells/accumulator_stats.c",
+      "sha256": "77639a5f55abd2a8d95ad0c82cfe6efb012ce52f81a340e8406332ba1d74bb5a"
     },
     {
       "path": "AMS/app/tasks/cli_task.c",
@@ -75,7 +87,7 @@
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "597fdae2293d09219db661748c9429179503958617ce04af1db79f9696c5e960"
+      "sha256": "ee411e6d18d5cbfdf419e7f50edd50b69ed7eeeb1b5284b85bc2aa798b14323f"
     },
     {
       "path": "sim/hil/docs/ATOMIC_CAN_IMAGE_PROTOCOL.md",
@@ -227,7 +239,7 @@
     },
     {
       "path": "sim/plant/tests/run_static_checks.py",
-      "sha256": "b89e82828fec00f9a1207ed7017f16adc923a8bb8370b5c5d963e39183ebcfd5"
+      "sha256": "14794a3bdfeda2c905d3def07b63b6a0a5429329a25aa42694166d0e8b723c8d"
     },
     {
       "path": "sim/plant/tools/qualify_generated_plant.py",
@@ -239,10 +251,10 @@
     },
     {
       "path": "sim/hil/tools/write_source_manifest.py",
-      "sha256": "17d1d3edf4c6cf604f058555a7761a75ef91990e6c0efe614187f2a9c9e001f6"
+      "sha256": "46696dddc624a7343ee909ba6a961be534125fdd4e03df2b615ab9c2d637bb7d"
     }
   ],
-  "generated_utc": "2026-12-24T02:08:56.284632+00:00",
+  "generated_utc": "2026-12-24T02:09:27.857002+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

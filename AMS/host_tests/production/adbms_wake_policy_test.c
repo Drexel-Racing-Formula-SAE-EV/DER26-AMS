@@ -70,6 +70,8 @@ static void test_spi_unlock(void);
 #include "drivers/cell_monitor/adbms6830_temps.c"
 #include "drivers/cell_monitor/adbms6830_diag.c"
 #include "logic/cells/accumulator.c"
+#include "logic/cells/accumulator_stats.c"
+#include "logic/cells/accumulator_balance.c"
 
 static void test_spi_lock(void) {
     /* Emulate another owner modifying the shared TX scratch before acquisition. */

@@ -14,6 +14,8 @@ for p in \
   app/tasks/adbms_faults.c \
   app/tasks/error_task.c \
   logic/cells/accumulator.c \
+  logic/cells/accumulator_stats.c \
+  logic/cells/accumulator_balance.c \
   drivers/can/canbus.c \
   drivers/charger.c; do
   if [[ ! -e "$ROOT/$p" ]]; then
