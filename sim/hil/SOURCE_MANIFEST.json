@@ -15,7 +15,7 @@
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "20d95a8140a222ea24ecd37b7ef44735080b34fe23a2da743bf414ad69b9e0b5"
+      "sha256": "e905b829feb2fabb71bf5e8e071f7722318f3641c4dfdcfd95418cc07d5ec09e"
     },
     {
       "path": "sim/hil/docs/ATOMIC_CAN_IMAGE_PROTOCOL.md",
