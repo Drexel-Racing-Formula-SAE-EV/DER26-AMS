@@ -106,9 +106,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(app.can_recover_count == 1u);
     CHECK(app.canbus_fault == false);
 
-    /* Three distinct bus-off events inside 10 s intentionally latch
-     * APPLICATION TX off. ABOM may still recover electrically after event 3;
-     * firmware keeps the transport fault latched until explicit service. */
+    /* Three distinct short outages must all recover. */
     init_fake_app();
     app.board.canbus.hcan = &hcan;
     app.board.canbus.started = true;
@@ -120,21 +118,13 @@ static void test_can_busoff_sets_fault_and_recovers(void)
         fake_can_error = HAL_CAN_ERROR_BOF;
         canbus_poll_errors(&app.board.canbus, &app);
         CHECK(app.can_busoff_count == (uint32_t)event + 1u);
-        fake_tick += 10u;
+        fake_tick += AMS_CAN_BUSOFF_SAME_OUTAGE_MS;
         canbus_poll_errors(&app.board.canbus, &app);
-        if(event < 2u)
-        {
-            CHECK(app.can_busoff_fault == false);
-            CHECK(app.board.canbus.tx_latched_inhibit == false);
-        }
+        CHECK(!app.can_busoff_fault);
+        CHECK(!app.board.canbus.tx_latched_inhibit);
     }
-    CHECK(app.board.canbus.tx_latched_inhibit == true);
-    CHECK(app.can_busoff_fault == true);
-    CHECK(app.can_recover_pending == false);
-    CHECK(app.canbus_fault == true);
-    CHECK(app.can_busoff_hard_fault_latched == true);
-    CHECK(app.can_busoff_policy_latch_reason ==
-          AMS_CAN_POLICY_LATCH_REPEATED_BUSOFF);
+    CHECK(!app.can_recover_pending);
+    CHECK(!app.can_busoff_hard_fault_latched);
 
     init_fake_app();
     app.board.canbus.hcan = &hcan;

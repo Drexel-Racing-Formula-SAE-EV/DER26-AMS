@@ -30,7 +30,7 @@ Abort requests combine the selected ABRQ bits into one direct TSR write. RQCP bi
 | Settling | The pump stops and the task checks outstanding requests | Hardware BOFF must clear, all three mailboxes and callbacks must settle, and the controller must be listening. Recovery resets the epoch and drops pre-fault work. |
 | Refresh | The old epoch has settled | The CAN task rebuilds current commands and protected traffic. Successful publication permits the pump to restart. |
 
-The repeated-bus-off latch and application authority remain independent of pump state. A physical bus-off during recovery takes precedence over the older recovery attempt. The existing first-event discharge deadline and repeated-event policy still apply.
+CAN authority remains independent of pump state. A physical bus-off during recovery takes precedence over the older recovery attempt. Short outages can recover regardless of event count. The first-event discharge deadline still applies.
 
 ### Timing decisions
 

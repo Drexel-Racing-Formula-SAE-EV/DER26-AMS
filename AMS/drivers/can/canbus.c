@@ -1794,8 +1794,7 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
     dev->busoff_event_pending = true;
 
     /* Maintain the exact sliding window in ISR-owned state. Only the most
-     * recent AMS_CAN_BUSOFF_REPEAT_LIMIT events are needed to decide whether
-     * the repeat threshold has been reached. Unsigned subtraction preserves
+     * recent AMS_CAN_BUSOFF_REPEAT_LIMIT events are needed for the diagnostic count. Unsigned subtraction preserves
      * the 32-bit tick-wrap contract. */
     count = dev->busoff_window_count;
     while((count > 0u) &&
@@ -1868,22 +1867,6 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
             data->can_busoff_policy_latch_reason = reason;
             canbus_force_bms_low_from_isr(data);
         }
-    }
-
-    /* The third genuine event in the sliding window is itself the
-     * safety boundary. Latch in ISR context rather than waiting for the CAN
-     * task, otherwise three clustered BOFFs could be hidden by task latency. */
-    if(count >= AMS_CAN_BUSOFF_REPEAT_LIMIT)
-    {
-        dev->tx_latched_inhibit = true;
-        data->can_authority_ready = false;
-        if(!data->can_busoff_hard_fault_latched)
-        {
-            data->can_busoff_hard_fault_latched = true;
-            data->can_busoff_policy_latch_reason =
-                AMS_CAN_POLICY_LATCH_REPEATED_BUSOFF;
-        }
-        canbus_force_bms_low_from_isr(data);
     }
 
     /* Suspend/abort at each event boundary. A later event during pending
