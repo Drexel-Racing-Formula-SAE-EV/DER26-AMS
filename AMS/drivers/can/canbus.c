@@ -2741,7 +2741,10 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
              * the bus, so that the status frames can say why it is off. */
             dev->settlement_start_tick = now;
             canbus_increment_u32_sat(&dev->tx_settlement_timeout_count);
-            canbus_latch_policy_fault(data, AMS_CAN_POLICY_LATCH_DISCHARGE_TIMEOUT);
+            if(!AMS_TEST_RELAXED || (data->state != STATE_DISCARGE))
+            {
+                canbus_latch_policy_fault(data, AMS_CAN_POLICY_LATCH_DISCHARGE_TIMEOUT);
+            }
         }
         return;
     }

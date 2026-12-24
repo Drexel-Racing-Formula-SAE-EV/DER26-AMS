@@ -424,7 +424,8 @@ void adbms_task_publish_voltage_state(app_data_t *data,
      * one. The first three only cut torque: voltage validity on CAN and the
      * power limits follow read_fault. Charging has no such allowance. */
     const bool read_lost = fault->read_fault &&
-        (!fault->read_fault_pending || (data->state == STATE_CHARGE));
+        (!fault->read_fault_pending || (data->state == STATE_CHARGE)) &&
+        !ams_reading_loss_tolerated(data, osKernelGetTickCount());
     data->voltage_fault = (read_lost ||
                            fault->overvoltage_fault ||
                            fault->undervoltage_fault ||
@@ -489,7 +490,8 @@ static void adbms_task_publish_temperature_state(app_data_t *data,
     data->min_temp_seg = fault->min_temp_segment;
     data->min_temp_sensor = fault->min_temp_sensor;
 
-    const bool read_lost = fault->read_fault && !fault->read_fault_pending;
+    const bool read_lost = fault->read_fault && !fault->read_fault_pending &&
+        !ams_reading_loss_tolerated(data, osKernelGetTickCount());
     data->temp_fault = (read_lost ||
                         fault->overtemp_fault ||
                         fault->latched);
@@ -536,7 +538,9 @@ static void adbms_task_restart_chain(app_data_t *data)
         adbms_task_chain_restarted(data);
     }
 
-    if(data->bms_state || (data->state == STATE_CHARGE) || (data->state == STATE_BALANCE) ||
+    /* Also while BMS_OK is held through a chain that lost its settings. */
+    if((data->bms_state && !(AMS_TEST_RELAXED && data->adbms_chain_restart_needed)) ||
+       (data->state == STATE_CHARGE) || (data->state == STATE_BALANCE) ||
        (acc->smb_transport_ready && !data->adbms_chain_restart_needed && !data->adbms_config_fault &&
         !data->adbms_status_fault && !data->voltage_read_fault))
     {
@@ -866,7 +870,8 @@ void adbms_task_fn(void *argument)
 	                                    &current_window);
 	    ams_current_window_unlock();
 
-        voltage_fault_state_t next_voltage_fault = data->voltage_fault_state;
+        static voltage_fault_state_t next_voltage_fault; /* large, this task only */
+        next_voltage_fault = data->voltage_fault_state;
         voltage_fault_update_at(&next_voltage_fault, acc, voltage_complete_tick,
                                 adbms_task_uv_load_present(data));
         adbms_task_publish_voltage_state(data, &next_voltage_fault, acc);
@@ -1051,7 +1056,7 @@ void adbms_task_fn(void *argument)
 	     * CAN-fed HIL builds it covers a bus-off/recovery-pending condition.
 	     * Keep this outside the compile-time split so neither profile can retain
 	     * a previously asserted BMS_OK while its transport is unhealthy. */
-	    if(data->adbms_diag_fault)
+	    if(data->adbms_diag_fault && !ams_adbms_fault_tolerated(data, osKernelGetTickCount()))
 	    {
 	        set_bms(0);
 	    }

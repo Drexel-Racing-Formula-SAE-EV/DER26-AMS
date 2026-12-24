@@ -153,7 +153,8 @@ static void current_task_publish_fault_state(app_data_t *app_data,
     app_data->current_fault_latched_reason = fault->latched_reason;
     app_data->current_fault_mode = fault->mode;
 
-    app_data->current_fault = (app_data->current_sensor_fault ||
+    app_data->current_fault = ((app_data->current_sensor_fault &&
+                                !ams_reading_loss_tolerated(app_data, sample_tick)) ||
                                app_data->current_overcurrent_fault ||
                                app_data->current_fault_latched);
     taskEXIT_CRITICAL();
@@ -321,7 +322,9 @@ void current_task_fn(void *argument)
                                 (uint32_t)app_data->current_fault_mode);
         }
 
-        if((!app_data->current_valid) || app_data->current_fault)
+        if((!app_data->current_valid &&
+            !ams_reading_loss_tolerated(app_data, osKernelGetTickCount())) ||
+           app_data->current_fault)
         {
             set_bms(0);
         }

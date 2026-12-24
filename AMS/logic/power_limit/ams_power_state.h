@@ -97,6 +97,11 @@ typedef struct
     uint32_t last_solver_status;
     uint32_t estimator_good_tick; /* Last update with no estimator fault. */
     uint8_t limit_held; /* published_result is kept from an earlier scan. */
+    uint8_t backup_active; /* published_result is the backup limit. */
+    float backup_power_w;
+    uint32_t backup_good_tick;
+    uint32_t backup_bad_tick;
+    uint32_t first_update_tick;
     float discharge_soc_hold_reference;
     float charge_soc_hold_reference;
     double discharge_soc_hold_charge_as;
@@ -108,7 +113,18 @@ typedef struct
 
 /* A rejected scan keeps the last limit for up to this long after the last good
  * solve. */
+#if AMS_TEST_RELAXED
+#define AMS_POWER_LIMIT_HOLD_MS 1000u
+#else
 #define AMS_POWER_LIMIT_HOLD_MS 250u
+#endif
+/* AMS_TEST_RELAXED: limit without the estimator, see backup_limit(). */
+#define AMS_POWER_BACKUP_A            35.0f
+#define AMS_POWER_BACKUP_MIN_CELL_MV  3300u
+#define AMS_POWER_BACKUP_MAX_DECI_C   450
+#define AMS_POWER_BACKUP_MAX_AGE_MS   1000u
+#define AMS_POWER_BACKUP_RETRY_MS     1000u
+#define AMS_POWER_BACKUP_START_MS     30000u
 
 void ams_power_state_init(ams_power_state_t *state);
 void ams_power_state_invalidate(ams_power_state_t *state,

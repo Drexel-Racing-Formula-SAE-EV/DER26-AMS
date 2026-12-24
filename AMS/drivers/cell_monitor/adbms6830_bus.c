@@ -1320,6 +1320,20 @@ HAL_StatusTypeDef adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CM
         dev->health.last_pec_pass_mask = all;
         dev->health.last_pec_fail_mask = 0u;
     }
+#if AMS_TEST_RELAXED
+    else if((result == HAL_OK) && (dev != NULL) &&
+            (dev->health.last_cmd_counter_mismatch_mask == 0u))
+    {
+        /* Still an error, but the chips that did answer can be used. */
+        for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
+        {
+            if((good & (1u << ic)) != 0u)
+                memcpy(&rx_data[ic * RX_DATA], &kept[ic * RX_DATA], RX_DATA);
+        }
+        dev->health.last_pec_pass_mask = good;
+        dev->health.last_pec_fail_mask = (uint16_t)(all & (uint16_t)~good);
+    }
+#endif
     adbms_spi_unlock();
     return result;
 }
@@ -1448,7 +1462,9 @@ static HAL_StatusTypeDef adbms6830_rd48_checked_owned(adbms6830_driver_t* dev,
         dev->wake.verified = true;
         dev->wake.verified_ms = dev->wake.activity_ms;
     }
-    else if(!rd48_first_try || (dev->health.last_cmd_counter_mismatch_mask != 0u))
+    else if((!rd48_first_try && /* a part of the chain answers: the link is awake */
+             !(AMS_TEST_RELAXED && (dev->health.last_pec_pass_mask != 0u))) ||
+            (dev->health.last_cmd_counter_mismatch_mask != 0u))
     {
         adbms6830_link_forget(dev);
     }
@@ -1484,6 +1500,24 @@ HAL_StatusTypeDef adbms6830_prepare_reference(adbms6830_driver_t *dev)
         status = adbms6830_rd48_checked(dev, adbms6830_RDCFGA, config);
         if(status == HAL_OK && (!adbms6830_last_read_integrity_ok(dev) ||
                                !adbms6830_reference_live(dev))) status = HAL_ERROR;
+#if AMS_TEST_RELAXED
+        if((status == HAL_ERROR) && (dev->health.last_pec_pass_mask != 0u) &&
+           (dev->health.last_pec_fail_mask != 0u) &&
+           (dev->health.last_cmd_counter_mismatch_mask == 0u))
+        {
+            /* Part of the chain answers: enough if those references are on. */
+            bool refon = true;
+            for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
+            {
+                refon = refon && (((dev->health.last_pec_pass_mask & (1u << ic)) == 0u) ||
+                                  ((config[ic * RX_DATA] & 0x80u) != 0u));
+            }
+            status = refon ? adbms6830_wait_cooperative(dev,
+                ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US) : HAL_ERROR;
+            adbms_spi_unlock();
+            return status;
+        }
+#endif
     }
     if(status == HAL_OK)
     {

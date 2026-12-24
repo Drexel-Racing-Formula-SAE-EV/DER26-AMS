@@ -525,6 +525,7 @@ static HAL_StatusTypeDef adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
 
     /* Raw C voltage is the safety-authoritative product. Any raw group
      * integrity failure invalidates this coherent epoch. */
+    HAL_StatusTypeDef missing_reply = HAL_OK;
     for(uint8_t group = 0u;
         (critical_error == HAL_OK) &&
         (group < (uint8_t)(sizeof(groups) / sizeof(groups[0])));
@@ -537,12 +538,26 @@ static HAL_StatusTypeDef adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
             if(!adbms6830_last_read_integrity_ok(dev))
             {
                 status = HAL_ERROR;
+#if AMS_TEST_RELAXED
+                /* BMS_OK can stay on, so the cells of the other chips must
+                 * still be read and judged. */
+                if((dev->health.last_pec_pass_mask != 0u) &&
+                   (dev->health.last_cmd_counter_mismatch_mask == 0u))
+                {
+                    missing_reply = HAL_ERROR;
+                    status = HAL_OK;
+                }
+#endif
             }
         }
         if(status != HAL_OK)
         {
             critical_error = status;
         }
+    }
+    if(critical_error == HAL_OK)
+    {
+        critical_error = missing_reply;
     }
 
     /* Status C is captured in the same SNAP epoch as raw C. CCTS is an

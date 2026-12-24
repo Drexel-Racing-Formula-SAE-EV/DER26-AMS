@@ -19,7 +19,7 @@ static void reset_event_finish(app_data_t *data, bool full, uint32_t now)
     r->event.sequence++;
     r->event.chip_mask = r->chip_mask;
     r->event.full = full;
-    r->event.bms_dropped = r->bms_dropped || (!full && !data->bms_state);
+    r->event.bms_dropped = r->bms_dropped || ((!full || r->started_high) && !data->bms_state);
     r->event.duration_ms = (took > 0xFFFEu) ? 0xFFFEu : (uint16_t)took;
     if(!full) r->event.quiet_count++;
     r->full_running = false;
@@ -37,7 +37,9 @@ static void full_restart(app_data_t *data)
     if(!r->full_running)
     {
         r->full_running = true;
-        r->bms_dropped = r->bms_dropped || data->bms_state;
+        r->started_high = data->bms_state;
+        r->bms_dropped = r->bms_dropped ||
+            (data->bms_state && !ams_reading_loss_tolerated(data, osKernelGetTickCount()));
         /* Sent without a duration now, and again when the chain is back. */
         r->event.sequence++;
         r->event.full_count++;
@@ -52,7 +54,10 @@ static void full_restart(app_data_t *data)
     data->adbms_chain_restart_needed = true;
 #endif
     data->adbms_diag_fault = true;
-    set_bms(false);
+    if(!ams_adbms_fault_tolerated(data, osKernelGetTickCount()))
+    {
+        set_bms(false);
+    }
     taskEXIT_CRITICAL();
 }
 
@@ -153,7 +158,7 @@ bool adbms_task_chip_recovery_step(app_data_t *data)
     if(!data->bms_state ||
        !ams_chip_recovery_holds(data, osKernelGetTickCount()))
     {
-        r->bms_dropped = true;
+        r->bms_dropped = !AMS_TEST_RELAXED || !data->bms_state;
         full_restart(data);
         return false;
     }
@@ -193,6 +198,13 @@ bool adbms_task_chip_recovery_pending(app_data_t *data)
     {
         return true;
     }
+#if AMS_TEST_RELAXED
+    /* Another chip can reset while the settings are written, which hides it. */
+    data->acc.smb.health.suspect_reset_mask |= (uint16_t)(
+        adbms_task_expected_ic_mask(&data->acc.smb) & (uint16_t)~r->chip_mask);
+    adbms_task_check_chip_reset(data);
+    if(!r->active || (data->acc.smb.health.suspect_reset_mask != 0u)) return true;
+#endif
     data->adbms_status_next_due_tick = osKernelGetTickCount();
     reset_event_finish(data, false, osKernelGetTickCount());
     return false;

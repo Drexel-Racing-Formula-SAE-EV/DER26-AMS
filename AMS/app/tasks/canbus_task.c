@@ -195,6 +195,7 @@ static void canbus_update_authority_from_wire_completion(
          * recovery epoch. This prevents 10/20 Hz task phasing from changing
          * the safety decision at the boundary. */
         if(data->can_busoff_recovery_active &&
+           !AMS_TEST_RELAXED &&
            (data->can_busoff_recovery_state == (uint8_t)STATE_DISCARGE) &&
            ((uint32_t)(completed_tick - data->can_busoff_recovery_start_tick) >=
             AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS))

@@ -396,7 +396,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
        adbms_open_wire_auto_allowed(data))
     {
         adbms6830_open_wire_result_t ow = {0};
-        voltage_fault_state_t post_ow_voltage_fault;
+        static voltage_fault_state_t post_ow_voltage_fault; /* large, one task only */
         uint32_t restore_tick;
         int ow_result;
 

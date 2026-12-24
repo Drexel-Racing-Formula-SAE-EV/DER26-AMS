@@ -24,6 +24,8 @@
 
 #define AMS_STATUS_REASON_BMS_OK        (1u << 0u)
 #define AMS_STATUS_REASON_LIMIT_HELD    (1u << 1u)
+#define AMS_STATUS_REASON_LIMIT_BACKUP  (1u << 2u)
+#define AMS_STATUS_REASON_RELAXED       (1u << 3u)  /* AMS_TEST_RELAXED build */
 
 /* Limit reason. 0: nothing lowers it. */
 #define AMS_LIMIT_REASON_BMS_OFF        1u

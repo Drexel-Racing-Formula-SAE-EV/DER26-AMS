@@ -74,6 +74,15 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
   fi
 done
 
+# Test and data-logging car, docs/TEST_RELAXED.md.
+if [[ -v AMS_TEST_RELAXED ]]; then
+  if [[ "$AMS_VEHICLE_60S" != 1 || ! "$AMS_TEST_RELAXED" =~ ^[01]$ ]]; then
+    echo "AMS_TEST_RELAXED requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
+    exit 2
+  fi
+  target_flags+=("-DAMS_TEST_RELAXED=$AMS_TEST_RELAXED")
+fi
+
 # Measured DHAB calibration record (60S car only). Integers in the units
 # named by each input; compiled in and applied at boot with AIRs open.
 dhab_flags=()

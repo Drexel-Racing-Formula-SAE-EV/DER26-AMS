@@ -105,6 +105,9 @@ void voltage_fault_reset_latch(voltage_fault_state_t *state)
     state->uv_hard_rest_streak = 0u;
     state->uv_severe_streak = 0u;
     state->uv_hard_since_ms = 0u;
+#if AMS_TEST_RELAXED
+    memset(state->cell, 0, sizeof(state->cell));
+#endif
     state->uv_hard_pending_ms = 0u;
     if(state->confirmed)
     {
@@ -166,6 +169,98 @@ static bool uv_hard_due(const voltage_fault_state_t *state, uint16_t min_mv)
             (state->uv_hard_rest_streak >= CELL_UV_CONFIRM_SCANS));
 }
 
+#if AMS_TEST_RELAXED
+static uint8_t streak_next(uint8_t streak, bool over)
+{
+    return !over ? 0u : ((streak != UINT8_MAX) ? (uint8_t)(streak + 1u) : UINT8_MAX);
+}
+
+/* Only cells read in this scan are judged; a missing reading changes nothing.
+ * The uv_* and ov_streak fields of the state show the worst cell. */
+static voltage_fault_reason_t judge_cells(voltage_fault_state_t *state,
+                                          const accumulator_t *acc,
+                                          uint32_t now_ms,
+                                          bool load_present)
+{
+    bool ov_severe = false;
+    bool ov_hard = false;
+    bool uv_severe = false;
+    bool uv_hard = false;
+
+    state->uv_hard_timing = false;
+    state->uv_hard_pending_ms = 0u;
+    state->uv_hard_rest_streak = 0u;
+    state->uv_severe_streak = 0u;
+    state->ov_streak = 0u;
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
+    {
+        const uint16_t chip_ov = (uint16_t)(state->hardware_ov_mask[seg] &
+            (uint16_t)~state->hardware_disagreement_mask[seg]);
+        for(uint8_t c = 0u; c < NCELLS; c++)
+        {
+            voltage_cell_track_t *const cell = &state->cell[seg][c];
+            const uint16_t bit = (uint16_t)(1u << c);
+            const uint16_t mv = acc->cell_voltage_mv[seg][c];
+            if((acc->updated_voltage_mask[seg] & bit) != 0u)
+            {
+                /* A chip's OV flag counts unless the reading is clearly lower. */
+                cell->ov_streak = streak_next(cell->ov_streak,
+                    (mv >= CELL_OV_HARD_MV) || ((chip_ov & bit) != 0u));
+                cell->uv_severe_streak = streak_next(cell->uv_severe_streak,
+                                                     mv <= CELL_UV_SEVERE_MV);
+                cell->uv_rest_streak = streak_next(cell->uv_rest_streak,
+                    (mv <= CELL_UV_HARD_MV) && !load_present);
+                if((mv <= CELL_UV_HARD_MV) && !cell->uv_timing)
+                {
+                    cell->uv_timing = true;
+                    cell->uv_since_ms = now_ms;
+                }
+                else if(mv >= CELL_UV_RECOVER_MV)
+                {
+                    cell->uv_timing = false;
+                }
+                ov_severe = ov_severe || ((cell->ov_streak >= CELL_OV_CONFIRM_SCANS) &&
+                                          (mv >= CELL_OV_SEVERE_MV));
+                ov_hard = ov_hard || (cell->ov_streak >= CELL_OV_CONFIRM_SCANS);
+                uv_severe = uv_severe || (cell->uv_severe_streak >= CELL_UV_CONFIRM_SCANS);
+                uv_hard = uv_hard || (cell->uv_timing && (mv <= CELL_UV_HARD_MV) &&
+                    (((uint32_t)(now_ms - cell->uv_since_ms) >= CELL_UV_HARD_PERSIST_MS) ||
+                     (cell->uv_rest_streak >= CELL_UV_CONFIRM_SCANS)));
+            }
+            if(cell->uv_timing)
+            {
+                const uint32_t pending_ms = (uint32_t)(now_ms - cell->uv_since_ms);
+                state->uv_hard_timing = true;
+                if(pending_ms > state->uv_hard_pending_ms) state->uv_hard_pending_ms = pending_ms;
+            }
+            if(cell->ov_streak > state->ov_streak) state->ov_streak = cell->ov_streak;
+            if(cell->uv_rest_streak > state->uv_hard_rest_streak)
+                state->uv_hard_rest_streak = cell->uv_rest_streak;
+            if(cell->uv_severe_streak > state->uv_severe_streak)
+                state->uv_severe_streak = cell->uv_severe_streak;
+        }
+    }
+    return ov_severe ? VOLTAGE_FAULT_REASON_OV_SEVERE :
+           uv_severe ? VOLTAGE_FAULT_REASON_UV_SEVERE :
+           ov_hard ? VOLTAGE_FAULT_REASON_OV_HARD :
+           uv_hard ? VOLTAGE_FAULT_REASON_UV_HARD : VOLTAGE_FAULT_REASON_NONE;
+}
+
+static bool set_cell_trip(voltage_fault_state_t *state, voltage_fault_reason_t reason)
+{
+    if(reason == VOLTAGE_FAULT_REASON_NONE)
+    {
+        return false;
+    }
+    state->overvoltage_fault = (reason == VOLTAGE_FAULT_REASON_OV_SEVERE) ||
+                               (reason == VOLTAGE_FAULT_REASON_OV_HARD);
+    state->undervoltage_fault = !state->overvoltage_fault;
+    state->charge_stop = state->charge_stop || state->overvoltage_fault;
+    set_latched(state, reason);
+    return true;
+}
+#endif
+
 static void voltage_fault_update_impl(voltage_fault_state_t *state,
                                       const accumulator_t *acc,
                                       bool uv_filtered,
@@ -189,6 +284,12 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
     state->uv_severe_streak = 0u;
     const uint8_t previous_ov_streak = state->ov_streak;
     state->ov_streak = 0u;
+#if AMS_TEST_RELAXED
+    if((acc == NULL) || !acc->voltage_startup_scan_complete)
+    {
+        memset(state->cell, 0, sizeof(state->cell));
+    }
+#endif
 
     if(acc == NULL)
     {
@@ -242,6 +343,10 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
             reason = VOLTAGE_FAULT_REASON_STALE_SCAN;
         }
         set_read_scan_fault(state, reason, read_grace_eligible);
+#if AMS_TEST_RELAXED
+        /* BMS_OK can stay on: the limits still hold for every cell that was read. */
+        (void)set_cell_trip(state, judge_cells(state, acc, now_ms, load_present));
+#endif
         return;
     }
 
@@ -373,6 +478,12 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
         }
     }
 
+#if AMS_TEST_RELAXED
+    if(set_cell_trip(state, judge_cells(state, acc, now_ms, load_present)))
+    {
+        return;
+    }
+#else
     if(uv_filtered)
     {
         state->uv_hard_rest_streak = previous_rest_streak;
@@ -439,6 +550,7 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
             return;
         }
     }
+#endif
 
     if(acc->max_voltage_mv >= CELL_CHARGE_STOP_MV)
     {

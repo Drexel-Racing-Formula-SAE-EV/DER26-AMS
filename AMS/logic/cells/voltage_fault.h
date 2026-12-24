@@ -100,8 +100,22 @@ typedef enum
     VOLTAGE_FAULT_REASON_UV_HARD_PENDING
 } voltage_fault_reason_t;
 
+/* AMS_TEST_RELAXED: a trip needs the same cell past its limit in consecutive
+ * readings of it. */
 typedef struct
 {
+    uint32_t uv_since_ms;
+    uint8_t ov_streak;
+    uint8_t uv_rest_streak;
+    uint8_t uv_severe_streak;
+    bool uv_timing;
+} voltage_cell_track_t;
+
+typedef struct
+{
+#if AMS_TEST_RELAXED
+    voltage_cell_track_t cell[NSMBS][NCELLS];
+#endif
     bool voltage_valid;
     bool read_fault;
     bool read_fault_pending;

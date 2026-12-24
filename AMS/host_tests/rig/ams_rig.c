@@ -79,7 +79,8 @@ uint32_t ulTaskNotifyTake(BaseType_t clr, TickType_t t) { (void)clr; task_t *k =
 void vPortEnterCritical(void) { crit++; can_sync(); } void vPortExitCritical(void) { can_sync(); if(crit) crit--; }
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }
-uint32_t crash_image_crc(void) { return 0; } UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { (void)h; return 2000; }
+uint32_t crash_image_crc(void) { return 0; }
+static bool stack_low; UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { return stack_low && (h == app.cli_task || h == app.fan_task) ? 20 : 2000; }
 static uint64_t us_base;
 uint32_t rig_us(TIM_HandleTypeDef *h) { (void)h; now++; tick_regs(); preempt(); return (uint32_t)(now - us_base) & 0xFFFFu; }
 void rig_us_set(TIM_HandleTypeDef *h, uint32_t v) { (void)h; us_base = now - v; }
@@ -211,7 +212,7 @@ HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxH
 /* ----------------------------------------------------- what the ECU sees */
 static struct { uint32_t n, at, max_gap; uint8_t d[8]; } rxd[16]; static int bad_rules; static double hist[60][64], ihist[128]; static unsigned hi, ihi;
 static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i < 16; i++) { if(seen[i] == n) return; if(!seen[i]) { seen[i] = n; break; } } bad_rules++; printf("RULE BROKEN at %u ms: %s\n", MS, n); }
-static uint32_t zero_auth_ms, blocked, no_limit_ms;
+static uint32_t zero_auth_ms, blocked, no_limit_ms; static bool after_dropout;
 static uint8_t info[8]; static unsigned info_n;   /* 0x6C1 cell information */
 static uint8_t event[8]; static unsigned event_n; static uint32_t event_at; /* 0x6C2 chip resets */
 static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
@@ -237,7 +238,7 @@ static uint32_t reset_at[N], max_quiet;
 static void reset_rules(uint32_t t)     /* only readings newer than the reset may count once the chip is read again */
 { const ams_chip_recovery_t *r = &app.chip_recovery; static uint32_t quiet;
   if(r->active && r->settings_ok) for(int i = 0; i < N; i++) if(r->chip_mask & 1u << i) for(int k = 0; k < 24; k++) if(app.acc.usable_temp_mask[i] & 1u << k && (int32_t)(app.acc.temp_last_update_ms[i][k] - base_tick - reset_at[i]) < 0) rule("an old temperature counts after a chip reset");
-  if(r->active && t - (r->last_valid_tick - base_tick) > 401u && bms) rule("BMS_OK high 0.4 s after the last voltage of a reset chip");
+  if(!AMS_TEST_RELAXED && r->active && t - (r->last_valid_tick - base_tick) > 401u && bms) rule("BMS_OK high 0.4 s after the last voltage of a reset chip");
   if(r->event.quiet_count == quiet) return; quiet = r->event.quiet_count; if(r->event.duration_ms > max_quiet) max_quiet = r->event.duration_ms; if(!bms && !r->event.bms_dropped) rule("quiet recovery with BMS_OK low");
   for(int i = 0; i < N; i++) if(memcmp(ch[i].cfga, app.acc.smb.ics[i].configa.tx_data, 5) || memcmp(ch[i].cfgb, app.acc.smb.ics[i].configb.tx_data, 6) || ch[i].pwm[0][0] || ch[i].c5 || !ch[i].muted) rule("wrong chip settings after a quiet recovery"); }
 static uint32_t limit_at; static double IDLE_A = .3; static uint32_t AIR_AT; /* contactors held open until this time */ static double HOLD_A; /* exact pack current */
@@ -264,16 +265,20 @@ static void plant_ms(void)
   if(!running) return;
   reset_rules(t);
   if(counting && bms && app.power_can_snapshot.discharge_power_w_1s <= 0) no_limit_ms++;
-  static uint32_t ok_v, ok_t, ok_i1, ok_i2, ok_i3, ok_chain, ok_adc, ok_can; const double a = fabs(amps);
+  if(AMS_TEST_RELAXED && after_dropout && no_limit_ms && app.power_can_snapshot.discharge_power_w_1s > 0 && app.power_can_snapshot.discharge_current_a[1] < 34.9f) rule("limit under 35 A after a dropout");
+  static uint32_t ok_bk, ok_v, ok_t, ok_i1, ok_i2, ok_i3, ok_chain, ok_adc, ok_can; const double a = fabs(amps);
 #define SINCE(v, good) ((good) || !bms || !v ? (v = t, 0u) : t - v)
-  if(SINCE(ok_v, hx < CELL_OV_HARD_MV + 8 && lo > CELL_UV_HARD_MV - 8) > 1200u) rule("BMS_OK high 1.2 s with a cell past its limit");
-  if(SINCE(ok_t, th < 61.5) > 5000u) rule("BMS_OK high 5 s with a cell over 60 C");
+  /* Test car: cells that cannot be read are not judged for up to 5 s. */
+  const bool blind = AMS_TEST_RELAXED && (Flt.chain_dead || Flt.cut_at || Flt.spi_timeout || app.adbms_chain_restart_needed);
+  if(SINCE(ok_v, blind || (hx < CELL_OV_HARD_MV + 8 && lo > CELL_UV_HARD_MV - 8)) > 1200u) rule("BMS_OK high 1.2 s with a cell past its limit");
+  if(SINCE(ok_t, blind || th < 61.5) > 5000u) rule("BMS_OK high 5 s with a cell over 60 C");
   if(SINCE(ok_i1, a < 88) > 620u) rule("BMS_OK high 0.62 s over 85 A"); const bool lame = Flt.adc50 || Flt.adc800;   /* a dead channel: judged as a lost sensor, 0.5 s */
   if(SINCE(ok_i2, a < 126 || lame) > 200u) rule("BMS_OK high 0.2 s over 120 A"); if(SINCE(ok_i3, a < 250 || lame) > 100u) rule("BMS_OK high 0.1 s over 240 A");
-  if(SINCE(ok_chain, !(Flt.chain_dead || Flt.cut_at || Flt.spi_timeout)) > 650u) rule("BMS_OK high 0.65 s without cell data");
-  if(SINCE(ok_adc, !Flt.adc_dead) > 600u) rule("BMS_OK high 0.6 s without current data");
-  if(SINCE(ok_can, !Flt.can_dead && !Flt.can_short && !Flt.can_noack) > 2300u) rule("BMS_OK high 2.3 s with CAN dead");
-  if(app.power_state.limit_held && osKernelGetTickCount() - app.power_state.last_valid_tick > AMS_POWER_LIMIT_HOLD_MS + 20u) rule("power limit held too long after the last good solve");
+  if(SINCE(ok_chain, !(Flt.chain_dead || Flt.cut_at || Flt.spi_timeout)) > (AMS_TEST_RELAXED ? 5450u : 650u)) rule("BMS_OK high too long without cell data");
+  if(SINCE(ok_adc, !Flt.adc_dead) > (AMS_TEST_RELAXED ? 5450u : 600u)) rule("BMS_OK high too long without current data");
+  if(!AMS_TEST_RELAXED && SINCE(ok_can, !Flt.can_dead && !Flt.can_short && !Flt.can_noack) > 2300u) rule("BMS_OK high 2.3 s with CAN dead");
+  if(app.power_state.backup_active && (!AMS_TEST_RELAXED || lo < 3280 || th > 46.5) && SINCE(ok_bk, false) > 1300u) rule("backup limit without room for it"); else if(!app.power_state.backup_active) ok_bk = 0;
+  if(app.power_state.limit_held && osKernelGetTickCount() - (app.power_state.backup_active ? app.power_state.backup_good_tick : app.power_state.last_valid_tick) > AMS_POWER_LIMIT_HOLD_MS + 20u) rule("power limit held too long after the last good solve");
 #if AMS_FUSE_FIRST_DRIVE_REVIEWED
   for(int h = 0; h < AMS_SOP_HORIZONS; h++) if(app.power_can_snapshot.discharge_current_a[h] > 70.f || app.power_state.published_result.discharge_current_a[h] > 70.f || app.power_state.raw_result.model_discharge_current_a[h] > 70.f) rule("first drive: a discharge limit above 70 A");
 #endif
@@ -304,6 +309,16 @@ S(s_qualify) { static uint8_t k; uint8_t d[8]; if(t % 50u == 0) { ams_mission_re
 S(s_oc78) { HOLD_A = 78; (void)t; } S(s_oc95) { HOLD_A = 95; if(t == 460u && !bms) rule("95 A tripped before 0.5 s"); } S(s_oc130) { HOLD_A = 130; (void)t; } S(s_oc300) { HOLD_A = 300; (void)t; }
 S(s_low) { if(t > 2000u && app.power_can_snapshot.limp_latched) rule("limp mode above 10 % charge"); } S(s_limp) { if(t > 2000u && (!app.power_can_snapshot.limp_latched || app.power_can_snapshot.discharge_current_a[0] > 35.1f)) rule("no limp mode below 10 % charge"); }
 S(s_late) { Flt.late = .3; Flt.late_us = 3000; (void)t; }
+static double limit_now(void) { return app.power_can_snapshot.discharge_current_a[0]; }
+#define LIMIT_AT(at, ok) if(AMS_TEST_RELAXED && t == (at) && !(ok)) rule("wrong limit while readings are missing")
+S(s_dead7) { Flt.chain_dead = WIN(7000); LIMIT_AT(700u, limit_now() > 30); LIMIT_AT(1500u, limit_now() <= 0); } S(s_adc7) { Flt.adc_dead = WIN(7000); LIMIT_AT(700u, limit_now() > 30); LIMIT_AT(1500u, limit_now() <= 0); }
+S(s_t12) { Flt.therm_open = WIN(12000) ? 25 : 0; Flt.therm_open_extra = 11; LIMIT_AT(6000u, limit_now() > 30); } S(s_t13) { Flt.therm_open = WIN(12000) ? 25 : 0; Flt.therm_open_extra = 12; } S(s_t12hot) { Flt.therm_open = 25; Flt.therm_open_extra = 11; Flt.temp_dc[45] = 36; (void)t; }
+S(s_cutuv) { Flt.cut_at = WIN(3000) ? 3 : 0; Flt.cell_dv[7] = -1500; if(t == 900u && bms) rule("no trip on a chip that still answers"); }
+static void no_estimator(void) { app.estimator.inst[1].acquisition.state = AMS_EKF_ACQ_COMPLETE + 1; }
+S(s_noest) { no_estimator(); if(t == 3000u && fabs(limit_now() - (AMS_TEST_RELAXED ? 35 : 0)) > .1) rule("wrong backup limit"); }
+S(s_noestlow) { no_estimator(); for(int i = 0; i < 60; i++) Flt.cell_dv[i] = -640; if(t == 3000u && limit_now() > 0) rule("backup limit with cells under 3.3 V"); }
+S(s_stack) { (void)t; stack_low = true; if(t == 3000u && !app.rtos_stack_critical_mask) rule("low stack not logged"); }
+S(s_noesthot) { no_estimator(); for(int i = 0; i < 96; i++) Flt.temp_dc[i] = 18; if(t == 6000u && limit_now() > 0) rule("backup limit above 45 C"); }
 static void check_degraded_temp(uint32_t t)
 {
     if(t == 3500u && (!bms || !app.temp_warning ||
@@ -320,7 +335,8 @@ static const struct { const char *name; void (*f)(uint32_t); } sc[] = { {"nothin
  {"CAN dead 0.1 s", s_can100}, {"CAN dead 1 s", s_can1}, {"CAN dead 4 s", s_can4}, {"CAN dead 50 ms every second", s_canflap}, {"nobody answers on CAN 0.8 s", s_noack}, {"CANH-CANL short 20 ms", s_short20}, {"CANH-CANL short 0.1 s", s_short100}, {"CANH-CANL short 0.6 s", s_short600}, {"CAN bus 85 % busy", s_load},
  {"one cell reads high for 1 scan", s_spike}, {"sense wire open 3 s", s_open}, {"REAL: cell over-voltage", s_ov}, {"REAL: cell under-voltage", s_uv}, {"REAL: cell at 66 C", s_hot}, {"thermistor open 4 s", s_topen_checked}, {"thermistor mux silent 0.3 s", s_mux},
  {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late}, {"pack at -4 C", s_cold}, {"pack at 47 C", s_47}, {"pack at 53 C", s_53}, {"current sensor 2 A off", s_zero}, {"thermistor selector stuck", s_muxstuck}, {"IMD PWM says ground fault", s_imdfault}, {"IMD PWM out of range", s_imdbad}, {"3 A standing, contactors at 25 s", s_stand}, {"ECU asks for Qualify", s_qualify},
- {"steady 78 A", s_oc78}, {"REAL: steady 95 A", s_oc95}, {"REAL: steady 130 A", s_oc130}, {"REAL: steady 300 A", s_oc300}, {"start at 13 % charge", s_low}, {"start at 9.5 % charge", s_limp}, {"two thermistors open 4 s", s_topen_two}, {"three thermistors open 4 s", s_topen_three}, {"REAL: hot with two thermistors open", s_topen_hot} };
+ {"steady 78 A", s_oc78}, {"REAL: steady 95 A", s_oc95}, {"REAL: steady 130 A", s_oc130}, {"REAL: steady 300 A", s_oc300}, {"start at 13 % charge", s_low}, {"start at 9.5 % charge", s_limp}, {"two thermistors open 4 s", s_topen_two}, {"three thermistors open 4 s", s_topen_three}, {"REAL: hot with two thermistors open", s_topen_hot},
+ {"cell chain dead 7 s", s_dead7}, {"current ADC dead 7 s", s_adc7}, {"12 of 24 thermistors open", s_t12}, {"13 of 24 thermistors open", s_t13}, {"REAL: hot with 12 thermistors open", s_t12hot}, {"REAL: under-voltage before a chain cut", s_cutuv}, {"estimator not ready", s_noest}, {"estimator not ready, cells at 3.2 V", s_noestlow}, {"estimator not ready, pack at 47 C", s_noesthot}, {"little stack left, CLI and fans", s_stack} };
 
 /* Cell chip resets: "r0", "r1", ... Every one checks reset_rules(). */
 static uint32_t RT(const char *k, uint32_t v) { return getenv(k) ? (uint32_t)atoi(getenv(k)) : v; }
@@ -359,9 +375,9 @@ static void finish(const char *why)
 
 int main(int argc, char **argv)
 {
-  if(argc < 2) { printf("%zu\n", sizeof sc / sizeof *sc); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const bool rmode = argv[1][0] == 'r'; const int n = rmode ? 2 : atoi(argv[1] + xmode);   /* 2 has no special cases below */ const int rn = rmode ? atoi(argv[1] + 1) : 0; if(rmode && rn < 0) { printf("%zu\n", sizeof rc / sizeof *rc); return 0; } srand(xmode ? (unsigned)n + 1u : 5u);
+  if(argc < 2) { printf("%zu %d\n", sizeof sc / sizeof *sc, AMS_TEST_RELAXED); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const bool rmode = argv[1][0] == 'r'; const int n = rmode ? 2 : atoi(argv[1] + xmode);   /* 2 has no special cases below */ const int rn = rmode ? atoi(argv[1] + 1) : 0; if(rmode && rn < 0) { printf("%zu\n", sizeof rc / sizeof *rc); return 0; } srand(xmode ? (unsigned)n + 1u : 5u);
   if(mmap((void *)0x40000000u, 0x20100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED || mmap((void *)0xE0000000u, 0x100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; }
-  if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
+  after_dropout = !xmode && argv[1][0] != 'r' && atoi(argv[1]) == 13; if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   if(!xmode && soc < 0 && (n == 50 || n == 51)) soc = n == 50 ? .13 : .095; if(!xmode && n == 44) { if(!getenv("RIG_IDLE")) IDLE_A = 3; AIR_AT = 25000; T_INJ = 28000; } T_END = T_INJ + 18000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u - SETTLE; } else inject = sc[n].f;
   if(rmode) { inject = rc[rn].f; T_END = T_INJ + rc[rn].len; if(rn == 13) { START_RST = RT("RIG_AT", 900); START_CHIP = (int)RT("RIG_CHIP", 0); } }
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;

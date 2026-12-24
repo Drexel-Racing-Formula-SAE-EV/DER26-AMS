@@ -102,6 +102,7 @@ static void error_task_latch_can_policy(app_data_t *data,
 }
 
 
+#if !AMS_TEST_RELAXED
 static bool error_task_can_recovered_before_discharge_deadline(
     const app_data_t *data)
 {
@@ -156,6 +157,8 @@ static bool error_task_can_recovered_before_discharge_deadline(
             AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS);
 }
 
+#endif
+
 static void error_task_update_can_policy(app_data_t *data, uint32_t now)
 {
     if(data == NULL)
@@ -188,6 +191,7 @@ static void error_task_update_can_policy(app_data_t *data, uint32_t now)
          * contract expires torque authority at 1000 ms; AMS fail-low follows
          * at 2000 ms if a fresh required protected generation has not completed
          * on the wire. Unsigned subtraction preserves tick-wrap behavior. */
+#if !AMS_TEST_RELAXED /* Test car: the ECU alone cuts torque. */
         if((uint32_t)(now - data->can_busoff_recovery_start_tick) >=
            AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS)
         {
@@ -199,6 +203,7 @@ static void error_task_update_can_policy(app_data_t *data, uint32_t now)
                     data, AMS_CAN_POLICY_LATCH_DISCHARGE_TIMEOUT);
             }
         }
+#endif
         break;
     case STATE_START:
     case STATE_NULL:
@@ -296,6 +301,57 @@ static bool error_task_current_policy_matches_state(const app_data_t *data)
     }
 }
 
+#if AMS_TEST_RELAXED
+/* Leave out what this car only logs. The full mask, as without the switch, stays
+ * for the log. */
+static uint32_t error_task_relax_blockers(app_data_t *data, uint32_t mask, uint32_t now)
+{
+    ams_reading_loss_t *const loss = &data->reading_loss;
+    if(data->current_sensor_fault) mask |= AMS_BMS_BLOCK_CURRENT;
+    if(ams_missing_thermistors_would_block(&data->acc)) mask |= AMS_BMS_BLOCK_TEMP;
+    data->bms_blockers_seen |= mask;
+
+    /* Enough thermistors for this car. */
+    if(!data->temp_fault && ams_temperature_authority_fresh(data, now))
+        mask &= ~(uint32_t)AMS_BMS_BLOCK_TEMP;
+
+    uint32_t lost = 0u;
+    uint32_t since = now;
+    if(((mask & AMS_BMS_BLOCK_VOLTAGE) != 0u) && !data->overvoltage_fault &&
+       !data->undervoltage_fault && !data->voltage_fault_latched)
+    {
+        lost |= AMS_BMS_BLOCK_VOLTAGE;
+        since = data->adbms_c_last_valid_tick;
+    }
+    if(((mask & AMS_BMS_BLOCK_CURRENT) != 0u) && !data->current_overcurrent_fault &&
+       !data->current_fault_latched && data->board.current_sensor.calibration_loaded_from_record)
+    {
+        lost |= AMS_BMS_BLOCK_CURRENT;
+        if((uint32_t)(now - data->current_last_valid_tick) > (uint32_t)(now - since))
+            since = data->current_last_valid_tick;
+    }
+    if(!data->overtemp_fault && !data->temp_fault_latched)
+        lost |= mask & AMS_BMS_BLOCK_TEMP;
+    if(!data->adbms_open_wire_fault && !data->adbms_open_wire_restore_fault &&
+       !data->adbms_balance_write_fault)
+        lost |= mask & (AMS_BMS_BLOCK_ADBMS | AMS_BMS_BLOCK_BALANCE);
+
+    if(!data->bms_state || (lost == 0u))
+    {
+        loss->active = false;
+    }
+    else if(!loss->active)
+    {
+        loss->active = true;
+        loss->since = since;
+    }
+    /* The ECU cuts torque by itself when it hears nothing. */
+    if(data->bms_state && (data->state == STATE_DISCARGE))
+        mask &= ~(uint32_t)AMS_BMS_BLOCK_CAN_RECOVERY;
+    return ams_reading_loss_tolerated(data, now) ? (mask & ~lost) : mask;
+}
+#endif
+
 static bool error_task_bms_ready(app_data_t *data, uint32_t now)
 {
     if(data == NULL)
@@ -339,6 +395,9 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
         if(charger_charge_air_inhibit(&data->board.charger, now)) mask |= AMS_BMS_BLOCK_CHARGER;
 #endif
     }
+#if AMS_TEST_RELAXED
+    mask = error_task_relax_blockers(data, mask, now);
+#endif
     data->bms_supervisor_tick = now;
     data->bms_supervisor_blockers = mask;
     data->bms_blockers_seen |= mask;
@@ -653,7 +712,7 @@ void error_task_update(app_data_t *data, uint32_t now)
                         data->voltage_fault ||
                         (data->imd_fault && !AMS_IMD_PWM_IGNORED) ||
                         data->charger_fault ||
-                        data->adbms_diag_fault ||
+                        (data->adbms_diag_fault && !ams_adbms_fault_tolerated(data, now)) ||
                         data->task_heartbeat_fault ||
                         data->current_overcurrent_fault ||
                         data->current_fault_latched ||

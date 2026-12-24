@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Build the AMS rig: rig/build.sh [output]. RIG_BUILD=drive builds the driving
 # profile as drive-60s-TEST, with the release flags set for this test only. RIG_BUILD=first: the
-# same as drive-60s-first-TEST, with both fuse flags at 0.
+# same as drive-60s-first-TEST, with both fuse flags at 0. RIG_RELAXED=1: with
+# AMS_TEST_RELAXED, which the presets switch on.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; A="$(realpath "$here/../..")"; out="$(realpath -m "${1:-$here/../build/ams_rig}")"; obj="$(mktemp -d)"; trap 'rm -rf "$obj"' EXIT
 car="-DAMS_WHEELS_UP_60S=1"
 [[ ! "${RIG_BUILD:-}" =~ ^(drive|first)$ ]] || { car="-DAMS_WHEELS_UP_60S=0 -DAMS_DRIVE_60S=1 -DAMS_DRIVE_60S_TEST=1"; AMS_IMD_SHUTDOWN_VALIDATED=1; }
 set -a; . "$A/../ci/stm32/presets/wheels-up-60s.env"; set +a
+[[ "${RIG_RELAXED:-0}" != 1 ]] || car="$car -DAMS_TEST_RELAXED=1"
 [[ "${RIG_BUILD:-}" != first ]] || { AMS_FUSE_MODEL_VALIDATED=0; AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED=0; AMS_FUSE_FIRST_DRIVE_REVIEWED=1; }
 D="-DUSE_HAL_DRIVER -DSTM32F767xx -DAMS_BUILD_PROFILE=3 -DAMS_ECU_CAN_BENCH=0 $car -DAMS_FLIGHT_RECORDER_RETAINED=0 -DAMS_ADBMS_SPI_DMA=1 -DAMS_ADBMS_SPI_PRESCALER_DIV=${AMS_ADBMS_SPI_PRESCALER_DIV:-256} -DAMS_SPI6_CHECKED=0 -DAMS_SPI6_REGISTER_POLL=0 -DDER26_CAN_BITRATE_KBPS=1000 -DAMS_CAN_BOOT=1 -DFAST_CODE_ITCM -DAMS_DFU_SERIAL=1"
 for v in $(compgen -v | grep -E '^AMS_(.*_VALIDATED|.*_REVIEWED|DHAB_CAL_.*)$'); do D="$D -D$v=${!v}"; done

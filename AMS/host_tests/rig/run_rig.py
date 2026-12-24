@@ -3,24 +3,29 @@
 D  BMS_OK stays high   R  BMS_OK drops, comes back by itself   L  drops and stays latched"""
 import concurrent.futures as cf, os, subprocess, sys
 rig = sys.argv[1]; runs = int(sys.argv[2]) if len(sys.argv) > 2 else 200
+# 55-60: readings missing for long, 61-63: no estimate,
+# 64: little stack left (W: drops, then the watchdog resets the board)
 #         0-3    4-7: chain  8-11      12-15   16-21 CAN  22-25    26-30     31-33   34-37
-expect = 'DDDD' + 'DDRR' + 'DRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'DD' + 'LLDLD' + 'DDDD' + 'D' + 'DD' + 'DD' + 'DLLL' + 'DD' + 'DRL'   # 42-43: IMD PWM bad (42 scenarios have none)   44: must reach 70 A   45: Qualify   46-49: overcurrent trips   50-51: limp mode
+expect = 'DDDD' + 'DDRR' + 'DRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'DD' + 'LLDLD' + 'DDDD' + 'D' + 'DD' + 'DD' + 'DLLL' + 'DD' + 'DRL' + 'RRRRLL' + 'DDD' + 'W'   # 42-43: IMD PWM bad (42 scenarios have none)   44: must reach 70 A   45: Qualify   46-49: overcurrent trips   50-51: limp mode
 def one(i): return subprocess.run([rig, str(i)], capture_output=True, text=True, timeout=300)
-n = int(subprocess.run([rig], capture_output=True, text=True).stdout); bad = 0
+n, relaxed = map(int, subprocess.run([rig], capture_output=True, text=True).stdout.split()); bad = 0
+# AMS_TEST_RELAXED: lost readings and CAN alone do not drop BMS_OK for 5 s.
+if relaxed: expect = 'DDDD' + 'DDDD' + 'DDDD' + 'DDDD' + 'DDDDD' + 'DDDD' + 'D' + 'DLLL' + 'DD' + 'LLDLD' + 'DDDD' + 'D' + 'DD' + 'DD' + 'DLLL' + 'DD' + 'DDL' + 'RRDRLL' + 'DDD' + 'D'
 def code(o): return 'L' if 'LATCH' in o else 'D' if 'ok    drops 0 ' in o else 'R' if 'ok    drops' in o or 'LOW ' in o else '?'
 with cf.ThreadPoolExecutor() as ex:
     res = list(ex.map(one, range(n)))
     for i, r in enumerate(res):
         o = r.stdout.strip().split('\n')[-1]; got = code(o); got = '0' if i == 40 and 'lost 0 ms' not in o else got;   # 40: torque limit must open
         got = '0' if i == 41 and 'stuck selector 2 soft 1 hard 0' not in o else got   # 41: warns, BMS_OK stays high
-        ok = got == expect[i:i+1] and r.returncode == 0; bad += not ok
+        got = 'W' if 'watchdog about to reset' in r.stdout and 'drops 1' in o else got
+        ok = got == expect[i:i+1] and (r.returncode == 0 or got == 'W'); bad += not ok
         print(('  ' if ok else '!!') + f' {i:2} {got} ' + o.split(' | gap')[0])
     out = [r.stdout for r in ex.map(one, [f'x{k}' for k in range(runs)])]
 wrong = [o for o in out if 'RULE' in o or not (o.startswith('ok') or o.startswith('LATCH'))]
 print(f'random faults: {runs} runs, {len(wrong)} broke a rule or did not recover'); print(''.join(wrong[:6]), end='')
 
 # Cell chip resets (r0, r1, ...). D and R as above, L: a real fault trips.
-resets = 'DDDR' + 'RDRR' + 'LLLLL' + 'D'
+resets = 'DDDR' + 'DDDD' + 'LLLLL' + 'D' if relaxed else 'DDDR' + 'RDRR' + 'LLLLL' + 'D'
 def run(i, **env): return subprocess.run([rig, i], capture_output=True, text=True, timeout=300, env={**os.environ, **{k: str(v) for k, v in env.items()}})
 def drop(r): return int(r.stdout.split('first ')[-1].split()[0])
 count = int(run('r-1').stdout); bad += count != len(resets)
