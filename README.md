@@ -21,7 +21,7 @@ sim/            everything that simulates the pack or checks the battery math
   hil/            an ESP32 that plays the pack for a real AMS board
   sil/            AMS and ECU code on an emulated Cortex-M7
   models/         separate fuse, power-limit and thermistor models used as a second opinion
-Tools/          things you run by hand: flash/, bench/ and dashboard_logger/
+Tools/          things you run by hand: flash/, bench/, log_replay/ and dashboard_logger/
 ci/             build scripts, release presets and repo checks
 docs/           guides and contracts; old notes are in docs/history
 ```

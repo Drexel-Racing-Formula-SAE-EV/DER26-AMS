@@ -5,7 +5,10 @@
  *   ams_rig N [t]      scenario N (t = trace)
  *   ams_rig xSEED [t]  1-5 random faults
  *   ams_rig N - P S    scenario N with a fraction P of cell replies garbled, seed S
- * RIG_END = run length in ms */
+ * RIG_END = run length in ms
+ * RIG_SOC = start the pack at this state of charge, rest it 12 s, then
+ * discharge it along the P42A tables (default: fixed voltage)
+ * RIG_TRUTH=file: its true state of charge */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +21,7 @@
 #include "drivers/cell_monitor/ams_spi6_transport.h"
 #include "logic/current/current_fault.h"
 #include "logic/cells/voltage_fault.h"
+#include "logic/estimator/ams_estimator_lut.h"
 #include "logic/faults/ams_safety.h"
 #include "app/update/can_dfu_app.h"
 #define N 4
@@ -219,11 +223,17 @@ static void on_frame(uint32_t id, const uint8_t d[8])
 /* ------------------------------------------------- the pack and the rules */
 static bool xmode; static uint32_t T_INJ = 12000, T_END; static void (*inject)(uint32_t t);
 static uint32_t limit_at; static double IDLE_A = .3;
+static double soc = -1, vrc1, vrc2; static FILE *truth;
+static void discharge_ms(void)     /* 6 cells in parallel, two RC pairs; cancels the fixed 2 mV/A of plant_ms */
+{ const double i = amps / 6, inv_c1 = ams_p42a_inv_c1((float)soc, 30), inv_tau1 = -fabs(ams_p42a_neg_inv_tau1((float)soc, 30));
+  soc -= i * .001 / (4.2 * 3600); vrc1 += .001 * (i * inv_c1 + vrc1 * inv_tau1); vrc2 += .001 * (i / 12000 - vrc2 / 48);
+  pack_ocv = 1000 * (ams_p42a_ocv_v((float)soc, 30) - vrc1 - vrc2 - i * ams_p42a_r0_ohm((float)soc, 30)) + amps * 2 - 5;
+  if(truth && MS % 100u == 0) fprintf(truth, "%u,%.6f\n", MS, soc); }
 static void plant_ms(void)
-{ const uint32_t t = MS; if(t >= T_INJ && inject) inject(t - T_INJ);
+{ const uint32_t t = MS; if(t >= T_INJ && inject) inject(t - T_INJ); if(soc >= 0) discharge_ms();
   if(bms && !air && now - bms_rise > 1500000u) air = true; if(!bms) air = false;
   /* The ECU draws current only once the AMS power limit allows it. */
-  static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed) drive = air ? IDLE_A : 0; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
+  static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed || (soc >= 0 && t < T_INJ)) drive = air ? IDLE_A : 0; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
   double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } for(int i = 0; i < 96; i++) { temp_now[i] = 28 + i % 5 + Flt.temp_dc[i]; th = fmax(th, temp_now[i]); }
   if(t % 5u == 0) { for(int i = 0; i < 60; i++) hist[i][hi & 63u] = cell_mv_now[i]; hi++; }
   for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { chip_reset(i); Flt.reset_chip[i] = false; }
@@ -285,7 +295,7 @@ int main(int argc, char **argv)
 {
   if(argc < 2) { printf("%zu\n", sizeof sc / sizeof *sc); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const int n = atoi(argv[1] + xmode); srand(xmode ? (unsigned)n + 1u : 5u);
   if(mmap((void *)0x40000000u, 0x20100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED || mmap((void *)0xE0000000u, 0x100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; }
-  if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV"));
+  if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   T_END = 30000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u; } else inject = sc[n].f;
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
   htim1.Instance = TIM1; htim2.Instance = TIM2; htim3.Instance = TIM3; htim4.Instance = TIM4; htim5.Instance = TIM5; for(int i = 0; i < N; i++) chip_reset(i); now = 200000; next_ms = now + 1000; plant_ms();

@@ -883,6 +883,13 @@ ams-fault-rig: | make-build-dir
 	bash rig/build.sh "$(BUILD_DIR)/ams_rig"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig" 400
 
+# SD card log replay (Tools/log_replay) on a log recorded from the rig.
+.PHONY: log-replay-test
+charge-only-ci: log-replay-test
+log-replay-test: | make-build-dir
+	bash rig/build.sh "$(BUILD_DIR)/log_replay_rig"
+	$(PYTHON) "$(REPO_ROOT)/Tools/log_replay/test_replay.py" "$(BUILD_DIR)/log_replay_rig"
+
 .PHONY: headroom-test
 headroom-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Wno-unused-function -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
