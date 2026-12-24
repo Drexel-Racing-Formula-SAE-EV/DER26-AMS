@@ -19,7 +19,7 @@ def read(path: str) -> str:
 
 def audit() -> list[dict[str, str]]:
     current = read("AMS/drivers/current_sensor.c")
-    ioc = read("AMS/board/DER26-AMS.ioc")
+    car = read("AMS/config/ams_wheels_up_60s_project.h")
     build = read("AMS/config/ams_build_profile.h")
     contract = read("docs/AMS_TUNING_CAN_SD_CONTRACT.md")
     acceptance = json.loads((MIL / "baselines" / "acceptance" / "qualification_template.json").read_text())
@@ -27,9 +27,9 @@ def audit() -> list[dict[str, str]]:
         {"item": "Invalid current-zero rejection", "status": "PASS" if
          "dev->reason != CURRENT_SENSOR_REASON_OK" in current and "!dev->current_valid" in current else "BLOCKED",
          "evidence": "AMS/drivers/current_sensor.c"},
-        {"item": "AMS source/CubeMX nominal CAN bitrate is 1 Mbit/s", "status": "PASS" if
-         re.search(r"CAN1\.CalculateBaudRate=1000000(?:\D|$)", ioc) else "BLOCKED",
-         "evidence": "AMS/board/DER26-AMS.ioc"},
+        {"item": "Car build only accepts 1 Mbit/s CAN", "status": "PASS" if
+         re.search(r"#if DER26_CAN_BITRATE_KBPS != 1000\s+#error", car) else "BLOCKED",
+         "evidence": "AMS/config/ams_wheels_up_60s_project.h"},
         {"item": "CAN manifest declares 1M", "status": "PASS" if
          re.search(r"DER26-CAN-[^\"\n]*1M", build) else "BLOCKED",
          "evidence": "AMS/config/ams_build_profile.h"},

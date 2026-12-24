@@ -32,6 +32,14 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def crlf_bytes(path: Path) -> bytes:
+    return path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+
+
+def sha256_crlf(path: Path) -> str:
+    return hashlib.sha256(crlf_bytes(path)).hexdigest()
+
+
 def run(command: list[str], cwd: Path) -> str:
     completed = subprocess.run(
         command,
@@ -191,12 +199,14 @@ def check_frozen_hashes(source_archive: Path | None) -> None:
         / "drev_75s6p_p42a_accumulator_plant_v3_ams_outputs_validated.c"
     )
     constants = ESP32_ROOT / "components" / "plant_model" / "const_params.c"
+    # The hashes are of the CRLF files MATLAB wrote; Git stores LF.
     require(
-        sha256(model_source) == baseline_manifest["generated_model_source_sha256"],
+        sha256_crlf(model_source)
+        == baseline_manifest["generated_model_source_sha256"],
         "generated model source changed without a new baseline",
     )
     require(
-        sha256(constants) == baseline_manifest["constant_source_sha256"],
+        sha256_crlf(constants) == baseline_manifest["constant_source_sha256"],
         "generated constants changed without a new baseline",
     )
     identity_header = (
@@ -547,6 +557,9 @@ def smoke_codegen_artifact(root: Path, parity_output: str) -> Path:
 
     header = (component / "plant_model_manifest.h").read_text(encoding="utf-8")
     model_name = header_macro(header, "PLANT_MODEL_NAME")
+    # The component header has the hashes of the CRLF files MATLAB wrote.
+    for generated in (component / f"{model_name}.c", component / "const_params.c"):
+        generated.write_bytes(crlf_bytes(generated))
     configuration_hash = header_macro(
         header, "PLANT_MODEL_CONFIGURATION_HASH"
     )
@@ -842,9 +855,17 @@ def main() -> int:
         ("Python tools", check_python_tools),
         ("host C and baseline", check_host_c),
     ]
+    failed = 0
     for name, check in checks:
-        check()
-        print(f"PASS {name}")
+        try:
+            check()
+            print(f"PASS {name}")
+        except AssertionError as error:
+            failed += 1
+            print(f"FAIL {name}: {error}")
+    if failed:
+        print(f"FAIL {failed} of {len(checks)} groups")
+        return 1
     print(f"PASS all static/host checks ({len(checks)} groups)")
     return 0
 

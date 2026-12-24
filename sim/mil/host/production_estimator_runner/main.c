@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SEGMENTS 5u
+#define SEGMENTS AMS_PACK_SEGMENTS
 #define LINE_MAX_LEN 4096u
 #define INPUT_FIELDS (7u + (3u * SEGMENTS))
 
@@ -108,7 +108,7 @@ static void write_header(FILE *out)
 static int usage(const char *argv0)
 {
     (void)fprintf(stderr,
-        "usage: %s INPUT.csv OUTPUT.csv [soc0 soc1 soc2 soc3 soc4]\n"
+        "usage: %s INPUT.csv OUTPUT.csv [soc0 soc1 ... one per segment]\n"
         "input columns: time_s,sequence,current_A,measurement_valid,"
         "current_calibrated,current_polarity_validated,balance_recovered,"
         "then for each segment: voltage_V,temp_C,valid\n",
@@ -118,7 +118,7 @@ static int usage(const char *argv0)
 
 int main(int argc, char **argv)
 {
-    if ((argc != 3) && (argc != 8))
+    if ((argc != 3) && (argc != 3 + (int)SEGMENTS))
     {
         return usage(argv[0]);
     }
@@ -127,7 +127,7 @@ int main(int argc, char **argv)
     for (unsigned s = 0u; s < SEGMENTS; s++)
     {
         soc_init[s] = AMS_EKF_DEFAULT_SOC_INIT;
-        if (argc == 8)
+        if (argc == 3 + (int)SEGMENTS)
         {
             double v = 0.0;
             if (!parse_double(argv[3 + (int)s], &v) || !isfinite(v) || (v < 0.0) || (v > 1.0))

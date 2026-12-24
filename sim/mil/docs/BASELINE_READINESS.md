@@ -6,7 +6,7 @@ A `BLOCKED` item is not a failed host regression; it prevents release-grade qual
 | Item | Status | Evidence |
 |---|---|---|
 | Invalid current-zero rejection | **PASS** | `AMS/drivers/current_sensor.c` |
-| AMS source/CubeMX nominal CAN bitrate is 1 Mbit/s | **PASS** | `AMS/board/DER26-AMS.ioc` |
+| Car build only accepts 1 Mbit/s CAN | **PASS** | `AMS/config/ams_wheels_up_60s_project.h` |
 | CAN manifest declares 1M | **PASS** | `AMS/config/ams_build_profile.h` |
 | Tuning contract declares 1 Mbit/s image | **PASS** | `docs/AMS_TUNING_CAN_SD_CONTRACT.md` |
 | Exact ECU CAN binary-record source imported | **BLOCKED** | `Required for byte-exact CAN###.BIN generation` |

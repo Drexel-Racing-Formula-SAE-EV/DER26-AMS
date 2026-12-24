@@ -186,6 +186,13 @@ static uint32_t unit_delay_counter_get(void)
 /* Replace only the timer counter access used by the directly-included ADBMS
  * driver.  This gives unit tests a deterministic advancing or frozen 1 MHz
  * timer without a background host thread. */
+static SPI_TypeDef unit_spi_registers;
+#undef SPI6
+#define SPI6 (&unit_spi_registers)
+/* A failed COMM frame resets SPI6 through RCC. */
+static RCC_TypeDef unit_rcc_registers;
+#undef RCC
+#define RCC (&unit_rcc_registers)
 #undef __HAL_TIM_SET_COUNTER
 #undef __HAL_TIM_GET_COUNTER
 #define __HAL_TIM_SET_COUNTER(handle, value) unit_delay_counter_set((uint32_t)(value))
@@ -354,7 +361,7 @@ static void test_pack_config_and_init(void)
 
     EXPECT_TRUE(cfg.enabled == 1U);
     EXPECT_TRUE(cfg.first_series_group == 0U);
-    EXPECT_TRUE(cfg.series_group_count == 75U);
+    EXPECT_TRUE(cfg.series_group_count == 60U);
     EXPECT_NEAR(cfg.parallel_cell_count, 6.0f, TEST_EPS_SMALL);
     EXPECT_NEAR(cfg.cell_capacity_Ah, 4.2f, TEST_EPS_SMALL);
     EXPECT_NEAR(cfg.sample_time_s, 0.1f, TEST_EPS_SMALL);
@@ -371,7 +378,7 @@ static void test_pack_config_and_init(void)
 
 static void test_segment_config_layout(void)
 {
-    for (uint8_t seg = 0U; seg < 5U; seg++)
+    for (uint8_t seg = 0U; seg < 4U; seg++)
     {
         ams_ekf_config_t cfg;
         ams_ekf_make_segment_config(&cfg, seg);
@@ -391,14 +398,14 @@ static void test_even_split_configuration(void)
     ams_estimator_t est;
     ams_estimator_init_default(&est);
 
-    EXPECT_TRUE(ams_estimator_configure_even_split(&est, 10U));
+    EXPECT_TRUE(ams_estimator_configure_even_split(&est, 8U));
     EXPECT_TRUE(est.enabled == 1U);
-    EXPECT_TRUE(est.instance_count == 10U);
+    EXPECT_TRUE(est.instance_count == 8U);
 
-    uint16_t expected_first[10] = {0U, 8U, 16U, 24U, 32U, 40U, 47U, 54U, 61U, 68U};
-    uint16_t expected_count[10] = {8U, 8U, 8U, 8U, 8U, 7U, 7U, 7U, 7U, 7U};
+    uint16_t expected_first[8] = {0U, 8U, 16U, 24U, 32U, 39U, 46U, 53U};
+    uint16_t expected_count[8] = {8U, 8U, 8U, 8U, 7U, 7U, 7U, 7U};
 
-    for (uint8_t i = 0U; i < 10U; i++)
+    for (uint8_t i = 0U; i < 8U; i++)
     {
         EXPECT_TRUE(est.inst[i].cfg.enabled == 1U);
         EXPECT_TRUE(est.inst[i].cfg.first_series_group == expected_first[i]);
@@ -413,7 +420,7 @@ static void test_even_split_configuration(void)
 static void test_bad_config_rejected(void)
 {
     ams_ekf_config_t cfg;
-    ams_ekf_make_group_range_config(&cfg, 74U, 2U);
+    ams_ekf_make_group_range_config(&cfg, 59U, 2U);
 
     ams_ekf_instance_t ekf;
     ams_ekf_init(&ekf, &cfg);
@@ -610,7 +617,7 @@ static void test_fixed_basis_acquisition_and_consensus(void)
     ams_estimator_t est;
     memset(&est, 0, sizeof(est));
     est.enabled = 1u;
-    est.instance_count = 5u;
+    est.instance_count = 4u;
 
     for(uint8_t s = 0u; s < est.instance_count; s++)
     {
@@ -621,7 +628,7 @@ static void test_fixed_basis_acquisition_and_consensus(void)
     }
 
     /* Segment 0 has a coherent +20 mV/cell bias for the entire first
-     * acquisition window. The other four segments should anchor together,
+     * acquisition window. The other three segments should anchor together,
      * while segment 0 must be rejected by cross-segment consensus. */
     for(uint16_t k = 0u; k <= 200u; k++)
     {
@@ -846,7 +853,7 @@ static void test_single_step_nominal_pack(void)
 
     float i_pack_A = 10.0f;
     float i_cell_A = i_pack_A / 6.0f;
-    float v_meas_V = 75.0f * (ams_p42a_ocv_v(1.0f, 25.0f) - (0.0147f * i_cell_A));
+    float v_meas_V = 60.0f * (ams_p42a_ocv_v(cfg.soc_init, 25.0f) - (0.0147f * i_cell_A));
 
     bool ok = ams_ekf_step(&ekf, i_pack_A, v_meas_V, 25.0f, 0.1f);
 
@@ -932,16 +939,16 @@ static void test_invalid_step_inputs(void)
     ams_ekf_instance_t ekf;
     ams_ekf_init(&ekf, &cfg);
 
-    EXPECT_FALSE(ams_ekf_step(&ekf, NAN, 300.0f, 25.0f, 0.1f));
+    EXPECT_FALSE(ams_ekf_step(&ekf, NAN, 220.0f, 25.0f, 0.1f));
     EXPECT_TRUE((ekf.fault_flags & AMS_EKF_FAULT_BAD_INPUT) != 0UL);
 
     EXPECT_FALSE(ams_ekf_step(&ekf, 0.0f, 100.0f, 25.0f, 0.1f));
     EXPECT_TRUE((ekf.fault_flags & AMS_EKF_FAULT_BAD_VOLTAGE) != 0UL);
 
-    EXPECT_FALSE(ams_ekf_step(&ekf, 2000.0f, 300.0f, 25.0f, 0.1f));
+    EXPECT_FALSE(ams_ekf_step(&ekf, 2000.0f, 220.0f, 25.0f, 0.1f));
     EXPECT_TRUE((ekf.fault_flags & AMS_EKF_FAULT_BAD_CURRENT) != 0UL);
 
-    EXPECT_FALSE(ams_ekf_step(&ekf, 0.0f, 300.0f, 130.0f, 0.1f));
+    EXPECT_FALSE(ams_ekf_step(&ekf, 0.0f, 220.0f, 130.0f, 0.1f));
     EXPECT_TRUE((ekf.fault_flags & AMS_EKF_FAULT_BAD_TEMP) != 0UL);
 }
 
@@ -957,7 +964,7 @@ static void test_200_step_numerical_stability(void)
     {
         float current_A = (k < 100U) ? 12.0f : -4.0f;
         float i_cell_A = current_A / 6.0f;
-        float v_meas_V = 75.0f * (ams_p42a_ocv_v(ekf.soc, 25.0f) - (ekf.r0_ohm * i_cell_A));
+        float v_meas_V = 60.0f * (ams_p42a_ocv_v(ekf.soc, 25.0f) - (ekf.r0_ohm * i_cell_A));
 
         bool ok = ams_ekf_step(&ekf, current_A, v_meas_V, 25.0f, 0.1f);
         EXPECT_TRUE(ok);
@@ -985,7 +992,7 @@ static void test_estimator_summary_aggregation(void)
     ams_estimator_t est;
     ams_estimator_init_default(&est);
 
-    EXPECT_TRUE(ams_estimator_configure_even_split(&est, 10U));
+    EXPECT_TRUE(ams_estimator_configure_even_split(&est, 8U));
 
     float weight_sum = 0.0f;
     float soc_sum = 0.0f;
@@ -1058,8 +1065,9 @@ static void test_coulomb_count_baseline(void)
     ams_estimator_init_default(&est);
 
     EXPECT_TRUE(est.cc_valid == 1U);
-    EXPECT_NEAR(est.cc_soc, 1.0f, TEST_EPS_SMALL);
+    EXPECT_NEAR(est.cc_soc, AMS_EKF_DEFAULT_SOC_INIT, TEST_EPS_SMALL);
 
+    ams_estimator_cc_reset(&est, 1.0f);
     EXPECT_TRUE(ams_estimator_cc_step(&est, 60.0f, 60.0f));
     EXPECT_TRUE(est.cc_last_dt_clamped == 1U);
     EXPECT_TRUE(est.cc_dt_clamp_count == 1u);
@@ -1945,7 +1953,7 @@ static void test_voltage_fault_read_failure_precedence_and_strings(void)
     EXPECT_TRUE(strcmp(voltage_fault_reason_str(VOLTAGE_FAULT_REASON_OPEN_WIRE_RESERVED), "open_wire_reserved") == 0);
 }
 
-static void unit_fill_single_smb_voltage_image(accumulator_t *acc,
+static void unit_fill_pack_voltage_image(accumulator_t *acc,
                                                 uint16_t nominal_mv,
                                                 uint32_t now_ms)
 {
@@ -1955,24 +1963,27 @@ static void unit_fill_single_smb_voltage_image(accumulator_t *acc,
     }
 
     memset(acc, 0, sizeof(*acc));
-    acc->smb.num_ics = 1;
+    acc->smb.num_ics = NSMBS;
     acc->smb.ics_capacity = NSMBS;
     acc->smb.ics = acc->smb_ics;
     acc->smb.monitored_cell_count = NCELLS;
     acc->voltage_startup_scan_complete = true;
     acc->voltage_full_updated = true;
     acc->voltage_full_usable = true;
-    acc->updated_voltage_mask[0] = 0x7FFFu;
-    acc->usable_voltage_mask[0] = 0x7FFFu;
-    acc->updated_voltage_count = NCELLS;
-    acc->usable_voltage_count = NCELLS;
+    acc->updated_voltage_count = AMS_EXPECTED_CELL_COUNT;
+    acc->usable_voltage_count = AMS_EXPECTED_CELL_COUNT;
     acc->min_voltage_mv = nominal_mv;
     acc->max_voltage_mv = nominal_mv;
-    for(uint8_t cell = 0u; cell < NCELLS; cell++)
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
     {
-        acc->cell_voltage_mv[0][cell] = nominal_mv;
-        acc->cell_voltage_valid[0][cell] = true;
-        acc->cell_voltage_last_update_ms[0][cell] = now_ms;
+        acc->updated_voltage_mask[seg] = 0x7FFFu;
+        acc->usable_voltage_mask[seg] = 0x7FFFu;
+        for(uint8_t cell = 0u; cell < NCELLS; cell++)
+        {
+            acc->cell_voltage_mv[seg][cell] = nominal_mv;
+            acc->cell_voltage_valid[seg][cell] = true;
+            acc->cell_voltage_last_update_ms[seg][cell] = now_ms;
+        }
     }
 }
 
@@ -1982,7 +1993,7 @@ static void test_voltage_fault_hardware_status_crosscheck(void)
     voltage_fault_state_t vf;
 
     voltage_fault_init(&vf);
-    unit_fill_single_smb_voltage_image(&acc, 3500u, 1000u);
+    unit_fill_pack_voltage_image(&acc, 3500u, 1000u);
     acc.smb.diag[0].statd_valid = true;
 
     /* Corrupted topology metadata must fail before any cell/status array walk. */
@@ -1991,7 +2002,7 @@ static void test_voltage_fault_hardware_status_crosscheck(void)
     EXPECT_TRUE(vf.read_fault);
     EXPECT_TRUE(vf.confirmed);
     EXPECT_TRUE(vf.reason == VOLTAGE_FAULT_REASON_NOT_READY);
-    unit_fill_single_smb_voltage_image(&acc, 3500u, 1000u);
+    unit_fill_pack_voltage_image(&acc, 3500u, 1000u);
     acc.smb.diag[0].statd_valid = true;
 
     /* The unused C16 comparator must never produce a 15-cell warning. */
@@ -2004,11 +2015,11 @@ static void test_voltage_fault_hardware_status_crosscheck(void)
     EXPECT_TRUE(vf.hardware_ov_mask[0] == 0u);
     EXPECT_TRUE(vf.hardware_uv_mask[0] == 0u);
 
-    /* A hardware-only monitored-cell OV flag is diagnostic evidence, but the
-     * fresh software C value remains the hard-fault source of truth. */
+    /* A hardware-only OV flag on a cell that measures clearly below the limit
+     * is a warning. Only the production policy filters it. */
     acc.smb.diag[0].cell_ov_mask = 0x0001u;
     acc.smb.diag[0].cell_uv_mask = 0u;
-    voltage_fault_update(&vf, &acc);
+    voltage_fault_update_at(&vf, &acc, 1000u, false);
     EXPECT_TRUE(vf.hardware_warning);
     EXPECT_TRUE(vf.hardware_disagreement);
     EXPECT_TRUE(vf.hardware_disagreement_mask[0] == 0x0001u);
@@ -2018,7 +2029,7 @@ static void test_voltage_fault_hardware_status_crosscheck(void)
     /* A Status-D flag inside the non-atomic comparison margin remains a
      * visible warning even though it is not classified as a disagreement. */
     voltage_fault_init(&vf);
-    unit_fill_single_smb_voltage_image(&acc,
+    unit_fill_pack_voltage_image(&acc,
                                        (uint16_t)(ADBMS_UV_WARN_MV + 5u),
                                        1000u);
     acc.smb.diag[0].statd_valid = true;
@@ -2060,7 +2071,7 @@ static void test_parallel_connection_observer_advisory(void)
     ams_parallel_connection_observer_t observer;
     uint32_t now = 1000u;
 
-    unit_fill_single_smb_voltage_image(&acc, 3500u, now);
+    unit_fill_pack_voltage_image(&acc, 3500u, now);
     ams_parallel_connection_observer_init(&observer);
     EXPECT_FALSE(observer.target_validated);
 
@@ -2401,6 +2412,19 @@ static void unit_adbms_make_aux_result(uint8_t *dst,
     unit_adbms_make_read_packet_from_data(dst, payload, cmd_counter, corrupt_pec);
 }
 
+/* AUX conversions first need proof that the reference is on and settled. */
+static void unit_adbms_settle_reference(adbms6830_driver_t *dev)
+{
+    dev->wake.string = dev->string;
+    dev->wake.physical_count = dev->physical_chain_count;
+    dev->wake.logical_count = (uint8_t)dev->num_ics;
+    dev->wake.reference_known = true;
+    dev->wake.reference_keepalive_ms = HAL_GetTick();
+    dev->wake.reference_observed_us = adbms6830_runtime_time_us(dev) -
+                                      ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US;
+    dev->wake.aux_no_soak = true;
+}
+
 static void unit_adbms_make_s_group_result(uint8_t *dst,
                                             int16_t code0,
                                             int16_t code1,
@@ -2437,6 +2461,13 @@ static void unit_adbms_init_driver(adbms6830_driver_t *dev,
     memset(&unit_delay_timer, 0, sizeof(unit_delay_timer));
     unit_delay_timer.Instance = &unit_delay_timer_instance;
     unit_delay_timer_advances = true;
+    /* COMM frames switch the SPI rate, so the handle needs its registers. */
+    memset(&unit_spi_registers, 0, sizeof(unit_spi_registers));
+    spi->Instance = SPI6;
+    spi->State = HAL_SPI_STATE_READY;
+    spi->Init.DataSize = SPI_DATASIZE_8BIT;
+    spi->Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
+    unit_spi_registers.CR1 = SPI_BAUDRATEPRESCALER_256 | SPI_CR1_SPE;
     unit_spi_reset();
     for(uint8_t ic = 0u; ic < num_ics; ic++)
     {
@@ -2709,11 +2740,17 @@ static void test_five_smb_missing_tail_and_guarded_write_session(void)
     EXPECT_FALSE(nested_owned);
     adbms6830_transaction_session_end(&dev, nested_owned);
     EXPECT_TRUE(dev.session.active);
+    /* Inside a snapshot, a live link needs no wake and an idle one must not be
+     * woken: that would mix two wake epochs in one snapshot. */
     dev.session.coherent_snapshot_active = true;
     before = dev.session.full_wake_count;
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
                 ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_OK);
-    EXPECT_TRUE(dev.session.full_wake_count == before + 1u);
+    EXPECT_TRUE(dev.session.full_wake_count == before);
+    unit_adbms_fake_time_us += AMS_ADBMS_SESSION_GUARD_US + 100u;
+    EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
+                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_BUSY);
+    EXPECT_TRUE(dev.session.full_wake_count == before);
     adbms6830_transaction_session_end(&dev, owned);
     EXPECT_FALSE(dev.session.active);
     adbms6830_bind_runtime_hooks(&dev, NULL, NULL, NULL);
@@ -2741,7 +2778,7 @@ static void test_adbms_v05_session_filter_and_mute_contract(void)
     adbms6830_bind_runtime_hooks(&dev, NULL, unit_adbms_time_us, NULL);
     unit_adbms_fake_time_us = 1000u;
     adbms6830_session_open(&dev);
-    dev.session.last_activity_us = unit_adbms_fake_time_us;
+    adbms6830_session_note_activity(&dev, unit_adbms_fake_time_us, HAL_GetTick());
     wakes_before = dev.session.full_wake_count;
 
     unit_adbms_fake_time_us = 1000u + AMS_ADBMS_SESSION_GUARD_US - 1u;
@@ -2755,7 +2792,6 @@ static void test_adbms_v05_session_filter_and_mute_contract(void)
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before);
 
     dev.session.coherent_snapshot_active = false;
-    dev.session.last_activity_us = 1000u;
     EXPECT_TRUE(adbms6830_session_require_awake(&dev) == HAL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before + 1u);
     EXPECT_TRUE(dev.session.guard_rewake_count == 1u);
@@ -2848,6 +2884,7 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
     dev.mux_selected_channel[0][mux_idx] = sw_pos;
     dev.last_temp_updated_mask[0] = sensor_bit;
     dev.ics[0].temp.raw[sensor] = (int16_t)0x2222;
+    unit_adbms_settle_reference(&dev);
     unit_spi_reset();
     unit_adbms_make_aux_result(&unit_spi_txrx_response[CMDSZ + PEC15SZ],
                                gpio_ch,
@@ -2866,6 +2903,7 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
     dev.mux_selection_valid_mask[mux_idx] = 0x0001u;
     dev.mux_selected_channel[0][mux_idx] = sw_pos;
     adbms6830_resync_command_counter_tracking(&dev);
+    unit_adbms_settle_reference(&dev);
     unit_spi_reset();
     unit_adbms_make_aux_result(&unit_spi_txrx_response[CMDSZ + PEC15SZ],
                                gpio_ch,
@@ -2974,7 +3012,8 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
         EXPECT_TRUE(dev.health.avg8_read_fail_count == 1u);
         EXPECT_TRUE(dev.health.coherent_statc_read_count >= 1u);
         EXPECT_TRUE(dev.health.coherent_statd_read_count >= 1u);
-        EXPECT_TRUE(unit_spi_txrx_calls == 9u);
+        /* Eight clean reads, and every attempt at the bad ninth one. */
+        EXPECT_TRUE(unit_spi_txrx_calls == 8u + RD48_ATTEMPTS);
     }
 
     /* Service fault injection is one-shot and cannot accept unbounded gaps. */
@@ -3110,7 +3149,8 @@ static void test_adbms_spi_debug_rd48_pec_masks_and_clear(void)
 
     EXPECT_TRUE(dev.spi_debug.last_read_pec_pass_mask == 0x0001u);
     EXPECT_TRUE(dev.spi_debug.last_read_pec_fail_mask == 0x0002u);
-    EXPECT_TRUE(dev.spi_debug.error_count == 1u);
+    EXPECT_TRUE(unit_spi_txrx_calls == RD48_ATTEMPTS);
+    EXPECT_TRUE(dev.spi_debug.error_count == RD48_ATTEMPTS);
 
     adbms6830_spi_debug_enable(&dev, false);
     adbms6830_spi_debug_clear(&dev);
@@ -3545,28 +3585,30 @@ static void test_adbms_cell_adc_conversion_diagnostic(void)
     EXPECT_TRUE(unit_spi_txrx_calls == 13u);
 
     /* A plausible stale payload with a bad data PEC must fail the coherent
-     * diagnostic.  The reader retries exactly once; the retry uses the
-     * command count after the first attempt's cleanup/re-SNAP. */
+     * diagnostic.  The bad group is read RD48_ATTEMPTS times, then the whole
+     * image is retried exactly once; that retry uses the command count after
+     * the first attempt's cleanup/re-SNAP. */
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
     adbms6830_resync_command_counter_tracking(&dev);
-    unit_spi_txrx_sequence_count = 6u;
-    for(uint8_t group = 0u; group < 3u; group++)
+    unit_spi_txrx_sequence_count = 2u * (2u + RD48_ATTEMPTS);
+    for(uint8_t read = 0u; read < 2u + RD48_ATTEMPTS; read++)
     {
+        const uint8_t group = (read < 2u) ? read : 2u;
         unit_adbms_make_valid_read_packet(
-            &unit_spi_txrx_sequence[group][CMDSZ + PEC15SZ],
+            &unit_spi_txrx_sequence[read][CMDSZ + PEC15SZ],
             (uint8_t)(0x20u + (group * 0x10u)),
             20u,
             group == 2u);
         unit_adbms_make_valid_read_packet(
-            &unit_spi_txrx_sequence[3u + group][CMDSZ + PEC15SZ],
+            &unit_spi_txrx_sequence[2u + RD48_ATTEMPTS + read][CMDSZ + PEC15SZ],
             (uint8_t)(0x50u + (group * 0x10u)),
             22u,
             group == 2u);
     }
     EXPECT_TRUE(adbms6830_run_cell_adc_self_test(&dev) == HAL_ERROR);
     EXPECT_TRUE(dev.health.cell_adc_self_test_count == 2u);
-    EXPECT_TRUE(unit_spi_txrx_calls == 6u);
+    EXPECT_TRUE(unit_spi_txrx_calls == 2u * (2u + RD48_ATTEMPTS));
 }
 
 static void test_adbms_spi_coldwake_and_clear_flags(void)
@@ -3587,7 +3629,7 @@ static void test_adbms_spi_coldwake_and_clear_flags(void)
     unit_spi_reset();
     adbms6830_wakeup_cold(&dev);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_COLD_WAKE);
-    EXPECT_TRUE(unit_gpio_write_calls == 4u);
+    EXPECT_TRUE(unit_gpio_write_calls == 2u); /* one low/high pair per chip */
     EXPECT_TRUE(unit_gpio_states[dev.cs_pin[dev.write_string]] == GPIO_PIN_SET);
 
     unit_spi_reset();
@@ -4062,6 +4104,7 @@ static void test_adbms_mux_ack_and_temperature_freshness(void)
     EXPECT_TRUE(dev.mux_selection_valid_mask[0] == 0x0001u);
     EXPECT_TRUE(dev.mux_selected_channel[0][0] == sensor);
 
+    unit_adbms_settle_reference(&dev);
     unit_spi_reset();
     unit_adbms_make_aux_result(&unit_spi_txrx_response[CMDSZ + PEC15SZ],
                                0u,
@@ -4074,6 +4117,7 @@ static void test_adbms_mux_ack_and_temperature_freshness(void)
     original_raw = dev.ics[0].temp.raw[sensor];
 
     /* A plausible old value must not be republished after a PEC failure. */
+    unit_adbms_settle_reference(&dev);
     unit_spi_reset();
     unit_adbms_make_aux_result(&unit_spi_txrx_response[CMDSZ + PEC15SZ],
                                0u,
@@ -4085,6 +4129,7 @@ static void test_adbms_mux_ack_and_temperature_freshness(void)
     EXPECT_TRUE((dev.last_temp_updated_mask[0] & sensor_bit) == 0u);
 
     /* ADBMS invalid-code sentinels likewise remain stale. */
+    unit_adbms_settle_reference(&dev);
     unit_spi_reset();
     unit_adbms_make_aux_result(&unit_spi_txrx_response[CMDSZ + PEC15SZ],
                                0u,
@@ -4095,6 +4140,7 @@ static void test_adbms_mux_ack_and_temperature_freshness(void)
     EXPECT_TRUE(dev.ics[0].temp.raw[sensor] == original_raw);
     EXPECT_TRUE((dev.last_temp_updated_mask[0] & sensor_bit) == 0u);
 
+    unit_adbms_settle_reference(&dev);
     unit_spi_reset();
     unit_spi_txrx_status = HAL_TIMEOUT;
     EXPECT_TRUE(mux_read_gpio_voltage(&dev, sensor) == -1);
@@ -4276,16 +4322,19 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
      * invalidate the phase even when every other group is valid. */
     ics[0].owcell.cell_ow_odd[0] = 777;
     unit_spi_reset();
-    unit_spi_txrx_sequence_count = 10u;
+    unit_spi_txrx_sequence_count = 5u + RD48_ATTEMPTS + 4u;
     unit_adbms_fill_open_wire_phase(0u, 16u, baseline_code);
-    unit_adbms_fill_open_wire_phase(5u, 17u, stimulated_code);
-    unit_adbms_make_s_group_result(
-        &unit_spi_txrx_sequence[5][CMDSZ + PEC15SZ],
-        stimulated_code,
-        stimulated_code,
-        stimulated_code,
-        17u,
-        true);
+    unit_adbms_fill_open_wire_phase(4u + RD48_ATTEMPTS, 17u, stimulated_code);
+    for(uint32_t attempt = 0u; attempt < RD48_ATTEMPTS; attempt++)
+    {
+        unit_adbms_make_s_group_result(
+            &unit_spi_txrx_sequence[5u + attempt][CMDSZ + PEC15SZ],
+            stimulated_code,
+            stimulated_code,
+            stimulated_code,
+            17u,
+            true);
+    }
     EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, true) == HAL_ERROR);
     EXPECT_TRUE(ics[0].owcell.cell_ow_odd[0] == 777);
     EXPECT_FALSE(dev.diag[0].open_wire_odd_valid);
@@ -4719,6 +4768,8 @@ static void test_adbms2950_sid_probe_and_primary_sample_integrity(void)
     memset(&gpio_b, 0, sizeof(gpio_b));
     unit_adbms2950_init_driver(&dev, ics, &spi, &gpio_a, &gpio_b, 1u);
     dev.string = STRING_B;
+    EXPECT_TRUE(adbms2950_set_calibration_profile(
+        &dev, ADBMS2950_CAL_PROFILE_DER_APM) == HAL_OK);
 
     unit_adbms_make_read_packet_from_data(
         &unit_spi_txrx_response[CMDSZ + PEC15SZ], sid, 2u, false);

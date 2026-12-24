@@ -9,6 +9,8 @@ The independence boundary is intentional:
 - Embedded C reads `AMS/logic/estimator/ams_estimator_lut.c`.
 - Python parses the separately generated HIL constants in
   `sim/hil/esp32_plant/components/plant_model/const_params.c`.
+  They cover 5 to 40 C and match the AMS tables from 25 to 40 C. Outside that
+  range Python reads the AMS tables, so only the solver is checked there.
 - The electrical, two-node thermal, uncertainty, voltage-anchor, and bisection
   equations are independently implemented in Python.
 - Tests compile the target C solver as a temporary shared library, pass the
