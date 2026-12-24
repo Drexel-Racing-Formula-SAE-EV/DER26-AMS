@@ -156,7 +156,7 @@ static bool test_input_and_config_fail_closed(void)
     TEST_ASSERT(ams_sop_solve(&input, &cfg, &result) ==
                 AMS_SOP_INVALID_INPUT);
     input = nominal_sop_input();
-    input.segment[4].cell_voltage_v[14] = NAN;
+    input.segment[AMS_SOP_SEGMENTS - 1u].cell_voltage_v[14] = NAN;
     TEST_ASSERT(ams_sop_solve(&input, &cfg, &result) ==
                 AMS_SOP_INVALID_INPUT);
 
@@ -219,12 +219,13 @@ static bool test_weakest_cell_and_covariance_bind(void)
     TEST_ASSERT(ams_sop_solve(&nominal, &cfg, &baseline) == AMS_SOP_OK);
 
     ams_sop_input_t weak = nominal;
-    weak.segment[4].cell_voltage_v[14] = 2.92f;
+    weak.segment[AMS_SOP_SEGMENTS - 1u].cell_voltage_v[14] = 2.92f;
     ams_sop_result_t weak_result;
     TEST_ASSERT(ams_sop_solve(&weak, &cfg, &weak_result) == AMS_SOP_OK);
     TEST_ASSERT(weak_result.model_discharge_current_a[1] + 0.05f <
                 baseline.model_discharge_current_a[1]);
-    TEST_ASSERT(weak_result.discharge_limiting_segment[1] == 4u);
+    TEST_ASSERT(weak_result.discharge_limiting_segment[1] ==
+                AMS_SOP_SEGMENTS - 1u);
     TEST_ASSERT(weak_result.discharge_limiting_cell[1] == 14u);
 
     ams_sop_input_t uncertain = nominal;
@@ -475,14 +476,17 @@ static bool test_fuse_observer(void)
     TEST_ASSERT(ams_fuse_observer_config_valid(&cfg));
     TEST_ASSERT(ams_fuse_temperature_derating(25.0f, 0.75f) == 1.0f);
     TEST_ASSERT(observer.thermal_state_initialized);
-    TEST_ASSERT(observer.budget_exhausted);
-    TEST_ASSERT(observer.initial_state_conservative);
-    TEST_ASSERT(fabsf(observer.thermal_utilization -
-                      cfg.maximum_state_multiple) < 0.001f);
+    /* A cold boot starts with half the fuse budget used, so it can drive. */
+    TEST_ASSERT(!observer.budget_exhausted);
+    TEST_ASSERT(!observer.initial_state_conservative);
+    TEST_ASSERT(fabsf(observer.thermal_utilization - 0.5f) < 0.001f);
 
-    /* Unknown startup/reset state is immediately bounded and authoritative
+    /* The fully conservative state is immediately bounded and authoritative
      * when the model validation gate is enabled, but it remains fail-closed
-     * until the conservative overload debt decays through hysteresis. */
+     * until the overload debt decays through hysteresis. */
+    observer.thermal_utilization = cfg.maximum_state_multiple;
+    observer.budget_exhausted = 1u;
+    observer.initial_state_conservative = 1u;
     TEST_ASSERT(ams_fuse_observer_update(&observer, &cfg, &sop_cfg,
                                          &input, &result));
     TEST_ASSERT(result.valid && result.authority_valid);
@@ -604,7 +608,7 @@ static bool test_mission_strategy_and_request(void)
     TEST_ASSERT(result.recommended_horizon_index == 3u);
     TEST_ASSERT(limited.discharge_current_a[0] <=
                 hard.discharge_current_a[3] + 0.01f);
-    TEST_ASSERT(result.thermal_energy_to_target_wh > 40.0f);
+    TEST_ASSERT(result.thermal_energy_to_target_wh > 32.0f);
     TEST_ASSERT(!result.thermal_ready);
     TEST_ASSERT(result.resistance_bootstrap_progress_pct == 50u);
 
@@ -1213,10 +1217,10 @@ static bool test_power_can_contract(void)
     snapshot.discharge_limiting_segment[0] = 0u;
     snapshot.discharge_limiting_segment[1] = AMS_SOP_INVALID_INDEX;
     snapshot.discharge_limiting_segment[2] = 2u;
-    snapshot.discharge_limiting_segment[3] = 4u;
+    snapshot.discharge_limiting_segment[3] = AMS_SOP_SEGMENTS - 1u;
     snapshot.charge_limiting_segment[0] = 1u;
-    snapshot.charge_limiting_segment[1] = 3u;
-    snapshot.charge_limiting_segment[2] = 4u;
+    snapshot.charge_limiting_segment[1] = 2u;
+    snapshot.charge_limiting_segment[2] = AMS_SOP_SEGMENTS - 1u;
     snapshot.charge_limiting_segment[3] = AMS_SOP_INVALID_INDEX;
 
     uint8_t payload[8];
@@ -1232,7 +1236,8 @@ static bool test_power_can_contract(void)
     payload[3] ^= 0x01u;
     TEST_ASSERT(!ams_power_can_frame_valid(AMS_POWER_CAN_DCL_ID, payload));
 
-    ams_power_can_encode_dcl(&snapshot, 6u, 1300u, payload);
+    ams_power_can_encode_dcl(&snapshot, 6u,
+                             1001u + AMS_POWER_CAN_MAX_AGE_MS, payload);
     TEST_ASSERT(ams_power_can_decode_limit(AMS_POWER_CAN_DCL_ID,
                                            payload, &limit));
     TEST_ASSERT(limit.current_limit_a == 0.0f);
@@ -1292,7 +1297,7 @@ static bool test_power_can_contract(void)
     TEST_ASSERT(bindings.charge_binding
                 [AMS_POWER_CAN_HORIZON_30_S] == AMS_SOP_BIND_SOC_HIGH);
     TEST_ASSERT(bindings.discharge_limiting_segment
-                [AMS_POWER_CAN_HORIZON_30_S] == 4u);
+                [AMS_POWER_CAN_HORIZON_30_S] == AMS_SOP_SEGMENTS - 1u);
     TEST_ASSERT(bindings.charge_limiting_segment
                 [AMS_POWER_CAN_HORIZON_30_S] == 0x0Fu);
     payload[6] = 0x5Eu; /* invalid segment nibble 14 */
@@ -1408,7 +1413,7 @@ static bool test_power_state_integration(void)
     TEST_ASSERT(state.can_snapshot.limp_latched);
     TEST_ASSERT(state.can_snapshot.discharge_current_a[0] <= 35.01f);
 
-    measurement.temp_usable_mask[4] &= ~(1u << 23u);
+    measurement.temp_usable_mask[AMS_SOP_SEGMENTS - 1u] &= ~(1u << 23u);
     measurement.sequence++;
     measurement.publication_tick = 1250u;
     TEST_ASSERT(!ams_power_state_update(&state, &measurement, &estimator,
@@ -1416,7 +1421,7 @@ static bool test_power_state_integration(void)
     TEST_ASSERT(!state.can_snapshot.valid);
     TEST_ASSERT(state.can_snapshot.discharge_current_a[1] == 0.0f);
 
-    measurement.temp_usable_mask[4] |= (1u << 23u);
+    measurement.temp_usable_mask[AMS_SOP_SEGMENTS - 1u] |= (1u << 23u);
     measurement.current.calibration_record_confident = false;
     measurement.sequence++;
     measurement.publication_tick = 1350u;

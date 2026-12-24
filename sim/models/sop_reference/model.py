@@ -19,10 +19,11 @@ from pathlib import Path
 import re
 from typing import Iterable
 
-SEGMENTS = 5
+SEGMENTS = 4
 CELLS_PER_SEGMENT = 15
 HORIZONS = (0.1, 1.0, 10.0, 30.0)
 BISECTION_ITERATIONS = 16
+HOT_RAMP_C = 5.0  # discharge cap falls to 0 A over the last 5 C of core
 
 
 class Binding(IntEnum):
@@ -158,6 +159,7 @@ class _ModelSegment:
 class Calibration:
     """P42A data loaded from the independent generated HIL plant."""
 
+    _TYPE = "real32_T"
     _ARRAYS = {
         "ocv_table": "rtCP_pooled_2VS2GaLG7tXs",
         "ocv_soc": "rtCP_pooled_LAE26UlapTkv",
@@ -177,31 +179,33 @@ class Calibration:
         text = source.read_text(encoding="utf-8")
         for attr, symbol in self._ARRAYS.items():
             setattr(self, attr, self._parse_array(text, symbol))
+        temperatures = len(self.temperature)
         expected = {
-            "ocv_table": 303,
+            "ocv_table": 101 * temperatures,
             "ocv_soc": 101,
-            "temperature": 3,
-            "r0_table": 36,
+            "r0_table": 12 * temperatures,
             "ecm_soc": 12,
-            "r1_direct_table": 36,
-            "inv_c1_table": 36,
-            "neg_inv_tau1_table": 36,
+            "r1_direct_table": 12 * temperatures,
+            "inv_c1_table": 12 * temperatures,
+            "neg_inv_tau1_table": 12 * temperatures,
         }
         for name, count in expected.items():
+            if name not in self._ARRAYS:
+                continue
             values = getattr(self, name)
             if len(values) != count or not all(isfinite(v) for v in values):
                 raise ValueError(f"invalid {name} calibration: {len(values)} values")
 
-    @staticmethod
-    def _parse_array(text: str, symbol: str) -> tuple[float, ...]:
+    @classmethod
+    def _parse_array(cls, text: str, symbol: str) -> tuple[float, ...]:
         match = re.search(
-            rf"const\s+real32_T\s+{re.escape(symbol)}\[\d+\]\s*=\s*"
+            rf"const\s+{cls._TYPE}\s+{re.escape(symbol)}\[\d+\]\s*=\s*"
             rf"\{{(.*?)\}}\s*;",
             text,
             flags=re.DOTALL,
         )
         if match is None:
-            raise ValueError(f"missing HIL calibration symbol {symbol}")
+            raise ValueError(f"missing calibration symbol {symbol}")
         tokens = re.findall(
             r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?[Ff]?",
             match.group(1),
@@ -257,6 +261,29 @@ class Calibration:
                            self.temperature, self.r1_direct_table)
 
 
+class FirmwareCalibration(Calibration):
+    """The AMS tables, read from the C source.
+
+    The HIL plant still has the original 5, 25 and 40 C tables, so it can only
+    check the solver from 25 to 40 C. This covers the rest of -10 to 55 C.
+    """
+
+    _TYPE = "float"
+    _ARRAYS = {
+        "ocv_table": "s_OCV_table",
+        "ocv_soc": "s_SoC_bp_101",
+        "temperature": "s_T_bp",
+        "r0_table": "s_R0_table",
+        "ecm_soc": "s_SoC_bp_12",
+        "inv_c1_table": "s_C1_table",
+        "neg_inv_tau1_table": "s_R1C1_table",
+    }
+
+    def __init__(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        super().__init__(root / "AMS/logic/estimator/ams_estimator_lut.c")
+
+
 def nominal_input(calibration: Calibration | None = None) -> Input:
     calibration = calibration or Calibration()
     value = calibration.r0_ohm(0.55, 28.0)
@@ -270,8 +297,9 @@ def _clamp(value: float, lower: float, upper: float) -> float:
 def _initialize_model(data: Input, cfg: Config, cal: Calibration) -> list[_ModelSegment]:
     present_cell_current = data.pack_current_a / cfg.parallel_cells
     model: list[_ModelSegment] = []
+    table_lo, table_hi = cal.temperature[0], cal.temperature[-1]
     for source in data.segments:
-        lut_temp = _clamp(source.core_temp_c, 5.0, 40.0)
+        lut_temp = _clamp(source.core_temp_c, table_lo, table_hi)
         lut_soc = _clamp(source.soc, 0.0, 1.0)
         inv_c1 = cal.inv_c1(lut_soc, lut_temp)
         neg_inv_tau = cal.neg_inv_tau1(lut_soc, lut_temp)
@@ -302,8 +330,8 @@ def _initialize_model(data: Input, cfg: Config, cal: Calibration) -> list[_Model
             if soc_hi - soc_lo > 1.0e-6
             else 0.0
         )
-        temp_lo = _clamp(lut_temp - 1.0, 5.0, 40.0)
-        temp_hi = _clamp(lut_temp + 1.0, 5.0, 40.0)
+        temp_lo = _clamp(lut_temp - 1.0, table_lo, table_hi)
+        temp_hi = _clamp(lut_temp + 1.0, table_lo, table_hi)
         docv_dtemp = (
             (cal.ocv_v(lut_soc, temp_hi) - cal.ocv_v(lut_soc, temp_lo))
             / (temp_hi - temp_lo)
@@ -529,6 +557,15 @@ def _solve_direction(data: Input, cfg: Config, calibration: Calibration,
     return lower, first_infeasible
 
 
+def _hot_core_fraction(data: Input, cfg: Config) -> float:
+    """Full discharge cap 5 C below the core limit less margins, 0 A at it."""
+    zero_c = (cfg.discharge_core_temp_max_c
+              - cfg.temperature_measurement_uncertainty_c
+              - cfg.model_temperature_margin_c)
+    hottest = max(max(s.core_temp_c, s.surface_temp_c) for s in data.segments)
+    return _clamp((zero_c - hottest) / HOT_RAMP_C, 0.0, 1.0)
+
+
 def solve(data: Input, cfg: Config | None = None,
           calibration: Calibration | None = None) -> Result:
     cfg = cfg or Config()
@@ -539,11 +576,14 @@ def solve(data: Input, cfg: Config | None = None,
     charge_power: list[float] = []
     discharge_binding: list[Binding] = []
     charge_binding: list[Binding] = []
+    hot_fraction = _hot_core_fraction(data, cfg)
     for index, horizon in enumerate(cfg.horizons_s):
         dcl, dlimit = _solve_direction(
             data, cfg, calibration, horizon,
-            cfg.discharge_current_max_a[index], True
+            cfg.discharge_current_max_a[index] * hot_fraction, True
         )
+        if hot_fraction < 1.0 and dlimit.binding == Binding.CURRENT_PATH:
+            dlimit.binding = Binding.CORE_TEMP
         ccl_magnitude, climit = _solve_direction(
             data, cfg, calibration, horizon,
             cfg.charge_current_max_a[index], False

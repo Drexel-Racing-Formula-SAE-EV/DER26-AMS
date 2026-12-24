@@ -30,6 +30,7 @@ from model import (  # noqa: E402
     Binding,
     Calibration,
     Config,
+    FirmwareCalibration,
     Input,
     Segment,
     evaluate_current,
@@ -56,6 +57,7 @@ class CSegmentInput(ctypes.Structure):
         ("resistance_soh_upper", ctypes.c_float),
         ("cell_voltage_v", ctypes.c_float * CELLS_PER_SEGMENT),
         ("max_cell_age_ms", ctypes.c_uint32),
+        ("max_temperature_age_ms", ctypes.c_uint32),
         ("cell_usable_mask", ctypes.c_uint16),
         ("estimator_valid", ctypes.c_uint8),
         ("model_domain_flags", ctypes.c_uint8),
@@ -76,6 +78,7 @@ class CInput(ctypes.Structure):
         ("operating_mode", ctypes.c_int),
         ("measurement_valid", ctypes.c_uint8),
         ("estimator_valid", ctypes.c_uint8),
+        ("estimator_acquired", ctypes.c_uint8),
         ("estimator_segment_topology", ctypes.c_uint8),
         ("current_calibrated", ctypes.c_uint8),
         ("current_polarity_validated", ctypes.c_uint8),
@@ -117,6 +120,7 @@ class CConfig(ctypes.Structure):
         ("current_uncertainty_floor_a", ctypes.c_float),
         ("max_innovation_per_cell_v", ctypes.c_float),
         ("max_measurement_age_ms", ctypes.c_float),
+        ("max_temperature_age_ms", ctypes.c_float),
         ("default_capacity_soh_lower", ctypes.c_float),
         ("default_resistance_soh_upper", ctypes.c_float),
         ("fine_step_s", ctypes.c_float),
@@ -187,6 +191,7 @@ def to_c_input(source: Input) -> CInput:
     target.operating_mode = 1  # AMS_SOP_MODE_DRIVE
     target.measurement_valid = 1
     target.estimator_valid = 1
+    target.estimator_acquired = 1
     target.estimator_segment_topology = 1
     target.current_calibrated = 1
     target.current_polarity_validated = 1
@@ -219,15 +224,18 @@ def to_c_input(source: Input) -> CInput:
     return target
 
 
-def random_input(rng: random.Random, calibration: Calibration) -> Input:
+def random_input(rng: random.Random, calibration: Calibration,
+                 core_range_c: tuple[float, float]) -> Input:
+    core_min, core_max = core_range_c
     pack_current = rng.uniform(-8.0, 55.0)
     uncertainty = rng.uniform(0.5, 2.0)
-    ambient = rng.uniform(8.0, 36.0)
+    ambient = rng.uniform(core_min, core_max - 5.0)
     segments: list[Segment] = []
     for _ in range(SEGMENTS):
         soc = rng.uniform(0.13, 0.93)
-        core = rng.uniform(max(8.0, ambient - 2.0), min(41.0, ambient + 10.0))
-        surface = rng.uniform(max(7.0, core - 4.0), min(40.0, core + 1.0))
+        core = rng.uniform(max(core_min, ambient - 2.0),
+                           min(core_max, ambient + 10.0))
+        surface = rng.uniform(core - 4.0, core + 1.0)
         vp1 = rng.uniform(-0.025, 0.045)
         vp2 = rng.uniform(-0.010, 0.020)
         lut_r0 = calibration.r0_ohm(soc, core)
@@ -263,6 +271,7 @@ class ReferenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.calibration = Calibration()
+        cls.firmware_calibration = FirmwareCalibration()
         cls.tempdir = tempfile.TemporaryDirectory(prefix="der26_sop_oracle_")
         library = Path(cls.tempdir.name) / "libams_sop.so"
         command = [
@@ -288,6 +297,20 @@ class ReferenceTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls.tempdir.cleanup()
 
+    def test_struct_sizes_match_the_firmware(self) -> None:
+        """A changed firmware struct must fail here, not crash the solver."""
+        names = {CSegmentInput: "ams_sop_segment_input_t",
+                 CInput: "ams_sop_input_t", CConfig: "ams_sop_config_t",
+                 CExtrema: "ams_sop_prediction_extrema_t",
+                 CResult: "ams_sop_result_t"}
+        checks = "\n".join(
+            f'_Static_assert(sizeof({name}) == {ctypes.sizeof(struct)}u, "{name}");'
+            for struct, name in names.items())
+        subprocess.run(
+            ["gcc", "-std=c11", "-fsyntax-only", f"-I{AMS}", "-x", "c", "-"],
+            input=f'#include "logic/power_limit/ams_sop.h"\n{checks}\n',
+            check=True, text=True)
+
     def c_solve(self, source: Input) -> CResult:
         c_input = to_c_input(source)
         result = CResult()
@@ -300,8 +323,9 @@ class ReferenceTests(unittest.TestCase):
         return result
 
     def compare_result(self, source: Input, current_tolerance: float = 0.035,
-                       power_tolerance_w: float = 12.0) -> None:
-        oracle = solve(source, Config(), self.calibration)
+                       power_tolerance_w: float = 12.0,
+                       calibration: Calibration | None = None) -> None:
+        oracle = solve(source, Config(), calibration or self.calibration)
         target = self.c_solve(source)
         for horizon in range(len(HORIZONS)):
             self.assertAlmostEqual(
@@ -338,6 +362,19 @@ class ReferenceTests(unittest.TestCase):
                 direct = self.calibration.r1_direct_ohm(soc, temperature)
                 self.assertAlmostEqual(derived, direct, delta=2.0e-8)
 
+    def test_firmware_tables_match_hil_where_both_are_measured(self) -> None:
+        hil, firmware = self.calibration, self.firmware_calibration
+        for temperature in (25.0, 32.0, 40.0):
+            for soc in hil.ocv_soc:
+                self.assertAlmostEqual(firmware.ocv_v(soc, temperature),
+                                       hil.ocv_v(soc, temperature), delta=1e-6)
+            for soc in hil.ecm_soc:
+                for table in ("r0_ohm", "inv_c1", "neg_inv_tau1"):
+                    expected = getattr(hil, table)(soc, temperature)
+                    self.assertAlmostEqual(
+                        getattr(firmware, table)(soc, temperature), expected,
+                        delta=1e-5 * fabs(expected))
+
     def test_nominal_c_python_differential(self) -> None:
         self.compare_result(nominal_input(self.calibration))
 
@@ -349,8 +386,8 @@ class ReferenceTests(unittest.TestCase):
         cases.append(weak)
         hot = nominal_input(self.calibration)
         hot.ambient_temp_c = 43.0
-        hot.segments[4].core_temp_c = 51.0
-        hot.segments[4].surface_temp_c = 50.5
+        hot.segments[-1].core_temp_c = 51.0
+        hot.segments[-1].surface_temp_c = 50.5
         cases.append(hot)
         high_soc = nominal_input(self.calibration)
         for segment in high_soc.segments:
@@ -364,15 +401,23 @@ class ReferenceTests(unittest.TestCase):
         cases.append(aged)
         for case in cases:
             with self.subTest(case=cases.index(case)):
-                self.compare_result(case)
+                # Above 40 C only the firmware tables apply.
+                self.compare_result(case, calibration=(
+                    self.firmware_calibration if case is hot else None))
 
     def test_seeded_random_c_python_differential(self) -> None:
         rng = random.Random(20260722)
-        for index in range(24):
-            with self.subTest(index=index):
-                self.compare_result(random_input(rng, self.calibration),
-                                    current_tolerance=0.05,
-                                    power_tolerance_w=18.0)
+        # The HIL tables bend at 25 C and stop at 40 C, and the solver looks
+        # 1 C to each side.
+        for calibration, core_range_c in (
+                (self.calibration, (26.0, 39.0)),
+                (self.firmware_calibration, (-9.0, 51.0))):
+            for index in range(24):
+                with self.subTest(range=core_range_c, index=index):
+                    self.compare_result(
+                        random_input(rng, calibration, core_range_c),
+                        current_tolerance=0.05, power_tolerance_w=18.0,
+                        calibration=calibration)
 
     def test_oracle_limit_is_feasible_and_next_bin_is_not(self) -> None:
         source = nominal_input(self.calibration)

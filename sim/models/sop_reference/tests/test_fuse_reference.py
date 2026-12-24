@@ -21,25 +21,29 @@ HORIZONS = (0.1, 1.0, 10.0, 30.0)
 class FuseConfig(ctypes.Structure):
     _fields_ = [
         ("rated_current_a", ctypes.c_float),
-        ("typical_melting_i2t_a2s", ctypes.c_float),
-        ("usable_i2t_fraction", ctypes.c_float),
+        ("curve_time_fraction", ctypes.c_float),
         ("cooling_time_constant_s", ctypes.c_float),
         ("initialization_soak_s", ctypes.c_float),
         ("quiescent_current_a", ctypes.c_float),
         ("fuse_temperature_margin_c", ctypes.c_float),
         ("minimum_temperature_derating", ctypes.c_float),
         ("maximum_state_multiple", ctypes.c_float),
+        ("low_current_fit_scale_s", ctypes.c_float),
+        ("low_current_fit_exponent", ctypes.c_float),
+        ("maximum_curve_time_s", ctypes.c_float),
+        ("minimum_curve_time_s", ctypes.c_float),
     ]
 
 
 class FuseState(ctypes.Structure):
     _fields_ = [
-        ("excess_i2t_a2s", ctypes.c_float),
+        ("thermal_utilization", ctypes.c_float),
         ("quiescent_time_s", ctypes.c_float),
         ("update_count", ctypes.c_uint32),
         ("invalid_count", ctypes.c_uint32),
         ("thermal_state_initialized", ctypes.c_uint8),
         ("budget_exhausted", ctypes.c_uint8),
+        ("initial_state_conservative", ctypes.c_uint8),
     ]
 
 
@@ -60,17 +64,35 @@ class FuseInput(ctypes.Structure):
 class FuseResult(ctypes.Structure):
     _fields_ = [
         ("utilization", ctypes.c_float),
-        ("usable_i2t_a2s", ctypes.c_float),
-        ("remaining_i2t_a2s", ctypes.c_float),
+        ("remaining_utilization", ctypes.c_float),
         ("estimated_fuse_temperature_c", ctypes.c_float),
         ("temperature_derating", ctypes.c_float),
         ("continuous_current_a", ctypes.c_float),
+        ("effective_current_a", ctypes.c_float),
+        ("equivalent_25c_current_a", ctypes.c_float),
+        ("typical_melt_time_s", ctypes.c_float),
+        ("usable_melt_time_s", ctypes.c_float),
         ("discharge_current_cap_a", ctypes.c_float * 4),
+        ("charge_current_cap_a", ctypes.c_float * 4),
         ("reason_flags", ctypes.c_uint16),
         ("valid", ctypes.c_uint8),
         ("authority_valid", ctypes.c_uint8),
         ("budget_exhausted", ctypes.c_uint8),
+        ("curve_extrapolated", ctypes.c_uint8),
     ]
+
+
+# EAC14-80 typical time-current curve, Eaton ELX1308 (January 2026) page 4.
+CURVE_A_S = (
+    (154.0, 100.0), (168.0, 50.0), (180.9, 30.0), (192.8, 20.0),
+    (219.2, 10.0), (249.2, 5.0), (274.9, 3.0), (300.8, 2.0),
+    (350.9, 1.0), (411.1, 0.5), (458.9, 0.3), (500.2, 0.2),
+    (576.6, 0.1), (652.8, 0.05), (705.8, 0.03), (752.5, 0.02),
+    (800.0, 0.01253125), (850.0, 0.01078),
+)
+# Same page, ambient temperature against rating.
+DERATING_C = ((-40.0, 1.15), (0.0, 1.06), (25.0, 1.00), (40.0, 0.97),
+              (60.0, 0.93), (80.0, 0.89), (100.0, 0.85), (125.0, 0.80))
 
 
 def interpolate(x: float, x0: float, y0: float,
@@ -80,17 +102,60 @@ def interpolate(x: float, x0: float, y0: float,
 
 
 def temperature_derating(temp_c: float, minimum: float) -> float:
-    if temp_c <= 0.0:
-        value = 1.03
-    elif temp_c <= 25.0:
-        value = interpolate(temp_c, 0.0, 1.03, 25.0, 1.0)
-    elif temp_c <= 80.0:
-        value = interpolate(temp_c, 25.0, 1.0, 80.0, 0.90)
-    elif temp_c <= 125.0:
-        value = interpolate(temp_c, 80.0, 0.90, 125.0, 0.80)
-    else:
-        value = 0.80
+    value = DERATING_C[0][1] if temp_c <= DERATING_C[0][0] else DERATING_C[-1][1]
+    for (t0, f0), (t1, f1) in zip(DERATING_C, DERATING_C[1:]):
+        if t0 <= temp_c <= t1:
+            value = interpolate(temp_c, t0, f0, t1, f1)
+            break
     return min(1.0, max(minimum, value))
+
+
+def melt_time_s(cfg: FuseConfig, current_a: float) -> float:
+    if current_a <= cfg.rated_current_a:
+        return math.inf
+    if current_a < CURVE_A_S[0][0]:
+        overload = current_a / cfg.rated_current_a - 1.0
+        time_s = (cfg.low_current_fit_scale_s /
+                  overload ** cfg.low_current_fit_exponent)
+    else:
+        # Straight lines on log axes; the last one also extends the curve.
+        points = CURVE_A_S[-2:]
+        for pair in zip(CURVE_A_S, CURVE_A_S[1:]):
+            if pair[0][0] <= current_a <= pair[1][0]:
+                points = pair
+                break
+        (i0, t0), (i1, t1) = points
+        power = math.log(t1 / t0) / math.log(i1 / i0)
+        time_s = t0 * (current_a / i0) ** power
+    return min(cfg.maximum_curve_time_s, max(cfg.minimum_curve_time_s, time_s))
+
+
+def heating_per_s(cfg: FuseConfig, current_a: float) -> float:
+    """Rate that takes a cold fuse to 1.0 in the usable part of the melt time."""
+    time_s = melt_time_s(cfg, current_a)
+    if math.isinf(time_s):
+        return 0.0
+    usable = min(cfg.maximum_curve_time_s,
+                 max(cfg.minimum_curve_time_s, time_s * cfg.curve_time_fraction))
+    tau = cfg.cooling_time_constant_s
+    return 1.0 / (tau * (1.0 - math.exp(-usable / tau)))
+
+
+def horizon_cap_a(cfg: FuseConfig, state: float, static_cap_a: float,
+                  uncertainty_a: float, derating: float,
+                  horizon_s: float) -> float:
+    def allowed(current_a: float) -> bool:
+        rate = heating_per_s(cfg, (current_a + uncertainty_a) / derating)
+        return (state * math.exp(-horizon_s / cfg.cooling_time_constant_s) +
+                rate * horizon_s) <= 1.0
+
+    if allowed(static_cap_a):
+        return static_cap_a
+    low, high = 0.0, static_cap_a
+    for _ in range(40):
+        middle = 0.5 * (low + high)
+        low, high = (middle, high) if allowed(middle) else (low, middle)
+    return low
 
 
 class FuseReferenceTests(unittest.TestCase):
@@ -124,73 +189,102 @@ class FuseReferenceTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls.tempdir.cleanup()
 
+    def test_struct_sizes_match_the_firmware(self) -> None:
+        names = {FuseConfig: "ams_fuse_observer_config_t",
+                 FuseState: "ams_fuse_observer_t",
+                 FuseInput: "ams_fuse_observer_input_t",
+                 FuseResult: "ams_fuse_observer_result_t"}
+        checks = "\n".join(
+            f'_Static_assert(sizeof({name}) == {ctypes.sizeof(struct)}u, "{name}");'
+            for struct, name in names.items())
+        subprocess.run(
+            ["gcc", "-std=c11", "-fsyntax-only", f"-I{AMS}", "-x", "c", "-"],
+            input=f'#include "logic/current/ams_fuse_observer.h"\n{checks}\n',
+            check=True, text=True)
+
     def test_seeded_state_and_cap_differential(self) -> None:
         fuse_cfg = FuseConfig()
         sop_cfg = CConfig()
         self.lib.ams_fuse_observer_default_config(ctypes.byref(fuse_cfg))
         self.lib.ams_sop_default_config(ctypes.byref(sop_cfg))
-        state = FuseState()
-        state.thermal_state_initialized = 1
-        model_state = 0.0
-        exhausted = False
-        budget = (fuse_cfg.typical_melting_i2t_a2s *
-                  fuse_cfg.usable_i2t_fraction)
         rng = random.Random(0xEAC1480)
 
-        for _ in range(500):
-            source = FuseInput(
-                pack_current_a=rng.uniform(-15.0, 130.0),
-                current_uncertainty_a=rng.uniform(0.2, 2.0),
-                temperature_proxy_c=rng.uniform(-20.0, 90.0),
-                elapsed_s=rng.uniform(0.01, 0.2),
-                measurement_valid=1,
-                current_calibrated=1,
-                current_polarity_validated=1,
-                temperature_measured_at_fuse=0,
-                model_validated=1,
-            )
-            result = FuseResult()
-            self.assertTrue(self.lib.ams_fuse_observer_update(
-                ctypes.byref(state), ctypes.byref(fuse_cfg),
-                ctypes.byref(sop_cfg), ctypes.byref(source),
-                ctypes.byref(result)))
+        # Normal driving, then overloads that reach every part of the curve.
+        for low_a, high_a, steps in ((-15.0, 130.0, 500), (60.0, 900.0, 500)):
+            state = FuseState()
+            state.thermal_state_initialized = 1
+            model_state = 0.0
+            exhausted = False
+            exhausted_steps = 0
+            limited_caps = 0
+            overload = high_a > 130.0
+            if overload:
+                # The real limits are too low for the fuse to be what binds.
+                for index in range(len(HORIZONS)):
+                    sop_cfg.discharge_current_max_a[index] = 600.0
+            for _ in range(steps):
+                source = FuseInput(
+                    # Short pulses with long rests, so the latch also releases.
+                    pack_current_a=(rng.uniform(low_a, high_a)
+                                    if not overload or rng.random() < 0.3
+                                    else 0.0),
+                    current_uncertainty_a=rng.uniform(0.2, 2.0),
+                    temperature_proxy_c=rng.uniform(-60.0, 130.0),
+                    elapsed_s=(rng.uniform(0.01, 0.2) if not overload
+                               else rng.uniform(0.001, 0.02)),
+                    measurement_valid=1,
+                    current_calibrated=1,
+                    current_polarity_validated=1,
+                    temperature_measured_at_fuse=0,
+                    model_validated=1,
+                )
+                if source.pack_current_a == 0.0:
+                    source.elapsed_s = rng.uniform(1.0, 60.0)
+                result = FuseResult()
+                self.assertTrue(self.lib.ams_fuse_observer_update(
+                    ctypes.byref(state), ctypes.byref(fuse_cfg),
+                    ctypes.byref(sop_cfg), ctypes.byref(source),
+                    ctypes.byref(result)))
 
-            fuse_temp = (source.temperature_proxy_c +
-                         fuse_cfg.fuse_temperature_margin_c)
-            derating = temperature_derating(
-                fuse_temp, fuse_cfg.minimum_temperature_derating)
-            continuous = fuse_cfg.rated_current_a * derating
-            adverse = abs(source.pack_current_a) + source.current_uncertainty_a
-            excess_rate = max(0.0, adverse * adverse -
-                              continuous * continuous)
-            model_state = (model_state * math.exp(
-                -source.elapsed_s / fuse_cfg.cooling_time_constant_s) +
-                excess_rate * source.elapsed_s)
-            model_state = min(budget * fuse_cfg.maximum_state_multiple,
-                              max(0.0, model_state))
-            utilization = model_state / budget
-            if utilization >= 1.0:
-                exhausted = True
-            elif utilization <= 0.5:
-                exhausted = False
-            remaining = max(0.0, budget - model_state)
+                fuse_temp = (source.temperature_proxy_c +
+                             fuse_cfg.fuse_temperature_margin_c)
+                derating = temperature_derating(
+                    fuse_temp, fuse_cfg.minimum_temperature_derating)
+                adverse = (abs(source.pack_current_a) +
+                           source.current_uncertainty_a)
+                model_state = (model_state * math.exp(
+                    -source.elapsed_s / fuse_cfg.cooling_time_constant_s) +
+                    heating_per_s(fuse_cfg, adverse / derating) *
+                    source.elapsed_s)
+                model_state = min(fuse_cfg.maximum_state_multiple, model_state)
+                if model_state >= 1.0:
+                    exhausted = True
+                elif model_state <= 0.5:
+                    exhausted = False
+                exhausted_steps += exhausted
 
-            self.assertAlmostEqual(result.estimated_fuse_temperature_c,
-                                   fuse_temp, delta=2e-5)
-            self.assertAlmostEqual(result.temperature_derating,
-                                   derating, delta=2e-5)
-            self.assertAlmostEqual(result.utilization,
-                                   utilization, delta=2e-4)
-            self.assertEqual(bool(result.budget_exhausted), exhausted)
-            for index, horizon in enumerate(HORIZONS):
-                expected = 0.0 if exhausted else math.sqrt(
-                    continuous * continuous + remaining / horizon)
-                expected = min(sop_cfg.discharge_current_max_a[index],
-                               expected)
-                self.assertAlmostEqual(result.discharge_current_cap_a[index],
-                                       expected, delta=2e-3)
-                self.assertLessEqual(result.discharge_current_cap_a[index],
-                                     sop_cfg.discharge_current_max_a[index])
+                self.assertAlmostEqual(result.estimated_fuse_temperature_c,
+                                       fuse_temp, delta=2e-5)
+                self.assertAlmostEqual(result.temperature_derating,
+                                       derating, delta=2e-5)
+                self.assertAlmostEqual(result.utilization,
+                                       model_state, delta=2e-3)
+                self.assertEqual(bool(result.budget_exhausted), exhausted)
+                for index, horizon in enumerate(HORIZONS):
+                    for cap, limits in (
+                            (result.discharge_current_cap_a,
+                             sop_cfg.discharge_current_max_a),
+                            (result.charge_current_cap_a,
+                             sop_cfg.charge_current_max_a)):
+                        expected = 0.0 if exhausted else horizon_cap_a(
+                            fuse_cfg, model_state, limits[index],
+                            source.current_uncertainty_a, derating, horizon)
+                        limited_caps += 0.0 < expected < limits[index]
+                        self.assertAlmostEqual(cap[index], expected, delta=0.1)
+                        self.assertLessEqual(cap[index], limits[index])
+        self.assertGreater(exhausted_steps, 0)
+        self.assertLess(exhausted_steps, steps)
+        self.assertGreater(limited_caps, 0)
 
     def test_invalid_measurement_fails_closed(self) -> None:
         fuse_cfg = FuseConfig()
@@ -214,6 +308,8 @@ class FuseReferenceTests(unittest.TestCase):
             ctypes.byref(result)))
         self.assertEqual(result.valid, 0)
         self.assertEqual(list(result.discharge_current_cap_a),
+                         [0.0, 0.0, 0.0, 0.0])
+        self.assertEqual(list(result.charge_current_cap_a),
                          [0.0, 0.0, 0.0, 0.0])
 
 

@@ -3,7 +3,6 @@ CC ?= gcc
 CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror \
 	-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast \
 	-DSTM32F767xx -DUSE_HAL_DRIVER -DAMS_HOST_TEST=1 \
-	-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
 	-I$(AMS_ROOT)/host_tests/include \
 	-I$(AMS_ROOT) \
 	-I$(AMS_ROOT)/board/Core/Inc \
@@ -20,6 +19,7 @@ POWER_CORE_SRC := \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 SRC := sop_test.c $(POWER_CORE_SRC)
+REDUCED_STORE := -include reduced_measurement_store.h
 TOPOLOGY_GUARD_SRC := power_state_topology_guard_test.c $(POWER_CORE_SRC)
 BENCH_SRC := sop_benchmark.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
@@ -44,10 +44,13 @@ test:
 	$(MAKE) topology-guard
 
 topology-guard:
-	$(CC) $(CFLAGS) -UNSMBS -DNSMBS=1 \
-		-UACCUMULATOR_PHYSICAL_CHAIN_COUNT -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=1 \
+	$(CC) $(CFLAGS) $(REDUCED_STORE) \
 		-Wno-unused-function $(TOPOLOGY_GUARD_SRC) -lm -o power_state_topology_guard_test
 	./power_state_topology_guard_test
+	@if $(CC) $(CFLAGS) -DNSMBS=1 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=1 -fsyntax-only \
+		$(AMS_ROOT)/logic/power_limit/ams_power_state.c 2>/dev/null; then \
+		echo "FAIL a build with the wrong SMB count compiled"; exit 1; \
+	else echo "PASS a build with the wrong SMB count does not compile"; fi
 
 metamorphic:
 	$(CC) $(CFLAGS) $(METAMORPHIC_SRC) -lm -o $(METAMORPHIC_BIN)
@@ -65,8 +68,7 @@ asan:
 	$(MAKE) metamorphic-asan
 
 topology-guard-asan:
-	$(CC) $(CFLAGS) -UNSMBS -DNSMBS=1 \
-		-UACCUMULATOR_PHYSICAL_CHAIN_COUNT -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=1 \
+	$(CC) $(CFLAGS) $(REDUCED_STORE) \
 		-Wno-unused-function -O1 -g -fsanitize=address,undefined \
 		$(TOPOLOGY_GUARD_SRC) -lm -o power_state_topology_guard_test_asan
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ./power_state_topology_guard_test_asan

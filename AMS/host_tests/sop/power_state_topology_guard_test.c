@@ -22,7 +22,7 @@ int main(void)
     ams_power_policy_t policy = {0};
 
     /* This is exactly the BENCH/HIL structural mismatch: a one-SMB snapshot
-     * presented to a five-segment SoP/SoH model. It must fail before any
+     * presented to a full-pack SoP/SoH model. It must fail before any
      * measurement array indexed by the physical segment count is touched. */
     CHECK(!ams_power_state_update(&state, &measurement, &estimator,
                                   &policy, 100u, 0.1f));
