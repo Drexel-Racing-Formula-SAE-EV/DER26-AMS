@@ -41,6 +41,12 @@ if advisory != [0x689, 0x68A, 0x68B]:
 if macro(app, "AMS_ECU_CAN_ID_FAST_CURRENT") != 0x68C:
     raise SystemExit("FAIL fast current ID must be 0x68C")
 
+cell_info = (ROOT / "logic/cells/ams_cell_info.h").read_text()
+if macro(cell_info, "AMS_CELL_INFO_CAN_ID") != 0x6C1:
+    raise SystemExit("FAIL cell information ID must be 0x6C1")
+if macro(cell_info, "AMS_CELL_INFO_PERIOD_MS") != 1000:
+    raise SystemExit("FAIL cell information must stay at 1 Hz")
+
 # 0x688 is intentionally the existing ECU->AMS mission request/control ID.
 if macro(app, "AMS_ECU_CAN_ID_MISSION_REQUEST") != 0x688:
     raise SystemExit("FAIL mission request ID must remain 0x688")

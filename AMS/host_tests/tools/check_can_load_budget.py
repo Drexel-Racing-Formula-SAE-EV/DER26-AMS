@@ -35,13 +35,16 @@ AMS_TUNING_FPS = (12 * 10) + (50 * 2) + (27 * 5) + (5 * 1)
 
 # Conservative charging command allowance. Only relevant in charge state.
 AMS_CRITICAL_FPS = 10
-AMS_BASE_FPS = AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS
+# 0x6C1 cell information, 1 Hz. Not sent by charger-only builds.
+AMS_CELL_INFO_FPS = 1
+AMS_BASE_FPS = (AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS +
+                AMS_CELL_INFO_FPS)
 
 # 60S wheels-up image: four SMBs (20 detail frames, 2 + 10 tuning frames and one
 # acquisition record fewer), plus 0x68C pack current after every 50 Hz sample.
 # 0x68C is compiled only under AMS_WHEELS_UP_60S, never with five SMBs.
 WHEELS_UP_60S_FPS = (AMS_PROTECTED_FPS + 50 + ((AMS_DETAIL_FRAMES_PER_SNAPSHOT - 20) *
-                     AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS +
+                     AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS + AMS_CELL_INFO_FPS +
                      (10 * 10) + (40 * 2) + (27 * 5) + (4 * 1))
 
 # Whole-vehicle planning load: six ECU-required CM200 broadcasts at 100 Hz,
@@ -65,6 +68,7 @@ print(f"  protected: {AMS_PROTECTED_FPS} frame/s")
 print(f"  detail:    {AMS_DETAIL_FPS} frame/s "
       f"({AMS_DETAIL_FRAMES_PER_SNAPSHOT} frames x {AMS_DETAIL_SNAPSHOT_HZ} Hz)")
 print(f"  critical:  {AMS_CRITICAL_FPS} frame/s allowance")
+print(f"  cell info: {AMS_CELL_INFO_FPS} frame/s")
 print(f"  tuning:    {AMS_TUNING_FPS} frame/s (1M/500 kbps)")
 print(f"  AMS base:  {AMS_BASE_FPS} frame/s")
 

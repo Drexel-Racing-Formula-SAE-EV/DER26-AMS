@@ -1343,6 +1343,12 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         (data->estimator.fault_flags != AMS_EKF_FAULT_NONE);
     (void)estimator_update_power(data, &measurement, now, dt_s);
     estimator_publish_tuning_snapshot(data, &measurement, now);
+
+    ams_weak_cell_t weak_cell = data->weak_cell;
+    ams_weak_cell_update(&weak_cell, &measurement, &data->estimator);
+    taskENTER_CRITICAL();
+    data->weak_cell = weak_cell;
+    taskEXIT_CRITICAL();
     return !data->estimator_fault;
 }
 

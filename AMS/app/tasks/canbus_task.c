@@ -17,6 +17,7 @@
 #include "drivers/can/canbus.h"
 #include "drivers/charger.h"
 #include "app/app.h"
+#include "logic/cells/ams_cell_info.h"
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/power_limit/ams_power_can.h"
 
@@ -2784,6 +2785,33 @@ static HAL_StatusTypeDef canbus_publish_detail_snapshot(
 #endif
 }
 
+#if !AMS_CHARGER_ONLY_BUILD
+/* 0x6C1 goes out behind all other traffic. It is information only, so a frame
+ * that finds no room is dropped and shows as a skipped sequence. */
+static void canbus_send_cell_info(canbus_device_t *canbus,
+                                  const app_data_t *data,
+                                  uint8_t sequence)
+{
+    ams_cell_info_t info;
+    uint8_t payload[8];
+
+    taskENTER_CRITICAL();
+    info.weakest = data->weak_cell;
+    info.reset_count = data->adbms_device_reset_count;
+    info.chain_restart_count = data->adbms_chain_restart_count;
+    info.reset_count_valid = (data->adbms_c_last_valid_tick != 0u);
+    info.parallel_valid = data->parallel_connection_observer.advisory_valid;
+    info.parallel_warning = data->parallel_connection_observer.suspect;
+    memcpy(info.parallel_suspect_mask,
+           data->parallel_connection_observer.suspect_mask,
+           sizeof(info.parallel_suspect_mask));
+    taskEXIT_CRITICAL();
+
+    ams_cell_info_encode(&info, sequence, osKernelGetTickCount(), payload);
+    (void)canbus_tx_aux(canbus, AMS_CELL_INFO_CAN_ID, payload);
+}
+#endif
+
 #if AMS_ENABLE_TUNING_CAN
 static HAL_StatusTypeDef canbus_publish_tuning_fast(
     canbus_device_t *canbus,
@@ -3029,6 +3057,10 @@ void canbus_task_fn(void *arg)
     uint8_t logger_sequence = 0u;
     uint16_t charger_div = CAN_CHARGER_DIV;
     uint32_t last_detail_publish_tick = osKernelGetTickCount();
+#if !AMS_CHARGER_ONLY_BUILD
+    uint8_t cell_info_sequence = 0u;
+    uint32_t last_cell_info_tick = osKernelGetTickCount();
+#endif
 #if AMS_ENABLE_TUNING_CAN
     uint32_t last_tuning_publish_tick = osKernelGetTickCount();
     uint32_t last_tuning_sop_publish_tick = osKernelGetTickCount();
@@ -3195,6 +3227,14 @@ void canbus_task_fn(void *arg)
             (void)detail_status;
 #endif
         }
+
+#if !AMS_CHARGER_ONLY_BUILD
+        if((uint32_t)(entry - last_cell_info_tick) >= AMS_CELL_INFO_PERIOD_MS)
+        {
+            last_cell_info_tick = entry;
+            canbus_send_cell_info(canbus, data, cell_info_sequence++);
+        }
+#endif
 
 #if AMS_ENABLE_TUNING_CAN
         if(!data->can_tuning_suppressed &&
