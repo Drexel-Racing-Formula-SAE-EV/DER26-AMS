@@ -207,9 +207,11 @@ HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxH
 static struct { uint32_t n, at, max_gap; uint8_t d[8]; } rxd[16]; static int bad_rules; static double hist[60][64], ihist[128]; static unsigned hi, ihi;
 static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i < 16; i++) { if(seen[i] == n) return; if(!seen[i]) { seen[i] = n; break; } } bad_rules++; printf("RULE BROKEN at %u ms: %s\n", MS, n); }
 static uint32_t zero_auth_ms, blocked, no_limit_ms;
+static uint8_t info[8]; static unsigned info_n;   /* 0x6C1 cell information */
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
+  if(id == 0x6C1) { info_n++; memcpy(info, d, 8); }
   if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
   if(!counting) return; const double i = (int16_t)(d[0] << 8 | d[1]) * .1;
   if(id == 0x68C && d[2] && MS - blocked > 40u) { double lo = 1e9, hx = -1e9; for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if((i < lo - 9 || i > hx + 9) && !Flt.adc50 && !Flt.adc800) rule("0x68C current marked valid but wrong"); }
@@ -295,5 +297,6 @@ int main(int argc, char **argv)
   if(argc > 1 && strcmp(argv[1], "40") == 0) zero_a = getenv("RIG_ZERO") ? atof(getenv("RIG_ZERO")) : 2;
   app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.last_balance_mute_ok, app.acc.last_balance_durable_zero_verified); } running = true;
   run_until((uint64_t)T_INJ * 1000u - 1000u); if(!(bms && air)) { finish("NO START"); return 1; } counting = true; run_until((uint64_t)T_END * 1000u);
+  if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[3] != 0) != (n == 8))) rule("0x6C1 cell information missing or wrong");
   if(!xmode) printf("%-34s ", sc[n].name); finish(NULL); return bad_rules != 0;
 }

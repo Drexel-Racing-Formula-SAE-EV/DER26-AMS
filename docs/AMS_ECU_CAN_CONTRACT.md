@@ -227,6 +227,35 @@ of the slower whole-measurement cache timeout. Live fallback without snapshot
 provenance never claims calibration. IDs, payload size and power authority are
 unchanged; log decoders should display quality 1 as valid/unproven calibration.
 
+## Frame 0x6C1: Cell information
+
+Sent once a second behind all other traffic, and not by charger-only builds.
+For display and logging only: neither board may act on it. An AMS older than
+this frame never sends it, and an ECU older than it counts it as ignored.
+
+| Byte | Field | Meaning |
+|---:|---|---|
+| 0 | Flags | bit 0: bytes 2-3 valid, 1: parallel check has a result, 2: parallel warning, 3: weakest cell valid, 4: weakest cell held, 5-7: zero |
+| 1 | Sequence | Rolling, one step per frame |
+| 2 | Cell-chip resets | ADBMS6830 resets seen since power-up, stops at 254 |
+| 3 | Cell-chain restarts | Times the AMS started the chain again, stops at 254 |
+| 4-5 | Weakest cell charge | unsigned, 0.1 %, big-endian |
+| 6 | Weakest cell | segment in the high four bits, cell in the low four, both from 0 |
+| 7 | Suspect cell | first cell behind the parallel warning, same format |
+
+A value that is not valid is sent as `0xFF`. `ECU/host_tests/power/ams_cell_info_test.c`
+in DER26-ECU and `AMS/host_tests/unit/cell_info_test.c` check the same bytes.
+
+The driver recognises a chip reset only when the next reply still shows command
+counter 0, so byte 2 can miss one. A missed reset costs the chip its settings and
+shows as a chain restart in byte 3. Byte 3 also counts restarts after a lost link.
+
+The weakest cell charge is the lowest segment charge from the estimator minus
+how far that segment's lowest cell sits below the segment average on the cell
+table. The difference is measured near rest (5 A or less, 20 mV of modelled
+polarization or less) and held while driving. It is not sent until every segment
+charge has been anchored and the pack has rested once.
+
 ## Passive logger/diagnostic stream 0x690-0x6C0
 
 AMS also publishes a read-only telemetry stream for ECU SD logging and external

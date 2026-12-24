@@ -58,6 +58,7 @@ SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RU
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c
 POWER_SRC := \
+	$(AMS_ROOT)/logic/cells/ams_cell_info.c \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
@@ -1021,6 +1022,15 @@ stage4-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -Wno-unused-variable -DAMS_BUILD_PROFILE=4 -DAMS_CURRENT_PAIRED_START=1 -DAMS_CURRENT_TIMER_TRIGGER=1 -ffunction-sections -fdata-sections production/current_pair_test.c -Wl,--gc-sections -o $(BUILD_DIR)/current_timer_test $(LDLIBS)
 	$(BUILD_DIR)/current_timer_test
 vehicle-ci: stage4-test
+
+.PHONY: cell-info-test
+cell-info-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/cell_info_test.c $(AMS_ROOT)/logic/cells/ams_cell_info.c \
+		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
+		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)
+	$(BUILD_DIR)/cell_info_test
+
+charge-only-ci: cell-info-test
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir
