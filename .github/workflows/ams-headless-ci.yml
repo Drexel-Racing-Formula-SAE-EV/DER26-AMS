@@ -23,4 +23,5 @@ jobs:
           RIG_BUILD: ${{ matrix.profile }}
         run: |
           cd AMS/host_tests
-          env -u RIG_BUILD make CC=gcc ams-fault-rig
+          bash rig/build.sh
+          build/ams_rig 52
