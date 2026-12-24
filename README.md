@@ -38,7 +38,7 @@ docs/           guides and contracts; old notes are in docs/history
 | Charge estimate | `logic/estimator/` |
 | Allowed discharge and charge current | `logic/power_limit/` |
 | Battery health | `logic/health/` |
-| CAN messages to the ECU | `app/tasks/canbus_task.c`, `docs/AMS_ECU_CAN_CONTRACT.md` |
+| CAN messages to the ECU | `app/can/can_ecu_frames.c`, `app/tasks/canbus_task.c`, `docs/AMS_ECU_CAN_CONTRACT.md` |
 | Pack size, layout and cell capacity | `config/ams_pack_config.h` |
 
 ## Build

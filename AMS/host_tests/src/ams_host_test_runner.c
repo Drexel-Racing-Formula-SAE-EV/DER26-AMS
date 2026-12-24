@@ -1707,6 +1707,10 @@ int tokenize(char *s, char *toks[], int maxtoks, char *delim)
 }
 
 #include "app/tasks/canbus_task.c"
+#include "app/can/can_charger.c"
+#include "app/can/can_ecu_frames.c"
+#include "app/can/can_frames_common.c"
+#include "app/can/can_log_frames.c"
 #include "app/tasks/cli_task.c"
 #include "app/cli/cli_adbms.c"
 #include "app/cli/cli_adc.c"

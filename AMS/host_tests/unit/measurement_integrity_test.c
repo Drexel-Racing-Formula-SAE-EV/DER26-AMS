@@ -27,6 +27,10 @@ bool accumulator_temp_sensor_usable(const accumulator_t *d,uint8_t s,uint8_t t)
 int16_t accumulator_temp_deci_c(const accumulator_t *d,uint8_t s,uint8_t t)
 { (void)d; (void)s; (void)t; CHECK(false); return 0; }
 #include "app/tasks/canbus_task.c"
+#include "app/can/can_charger.c"
+#include "app/can/can_ecu_frames.c"
+#include "app/can/can_frames_common.c"
+#include "app/can/can_log_frames.c"
 #include "logic/power_limit/ams_power_state.c"
 static void sample(ams_current_window_accumulator_t *a,uint32_t t,float i,uint16_t u,uint8_t r)
 {

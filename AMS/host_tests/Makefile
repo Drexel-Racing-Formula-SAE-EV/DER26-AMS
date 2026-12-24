@@ -55,6 +55,7 @@ RUNTIME_MANIFEST_SRC := \
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
 PERF_SRC := $(AMS_ROOT)/app/diagnostics/ams_perf.c production/can_dfu_stub.c
+CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
 SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
 MEASUREMENT_SRC := \
@@ -850,7 +851,7 @@ charger-only-test: check-core-root make-build-dir
 	"$(BUILD_DIR)/charger_only_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -fsyntax-only \
 		$(CLI_SRC) $(AMS_ROOT)/app/tasks/error_task.c \
-		$(AMS_ROOT)/app/tasks/canbus_task.c $(AMS_ROOT)/board/Core/Src/main.c
+		$(CAN_TASK_SRC) $(AMS_ROOT)/board/Core/Src/main.c
 	$(PYTHON) tools/check_charger_project.py
 
 .PHONY: ssa-diagnostics-test charge-review-test
@@ -867,7 +868,7 @@ charge-review-test: check-core-root make-build-dir
 	"$(BUILD_DIR)/charge_review_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -fsyntax-only \
 		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
-		$(AMS_ROOT)/app/tasks/error_task.c $(AMS_ROOT)/app/tasks/canbus_task.c \
+		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/board/Core/Src/main.c
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=6 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
@@ -925,7 +926,7 @@ vehicle-variant-test: check-core-root make-build-dir
 	"$(BUILD_DIR)/vehicle_variant_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -fsyntax-only \
 		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
-		$(AMS_ROOT)/app/tasks/error_task.c $(AMS_ROOT)/app/tasks/canbus_task.c \
+		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/app/cli.c \
 		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(AMS_ROOT)/app/tasks/adbms_task.c $(AMS_ROOT)/board/Core/Src/main.c
 
