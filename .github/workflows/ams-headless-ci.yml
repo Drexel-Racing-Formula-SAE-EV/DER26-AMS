@@ -67,6 +67,8 @@ jobs:
         run: |
           make clean
           make CC=gcc charge-only-ci
+          make unit
+          make ams-fault-rig
 
   stm32-headless-build:
     name: STM32 ARM-GCC build
