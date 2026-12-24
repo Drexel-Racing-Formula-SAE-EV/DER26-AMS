@@ -1044,4 +1044,8 @@ power-limit-temp-test: | make-build-dir
 
 .PHONY: charge-only-ci
 charge-only-ci: power-limit-temp-test charger-only-test charge-review-test ssa-diagnostics-test spi6-transport-test testday-cell-policy-test ekf-refinement-test task-schedule-test can-tx-scheduler-test adbms-wake-policy-test thermal-observer-test \
-	measurement-integrity-test testday-lock-test can-tx-regression-test runtime-manifest-test cli-async-test
+	measurement-integrity-test testday-lock-test can-tx-regression-test runtime-manifest-test cli-async-test derflash-test
+
+.PHONY: derflash-test
+derflash-test:
+	$(PYTHON) "$(REPO_ROOT)/Tools/flash/test_derflash.py"
