@@ -953,6 +953,31 @@ HAL_StatusTypeDef adbms6830_clear_all_flags(adbms6830_driver_t *dev)
     return status;
 }
 
+HAL_StatusTypeDef adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic)
+{
+    if(!adbms6830_topology_valid(dev) || (ic >= (uint8_t)dev->num_ics))
+    {
+        return HAL_ERROR;
+    }
+
+    adbms_spi_lock();
+    const uint16_t length = (uint16_t)dev->num_ics * TX_DATA;
+    uint8_t *const chip = &shared_buf[(uint16_t)ic * TX_DATA];
+    /* Same layout as the two functions above, 0 for the other chips. */
+    memset(shared_buf, 0, length);
+    memset(chip, 0xFF, 4u);
+    HAL_StatusTypeDef status = adbms6830_wr48_checked(dev, adbms6830_CLOVUV, shared_buf);
+    if(status == HAL_OK)
+    {
+        adbms6830_pack_clr_flag_data(dev);
+        memset(shared_buf, 0, length);
+        memcpy(chip, dev->ics[ic].clrflag.tx_data, TX_DATA);
+        status = adbms6830_wr48_checked(dev, adbms6830_CLRFLAG, shared_buf);
+    }
+    adbms_spi_unlock();
+    return status;
+}
+
 const adbms6830_diag_health_t *adbms6830_diag_health_get(const adbms6830_driver_t *dev)
 {
     return (dev == NULL) ? NULL : &dev->health;

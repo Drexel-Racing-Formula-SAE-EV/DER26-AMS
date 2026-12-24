@@ -44,6 +44,8 @@ if macro(app, "AMS_ECU_CAN_ID_FAST_CURRENT") != 0x68C:
 cell_info = (ROOT / "logic/cells/ams_cell_info.h").read_text()
 if macro(cell_info, "AMS_CELL_INFO_CAN_ID") != 0x6C1:
     raise SystemExit("FAIL cell information ID must be 0x6C1")
+if macro(cell_info, "AMS_CHIP_RESET_CAN_ID") != 0x6C2:
+    raise SystemExit("FAIL chip reset ID must be 0x6C2")
 if macro(cell_info, "AMS_CELL_INFO_PERIOD_MS") != 1000:
     raise SystemExit("FAIL cell information must stay at 1 Hz")
 

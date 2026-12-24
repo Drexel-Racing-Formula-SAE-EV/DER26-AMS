@@ -510,17 +510,9 @@ static void adbms6830_note_observed_counter(adbms6830_driver_t *dev,
         return;
     }
 
-    if((dev->spi_debug.expected_cmd_counter[current_ic] != 0u) &&
-       (observed_counter == 0u))
-    {
-        dev->health.unexpected_counter_reset_mask |= bit;
-        dev->health.sticky_unexpected_counter_reset_mask |= bit;
-        adbms6830_increment_u32_sat(
-            &dev->health.unexpected_counter_reset_count[current_ic]);
-    }
-
     if(dev->spi_debug.expected_cmd_counter[current_ic] != observed_counter)
     {
+        dev->health.suspect_reset_mask |= bit;
         dev->spi_debug.cmd_counter_mismatch_mask |= bit;
         adbms6830_increment_u32_sat(&dev->spi_debug.cmd_counter_error_count);
         adbms6830_increment_u32_sat(&dev->spi_debug.error_count);

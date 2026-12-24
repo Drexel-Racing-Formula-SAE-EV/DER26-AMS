@@ -183,6 +183,76 @@ HAL_StatusTypeDef adbms6830_verify_config_readback(adbms6830_driver_t *dev)
     return first_error;
 }
 
+uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev)
+{
+    if(!adbms6830_topology_valid(dev))
+    {
+        return 0u;
+    }
+
+    adbms_spi_lock();
+    const uint16_t suspects = dev->health.suspect_reset_mask;
+    uint16_t answered[2] = {0u, 0u};
+    uint16_t reset = 0u;
+    bool session_owned = false;
+
+    adbms6830_pack_cfga(dev);
+    adbms6830_pack_cfgb(dev);
+    if(adbms6830_read_session_begin(dev, &session_owned) == HAL_OK)
+    {
+        /* Two tries each: the first may still show the wrong counter. */
+        for(uint8_t read = 0u; read < 4u; read++)
+        {
+            const uint8_t group = read & 1u;
+            if(((suspects & (uint16_t)~answered[group]) == 0u) ||
+               (adbms6830_rd48_checked(dev, (group == 0u) ? adbms6830_RDCFGA :
+                                       adbms6830_RDCFGB, shared_buf) != HAL_OK))
+            {
+                continue;
+            }
+            const uint16_t before = answered[group];
+            for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
+            {
+                const uint16_t bit = (uint16_t)(1u << ic);
+                const uint8_t *const rx = &shared_buf[(uint16_t)ic * RX_DATA];
+                if(((suspects & bit & (uint16_t)~answered[group]) == 0u) ||
+                   !adbms6830_read_packet_pec_ok(rx))
+                {
+                    continue;
+                }
+                answered[group] |= bit;
+                /* Never 0 in our settings: REFON, and the OV and UV limits. */
+                if((group == 0u) ?
+                   (((dev->ics[ic].configa.tx_data[0] & 0x80u) != 0u) && ((rx[0] & 0x80u) == 0u)) :
+                   ((rx[0] | rx[1] | rx[2]) == 0u))
+                {
+                    reset |= bit;
+                }
+            }
+            if(answered[group] == before)
+            {
+                break;  /* dead link: do not hold up the scan */
+            }
+        }
+    }
+    adbms6830_read_session_end(dev, session_owned);
+
+    for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
+    {
+        const uint16_t bit = (uint16_t)(1u << ic);
+        if((reset & bit) != 0u)
+        {
+            dev->health.unexpected_counter_reset_mask |= bit;
+            dev->health.sticky_unexpected_counter_reset_mask |= bit;
+            adbms6830_increment_u32_sat(&dev->health.unexpected_counter_reset_count[ic]);
+        }
+    }
+    dev->health.suspect_reset_mask = (uint16_t)(suspects &
+        (uint16_t)~(reset | (answered[0] & answered[1])));
+    adbms_spi_unlock();
+    return reset;
+}
+
 HAL_StatusTypeDef adbms6830_verify_balance_readback(adbms6830_driver_t *dev)
 {
     HAL_StatusTypeDef first_error = HAL_OK;

@@ -252,6 +252,15 @@ int cli_print_adbms_lifecycle(const app_data_t *app)
              app->adbms_fault_injection_mask,
              (unsigned)app->adbms_fault_injection_cell);
     ret |= cli_printline(cli, outline);
+    taskENTER_CRITICAL();
+    const ams_chip_reset_event_t event = app->chip_recovery.event;
+    taskEXIT_CRITICAL();
+    snprintf(outline, CLI_LINESZ,
+             "chip resets quiet:%lu full:%lu last mask:0x%02X %s BMS_OK dropped:%d ms:%d",
+             (unsigned long)event.quiet_count, (unsigned long)event.full_count,
+             event.chip_mask, event.full ? "full restart" : "quiet", event.bms_dropped,
+             (event.duration_ms == 0xFFFFu) ? -1 : (int)event.duration_ms);
+    ret |= cli_printline(cli, outline);
     return ret;
 }
 

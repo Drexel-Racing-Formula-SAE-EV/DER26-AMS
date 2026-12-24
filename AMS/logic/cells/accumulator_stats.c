@@ -13,6 +13,9 @@
 #include <math.h>
 #include <string.h>
 
+static uint16_t accumulator_count_bits(uint16_t mask);
+static uint16_t accumulator_count_bits32(uint32_t mask);
+
 void accumulator_invalidate_cell_voltage_authority(accumulator_t *dev)
 {
     if(dev == NULL)
@@ -54,6 +57,34 @@ void accumulator_invalidate_cell_voltage_authority(accumulator_t *dev)
     dev->pec_fail_cell_count = 0u;
     dev->voltage_full_updated = false;
     dev->voltage_full_usable = false;
+}
+
+void accumulator_invalidate_chip(accumulator_t *dev, uint8_t ic)
+{
+    if((dev == NULL) || (ic >= NSMBS))
+    {
+        return;
+    }
+
+    memset(dev->cell_voltage_valid[ic], 0, sizeof(dev->cell_voltage_valid[ic]));
+    dev->usable_voltage_count -= accumulator_count_bits(dev->usable_voltage_mask[ic]);
+    dev->updated_voltage_count -= accumulator_count_bits(dev->updated_voltage_mask[ic]);
+    dev->usable_voltage_mask[ic] = 0u;
+    dev->updated_voltage_mask[ic] = 0u;
+    dev->avg8_usable_voltage_mask[ic] = 0u;
+    dev->iir_usable_voltage_mask[ic] = 0u;
+    dev->smb.last_cell_updated_mask[ic] = 0u;
+    dev->voltage_full_updated = false;
+    dev->voltage_full_usable = false;
+
+    memset(dev->temp_sensor_valid[ic], 0, sizeof(dev->temp_sensor_valid[ic]));
+    dev->usable_temp_count -= accumulator_count_bits32(dev->usable_temp_mask[ic]);
+    dev->updated_temp_count -= accumulator_count_bits32(dev->updated_temp_mask[ic]);
+    dev->usable_temp_mask[ic] = 0u;
+    dev->updated_temp_mask[ic] = 0u;
+    dev->temp_filter_valid_mask[ic] = 0u;
+    dev->smb.last_temp_updated_mask[ic] = 0u;
+    dev->temp_full_usable = false;
 }
 
 float convert_adc_to_volt(int value)
