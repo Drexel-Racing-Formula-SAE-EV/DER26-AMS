@@ -132,7 +132,8 @@ void ams_power_strategy_default_config(ams_power_strategy_config_t *cfg)
     cfg->thermal_ready_target_c = 25.0f;
     cfg->core_capacity_j_per_k_per_cell = 55.0f;
     cfg->surface_capacity_j_per_k_per_cell = 15.0f;
-    cfg->cells_per_segment = 90.0f;
+    cfg->cells_per_segment =
+        (float)(AMS_PACK_CELLS_PER_SEGMENT * AMS_PACK_PARALLEL_CELLS);
     cfg->resistance_confidence_required_pct = 100u;
 }
 
@@ -379,9 +380,11 @@ bool ams_power_strategy_update(ams_power_strategy_state_t *state,
             strategy_result->minimum_core_temp_c =
                 input->segment_core_temp_c[segment];
         }
-        /* The DADEKF R0 state is per cell; each 15s6p segment contributes
-         * 15/6 times that value to pack resistance. */
-        pack_resistance_ohm += 2.5f * input->segment_r0_ohm[segment];
+        /* The DADEKF R0 state is per cell; each segment contributes
+         * series/parallel cells times that value to pack resistance. */
+        pack_resistance_ohm += ((float)AMS_PACK_CELLS_PER_SEGMENT /
+                                (float)AMS_PACK_PARALLEL_CELLS) *
+                               input->segment_r0_ohm[segment];
     }
     strategy_result->thermal_energy_to_target_wh = energy_j / 3600.0f;
     strategy_result->thermal_ready =

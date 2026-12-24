@@ -140,8 +140,8 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     cfg->charge_current_max_a[2] = 10.0f;
     cfg->charge_current_max_a[3] = 10.0f;
 
-    cfg->cell_capacity_ah = 4.20f;
-    cfg->parallel_cells = 6.0f;
+    cfg->cell_capacity_ah = (float)AMS_PACK_CELL_CAPACITY_AH;
+    cfg->parallel_cells = (float)AMS_PACK_PARALLEL_CELLS;
     cfg->r2_ohm = 0.004f;
     cfg->c2_f = 12000.0f;
 
@@ -178,8 +178,8 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     cfg->charge_current_path_recovery_a_per_s = 4.0f;
     cfg->soc_recovery_rate_a_per_s = 5.0f;
     cfg->soc_recovery_delta = 0.005f;
-    /* 0.5% of the nominal 25.2 Ah pack capacity. */
-    cfg->soc_recovery_charge_as = 453.6f;
+    /* 0.5% of the nominal pack capacity: 0.005 x 3600 s/h = 18. */
+    cfg->soc_recovery_charge_as = 18.0f * AMS_PACK_CAPACITY_AH;
 }
 
 bool ams_sop_config_valid(const ams_sop_config_t *cfg)
