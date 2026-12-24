@@ -17,8 +17,28 @@
 #ifndef AMS_WHEELS_UP_60S
 #define AMS_WHEELS_UP_60S 0
 #endif
+/* Driving on the ground with the 60S pack. */
+#ifndef AMS_DRIVE_60S
+#define AMS_DRIVE_60S 0
+#endif
+/* CI and the fault rig only: every release flag set without evidence. On the
+ * board such an image can never turn BMS_OK on. */
+#ifndef AMS_DRIVE_60S_TEST
+#define AMS_DRIVE_60S_TEST 0
+#endif
+#if (AMS_DRIVE_60S != 0 && AMS_DRIVE_60S != 1) || (AMS_DRIVE_60S && AMS_WHEELS_UP_60S)
+#error "Select either the 60S driving build or the wheels-up build"
+#endif
+#if AMS_DRIVE_60S_TEST && !AMS_DRIVE_60S
+#error "AMS_DRIVE_60S_TEST belongs to the 60S driving build"
+#endif
+/* What the car with the 60S pack needs in either build. What only the wheels-up
+ * build may relax uses AMS_WHEELS_UP_60S. docs/DRIVING_BUILD_60S.md lists both. */
+#define AMS_VEHICLE_60S (AMS_WHEELS_UP_60S || AMS_DRIVE_60S)
 #if AMS_WHEELS_UP_60S == 1
 #include "config/ams_wheels_up_60s_project.h"
+#elif AMS_DRIVE_60S == 1
+#include "config/ams_drive_60s_project.h"
 #elif AMS_WHEELS_UP_60S != 0
 #error "Invalid AMS wheels-up selection"
 #elif AMS_ECU_CAN_BENCH == 1
@@ -57,15 +77,21 @@
  * These are intentionally compile-time expressions, not mutable app flags.
  * TESTDAY and BENCH_VALIDATION are observation/bring-up images and cannot
  * acquire BMS_OK or balancing authority through the service CLI. */
+#if AMS_DRIVE_60S_TEST && defined(__arm__)
+#define AMS_DRIVE_60S_TEST_ON_BOARD 1
+#else
+#define AMS_DRIVE_60S_TEST_ON_BOARD 0
+#endif
 /* Full 60-cell observation; profile 4 remains compile-time inhibited. */
 #define AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED \
     ((AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || \
-     (AMS_WHEELS_UP_60S && AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE))
+     (AMS_VEHICLE_60S && AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE && \
+      !AMS_DRIVE_60S_TEST_ON_BOARD))
 #define AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED \
     (((AMS_BUILD_PROFILE != AMS_PROFILE_TESTDAY) || AMS_TESTDAY_BALANCE_RELEASE_ALLOWED) && \
      ((AMS_BUILD_PROFILE != AMS_PROFILE_BENCH_VALIDATION) || AMS_BENCH_VALIDATION_BALANCE_RELEASE_ALLOWED) && \
-     (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) && !AMS_WHEELS_UP_60S)
-#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055860u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_SPI6_CHECKED ? 0x10000000u : 0u) ^ (AMS_SPI6_REGISTER_POLL ? 0x20000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u))
+     (AMS_BUILD_PROFILE != AMS_PROFILE_CHARGE_REVIEW) && !AMS_VEHICLE_60S)
+#define AMS_BUILD_CONFIG_FINGERPRINT (0xA5055860u ^ ((AMS_ADBMS_SPI_PRESCALER_DIV ^ 256u) << 8u) ^ (AMS_ADBMS_SPI_DMA ? 0x00000080u : 0u) ^ (AMS_CLI_UART_DMA ? 0x01000000u : 0u) ^ (AMS_SPI6_CHECKED ? 0x10000000u : 0u) ^ (AMS_SPI6_REGISTER_POLL ? 0x20000000u : 0u) ^ (AMS_CURRENT_PAIRED_START ? 0x02000000u : 0u) ^ (AMS_CURRENT_TIMER_TRIGGER ? 0x08000000u : 0u) ^ (AMS_ADBMS_READY_POLL ? 0x04000000u : 0u) ^ (AMS_BENCHMARK_ICACHE ? 0x20u : 0u) ^ (AMS_BENCHMARK_DCACHE ? 0x40u : 0u) ^ (AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG ? 0x10u : 0u) ^ (AMS_ENABLE_ADBMS_AUX2_REDUNDANCY ? 0x08u : 0u) ^ (AMS_DRIVE_60S ? 0x40000000u : 0u) ^ (AMS_DRIVE_60S_TEST ? 0x80000000u : 0u))
 
 #ifndef AMS_BUILD_PROFILE
 #define AMS_BUILD_PROFILE AMS_PROFILE_BENCH
@@ -337,8 +363,13 @@
 #ifndef AMS_IMD_PWM_IGNORED
 #define AMS_IMD_PWM_IGNORED 0
 #endif
-#if AMS_IMD_PWM_IGNORED && !AMS_WHEELS_UP_60S
-#error "AMS_IMD_PWM_IGNORED is only allowed on the 60S wheels-up build"
+#if AMS_IMD_PWM_IGNORED && !AMS_VEHICLE_60S
+#error "AMS_IMD_PWM_IGNORED is only allowed on the 60S car builds"
+#endif
+/* Tested on the car: an isolation fault opens the contactors through the
+ * hardwired shutdown circuit. The driving build relies on it. */
+#ifndef AMS_IMD_SHUTDOWN_VALIDATED
+#define AMS_IMD_SHUTDOWN_VALIDATED 0
 #endif
 #ifndef AMS_IMD_TARGET_VALIDATED
 #define AMS_IMD_TARGET_VALIDATED 0
@@ -640,6 +671,10 @@
 
 #if AMS_WHEELS_UP_60S
 #define AMS_BUILD_PROFILE_NAME "wheels-up-60s-1m"
+#elif AMS_DRIVE_60S_TEST
+#define AMS_BUILD_PROFILE_NAME "drive-60s-TEST"
+#elif AMS_DRIVE_60S
+#define AMS_BUILD_PROFILE_NAME "drive-60s"
 #else
 #define AMS_BUILD_PROFILE_NAME "vehicle"
 #endif
@@ -670,11 +705,11 @@
 #ifndef AMS_ENABLE_AUTO_TEMP_MUX_SCAN
 #define AMS_ENABLE_AUTO_TEMP_MUX_SCAN 1
 #endif
-/* 60S wheels-up: automatic C-path open-wire scanning is off (operator
- * decision, 2026-12-13); open-wire is checked manually with `spi owc`.
+/* 60S car: automatic C-path open-wire scanning is off (operator decision,
+ * 2026-12-13); open-wire is checked manually with `spi owc`.
  * Re-enabling it requires AMS_C_OPEN_WIRE_TARGET_VALIDATED=1 below. */
 #ifndef AMS_ENABLE_AUTO_C_OPEN_WIRE
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 #define AMS_ENABLE_AUTO_C_OPEN_WIRE 0
 #else
 #define AMS_ENABLE_AUTO_C_OPEN_WIRE 1
@@ -684,13 +719,16 @@
 #define AMS_ENABLE_ADBMS_FAULT_INJECTION 0
 #endif
 #define AMS_PROFILE_BMS_OUTPUT_INHIBIT_DEFAULT 0
-#define AMS_PROFILE_BALANCE_INHIBIT_DEFAULT AMS_WHEELS_UP_60S
+#define AMS_PROFILE_BALANCE_INHIBIT_DEFAULT AMS_VEHICLE_60S
 #define AMS_SOP_AUTHORITY_REQUIRED 1
 
 #if !AMS_VEHICLE_PROFILE_REVIEWED
 #error "Vehicle profile requires AMS_VEHICLE_PROFILE_REVIEWED=1"
 #endif
-#if !AMS_IMD_TARGET_VALIDATED
+#if AMS_DRIVE_60S && !AMS_IMD_SHUTDOWN_VALIDATED
+#error "Driving build requires the hardwired IMD shutdown tested on the car (AMS_IMD_SHUTDOWN_VALIDATED)"
+#endif
+#if !AMS_IMD_TARGET_VALIDATED && !(AMS_DRIVE_60S && AMS_IMD_PWM_IGNORED)
 #error "Vehicle profile requires physically validated IMD input"
 #endif
 #if !AMS_IWDG_TARGET_VALIDATED
@@ -702,10 +740,10 @@
 #if !AMS_CURRENT_CALIBRATION_VALIDATED
 #error "Vehicle profile requires a validated DHAB calibration and uncertainty procedure"
 #endif
-/* 60S wheels-up: the measured DHAB calibration record is compiled in and
+/* 60S car: the measured DHAB calibration record is compiled in and
  * applied at boot (current_task.c). Without it the current is never
  * "calibrated", SoP returns zero authority and the ECU never gets torque. */
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 #if !defined(AMS_DHAB_CAL_ID) || !defined(AMS_DHAB_CAL_CAPTURE_TIME_S) || \
     !defined(AMS_DHAB_CAL_ZERO_OFFSET_50A_MA) || \
     !defined(AMS_DHAB_CAL_ZERO_OFFSET_800A_MA) || \
@@ -713,14 +751,14 @@
     !defined(AMS_DHAB_CAL_TEMP_DECI_C) || \
     !defined(AMS_DHAB_CAL_UNCERTAINTY_50A_MA) || \
     !defined(AMS_DHAB_CAL_UNCERTAINTY_800A_MA)
-#error "Wheels-up requires the measured DHAB calibration record (AMS_DHAB_CAL_*); without it SoP never authorizes discharge"
+#error "The 60S car requires the measured DHAB calibration record (AMS_DHAB_CAL_*); without it SoP never authorizes discharge"
 #elif (AMS_DHAB_CAL_ID) == 0
 #error "AMS_DHAB_CAL_ID must be nonzero"
 #endif
 #endif
-#if AMS_WHEELS_UP_60S && (AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED || \
+#if AMS_VEHICLE_60S && (AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED || \
     !AMS_PROFILE_BALANCE_INHIBIT_DEFAULT || AMS_ENABLE_ADBMS_DISCHARGE_TIMER)
-#error "60S wheels-up requires balancing inhibited and discharge timer disabled"
+#error "The 60S car requires balancing inhibited and discharge timer disabled"
 #endif
 #if AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_BALANCE_TARGET_VALIDATED
 #error "Vehicle profile requires measured balance current/on-time/thermal validation"
@@ -745,6 +783,9 @@
 #endif
 #if !AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED
 #error "Vehicle profile requires evidence for EAC14-80 low-current curve extrapolation"
+#endif
+#if AMS_DRIVE_60S && AMS_ENABLE_AUTO_C_OPEN_WIRE
+#error "Driving build: the automatic open-wire check stays off"
 #endif
 #if AMS_ENABLE_AUTO_C_OPEN_WIRE && !AMS_C_OPEN_WIRE_TARGET_VALIDATED
 #error "Vehicle automatic C-path open-wire requires target validation and restore-scan evidence"

@@ -3,6 +3,16 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 AMS_DIR="$ROOT_DIR/AMS"
+# CI only: sets every release flag of the driving build without evidence. The
+# result is called drive-60s-TEST, cannot turn BMS_OK on, and gives no image.
+AMS_DRIVE_TEST="${AMS_DRIVE_TEST:-0}"
+case "$AMS_DRIVE_TEST" in
+  0) ;;
+  1) [[ "${AMS_BUILD_PROFILE:-}" == drive-60s ]] || { echo "AMS_DRIVE_TEST requires drive-60s" >&2; exit 2; }
+     . "$ROOT_DIR/ci/stm32/presets/drive-60s.env"
+     SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}" ;;
+  *) echo "AMS_DRIVE_TEST must be 0 or 1" >&2; exit 2 ;;
+esac
 AMS_BUILD_TYPE="${AMS_BUILD_TYPE:-Debug}"
 case "$AMS_BUILD_TYPE" in
   Debug) MODE_FLAGS=(-O0 -g3 -DDEBUG) ;;
@@ -15,6 +25,7 @@ esac
 # Same profiles as CubeIDE. Default to the inhibited LV diagnostic build.
 AMS_BUILD_PROFILE="${AMS_BUILD_PROFILE:-4}"
 AMS_WHEELS_UP_60S=0
+AMS_DRIVE_60S=0
 case "$AMS_BUILD_PROFILE" in
   wheels-up-60s)
     AMS_BUILD_PROFILE=3
@@ -22,10 +33,18 @@ case "$AMS_BUILD_PROFILE" in
     AMS_BUILD_PROFILE_NAME="wheels-up-60s-1m"
     default_spi_dma=0
     ;;
+  drive-60s)
+    AMS_BUILD_PROFILE=3
+    AMS_DRIVE_60S=1
+    AMS_BUILD_PROFILE_NAME="drive-60s"
+    [[ "$AMS_DRIVE_TEST" == 0 ]] || AMS_BUILD_PROFILE_NAME="drive-60s-TEST"
+    default_spi_dma=0
+    ;;
   4) AMS_BUILD_PROFILE_NAME="charger-lv-60s-250"; default_spi_dma=1 ;;
   6) AMS_BUILD_PROFILE_NAME="charger-60s-250"; default_spi_dma=0 ;;
-  *) echo "Select profile 4, 6 or wheels-up-60s" >&2; exit 2 ;;
+  *) echo "Select profile 4, 6, wheels-up-60s or drive-60s" >&2; exit 2 ;;
 esac
+AMS_VEHICLE_60S=$(( AMS_WHEELS_UP_60S || AMS_DRIVE_60S ))
 
 # Accept individual target attestations only for the physical 60S build.
 # Record exactly what the operator supplied. Never infer calibration, CAN
@@ -38,17 +57,19 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
     AMS_TEMP_THRESHOLDS_VALIDATED AMS_FUSE_MODEL_VALIDATED \
     AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED \
     AMS_VEHICLE_PROFILE_REVIEWED AMS_CAN_VEHICLE_CONTRACT_VALIDATED \
-    AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED; do
+    AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED \
+    AMS_IMD_SHUTDOWN_VALIDATED; do
+  [[ "$AMS_DRIVE_TEST" == 0 ]] || declare "$name=1"
   if [[ -v "$name" ]]; then
-    if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^[01]$ ]]; then
-      echo "$name requires wheels-up-60s and a value of 0 or 1" >&2
+    if [[ "$AMS_VEHICLE_60S" != 1 || ! "${!name}" =~ ^[01]$ ]]; then
+      echo "$name requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
       exit 2
     fi
     target_flags+=("-D$name=${!name}")
   fi
 done
 
-# Measured DHAB calibration record (wheels-up only). Integers in the units
+# Measured DHAB calibration record (60S car only). Integers in the units
 # named by each input; compiled in and applied at boot with AIRs open.
 dhab_flags=()
 for name in AMS_DHAB_CAL_ID AMS_DHAB_CAL_CAPTURE_TIME_S \
@@ -56,8 +77,8 @@ for name in AMS_DHAB_CAL_ID AMS_DHAB_CAL_CAPTURE_TIME_S \
     AMS_DHAB_CAL_ADC_VREF_UV AMS_DHAB_CAL_SUPPLY_UV AMS_DHAB_CAL_TEMP_DECI_C \
     AMS_DHAB_CAL_UNCERTAINTY_50A_MA AMS_DHAB_CAL_UNCERTAINTY_800A_MA; do
   [[ -v "$name" ]] || continue
-  if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "${!name}" =~ ^-?[0-9]{1,10}$ ]]; then
-    echo "$name requires wheels-up-60s and an integer value" >&2
+  if [[ "$AMS_VEHICLE_60S" != 1 || ! "${!name}" =~ ^-?[0-9]{1,10}$ ]]; then
+    echo "$name requires wheels-up-60s or drive-60s and an integer value" >&2
     exit 2
   fi
   dhab_flags+=("-D$name=${!name}")
@@ -66,15 +87,15 @@ done
 # The calibration identity is independent of the vehicle validation flags.
 calibration_revision="${AMS_CURRENT_CALIBRATION_REVISION:-}"
 if [[ -n "$calibration_revision" ]]; then
-  if [[ "$AMS_WHEELS_UP_60S" != 1 || ! "$calibration_revision" =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo "AMS_CURRENT_CALIBRATION_REVISION requires wheels-up-60s and a revision identifier" >&2
+  if [[ "$AMS_VEHICLE_60S" != 1 || ! "$calibration_revision" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "AMS_CURRENT_CALIBRATION_REVISION requires wheels-up-60s or drive-60s and a revision identifier" >&2
     exit 2
   fi
 fi
 
 AMS_ECU_CAN_BENCH="${AMS_ECU_CAN_BENCH:-0}"
 can_bitrate_kbps=250
-if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+if [[ "$AMS_VEHICLE_60S" == 1 ]]; then
   can_bitrate_kbps=1000
 fi
 case "$AMS_ECU_CAN_BENCH" in
@@ -91,7 +112,7 @@ esac
 AMS_CAN_BOOT="${AMS_CAN_BOOT:-0}"
 case "$AMS_CAN_BOOT" in
   0) linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH.ld" ;;
-  1) [[ "$AMS_WHEELS_UP_60S" == 1 ]] || { echo "AMS_CAN_BOOT requires wheels-up-60s" >&2; exit 2; }
+  1) [[ "$AMS_VEHICLE_60S" == 1 ]] || { echo "AMS_CAN_BOOT requires wheels-up-60s or drive-60s" >&2; exit 2; }
      linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH_CANBOOT.ld" ;;
   *) echo "AMS_CAN_BOOT must be 0 or 1" >&2; exit 2 ;;
 esac
@@ -107,8 +128,29 @@ case "$AMS_VEHICLE_CLI" in
   full) cli_flags=(-DAMS_ENABLE_CLI=1 -DAMS_ENABLE_SERVICE_CLI=1) ;;
   *) echo "AMS_VEHICLE_CLI must be off, flash, read or full" >&2; exit 2 ;;
 esac
-if [[ "$AMS_VEHICLE_CLI" != off && "$AMS_WHEELS_UP_60S" != 1 ]]; then
-  echo "AMS_VEHICLE_CLI requires wheels-up-60s" >&2; exit 2
+if [[ "$AMS_VEHICLE_CLI" != off && "$AMS_VEHICLE_60S" != 1 ]]; then
+  echo "AMS_VEHICLE_CLI requires wheels-up-60s or drive-60s" >&2; exit 2
+fi
+if [[ "$AMS_VEHICLE_CLI" == full && "$AMS_DRIVE_60S" == 1 ]]; then
+  echo "The driving build has no service CLI" >&2; exit 2
+fi
+if [[ "$AMS_DRIVE_60S" == 1 && "$AMS_DRIVE_TEST" == 0 ]]; then
+  # ams_build_profile.h refuses the build too; this names everything at once.
+  missing=()
+  for name in AMS_IMD_SHUTDOWN_VALIDATED AMS_IWDG_TARGET_VALIDATED \
+      AMS_CURRENT_POLARITY_VALIDATED AMS_CURRENT_CALIBRATION_VALIDATED \
+      AMS_SOP_MODEL_VALIDATED AMS_SOP_CALIBRATION_VALIDATED AMS_TEMP_PULLUPS_TARGET_VALIDATED \
+      AMS_TEMP_THRESHOLDS_VALIDATED AMS_FUSE_MODEL_VALIDATED \
+      AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED AMS_VEHICLE_PROFILE_REVIEWED \
+      AMS_CAN_VEHICLE_CONTRACT_VALIDATED AMS_SOP_CAN_CONTRACT_VALIDATED \
+      AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED; do
+    [[ "${!name:-0}" == 1 ]] || missing+=("$name")
+  done
+  if (( ${#missing[@]} )); then
+    echo "The driving build is locked. Still to prove (docs/DRIVING_BUILD_60S.md):" >&2
+    printf '  %s\n' "${missing[@]}" >&2
+    exit 1
+  fi
 fi
 
 AMS_FLIGHT_RECORDER_RETAINED="${AMS_FLIGHT_RECORDER_RETAINED:-0}"
@@ -201,7 +243,7 @@ echo "Build artifacts: $BUILD_DIR"
   echo "warnings_as_errors=$AMS_WARNINGS_AS_ERRORS"
   echo "source_date_epoch=${SOURCE_DATE_EPOCH:-unset}"
   echo "source_input_tree_sha256=$SOURCE_INPUT_TREE_SHA256"
-  if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+  if [[ "$AMS_VEHICLE_60S" == 1 ]]; then
     echo "current_calibration_revision=${calibration_revision:-unspecified}"
     echo "target_attestations=${target_flags[*]}"
     echo "dhab_calibration_record=${dhab_flags[*]}"
@@ -235,6 +277,8 @@ CFLAGS=(
   -DAMS_BUILD_PROFILE="$AMS_BUILD_PROFILE"
   -DAMS_ECU_CAN_BENCH="$AMS_ECU_CAN_BENCH"
   -DAMS_WHEELS_UP_60S="$AMS_WHEELS_UP_60S"
+  -DAMS_DRIVE_60S="$AMS_DRIVE_60S"
+  -DAMS_DRIVE_60S_TEST="$AMS_DRIVE_TEST"
   -DAMS_FLIGHT_RECORDER_RETAINED="$AMS_FLIGHT_RECORDER_RETAINED"
   "-DAMS_BUILD_INPUT_SHA256=\"$SOURCE_INPUT_TREE_SHA256\""
   "-DAMS_BUILD_TYPE_NAME=\"$AMS_BUILD_TYPE\""
@@ -253,7 +297,7 @@ CFLAGS+=("-DAMS_BENCHMARK_ICACHE=$AMS_ICACHE")
 if [[ "$AMS_CAN_BOOT" == 1 ]]; then
   CFLAGS+=(-DAMS_CAN_BOOT=1 -DFAST_CODE_ITCM -DUSER_VECT_TAB_ADDRESS -DVECT_TAB_OFFSET=0x20200U)
 fi
-if [[ "$AMS_WHEELS_UP_60S" == 1 ]]; then
+if [[ "$AMS_VEHICLE_60S" == 1 ]]; then
   CFLAGS+=("${target_flags[@]}")
   CFLAGS+=("${dhab_flags[@]}")
 fi
@@ -263,7 +307,7 @@ fi
 
 # A dirty input tree has no corresponding immutable Git commit. Its hash
 # remains in the provenance record and the vehicle commit check stays active.
-if [[ "$AMS_WHEELS_UP_60S" == 1 ]] &&
+if [[ "$AMS_VEHICLE_60S" == 1 ]] &&
    git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
    source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
      "${SOURCE_DIRS[@]/#/AMS/}" AMS/shared AMS/board ci/stm32/build_ams_headless_gcc.sh)" &&
@@ -368,13 +412,18 @@ echo "Linking DER26-AMS.elf..."
 arm-none-eabi-gcc "${OBJECTS[@]}" "${LDFLAGS[@]}" -o "$BUILD_DIR/DER26-AMS.elf"
 
 arm-none-eabi-size "$BUILD_DIR/DER26-AMS.elf"
+if [[ "$AMS_DRIVE_TEST" == 1 ]]; then
+  rm -f "$BUILD_DIR/DER26-AMS.elf"
+  echo "drive-60s-TEST compiles and links. Test only: no image is kept."
+  exit 0
+fi
 arm-none-eabi-objcopy -O ihex "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.hex"
 arm-none-eabi-objcopy -O binary "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.bin"
 if [[ "$AMS_CAN_BOOT" == 1 ]]; then
   bash "$ROOT_DIR/ci/stm32/build_ams_bootloader.sh" "$BUILD_DIR"
   python3 "$ROOT_DIR/Tools/flash/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" \
     --boot "$BUILD_DIR/AMS-bootloader.bin" --out "$BUILD_DIR" --cells 60 --profile "$AMS_BUILD_PROFILE" \
-    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) wheels-up-60s usb:$AMS_VEHICLE_CLI"
+    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) ${AMS_BUILD_PROFILE_NAME%-1m} usb:$AMS_VEHICLE_CLI"
 fi
 arm-none-eabi-objdump -h -S "$BUILD_DIR/DER26-AMS.elf" > "$BUILD_DIR/DER26-AMS.list"
 

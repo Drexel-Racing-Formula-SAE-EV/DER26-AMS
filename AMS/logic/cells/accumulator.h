@@ -126,9 +126,9 @@ static inline uint16_t accumulator_required_cell_count(void)
 /* The 60S vehicle variant has four 15-cell SMBs. Keep the separate
  * five-segment vehicle contract for other configurations. */
 #if AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 #if NSMBS != 4 || ACCUMULATOR_PHYSICAL_CHAIN_COUNT != 4 || AMS_PACK_CELLS_PER_SEGMENT != 15 || AMS_PACK_TEMPS_PER_SEGMENT != 24
-#error "60S wheels-up requires four physical SMBs with 15 cells and 24 temperatures each"
+#error "The 60S car requires four physical SMBs with 15 cells and 24 temperatures each"
 #endif
 #elif NSMBS != 5 || ACCUMULATOR_PHYSICAL_CHAIN_COUNT != 5
 #error "Standard vehicle profile requires five logical and physical SMBs"

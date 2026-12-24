@@ -2,7 +2,7 @@
 
 Battery management firmware (accumulator management system) for the Drexel Electric Racing DER26 car. It runs on an STM32F767 with FreeRTOS, measures every cell, estimates charge and safe current, and decides when `BMS_OK` may be high.
 
-**Newest release: r18**, preset `wheels-up-60s`. That is a wheels-off-the-ground build for the 60S pack. It is not a driving build.
+**Newest release: r18**, preset `wheels-up-60s`. That is a wheels-off-the-ground build for the 60S pack. It is not a driving build. The [driving build](docs/DRIVING_BUILD_60S.md), preset `drive-60s`, is locked until its checks are proven.
 
 ## Folder map
 

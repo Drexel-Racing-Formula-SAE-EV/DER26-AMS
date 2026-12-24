@@ -244,7 +244,7 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
 #endif
     if(!ams_temperature_authority_fresh(data, now) || data->temp_fault) mask |= AMS_BMS_BLOCK_TEMP;
     if(!data->current_valid || data->current_fault) mask |= AMS_BMS_BLOCK_CURRENT;
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
     /* Hold START (and BMS_OK) until the DHAB record is applied at zero
      * current; otherwise SoP would publish zero authority indefinitely. */
     if(!data->board.current_sensor.calibration_loaded_from_record)
@@ -322,7 +322,7 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
         mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
 #endif
     if(!error_task_current_policy_matches_state(data)) mask |= AMS_BMS_BLOCK_CURRENT_POLICY;
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
     if(data->state == STATE_DISCARGE &&
        (data->current_sample_sequence == 0u ||
         (uint32_t)(now - data->current_sample_tick) > AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS))
@@ -752,7 +752,7 @@ void error_task_fn(void *arg)
     }
 
 
-#if AMS_WHEELS_UP_60S && !AMS_HOST_TEST && (configSUPPORT_DYNAMIC_ALLOCATION == 1)
+#if AMS_VEHICLE_60S && !AMS_HOST_TEST && (configSUPPORT_DYNAMIC_ALLOCATION == 1)
     /* heap_4 initializes free/min counters on its first allocation.
      * Static tasks otherwise leave both at zero. Keep the malloc-failure
      * hook and the regular low-water threshold intact. */

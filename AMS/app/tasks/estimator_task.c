@@ -29,7 +29,7 @@ void estimator_task_fn(void *argument);
 #define ESTIMATOR_EPOCH_MIN_DT_MS    1U
 #define ESTIMATOR_EPOCH_MAX_DT_MS    1000U
 
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
 #define FUSE_CHECKPOINT_MAGIC 0x46555331u
 #define FUSE_CHECKPOINT_IDLE_MS 2000u
 #define FUSE_CHECKPOINT_CACHE_LINE 32u
@@ -1368,7 +1368,7 @@ void estimator_task_fn(void *argument)
 
     ams_estimator_init_default(&data->estimator);
     ams_power_state_init(&data->power_state);
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
     estimator_restore_fuse_checkpoint(&data->power_state);
 #endif
     ams_thermal_default_config(&data->thermal_config);
@@ -1389,12 +1389,12 @@ void estimator_task_fn(void *argument)
         float cc_dt_s = (float)(entry - last_entry) / 1000.0f;
         last_entry = entry;
 
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
         estimator_invalidate_fuse_checkpoint();
         const uint32_t previous_fuse_update = data->power_state.fuse.update_count;
 #endif
         (void)estimator_task_update(data, entry, cc_dt_s);
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
         estimator_checkpoint_parked_fuse(
             data, data->power_state.fuse.update_count != previous_fuse_update,
             entry);

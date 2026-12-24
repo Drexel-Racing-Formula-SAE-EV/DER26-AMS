@@ -284,7 +284,7 @@ void canbus_task_fn(void *arg)
         have_measurement = have_measurement &&
             ((uint32_t)(entry - canbus_measurement_cache.publication_tick) <=
              CAN_MEASUREMENT_TIMEOUT_MS);
-#if AMS_WHEELS_UP_60S
+#if AMS_VEHICLE_60S
         /* Close a private CAN window on the TX cadence. Never re-date a
          * previous average. Preserve the acquisition validity gate and pair
          * the electrical frame with its own age, quality and sequence. */
