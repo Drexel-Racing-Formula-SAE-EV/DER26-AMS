@@ -58,9 +58,12 @@ HV off, serial terminal closed, USB cable in the ECU. The image goes through the
 ```sh
 python -m pip install pyserial
 python Tools/flash/derflash.py out/AMS-image.bin --port COM3
+python Tools/flash/derflash.py --both out/AMS-image.bin out/DER26-ECU-image.bin --port COM3
 python Tools/flash/derflash.py --status
 python Tools/flash/derflash.py --rollback ams
 ```
+
+`--both` needs the cable in the ECU. It updates the AMS first, through the ECU firmware that already works, and stops if that fails. At the end it checks that each board runs its new image, and exits with an error if one doesn't.
 
 New firmware must run healthy for 5 s to be kept.
 

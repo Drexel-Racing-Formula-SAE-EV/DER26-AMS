@@ -3,6 +3,8 @@
 
   python derflash.py AMS-image.bin              AMS, cable in the AMS or in the ECU
   python derflash.py DER26-ECU-image.bin        ECU, cable in the ECU
+  python derflash.py --both AMS-image.bin DER26-ECU-image.bin
+                                                both boards, then check them, cable in the ECU
   python derflash.py --status                   what is running
   python derflash.py --rollback ams|ecu         previous firmware
 Options: --port COM5 (default: find it), --rescue (application is stuck),
@@ -126,7 +128,7 @@ class Link:
     def identify(self):
         """(board, crc, confirmed, version) from the running application, or None."""
         for _ in range(2):
-            self.shell("exit", r"$^", 0.35)      # leave an `ams cli` session on the ECU
+            self.shell("exit", r"(?!)", 0.35)      # leave an `ams cli` session on the ECU
             m = self.shell("dfu id", r"DFU-ID board:(\d) boot:(\d+) crc:([0-9A-F]{8}) confirmed:(\d) version:([^\r\n]*)\r?\n", 1.0)
             if m: return int(m[1]), int(m[2]), int(m[3], 16), m[4] == "1", m[5]
         return None
@@ -262,6 +264,52 @@ def run(link, a):
     finish(link, relayed, crc)
 
 
+def check(link, want):
+    """Compare what both boards say they run with want {board: crc}, over the ECU cable."""
+    end = time.monotonic() + 15.0                # AMS status is sent once a second
+    while True:
+        me = link.identify()
+        m = link.shell("ams fw", r"AMS firmware: (?:crc:([0-9A-F]{8}) boot:v\d+ (confirmed|NOT CONFIRMED YET) [^\r\n]*age:(\d+)ms|no )[^\r\n]*[\r\n]", 2.0)
+        runs = {1: (int(m[1], 16), m[2] == "confirmed") if m and m[1] and int(m[3]) < 5000 else None,
+                2: me[2:4] if me and me[0] == 2 else None}
+        passed = all(runs[b] == (want[b], True) for b in want)
+        if passed or time.monotonic() >= end: break
+    for b, crc in want.items():
+        if not runs[b]: result = "NOT CHECKED: no answer"
+        elif runs[b][0] != crc: result = f"WRONG IMAGE: runs crc {runs[b][0]:08X}, expected {crc:08X}"
+        else: result = f"runs the new image, crc {crc:08X}, " + ("confirmed" if runs[b][1] else "NOT CONFIRMED yet")
+        link.say(f"  {NAMES[b]}: {result}")
+    if not passed: raise Failed("both images were installed but the check did not pass (see above). Look again with --status")
+
+
+def both(link, a):
+    """AMS first: it is reached through the ECU, so use the ECU firmware that is known to work.
+    If the AMS fails the ECU is untouched. The ECU itself can always be reached by its cable."""
+    ams, ecu = load(a.both[0]), load(a.both[1])
+    if (ams[1], ecu[1]) != (1, 2):
+        raise Failed("--both needs the AMS image first, then the ECU image. These are for the "
+                     f"{NAMES.get(ams[1], '?')} and the {NAMES.get(ecu[1], '?')}. Nothing was written")
+    if ams[3] != ecu[3] and not a.force:
+        raise Failed(f"the AMS image is for {ams[3]}S and the ECU image for {ecu[3]}S. "
+                     "Use --force if that is intended. Nothing was written")
+    me = link.identify()
+    if not me: raise Failed("the ECU does not answer. If it is stuck, update it alone first. Nothing was written")
+    if me[0] != 2: raise Failed("--both needs the cable in the ECU. Nothing was written")
+    if not me[1]: raise Failed("the ECU has no bootloader yet: flash the ...-first-install.bin once by ST-LINK. Nothing was written")
+    link.say("1 of 2: AMS"); a.image = a.both[0]
+    try: run(link, a)
+    except Failed as e: raise Failed(f"AMS: {e}. Stopped here: the ECU was not updated")
+    link.say("2 of 2: ECU"); a.image = a.both[1]
+    try:
+        end = time.monotonic() + 15.0            # the relay ends in a restart
+        while not link.identify():
+            if time.monotonic() >= end: raise Failed("it did not come back after updating the AMS")
+        run(link, a)
+    except Failed as e: raise Failed(f"ECU: {e}. The AMS already runs its new image: update the ECU alone")
+    link.say("Checking both boards"); check(link, {1: ams[2], 2: ecu[2]})
+    link.say("DONE: both boards run the new images")
+
+
 def open_port(name):
     try:
         import serial, serial.tools.list_ports as ports
@@ -281,9 +329,11 @@ def main():
     p.add_argument("image", nargs="?"); p.add_argument("--port"); p.add_argument("--rescue", action="store_true")
     p.add_argument("--force", action="store_true"); p.add_argument("--slow", action="store_true")
     p.add_argument("--status", action="store_true"); p.add_argument("--rollback", choices=("ams", "ecu"))
+    p.add_argument("--both", nargs=2, metavar=("AMS_IMAGE", "ECU_IMAGE"))
     a = p.parse_args()
-    if not (a.image or a.status or a.rollback): p.error("give an image, --status or --rollback")
-    try: run(Link(open_port(a.port)), a)
+    if a.both and (a.image or a.status or a.rollback): p.error("use --both on its own, with the two images")
+    if not (a.image or a.status or a.rollback or a.both): p.error("give an image, --both, --status or --rollback")
+    try: (both if a.both else run)(Link(open_port(a.port)), a)
     except Failed as e: print(f"FAILED: {e}"); return 1
     except KeyboardInterrupt: print("Stopped. The board restarts by itself within a minute."); return 1
     return 0
