@@ -207,7 +207,11 @@ static RCC_TypeDef unit_rcc_registers;
 #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
 #endif
 #include "drivers/cell_monitor/adbms_shared.c"
-#include "drivers/cell_monitor/adbms6830.c"
+#include "drivers/cell_monitor/adbms6830_bus.c"
+#include "drivers/cell_monitor/adbms6830_config.c"
+#include "drivers/cell_monitor/adbms6830_cells.c"
+#include "drivers/cell_monitor/adbms6830_temps.c"
+#include "drivers/cell_monitor/adbms6830_diag.c"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -3129,12 +3133,12 @@ static void test_adbms_spi_debug_rd48_pec_masks_and_clear(void)
 
     unit_adbms_make_valid_read_packet(&unit_spi_txrx_response[CMDSZ + PEC15SZ], 0x10u, 3u, false);
     unit_adbms_make_valid_read_packet(&unit_spi_txrx_response[CMDSZ + PEC15SZ + RX_DATA], 0x20u, 4u, false);
-    adbms6830_rd48(&dev, RDCFGA, rx);
+    adbms6830_rd48(&dev, adbms6830_RDCFGA, rx);
 
     EXPECT_TRUE(unit_spi_txrx_calls == 1u);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_RD48);
-    EXPECT_TRUE(dev.spi_debug.last_cmd[0] == RDCFGA[0]);
-    EXPECT_TRUE(dev.spi_debug.last_cmd[1] == RDCFGA[1]);
+    EXPECT_TRUE(dev.spi_debug.last_cmd[0] == adbms6830_RDCFGA[0]);
+    EXPECT_TRUE(dev.spi_debug.last_cmd[1] == adbms6830_RDCFGA[1]);
     EXPECT_TRUE(dev.spi_debug.last_read_pec_pass_mask == 0x0003u);
     EXPECT_TRUE(dev.spi_debug.last_read_pec_fail_mask == 0x0000u);
     EXPECT_TRUE(dev.spi_debug.last_cmd_counter[0] == 3u);
@@ -3145,7 +3149,7 @@ static void test_adbms_spi_debug_rd48_pec_masks_and_clear(void)
     adbms6830_spi_debug_clear(&dev);
     unit_adbms_make_valid_read_packet(&unit_spi_txrx_response[CMDSZ + PEC15SZ], 0x30u, 1u, false);
     unit_adbms_make_valid_read_packet(&unit_spi_txrx_response[CMDSZ + PEC15SZ + RX_DATA], 0x40u, 2u, true);
-    adbms6830_rd48(&dev, RDCFGA, rx);
+    adbms6830_rd48(&dev, adbms6830_RDCFGA, rx);
 
     EXPECT_TRUE(dev.spi_debug.last_read_pec_pass_mask == 0x0001u);
     EXPECT_TRUE(dev.spi_debug.last_read_pec_fail_mask == 0x0002u);
@@ -3199,8 +3203,8 @@ static void test_adbms_spi_scope_activity(void)
     EXPECT_TRUE(unit_spi_tx_calls == 2u);
     EXPECT_TRUE(dev.spi_debug.tx_count == 2u);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_SCOPE);
-    EXPECT_TRUE(dev.spi_debug.last_cmd[0] == RDCFGA[0]);
-    EXPECT_TRUE(dev.spi_debug.last_cmd[1] == RDCFGA[1]);
+    EXPECT_TRUE(dev.spi_debug.last_cmd[0] == adbms6830_RDCFGA[0]);
+    EXPECT_TRUE(dev.spi_debug.last_cmd[1] == adbms6830_RDCFGA[1]);
 
     EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_READ, 0u) == HAL_ERROR);
 }
@@ -3272,7 +3276,7 @@ static void test_adbms_spi_sid_status_and_counter_mismatch(void)
     unit_spi_reset();
     unit_adbms_make_valid_read_packet(&unit_spi_txrx_response[CMDSZ + PEC15SZ], 0x70u, 9u, false);
     unit_adbms_make_valid_read_packet(&unit_spi_txrx_response[CMDSZ + PEC15SZ + RX_DATA], 0x80u, 7u, false);
-    adbms6830_rd48(&dev, RDCFGA, rx);
+    adbms6830_rd48(&dev, adbms6830_RDCFGA, rx);
     EXPECT_TRUE(dev.spi_debug.cmd_counter_mismatch_mask == 0x0001u);
     EXPECT_TRUE(dev.spi_debug.cmd_counter_error_count == 1u);
     EXPECT_TRUE(dev.spi_debug.error_count == 1u);
@@ -3424,8 +3428,8 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     EXPECT_FALSE(dev.health.startup_baseline_passed);
     EXPECT_TRUE(unit_spi_tx_calls == 2u);
     EXPECT_TRUE(unit_spi_last_tx_len == (CMDSZ + PEC15SZ + TX_DATA + DPECSZ));
-    EXPECT_TRUE(unit_spi_last_tx[0] == CLOVUV[0]);
-    EXPECT_TRUE(unit_spi_last_tx[1] == CLOVUV[1]);
+    EXPECT_TRUE(unit_spi_last_tx[0] == adbms6830_CLOVUV[0]);
+    EXPECT_TRUE(unit_spi_last_tx[1] == adbms6830_CLOVUV[1]);
     EXPECT_TRUE(unit_spi_last_tx[4] == 0xFFu);
     EXPECT_TRUE(unit_spi_last_tx[5] == 0xFFu);
     EXPECT_TRUE(unit_spi_last_tx[6] == 0xFFu);

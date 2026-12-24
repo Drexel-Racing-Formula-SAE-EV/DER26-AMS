@@ -64,7 +64,11 @@ static void test_spi_unlock(void);
 #define adbms_spi_service_try_lock test_spi_service_try_lock
 #define adbms_spi_unlock test_spi_unlock
 /* Include the real source so static helpers are tested without exported APIs. */
-#include "drivers/cell_monitor/adbms6830.c"
+#include "drivers/cell_monitor/adbms6830_bus.c"
+#include "drivers/cell_monitor/adbms6830_config.c"
+#include "drivers/cell_monitor/adbms6830_cells.c"
+#include "drivers/cell_monitor/adbms6830_temps.c"
+#include "drivers/cell_monitor/adbms6830_diag.c"
 #include "logic/cells/accumulator.c"
 
 static void test_spi_lock(void) {
@@ -230,7 +234,7 @@ static void reset_dev(unsigned count)
 static void read_clean(void)
 {
     uint8_t response[40];
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
     CHECK(adbms6830_last_read_integrity_ok(&dev));
     CHECK(dev.wake.verified);
 }
@@ -289,24 +293,24 @@ int main(void)
     uint32_t elapsed_us = 0u, clock_bytes = 0u;
     bool observed_busy = false, complete = false;
     unsigned initial_edges = edge_count;
-    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 400u, &elapsed_us,
+    CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 400u, &elapsed_us,
                                             &clock_bytes, &observed_busy, &complete) == HAL_OK);
     CHECK(observed_busy && complete && clock_bytes > 2u);
     CHECK(edge_count == initial_edges + 2u && last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
     held_poll_ready_us = sim_us + 1000u;
     initial_edges = edge_count;
-    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 100u, &elapsed_us,
+    CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 100u, &elapsed_us,
                                             &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
     CHECK(observed_busy && !complete && edge_count == initial_edges + 2u);
     CHECK(last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
     /* This byte straddles the conversion window at /256 and reads ready. */
     held_poll_ready_us = sim_us + 181u;
-    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 100u, &elapsed_us,
+    CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 100u, &elapsed_us,
                                             &clock_bytes, NULL, &complete) == HAL_TIMEOUT);
     CHECK(!complete && last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
     initial_edges = edge_count;
     test_lock_delay_us = 8000u;
-    CHECK(adbms6830_poll_conversion_checked(&dev, PLCADC, 400u, &elapsed_us,
+    CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 400u, &elapsed_us,
                                             &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
     test_lock_delay_us = 0u;
     CHECK(test_lock_budget_ms == 5u && edge_count == initial_edges &&
@@ -334,7 +338,7 @@ int main(void)
     ref_start=sim_us;
     CHECK(adbms6830_prepare_reference(&dev)==HAL_OK && sim_us-ref_start>=4500u);
     uint8_t ref_cfg[30]={0};
-    CHECK(adbms6830_wr48_checked(&dev,WRCFGA,ref_cfg)==HAL_OK);
+    CHECK(adbms6830_wr48_checked(&dev,adbms6830_WRCFGA,ref_cfg)==HAL_OK);
     CHECK(!dev.wake.reference_known);
     reply_ref_off=true;
     CHECK(adbms6830_prepare_reference(&dev)==HAL_ERROR);
@@ -342,7 +346,7 @@ int main(void)
     CHECK(adbms6830_prepare_reference(&dev)==HAL_ERROR);
     bad_pec=false;
     CHECK(adbms6830_prepare_reference(&dev)==HAL_OK);
-    CHECK(adbms6830_cmd_checked(&dev,SRST)==HAL_OK);
+    CHECK(adbms6830_cmd_checked(&dev,adbms6830_SRST)==HAL_OK);
     CHECK(!dev.wake.reference_known);
     reset_dev(5); reply_soak=true; read_clean(); sim_us+=10000u;
     CHECK(smb_read_temp(&dev)!=0); /* no short wait under unmodelled soak */
@@ -351,8 +355,8 @@ int main(void)
     reset_dev(5); read_clean();
     poison_tx_on_acquire=true;
     uint8_t cfg_payload[30]={0};
-    CHECK(adbms6830_cmd_checked(&dev,MUTE)==HAL_OK);
-    CHECK(adbms6830_wr48_checked(&dev,WRCFGA,cfg_payload)==HAL_OK);
+    CHECK(adbms6830_cmd_checked(&dev,adbms6830_MUTE)==HAL_OK);
+    CHECK(adbms6830_wr48_checked(&dev,adbms6830_WRCFGA,cfg_payload)==HAL_OK);
     CHECK(test_lock_depth==0u);
     poison_tx_on_acquire=false;
     puts("PASS command/write preparation protected against competing scratch owner");
@@ -438,16 +442,16 @@ int main(void)
     CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK && dev.session.cold_wake_count==3);
     dev.write_string=STRING_A;read_clean();
     bad_pec=true;uint8_t response[40];
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && !dev.wake.verified);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && !dev.wake.verified);
     bad_pec=false;before=dev.session.cold_wake_count;read_clean();
     CHECK(dev.session.cold_wake_count==before+1);
-    bad_counter=true;CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && !dev.wake.verified);
+    bad_counter=true;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && !dev.wake.verified);
     bad_counter=false;adbms6830_resync_command_counter_tracking(&dev);read_clean();
     /* Noise on a different chip each time: every chip answered well once in
      * three reads, so the result is complete. No single read was clean. */
     noisy_chips[0]=0x05;noisy_chips[1]=0x02;noisy_chips[2]=0x08;noisy_read=0;
     memset(response,0,sizeof(response));
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
     CHECK(noisy_read==2u && adbms6830_last_read_integrity_ok(&dev));
     for(unsigned ic=0;ic<5;ic++) {
         const uint8_t *r=&response[ic*8u];
@@ -455,16 +459,16 @@ int main(void)
     }
     /* All chips silent once, then clean. */
     noisy_chips[0]=0x1f;noisy_chips[1]=0;noisy_read=0;
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && adbms6830_last_read_integrity_ok(&dev));
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && adbms6830_last_read_integrity_ok(&dev));
     /* One chip bad on all three reads stays bad. */
     noisy_chips[0]=noisy_chips[1]=noisy_chips[2]=0x04;noisy_read=0;
-    CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_OK && !adbms6830_last_read_integrity_ok(&dev));
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && !adbms6830_last_read_integrity_ok(&dev));
     CHECK(noisy_read==3u && dev.health.last_pec_fail_mask==0x04u);
     read_clean();
     puts("PASS noisy replies are retried and combined per chip");
     bool owned=false;CHECK(adbms6830_transaction_session_begin(&dev,&owned)==HAL_OK);
     dev.session.coherent_snapshot_active=true;sim_us+=4300;
-    edges=edge_count;CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_BUSY);
+    edges=edge_count;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_BUSY);
     CHECK(edge_count==edges);dev.session.coherent_snapshot_active=false;
     adbms6830_transaction_session_end(&dev,owned);
     sim_us+=5000;extra_delay_once=5000;
@@ -472,10 +476,10 @@ int main(void)
     CHECK(last_cs==GPIO_PIN_SET && dev.session.wake_gap_abort_count==1);
     timer_stopped=true;CHECK(adbms6830_wakeup_checked(&dev)==HAL_TIMEOUT);
     timer_stopped=false;CHECK(last_cs==GPIO_PIN_SET);read_clean();
-    fail_spi=true;CHECK(adbms6830_rd48_checked(&dev,RDCFGA,response)==HAL_TIMEOUT && !dev.wake.verified);
+    fail_spi=true;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_TIMEOUT && !dev.wake.verified);
     fail_spi=false;read_clean();
     /* Explicit reset and clock-epoch replacement cannot retain warm proof. */
-    CHECK(adbms6830_cmd_checked(&dev,SRST)==HAL_OK && !dev.wake.verified);
+    CHECK(adbms6830_cmd_checked(&dev,adbms6830_SRST)==HAL_OK && !dev.wake.verified);
     read_clean();adbms6830_bind_runtime_hooks(&dev,wait_us,clock_us,NULL);CHECK(!dev.wake.verified);
     /* Timestamp zero and the 32-bit microsecond wrap are valid. */
     reset_dev(5);sim_us=UINT32_MAX-20000u;read_clean();sim_us+=30000u;
