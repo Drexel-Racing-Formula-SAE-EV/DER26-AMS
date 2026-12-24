@@ -307,9 +307,13 @@ static bool error_task_current_policy_matches_state(const app_data_t *data)
 static uint32_t error_task_relax_blockers(app_data_t *data, uint32_t mask, uint32_t now)
 {
     ams_reading_loss_t *const loss = &data->reading_loss;
+    const bool strict_voltage = data->voltage_fault_state.ov_logged &&
+        ((mask & AMS_BMS_BLOCK_VOLTAGE) == 0u);
+    if(strict_voltage) mask |= AMS_BMS_BLOCK_VOLTAGE;
     if(data->current_sensor_fault) mask |= AMS_BMS_BLOCK_CURRENT;
     if(ams_missing_thermistors_would_block(&data->acc)) mask |= AMS_BMS_BLOCK_TEMP;
     data->bms_blockers_seen |= mask;
+    if(strict_voltage) mask &= ~(uint32_t)AMS_BMS_BLOCK_VOLTAGE;
 
     /* Enough thermistors for this car. */
     if(!data->temp_fault && ams_temperature_authority_fresh(data, now))

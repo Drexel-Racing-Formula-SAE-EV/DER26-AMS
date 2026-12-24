@@ -74,6 +74,9 @@
  * cannot latch the AMS. The limits are unchanged. */
 #define CELL_OV_CONFIRM_SCANS              2u
 #define CELL_UV_LOAD_CURRENT_A           5.0f
+/* AMS_TEST_RELAXED while driving: over-voltage trips only above this current into
+ * the pack. */
+#define CELL_OV_CHARGE_CURRENT_A         5.0f
 
 typedef enum
 {
@@ -115,6 +118,9 @@ typedef struct
 {
 #if AMS_TEST_RELAXED
     voltage_cell_track_t cell[NSMBS][NCELLS];
+    bool ov_log_only;           /* input: driving, no current into the pack */
+    bool ov_logged;             /* it would have tripped */
+    uint8_t ov_trip_scans;      /* in a row without ov_log_only */
 #endif
     bool voltage_valid;
     bool read_fault;

@@ -240,6 +240,11 @@ static voltage_fault_reason_t judge_cells(voltage_fault_state_t *state,
                 state->uv_severe_streak = cell->uv_severe_streak;
         }
     }
+    /* Driving without regen cannot charge a cell. Its high reading is logged. */
+    state->ov_trip_scans = streak_next(state->ov_trip_scans, !state->ov_log_only);
+    state->ov_logged = ov_hard && (state->ov_trip_scans < CELL_OV_CONFIRM_SCANS);
+    ov_severe = ov_severe && !state->ov_logged;
+    ov_hard = ov_hard && !state->ov_logged;
     return ov_severe ? VOLTAGE_FAULT_REASON_OV_SEVERE :
            uv_severe ? VOLTAGE_FAULT_REASON_UV_SEVERE :
            ov_hard ? VOLTAGE_FAULT_REASON_OV_HARD :

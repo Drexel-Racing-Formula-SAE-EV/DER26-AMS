@@ -384,9 +384,26 @@ void current_fault_update(current_fault_state_t *state,
             break;
     }
 
+    /* A sample or two under the level are noise and do not restart its timer. */
+    const bool over_trip = eval.active && !eval.warning_only;
+    const bool keep_trip = !over_trip && (state->over_trip_ms != 0u) &&
+        (++state->below_trip_samples <= CURRENT_LOW_SAMPLES_IGNORED);
+    if(over_trip)
+    {
+        state->below_trip_samples = 0u;
+    }
+    const uint32_t kept_trip_ms = keep_trip ? state->over_trip_ms : 0u;
+    const uint32_t kept_fast_ms = keep_trip ? state->over_fast_ms : 0u;
+    if(keep_trip && (state->below_fast_samples < UINT8_MAX))
+    {
+        state->below_fast_samples++;
+    }
+
     if(!eval.active)
     {
         clear_non_latched_faults(state);
+        state->over_trip_ms = kept_trip_ms;
+        state->over_fast_ms = kept_fast_ms;
         return;
     }
 
@@ -398,8 +415,8 @@ void current_fault_update(current_fault_state_t *state,
         state->pending = false;
         state->confirmed = false;
         state->pending_ms = 0u;
-        state->over_trip_ms = 0u;
-        state->over_fast_ms = 0u;
+        state->over_trip_ms = kept_trip_ms;
+        state->over_fast_ms = kept_fast_ms;
         state->pending_reason = CURRENT_FAULT_REASON_NONE;
         state->reason = eval.warning_reason;
         return;
@@ -418,7 +435,16 @@ void current_fault_update(current_fault_state_t *state,
      * time above the slow and the fast level is counted separately. */
     state->pending_ms += sample_period_ms;
     state->over_trip_ms += sample_period_ms;
-    state->over_fast_ms = (eval.fast_confirm_ms != 0u) ? (state->over_fast_ms + sample_period_ms) : 0u;
+    if(eval.fast_confirm_ms != 0u)
+    {
+        state->over_fast_ms += sample_period_ms;
+        state->below_fast_samples = 0u;
+    }
+    else if((state->over_fast_ms != 0u) &&
+            (++state->below_fast_samples > CURRENT_LOW_SAMPLES_IGNORED))
+    {
+        state->over_fast_ms = 0u;
+    }
     state->reason = eval.pending_reason;
 
     if((state->pending_ms >= eval.confirm_ms) ||
