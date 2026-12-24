@@ -17,6 +17,8 @@
 #include "app/app.h"
 #include "app/tasks/estimator_task.h"
 #include "drivers/current_sensor.h"
+#include "logic/current/ams_fuse_heat.h"
+#include "logic/current/ams_fuse_observer.h"
 #include "logic/faults/ams_safety.h"
 
 #if AMS_ESTIMATOR_VOLTAGE_SOURCE != AMS_ESTIMATOR_VOLTAGE_SOURCE_RAW
@@ -34,6 +36,13 @@ static double initial_soc = -1.0;
 static bool booted;
 static bool stepped;
 static jmp_buf restart;
+/* Both fuse models, side by side. The limits come from the log's current. */
+static ams_sop_config_t sop_cfg;
+static ams_fuse_observer_config_t fuse_cfg;
+static ams_fuse_observer_t fuse;
+static ams_fuse_observer_result_t fuse_out;
+static ams_fuse_heat_t fuse_heat;
+static uint32_t fuse_tick;
 
 uint32_t osKernelGetTickCount(void) { return now; }
 void vPortEnterCritical(void) {}
@@ -97,6 +106,44 @@ static void current_sample(const char *line)
                               valid != 0u, calibrated != 0u, calibrated ? AMS_DHAB_CAL_ID : 0u);
 }
 
+static void start_fuse_models(void)
+{
+    ams_sop_default_config(&sop_cfg);
+    ams_fuse_observer_default_config(&fuse_cfg);
+    (void)ams_fuse_observer_init_conservative(&fuse, &fuse_cfg);
+    memset(&fuse_out, 0, sizeof(fuse_out));
+    memset(&fuse_heat, 0, sizeof(fuse_heat));
+    fuse_tick = now;
+}
+
+static void step_fuse_models(const ams_measurement_snapshot_t *m)
+{
+    int16_t hottest = TEMP_UNUSABLE;
+    for(unsigned seg = 0u; seg < NSMBS; seg++)
+    {
+        for(unsigned t = 0u; t < NTEMPS; t++)
+        {
+            hottest = (m->temp_deci_c[seg][t] > hottest) ? m->temp_deci_c[seg][t] : hottest;
+        }
+    }
+    const bool current_ok = window.valid && window.calibration_record_confident &&
+                            (window.uncertainty_mA != UINT16_MAX);
+    const bool temperature_ok = hottest != TEMP_UNUSABLE;
+    const float uncertainty_a = (float)window.uncertainty_mA / 1000.0f;
+    const ams_fuse_observer_input_t old_input = {
+        .pack_current_a = window.average_A, .current_uncertainty_a = uncertainty_a,
+        .temperature_proxy_c = (float)hottest / 10.0f, .elapsed_s = (float)(now - fuse_tick) / 1000.0f,
+        .measurement_valid = current_ok && temperature_ok, .current_calibrated = 1u,
+        .current_polarity_validated = 1u, .model_validated = 1u };
+    (void)ams_fuse_observer_update(&fuse, &fuse_cfg, &sop_cfg, &old_input, &fuse_out);
+    fuse_tick = now;
+    const ams_fuse_heat_input_t input = {
+        .rms_a = window.rms_A, .uncertainty_a = uncertainty_a,
+        .hottest_cell_c = (float)hottest / 10.0f, .tick_ms = now,
+        .current_valid = current_ok, .temperature_valid = temperature_ok };
+    ams_fuse_heat_update(&fuse_heat, &sop_cfg, &input);
+}
+
 /* The end of a scan in adbms_task.c: close the current window at the voltage
  * boundary and publish both together. */
 static void cell_scan(char *line)
@@ -127,6 +174,7 @@ static void cell_scan(char *line)
             m->temp_usable_mask[seg] |= (uint32_t)(m->temp_deci_c[seg][t] != TEMP_UNUSABLE) << t;
         }
     }
+    step_fuse_models(m);
     (void)ams_measurement_store_publish(&app.measurement_store, m);
 }
 
@@ -138,6 +186,7 @@ static void write_header(void)
         printf(",s%u_soc_pct,s%u_core_C,s%u_r0_mohm,s%u_innovation_mV,s%u_valid,s%u_acquired,s%u_faults",
                s, s, s, s, s, s, s);
     }
+    printf(",fuse_now_pct,fuse_now_1s_A,fuse_new_pct,fuse_new_1s_A");
     printf("\n");
 }
 
@@ -154,6 +203,9 @@ static void write_row(void)
                (double)e->r0_ohm * 1000.0, (double)e->innovation_V * 1000.0, (unsigned)e->valid,
                (int)ams_ekf_acquisition_complete(e), (unsigned long)e->fault_flags);
     }
+    printf(",%.1f,%.1f,%.1f,%.1f", (double)fuse.thermal_utilization * 100.0,
+           (double)fuse_out.discharge_current_cap_a[1], (double)fuse_heat.heat * 100.0,
+           (double)fuse_heat.discharge_limit_a[1]);
     printf("\n");
 }
 
@@ -219,6 +271,7 @@ int main(int argc, char **argv)
     app.state = STATE_DISCARGE;
     ams_measurement_store_init(&app.measurement_store);
     ams_current_window_init(&app.current_window, now);
+    start_fuse_models();
     estimator_task_fn(&app);
     return 1;
 }

@@ -10,6 +10,7 @@ Start with the [main README](../README.md) for the folder map, build and flash c
 - [Which task owns which data](CONCURRENCY_OWNERSHIP.md)
 - [CAN scheduler and recovery](CAN_SCHEDULER_RECOVERY.md)
 - [Contactor monitoring](AIR_CONTACTOR_MONITORING.md)
+- [Fuse heat model](FUSE_HEAT_MODEL.md): the new model, watching only for now
 - [Validation strategy](VALIDATION.md)
 
 ## Contracts with other boards and tools

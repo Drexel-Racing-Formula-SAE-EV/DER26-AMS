@@ -67,6 +67,7 @@ POWER_SRC := \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
+	$(AMS_ROOT)/logic/current/ams_fuse_heat.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_state.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_can.c
@@ -878,7 +879,7 @@ charge-review-test: check-core-root make-build-dir
 		-DAMS_ENABLE_APM_2950=0 \
 		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/logic/cells/ams_measurement.c \
 		$(AMS_ROOT)/logic/health/ams_soh.c $(AMS_ROOT)/logic/power_limit/ams_sop.c \
-		$(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
+		$(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/current/ams_fuse_heat.c $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
 		$(AMS_ROOT)/logic/power_limit/ams_power_state.c $(AMS_ROOT)/logic/power_limit/ams_power_can.c \
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		$(AMS_ROOT)/logic/estimator/ams_thermal_observer.c $(PERF_SRC) production/bms_owner_test.c -Wl,--gc-sections \
@@ -1069,7 +1070,7 @@ vehicle-ci: thermal-integration-test
 power-limit-temp-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -O2 -DAMS_BUILD_PROFILE=4 production/power_limit_temp_test.c \
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
-		$(wildcard $(AMS_ROOT)/logic/power_limit/*.c) $(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/health/ams_soh.c \
+		$(wildcard $(AMS_ROOT)/logic/power_limit/*.c) $(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/current/ams_fuse_heat.c $(AMS_ROOT)/logic/health/ams_soh.c \
 		-o $(BUILD_DIR)/power_limit_temp_test $(LDLIBS)
 	$(BUILD_DIR)/power_limit_temp_test
 

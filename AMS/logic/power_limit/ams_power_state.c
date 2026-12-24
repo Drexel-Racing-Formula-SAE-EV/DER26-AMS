@@ -657,6 +657,53 @@ void ams_power_state_invalidate(ams_power_state_t *state,
     refresh_can_snapshot(state);
 }
 
+void ams_power_state_fuse_heat_missed(ams_power_state_t *state,
+                                      uint32_t now_ms)
+{
+    if(state != NULL)
+    {
+        const ams_fuse_heat_input_t input = { .tick_ms = now_ms };
+        ams_fuse_heat_update(&state->fuse_heat, &state->sop_config, &input);
+    }
+}
+
+/* New fuse model, watching only: nothing reads state->fuse_heat except the
+ * CLI and the log replay. */
+static void update_fuse_heat(ams_power_state_t *state,
+                             const ams_measurement_snapshot_t *measurement,
+                             const ams_power_policy_t *policy)
+{
+    ams_fuse_heat_input_t input = {
+        .rms_a = measurement->current.rms_A,
+        .uncertainty_a = (float)measurement->current.uncertainty_mA / 1000.0f,
+        .hottest_cell_c = -INFINITY,
+        .tick_ms = measurement->voltage_complete_tick,
+        .current_valid =
+            ((measurement->validity_flags & AMS_MEAS_VALID_CURRENT) != 0u) &&
+            (policy->current_calibrated != 0u) &&
+            (policy->current_polarity_validated != 0u) &&
+            measurement->current.calibration_record_confident &&
+            (measurement->current.calibration_id != 0u) &&
+            (measurement->current.uncertainty_mA != 0u) &&
+            (measurement->current.uncertainty_mA != UINT16_MAX),
+        .temperature_valid =
+            ((measurement->validity_flags & AMS_MEAS_VALID_TEMPERATURE) != 0u)
+    };
+    for(uint8_t segment = 0u; segment < NSMBS; segment++)
+    {
+        for(uint8_t sensor = 0u; sensor < NTEMPS; sensor++)
+        {
+            if((measurement->temp_usable_mask[segment] &
+                (1UL << sensor)) != 0u)
+            {
+                input.hottest_cell_c = fmaxf(input.hottest_cell_c,
+                    (float)measurement->temp_deci_c[segment][sensor] / 10.0f);
+            }
+        }
+    }
+    ams_fuse_heat_update(&state->fuse_heat, &state->sop_config, &input);
+}
+
 bool ams_power_state_update(ams_power_state_t *state,
                             const ams_measurement_snapshot_t *measurement,
                             const ams_estimator_t *estimator,
@@ -677,6 +724,7 @@ bool ams_power_state_update(ams_power_state_t *state,
 
     state->update_count = saturating_increment(state->update_count);
     state->last_update_tick = now_ms;
+    update_fuse_heat(state, measurement, policy);
 
 #if NSMBS < AMS_SOP_SEGMENTS
     /* The SoP/SoH state is explicitly a five-physical-segment model, while

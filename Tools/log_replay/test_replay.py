@@ -49,6 +49,7 @@ def main():
         assert max(s["acquired_ms"]) < 8_000, s["acquired_ms"]
         assert worst(rows, truth) < 0.3 and s["difference_clean"][0] < 0.15, (worst(rows, truth), s["difference_clean"])
         assert s["difference_clean"][2] > 250
+        assert all(0 < float(r["fuse_new_pct"]) < 90 and float(r["fuse_new_1s_A"]) == 80 for r in rows[3:]), "fuse columns"
         print(f"PASS clean log: SoC within {worst(rows, truth):.2f} % of the pack, {s['difference_clean'][0]:.2f} % of the AMS")
 
         lost, s = replay.replay(bin_file(tmp, [r for r in log if not between(r, 60_000, 66_000)]), runner)

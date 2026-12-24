@@ -59,7 +59,7 @@
     },
     {
       "path": "AMS/app/cli/cli_current.c",
-      "sha256": "2873b518c889af75008458be5af5674e70c64119c5624b1e20385a4ad6ccebd1"
+      "sha256": "cce2e08607dcf786fee4e6125976a730402c0fb927e6a3bacc4b0c5e5bbfc3f0"
     },
     {
       "path": "AMS/app/cli/cli_internal.h",
@@ -91,7 +91,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/build_variant_tests.c",
-      "sha256": "b652c079dd32a7b4ce30b585355bab8b48587a0308d78dc7c0ede67e0073a658"
+      "sha256": "e87c67dd63d76533707fcc70ed4b3be1a6726b181381c3d014769363573a9a76"
     },
     {
       "path": "AMS/host_tests/src/parts/can_recovery_tests.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-24T02:27:37.978777+00:00",
+  "generated_utc": "2026-12-24T02:32:57.346395+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",
