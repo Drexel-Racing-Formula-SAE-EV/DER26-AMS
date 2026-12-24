@@ -55,6 +55,7 @@ RUNTIME_MANIFEST_SRC := \
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
 PERF_SRC := $(AMS_ROOT)/app/diagnostics/ams_perf.c production/can_dfu_stub.c
+ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
 SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
@@ -362,7 +363,7 @@ testday-lock-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/testday_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/testday_bms_writer_lock"
 	@grep -q 'AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED' \
-		"$(AMS_ROOT)/app/tasks/adbms_task.c"
+		$(ADBMS_TASK_SRC)
 	@echo "PASS TESTDAY final BMS writer and balancing application are compile-locked"
 
 inhibit-regression-test: check-core-root make-build-dir
@@ -392,7 +393,7 @@ bench-validation-lock-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/bench_validation_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/bench_validation_bms_writer_lock"
 	@grep -q 'AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED' \
-		"$(AMS_ROOT)/app/tasks/adbms_task.c"
+		$(ADBMS_TASK_SRC)
 	@echo "PASS BENCH Validation final BMS writer and balancing application are compile-locked"
 
 # Firmware-only ADBMS2950B gate.  This intentionally avoids check-root because
@@ -407,7 +408,7 @@ apm-bench-gates: apm-hardening-test apm-cli-test can-logger-contract-test
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_ENABLE_SERVICE_CLI=1 \
 		-fsyntax-only $(CLI_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		-fsyntax-only $(AMS_ROOT)/app/tasks/adbms_task.c
+		-fsyntax-only $(ADBMS_TASK_SRC)
 	@grep -Eq '^#define AMS_APM_ENABLE_HV_DIVIDERS[[:space:]]+0' \
 		$(AMS_ROOT)/logic/cells/accumulator.h || \
 		(echo "ERROR: APM eval build must keep HV dividers compile-time OFF"; exit 2)
@@ -928,7 +929,7 @@ vehicle-variant-test: check-core-root make-build-dir
 		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/app/cli.c \
-		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(AMS_ROOT)/app/tasks/adbms_task.c $(AMS_ROOT)/board/Core/Src/main.c
+		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(ADBMS_TASK_SRC) $(AMS_ROOT)/board/Core/Src/main.c
 
 .PHONY: ecu-can-bench-test wheels-up-sil-build
 wheels-up-sil-build: check-core-root make-build-dir

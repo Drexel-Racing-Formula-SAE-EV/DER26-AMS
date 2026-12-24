@@ -10,6 +10,8 @@ for p in \
   app/can/can_frames_common.c \
   app/can/can_log_frames.c \
   app/tasks/adbms_task.c \
+  app/tasks/adbms_diagnostics.c \
+  app/tasks/adbms_faults.c \
   app/tasks/error_task.c \
   logic/cells/accumulator.c \
   drivers/can/canbus.c \

@@ -68,7 +68,7 @@ gate=shlex.split(next(s for s in gate_dry.splitlines() if s.startswith('cc ') an
 evidence=[x for x in gate if x.startswith('-D') and not x.startswith(('-DNSMBS=','-DACCUMULATOR_PHYSICAL_CHAIN_COUNT=','-DAMS_ENABLE_APM_2950=','-DAMS_EXPECTED_PROFILE=','-DSTM32','-DUSE_','-DAMS_HOST_TEST='))]
 sources=['app/app.c','app/tasks/error_task.c','app/tasks/canbus_task.c',
          *sorted(p.relative_to(repo).as_posix() for p in (repo/'app/can').glob('*.c')),
-         'app/tasks/adbms_task.c','drivers/can/canbus.c','board/Core/Src/main.c']
+         'app/tasks/adbms_task.c','app/tasks/adbms_diagnostics.c','app/tasks/adbms_faults.c','drivers/can/canbus.c','board/Core/Src/main.c']
 positive=subprocess.run(flags+evidence+['-fsyntax-only',str(probe)]+[str(repo/s) for s in sources],cwd=cwd,capture_output=True,text=True)
 if positive.returncode: print(positive.stdout+positive.stderr)
 positive.check_returncode()
