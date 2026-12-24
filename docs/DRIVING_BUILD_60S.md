@@ -1,6 +1,6 @@
 # Driving build for the 60S pack
 
-`bash ci/stm32/build_release.sh drive-60s out` builds it. It is locked: every VALIDATED and REVIEWED flag in `ci/stm32/presets/drive-60s.env` is 0, and the build names the ones still at 0. The ECU has a matching `drive-60s` preset.
+`bash ci/stm32/build_release.sh drive-60s out` builds it. It is locked until every VALIDATED and REVIEWED flag in `ci/stm32/presets/drive-60s.env` is 1. The build names the ones still at 0. The ECU has a matching `drive-60s` preset.
 
 With `AMS_FUSE_FIRST_DRIVE_REVIEWED=1` it is the first-drive build, `drive-60s-first`, see below.
 
