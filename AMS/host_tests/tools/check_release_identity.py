@@ -43,7 +43,7 @@ for path in firmware_sources:
     require("__DATE__" not in path.read_text() and "__TIME__" not in path.read_text(),
             f"independent compilation timestamp in {path.name}")
 manifest = (ROOT / "app/app.c").read_text()
-cli = (ROOT / "app/tasks/cli_task.c").read_text()
+cli = "\n".join(p.read_text() for p in [ROOT / "app/tasks/cli_task.c", *sorted((ROOT / "app/cli").glob("*.c"))])
 require(".build_date = AMS_BUILD_DATE" in manifest and ".build_time = AMS_BUILD_TIME" in manifest,
         "manifest must own build timestamp")
 require("ams_build_manifest.build_date, ams_build_manifest.build_time" in cli,

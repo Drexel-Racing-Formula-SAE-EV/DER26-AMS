@@ -55,6 +55,7 @@ RUNTIME_MANIFEST_SRC := \
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
 PERF_SRC := $(AMS_ROOT)/app/diagnostics/ams_perf.c production/can_dfu_stub.c
+CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
 SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c
@@ -403,7 +404,7 @@ apm-bench-gates: apm-hardening-test apm-cli-test can-logger-contract-test
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=0 -DNSMBS=5 \
 		-fsyntax-only $(AMS_ROOT)/logic/cells/accumulator.c
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_ENABLE_SERVICE_CLI=1 \
-		-fsyntax-only $(AMS_ROOT)/app/tasks/cli_task.c
+		-fsyntax-only $(CLI_SRC)
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
 		-fsyntax-only $(AMS_ROOT)/app/tasks/adbms_task.c
 	@grep -Eq '^#define AMS_APM_ENABLE_HV_DIVIDERS[[:space:]]+0' \
@@ -591,7 +592,7 @@ state-ownership-gate: check-core-root
 		exit 1; \
 	fi
 	@grep -q 'ams_state_transition_begin' "$(AMS_ROOT)/app/tasks/error_task.c"
-	@grep -q 'ams_state_transition_begin' "$(AMS_ROOT)/app/tasks/cli_task.c"
+	@grep -q 'ams_state_transition_begin' $(CLI_SRC)
 	@echo "PASS centralized state writers and CAN control ownership gate"
 
 target-project-gate: check-core-root
@@ -824,9 +825,9 @@ testday-cell-policy-test: check-core-root make-build-dir
 testday-hardware-map-gate: check-core-root
 	$(PYTHON) tools/check_testday_hardware_map.py
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 \
-		-fsyntax-only $(AMS_ROOT)/app/tasks/cli_task.c $(AMS_ROOT)/app/board.c
+		-fsyntax-only $(CLI_SRC) $(AMS_ROOT)/app/board.c
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=5 \
-		-fsyntax-only $(AMS_ROOT)/app/tasks/cli_task.c $(AMS_ROOT)/app/board.c
+		-fsyntax-only $(CLI_SRC) $(AMS_ROOT)/app/board.c
 
 .PHONY: adbms-wake-policy-test
 .PHONY: cli-async-test
@@ -848,7 +849,7 @@ charger-only-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/charger_only_tests" $(LDLIBS)
 	"$(BUILD_DIR)/charger_only_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -fsyntax-only \
-		$(AMS_ROOT)/app/tasks/cli_task.c $(AMS_ROOT)/app/tasks/error_task.c \
+		$(CLI_SRC) $(AMS_ROOT)/app/tasks/error_task.c \
 		$(AMS_ROOT)/app/tasks/canbus_task.c $(AMS_ROOT)/board/Core/Src/main.c
 	$(PYTHON) tools/check_charger_project.py
 
@@ -865,7 +866,7 @@ charge-review-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/charge_review_tests" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -fsyntax-only \
-		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/app/tasks/cli_task.c \
+		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(AMS_ROOT)/app/tasks/canbus_task.c \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/board/Core/Src/main.c
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
@@ -923,7 +924,7 @@ vehicle-variant-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/vehicle_variant_tests" $(LDLIBS)
 	"$(BUILD_DIR)/vehicle_variant_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -fsyntax-only \
-		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/app/tasks/cli_task.c \
+		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(AMS_ROOT)/app/tasks/canbus_task.c \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/app/cli.c \
 		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(AMS_ROOT)/app/tasks/adbms_task.c $(AMS_ROOT)/board/Core/Src/main.c

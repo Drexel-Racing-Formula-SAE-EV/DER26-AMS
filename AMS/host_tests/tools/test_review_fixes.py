@@ -21,6 +21,7 @@ class ReviewFixTests(unittest.TestCase):
             "board/Core/Inc/FreeRTOSConfig.h", "board/Core/Inc/stm32f7xx_it.h", "board/Core/Inc/main.h",
             "app/app.c", "board/Core/Src/main.c", "app/board.c",
             "app/tasks/cli_task.c",
+            *sorted(p.relative_to(AMS).as_posix() for p in (AMS / "app/cli").glob("*.c")),
             "drivers/can/canbus.c", "board/Core/Src/stm32f7xx_hal_msp.c",
             "board/Core/Src/stm32f7xx_it.c", "board/DER26-AMS.ioc",
         ):
@@ -64,7 +65,7 @@ class ReviewFixTests(unittest.TestCase):
         self.gate("check_release_identity.py", False)
 
     def test_independent_timestamp_rejected(self):
-        self.change("app/tasks/cli_task.c", "ams_build_manifest.build_date", "__DATE__")
+        self.change("app/cli/cli_status.c", "ams_build_manifest.build_date", "__DATE__")
         self.gate("check_release_identity.py", False)
 
     def test_irq_above_syscall_ceiling_rejected(self):
