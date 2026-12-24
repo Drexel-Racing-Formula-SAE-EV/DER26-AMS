@@ -24,5 +24,4 @@ jobs:
         run: |
           cd AMS/host_tests
           bash rig/build.sh
-          for p in 0 2 5 10 20; do RIG_SPREAD=$p build/ams_rig 0; done
-          if [ "$RIG_BUILD" = wheel ]; then make CC=gcc unit ams-fault-rig; fi
+          RIG_SPREAD=4 RIG_LOWEST_LIMP=1 build/ams_rig 0

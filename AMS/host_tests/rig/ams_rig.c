@@ -228,7 +228,7 @@ static bool xmode; /* The driving build needs a 20 s rest before its first power
 static const uint32_t SETTLE = AMS_DRIVE_60S ? 16000 : 0; static uint32_t T_INJ = 12000 + 16000 * AMS_DRIVE_60S, T_END; static void (*inject)(uint32_t t);
 static uint32_t limit_at; static double IDLE_A = .3; static uint32_t AIR_AT; /* contactors held open until this time */ static double HOLD_A; /* exact pack current */
 static double soc = -1, vrc1, vrc2; static FILE *truth;
-static double spread;
+static double spread; static double baseline_soc = .55;
 static int glitches;
 static bool hot_drive, double_r;
 static void discharge_ms(void)     /* 6 cells in parallel, two RC pairs; cancels the fixed 2 mV/A of plant_ms */
@@ -251,7 +251,7 @@ static void plant_ms(void)
   /* The ECU draws current only once the AMS power limit allows it. */
   static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(getenv("RIG_IDLE") && t < T_INJ && air) drive = IDLE_A; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed || (soc >= 0 && t < T_INJ)) drive = air ? IDLE_A : 0; if(getenv("RIG_IDLE") && t < T_INJ && air) drive = IDLE_A; if(HOLD_A > 0 || double_r) drive = HOLD_A; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
   double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; if(spread != 0 && i < 15)
-    cell_mv_now[i] += 1000 * (ams_p42a_ocv_v(0.55f - (float)spread, 30) - ams_p42a_ocv_v(0.55f, 30));
+    cell_mv_now[i] += 1000 * (ams_p42a_ocv_v((float)(baseline_soc - spread), 30) - ams_p42a_ocv_v((float)baseline_soc, 30));
     hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } for(int i = 0; i < 96; i++) { temp_now[i] = 28 + i % 5 + Flt.temp_dc[i]; if(hot_drive) temp_now[i] = 35 + fmin(12.1, t >= T_INJ ? (t - T_INJ) * 0.00007 : 0); th = fmax(th, temp_now[i]); }
   if(t % 5u == 0) { for(int i = 0; i < 60; i++) hist[i][hi & 63u] = cell_mv_now[i]; hi++; }
   for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { chip_reset(i); Flt.reset_chip[i] = false; }
@@ -337,7 +337,8 @@ int main(int argc, char **argv)
   if(getenv("RIG_GLITCHES")) glitches = atoi(getenv("RIG_GLITCHES"));
   hot_drive = getenv("RIG_HOT_DRIVE") != NULL;
   double_r = getenv("RIG_DOUBLE_R") != NULL;
-  if(getenv("RIG_SPREAD")) pack_ocv = 1000 * ams_p42a_ocv_v(.55f, 30);
+  if(getenv("RIG_LOWEST_LIMP")) baseline_soc = .13;
+  if(getenv("RIG_SPREAD")) pack_ocv = 1000 * ams_p42a_ocv_v((float)baseline_soc, 30);
   if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   if(!xmode && soc < 0 && (n == 50 || n == 51)) soc = n == 50 ? .13 : .095; if(!xmode && n == 44) { if(!getenv("RIG_IDLE")) IDLE_A = 3; AIR_AT = 25000; T_INJ = 28000; } T_END = T_INJ + 18000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u - SETTLE; } else inject = sc[n].f;
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
@@ -359,6 +360,14 @@ int main(int argc, char **argv)
     if(fabs(actual - spread) > 0.015 || (spread < .049 && warn) ||
        (spread > .051 && !warn) || !limit_at || app.power_can_snapshot.discharge_current_a[0] <= 0)
       rule("SoC spread must preserve the segment anchors and current authority");
+  }
+  if(getenv("RIG_LOWEST_LIMP")) {
+    printf("limp=%u weakest=%.3f peer=%.3f DCL=%.2f\n", app.power_can_snapshot.limp_latched,
+           app.estimator.inst[0].soc, app.estimator.inst[1].soc,
+           app.power_can_snapshot.discharge_current_a[0]);
+    if(!app.power_can_snapshot.limp_latched || app.estimator.inst[1].soc <= .10 ||
+       app.power_can_snapshot.discharge_current_a[0] > 35.1f)
+      rule("weakest segment must enter limp");
   }
   if(!xmode) printf("%-34s ", sc[n].name); finish(NULL); return bad_rules != 0;
 }
