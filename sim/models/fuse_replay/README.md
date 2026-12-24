@@ -7,32 +7,32 @@ behavior or enable fuse-model authority.
 
 ## Why two implementations exist
 
-The production observer advances the dimensionless thermal-utilization state with the
-conservative discrete update
-
-```text
-x[k+1] = x[k] exp(-dt/tau) + q[k] dt
-```
-
-The independent reference uses `long double` and the exact zero-order-hold
-solution of the continuous model:
+Both advance the dimensionless thermal-utilization state with the exact
+zero-order-hold solution of the continuous model:
 
 ```text
 x[k+1] = x[k] exp(-dt/tau)
        + q[k] tau (1 - exp(-dt/tau))
 ```
 
+Production uses `float` on the target. The independent reference uses
+`long double`.
+
 The reference is implemented from scratch in
 `fuse_reference_oracle.c`. It does not include or call the production fuse
 observer. The exact reference is also checked against an independently
 substepped Heun/trapezoidal integration in the CI test.
 
-For positive `dt`, the production `q*dt` input term is slightly larger than
-the exact convolution term. The expected relationship is therefore:
+Production used to add `q*dt` instead. That is slightly too large at every
+step, so a steady current just above the rating crept past 1.0 and cut the
+limit to 0 A after about 40 minutes.
+
+The horizon caps still predict with `q*h`, which is slightly high on purpose.
+Within float rounding, the expected relationship is therefore:
 
 ```text
-production thermal state >= exact reference thermal state
-production current cap    <= exact reference current cap
+production thermal state =  exact reference thermal state
+production current cap   <= exact reference current cap
 ```
 
 The strict replay checks those safety directions as well as bounded numeric
@@ -114,7 +114,7 @@ row, matching the production task call pattern.
 Startup:
 
 ```text
-conservative    Production behavior: seed maximum utilization and exhausted
+conservative    Production behavior: start at 0.50 utilization, not exhausted
 cold-soak       Characterization-only low-current soak from a zero-state prior
 known-cold      Initialized immediately at zero utilization
 seeded:0.50     Initialized immediately at a specified utilization
@@ -123,7 +123,7 @@ seeded:0.50     Initialized immediately at a specified utilization
 Reset:
 
 ```text
-unknown         Production behavior: reset to conservative maximum/exhausted
+unknown         Production power-on behavior: start at 0.50 utilization
 known-cold      Reset to zero utilization and initialized
 seeded:0.80     Reset to a specified utilization and initialized
 restore         Restore the pre-reset modeled state

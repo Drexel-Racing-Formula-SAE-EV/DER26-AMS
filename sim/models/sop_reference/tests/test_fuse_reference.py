@@ -252,10 +252,11 @@ class FuseReferenceTests(unittest.TestCase):
                     fuse_temp, fuse_cfg.minimum_temperature_derating)
                 adverse = (abs(source.pack_current_a) +
                            source.current_uncertainty_a)
-                model_state = (model_state * math.exp(
-                    -source.elapsed_s / fuse_cfg.cooling_time_constant_s) +
-                    heating_per_s(fuse_cfg, adverse / derating) *
-                    source.elapsed_s)
+                decay = math.exp(-source.elapsed_s /
+                                 fuse_cfg.cooling_time_constant_s)
+                model_state = (model_state * decay +
+                               heating_per_s(fuse_cfg, adverse / derating) *
+                               fuse_cfg.cooling_time_constant_s * (1.0 - decay))
                 model_state = min(fuse_cfg.maximum_state_multiple, model_state)
                 if model_state >= 1.0:
                     exhausted = True

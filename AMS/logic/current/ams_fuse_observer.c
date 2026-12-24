@@ -495,11 +495,15 @@ bool ams_fuse_observer_update(ams_fuse_observer_t *observer,
         result->reason_flags |= AMS_FUSE_REASON_CURVE_EXTRAPOLATED;
     }
 
-    const float decay = expf(-input->elapsed_s /
-                             cfg->cooling_time_constant_s);
-    observer->thermal_utilization =
-        observer->thermal_utilization * decay +
-        source_rate * input->elapsed_s;
+    /* Exact step for a constant current: x*decay + rate*tau*(1 - decay), as
+     * x + (1 - decay)*(rate*tau - x).  Adding rate*dt instead overshoots, so a
+     * steady current at the rating crept past 1.0 and cut the limit to 0 A.
+     * expm1f keeps 1 - decay accurate for a 0.1 s step. */
+    const float step_fraction = -expm1f(-input->elapsed_s /
+                                        cfg->cooling_time_constant_s);
+    observer->thermal_utilization += step_fraction *
+        (source_rate * cfg->cooling_time_constant_s -
+         observer->thermal_utilization);
     observer->thermal_utilization = clampf_local(
         observer->thermal_utilization, 0.0f,
         cfg->maximum_state_multiple);

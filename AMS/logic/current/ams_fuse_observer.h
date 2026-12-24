@@ -72,9 +72,9 @@ typedef struct
     uint32_t invalid_count;
     uint8_t thermal_state_initialized;
     uint8_t budget_exhausted;
-    /* Set when startup/reset used the authoritative worst-case bound rather
-     * than externally established cold state.  Clears only after the bound
-     * cools through the 0.50 release threshold. */
+    /* Set when startup used a seed above the 0.50 release threshold rather
+     * than an externally established state.  Clears once the state cools
+     * through that threshold.  The default seed is 0.50, so it stays clear. */
     uint8_t initial_state_conservative;
 } ams_fuse_observer_t;
 
@@ -119,9 +119,10 @@ bool ams_fuse_observer_config_valid(const ams_fuse_observer_config_t *cfg);
  * by external evidence.  Until the configured soak completes, authority is
  * withheld and accumulated utilization is retained. */
 void ams_fuse_observer_init(ams_fuse_observer_t *observer);
-/* Production/reset initialization for an unknown prior fuse state.  Seeds the
- * configured upper bound, latches exhaustion, and makes the bound immediately
- * usable once the separately gated model is validated. */
+/* Production/reset initialization for an unknown prior fuse state.  Seeds
+ * AMS_FUSE_COLD_START_UTILIZATION (0.50 by default), so a power-on reset can
+ * drive straight away.  Exhaustion is latched only if that seed is 1.0 or
+ * more.  maximum_state_multiple (4.0) is only the ceiling. */
 bool ams_fuse_observer_init_conservative(
     ams_fuse_observer_t *observer,
     const ams_fuse_observer_config_t *cfg);
