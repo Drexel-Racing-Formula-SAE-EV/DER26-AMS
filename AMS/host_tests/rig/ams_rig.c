@@ -293,7 +293,16 @@ static void check_degraded_temp(uint32_t t)
         rule("degraded temperatures must warn and retain a positive limit");
 }
 S(s_topen_checked) { s_topen(t); check_degraded_temp(t); }
-S(s_topen_two) { s_topen(t); Flt.therm_open_extra = 1; check_degraded_temp(t); }
+S(s_topen_two) {
+  s_topen(t); Flt.therm_open_extra = 1;
+  if(t % 100u == 0u && t <= 5000u)
+    printf("temp t=%u masks=%06x,%06x,%06x,%06x oldest=%u read=%d warn=%d max=%d w=%d limit=%.2f why=%lx bms=%d\n",
+      t, app.acc.usable_temp_mask[0],app.acc.usable_temp_mask[1],app.acc.usable_temp_mask[2],app.acc.usable_temp_mask[3],
+      app.acc.temp_oldest_required_age_ms,app.temp_read_fault,app.temp_warning,app.acc.max_temp_deci_c,
+      app.power_can_snapshot.discharge_power_w_1s, app.power_can_snapshot.discharge_current_a[0],
+      (unsigned long)app.power_state.raw_result.reason_flags, bms);
+  check_degraded_temp(t);
+}
 S(s_topen_three) { s_topen(t); Flt.therm_open_extra = 2; }
 S(s_topen_hot) { s_topen(t); Flt.therm_open_extra = 1; Flt.temp_dc[42] = 36; }
 static const struct { const char *name; void (*f)(uint32_t); } sc[] = { {"nothing wrong", s_none}, {"1 % of cell replies corrupted", s_pec1}, {"5 % of cell replies corrupted", s_pec5}, {"0.2 % of commands missed by a chip", s_cmd1},
