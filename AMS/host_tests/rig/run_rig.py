@@ -56,4 +56,12 @@ with cf.ThreadPoolExecutor() as ex:
 m = [re.search(r'limit ([\d.]+) A, learned resistance (\d+)', r.stdout) for r in o]
 ok = not relaxed or all(float(k[1]) > 69 and 85 <= int(k[2]) <= 115 and 'drops 0' in r.stdout for k, r in zip(m, o)); bad += not ok
 print(('  ' if ok else '!!') + ' +/-20 A for 5 min: average limit, learned resistance ' + ', '.join(f'{k[1]} A {k[2]} %' for k in m))
+# Warm pack, 20 s pulls for 13 min: the limit stays, and with twice the table
+# resistance it comes back within about 2 s of the pause (before: 330 s at 0 A).
+for name, end, env, good in (
+        ('35 C air', 790000, dict(RIG_AMB=35, RIG_PULL='70,20,10,10'), lambda low, dead, now, cell: low > 69.8 and cell > 2800),
+        ('twice the resistance', 790000, dict(RIG_AMB=25, RIG_R=2, RIG_PULL='70,20,1,40'), lambda low, dead, now, cell: dead < 30000 and now > 69.8 and cell > 2800)):
+    r = run('0', RIG_SOC=.88, RIG_END=end, **env); m = re.search(r'limit ([\d.]+) A at \d+ ms, 0 A for (\d+) ms, limit now ([\d.]+) A, lowest cell (\d+)', r.stdout)
+    ok = bool(m) and good(*map(float, m.groups())) and 'drops 0' in r.stdout; bad += not ok
+    print(('  ' if ok else '!!') + f' {name}: ' + (m.group(0) if m else r.stdout.strip()[-200:]))
 sys.exit('FAIL AMS fault rig' if bad or wrong or n != len(expect) else print('PASS AMS fault rig') or 0)

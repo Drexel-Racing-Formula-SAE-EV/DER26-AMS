@@ -988,12 +988,15 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     p_pred[1][2] = p_pred[2][1] =
         f_vp1 * f_vp2 * p_prior[1][2];
     p_pred[2][2] = (f_vp2 * f_vp2 * p_prior[2][2]) + AMS_EKF_Q_VP2 * q_scale;
-    ekf->p_r0 += AMS_EKF_Q_R0 * q_scale;
-
     if(acquisition_constrained && !prediction_only)
     {
         allow_r0_update = false;
         saturating_increment(&ekf->acquisition.dynamic_step_count);
+    }
+    /* While the resistance is not being learned, its uncertainty stays. */
+    if(allow_r0_update)
+    {
+        ekf->p_r0 += AMS_EKF_Q_R0 * q_scale;
     }
     if(!covariance_sanitize(ekf, p_pred, uncertainty_temp_C,
                             acquisition_constrained))
@@ -1029,6 +1032,21 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     float r_meas = fmaxf(ekf->r_meas_V2,
                          measurement_r_floor_v2(series_count, uncertainty_temp_C));
     ekf->r_meas_V2 = r_meas;
+
+    /* Every reading rejected with the pack at rest: the estimate is wrong, not
+     * the reading. Open the uncertainty and take the reading in again. */
+    const bool reacquire = !acquisition_constrained &&
+        (ekf->rest_reject_count >= AMS_EKF_REACQUIRE_REJECTS);
+    if(reacquire)
+    {
+        p_pred[0][0] = fmaxf(p_pred[0][0], AMS_EKF_ACQ_SOC_SIGMA_INIT * AMS_EKF_ACQ_SOC_SIGMA_INIT);
+        p_pred[1][1] = fmaxf(p_pred[1][1], AMS_EKF_P0_VP1);
+        p_pred[2][2] = fmaxf(p_pred[2][2], AMS_EKF_P0_VP2);
+        p_pred[0][1] = p_pred[1][0] = 0.0f;
+        p_pred[0][2] = p_pred[2][0] = 0.0f;
+        p_pred[1][2] = p_pred[2][1] = 0.0f;
+    }
+
     float s_hi = clampf_local(soc_p + AMS_EKF_DSOC, 0.0f, 1.0f);
     float s_lo = clampf_local(soc_p - AMS_EKF_DSOC, 0.0f, 1.0f);
     float d_ocv = (ams_p42a_ocv_v(s_hi, t_lut_C) - ams_p42a_ocv_v(s_lo, t_lut_C)) /
@@ -1070,7 +1088,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
                 ((innovation * innovation) >
                  ((innovation_gate_sigma * innovation_gate_sigma) * s_x));
         }
-        else if(bootstrap_step)
+        else if(bootstrap_step || reacquire)
         {
             /* The configured initial SoC is deliberately conservative and
              * can be several hundred mV/cell away from a healthy partially
@@ -1090,6 +1108,17 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         }
     }
 
+    const bool at_rest =
+        (fabsf(interval_current_A) <= AMS_EKF_ACQ_CURRENT_ENTER_A) &&
+        (fabsf(voltage_sample_current_A) <= AMS_EKF_ACQ_CURRENT_ENTER_A);
+    if(!innovation_rejected || !at_rest || reacquire)
+    {
+        ekf->rest_reject_count = 0u;
+    }
+    else
+    {
+        saturating_increment_u8(&ekf->rest_reject_count);
+    }
     if(innovation_rejected)
     {
         ekf->fault_flags |= AMS_EKF_FAULT_INNOVATION_REJECT;
@@ -1210,7 +1239,10 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
             /* Adapt for the NEXT sample only after this innovation passed the
              * current sample's authority gate. Startup acquisition residuals
              * are deliberately excluded from this history. */
-            update_adaptive_r(ekf, innovation, series_count, uncertainty_temp_C);
+            if(!reacquire)
+            {
+                update_adaptive_r(ekf, innovation, series_count, uncertainty_temp_C);
+            }
         }
     }
 
