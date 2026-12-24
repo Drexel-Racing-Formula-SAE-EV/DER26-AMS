@@ -94,6 +94,10 @@ MiL replay adapters:
 The replay seed does **not** invent missing data. If a signal was not recorded,
 it is not reconstructed from assumptions.
 
+## Estimator replay
+
+To run the raw CAN log of an incident through the real estimator code, use [`Tools/log_replay`](../Tools/log_replay/README.md).
+
 ## Current scope
 
 The current tool normalizes and packages evidence. It does not automatically

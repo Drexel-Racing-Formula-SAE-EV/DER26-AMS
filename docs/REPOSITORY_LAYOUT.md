@@ -15,7 +15,7 @@ Everything that simulates the pack or checks the battery math, described in [`si
 
 ## `Tools/`
 
-Things you run by hand: `flash/` updates a board, `bench/` holds bench scripts, and `dashboard_logger/` is the ESP32 logger.
+Things you run by hand: `flash/` updates a board, `bench/` holds bench scripts, `log_replay/` runs an SD card log through the estimator, and `dashboard_logger/` is the ESP32 logger.
 
 ## `ci/`
 
