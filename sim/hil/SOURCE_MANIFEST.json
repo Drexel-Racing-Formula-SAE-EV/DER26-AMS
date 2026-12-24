@@ -75,7 +75,7 @@
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "16a574c8928cf6eb3fb7f6ad5f3a86bc80d3652923495e25c7fa0d776fd2325b"
+      "sha256": "597fdae2293d09219db661748c9429179503958617ce04af1db79f9696c5e960"
     },
     {
       "path": "sim/hil/docs/ATOMIC_CAN_IMAGE_PROTOCOL.md",
@@ -242,7 +242,7 @@
       "sha256": "17d1d3edf4c6cf604f058555a7761a75ef91990e6c0efe614187f2a9c9e001f6"
     }
   ],
-  "generated_utc": "2026-12-24T01:58:59.777060+00:00",
+  "generated_utc": "2026-12-24T02:08:56.284632+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

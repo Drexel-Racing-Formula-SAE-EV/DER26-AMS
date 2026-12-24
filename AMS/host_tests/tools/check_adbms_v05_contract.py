@@ -39,7 +39,7 @@ adbms_c = "\n".join(read(path) for path in ('drivers/cell_monitor/adbms6830_bus.
 acc_c = read("logic/cells/accumulator.c")
 main_c = read("board/Core/Src/main.c")
 est_c = read("app/tasks/estimator_task.c")
-adbms_task_c = read("app/tasks/adbms_task.c")
+adbms_task_c = "\n".join(read(path) for path in ("app/tasks/adbms_task.c", "app/tasks/adbms_diagnostics.c", "app/tasks/adbms_faults.c"))
 cli_c = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [ROOT / "app/tasks/cli_task.c", *sorted((ROOT / "app/cli").glob("*.c"))])
 
 session = macro(build, "AMS_ENABLE_ADBMS_AWAKE_SESSION")
