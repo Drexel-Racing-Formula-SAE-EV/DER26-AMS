@@ -1708,6 +1708,8 @@ void canbus_send_noise(canbus_device_t *canbus, const app_data_t *data)
     count.spi_error = data->acc.smb.health.spi_error_count;
     count.rejected_current = data->board.current_sensor.rejected_sample_count;
     count.bus_off = data->can_busoff_count;
+    count.reg_changed = data->reg_changed;
+    count.brownout_code = data->brownout_code;
     taskEXIT_CRITICAL();
 
     ams_noise_encode(&count, &last, sequence, payload);

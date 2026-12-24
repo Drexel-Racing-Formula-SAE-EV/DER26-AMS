@@ -58,6 +58,8 @@ typedef struct
     uint32_t spi_error;
     uint32_t rejected_current;
     uint32_t bus_off;
+    uint8_t reg_changed;        /* not counters: sent as they are */
+    uint8_t brownout_code;
 } ams_noise_count_t;
 
 void ams_status_reason_encode(const ams_status_reason_t *r, uint8_t sequence, uint8_t payload[8]);

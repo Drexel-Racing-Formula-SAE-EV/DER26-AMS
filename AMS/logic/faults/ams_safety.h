@@ -117,6 +117,7 @@ typedef enum
     AMS_FAULT_LOG_BMS_CHARGER_RX_DROP,
     AMS_FAULT_LOG_BMS_CHARGER_TX_DROP,
     AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP,
+    AMS_FAULT_LOG_REGISTER_CHANGED,     /* reason: place in ams_reg_table.c, args: was, is */
     AMS_FAULT_LOG_EVENT_COUNT,
 } ams_fault_log_event_t;
 

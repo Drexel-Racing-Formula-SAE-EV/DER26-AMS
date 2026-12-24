@@ -11,6 +11,7 @@
 */
 
 #include "app/cli/cli_internal.h"
+#include "logic/faults/reg_check.h"
 #include "app/tasks/error_task.h"
 #include <stdio.h>
 #include <string.h>
@@ -190,7 +191,8 @@ int get_faults(int argc, char *argv[])
         {
             char flags[96];
             ams_safety_format_reset_flags(data->reset_flags, flags, sizeof(flags));
-            snprintf(outline, CLI_LINESZ, "reset: %s", flags);
+            snprintf(outline, CLI_LINESZ, "reset: %s, brown-out %s", flags,
+                     reg_brownout_name(reg_brownout_code(FLASH->OPTCR)));
             return cli_printline(cli, outline);
         }
 

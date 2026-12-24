@@ -32,5 +32,5 @@ void ams_noise_encode(const ams_noise_count_t *now, const ams_noise_count_t *las
     }
     payload[5] = step_u8(now->spi_error, last->spi_error, 255u);
     payload[6] = step_u8(now->rejected_current, last->rejected_current, 255u);
-    payload[7] = 0u;
+    payload[7] = (uint8_t)((now->brownout_code << 5u) | (now->reg_changed & 0x1Fu));
 }

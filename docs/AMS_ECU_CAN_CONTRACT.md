@@ -305,7 +305,7 @@ at its largest value.
 | 1-4 | bad replies of the cell chips of segments 1 to 4 |
 | 5 | failed SPI transfers |
 | 6 | rejected current samples |
-| 7 | 0 |
+| 7 | bits 0-4: the last setup register that changed, 0 is none, else its place in `ams_reg_table.c` from 1. Bits 5-7: brown-out level of the chip, 0 not known, 1 off, 2 to 4 level 1 to 3 |
 
 ## Frame 0x6C5: The last crash
 

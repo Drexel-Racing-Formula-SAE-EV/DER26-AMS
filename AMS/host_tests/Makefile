@@ -65,6 +65,7 @@ MEASUREMENT_SRC := \
 POWER_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_cell_info.c \
 	$(AMS_ROOT)/logic/faults/ams_problem_log.c \
+	$(AMS_ROOT)/logic/faults/reg_check.c \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
@@ -1118,7 +1119,12 @@ cell-info-test: | make-build-dir
 		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)
 	$(BUILD_DIR)/cell_info_test
 
-charge-only-ci: cell-info-test crash-log-test
+.PHONY: reg-check-test
+reg-check-test: | make-build-dir
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) unit/reg_check_test.c $(AMS_ROOT)/logic/faults/reg_check.c -o $(BUILD_DIR)/reg_check_test
+	$(BUILD_DIR)/reg_check_test
+
+charge-only-ci: cell-info-test crash-log-test reg-check-test
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir
