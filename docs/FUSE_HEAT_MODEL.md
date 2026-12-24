@@ -127,7 +127,7 @@ New fuse heat:76% peak:99% stages:2.1/4.9/18.3/50.7% restarts:0
 No bench test of the fuse is planned: the team has neither the time nor the parts. The model goes into the wheels-up builds, still watching only, and the evidence has to come from the car.
 
 1. **Wheels-up run.** Check that the model runs: `valid:1`, no unexpected restarts, heat falling from its start value. Wheels-up current is far below 80 A, so this says nothing about whether the heat is right.
-2. **First loaded drive.** Replay its SD card log and compare the two models. Look for a 1 s limit below 80 A, restarts, and heat above 100%.
+2. **First loaded drive.** It uses the 70 A build in `DRIVING_BUILD_60S.md`. Replay its SD card log and compare the two models. Look for a 1 s limit below 80 A, restarts, and heat above 100%.
 3. **Accept or measure the slow cooling.** Without a bench test, the 41 s slowest stage stays a guess. The 80 A budget is what keeps the limit safe, so do not raise it. A temperature sticker on the fuse body during a loaded drive would be a cheap check of the 15 °C assumption.
 4. **Switch over, in one PR.** `ams_power_strategy.c` takes the new limits, the saved record grows to four stages with a new marker, and today's model and its search code are deleted. The CAN heat byte keeps its place and scale but can then go above 100%.
 5. **Set the "validated" flags** only when there is written evidence from a loaded drive. `AMS_FUSE_MODEL_VALIDATED` is already 1 in both wheels-up presets, and the repo has no evidence for it.

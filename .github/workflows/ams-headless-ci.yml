@@ -100,6 +100,7 @@ jobs:
           bash ci/stm32/build_release.sh wheels-up-60s "$RUNNER_TEMP/wheels-up"
           bash ci/stm32/build_release.sh wheels-up-60s-readcli "$RUNNER_TEMP/readcli"
           AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 bash ci/stm32/build_ams_headless_gcc.sh
+          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 AMS_FUSE_FIRST_DRIVE_REVIEWED=1 bash ci/stm32/build_ams_headless_gcc.sh
 
       - name: Build AMS firmware headlessly
         run: AMS_BUILD_PROFILE=6 bash ci/stm32/build_ams_headless_gcc.sh

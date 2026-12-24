@@ -560,6 +560,26 @@ static bool test_fuse_observer(void)
     TEST_ASSERT(!result.authority_valid);
     TEST_ASSERT((result.reason_flags &
                  AMS_FUSE_REASON_MODEL_UNVALIDATED) != 0u);
+
+    /* The first-drive review counts only with every limit at 70 A or less, and
+     * the result still says that the model has no evidence. */
+    input.first_drive_reviewed = 1u;
+    TEST_ASSERT(ams_fuse_observer_update(&observer, &cfg, &sop_cfg,
+                                         &input, &result));
+    TEST_ASSERT(!result.authority_valid);
+    for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+    {
+        sop_cfg.discharge_current_max_a[h] = 70.0f;
+    }
+    TEST_ASSERT(ams_fuse_observer_update(&observer, &cfg, &sop_cfg,
+                                         &input, &result));
+    TEST_ASSERT(result.authority_valid);
+    TEST_ASSERT((result.reason_flags &
+                 AMS_FUSE_REASON_MODEL_UNVALIDATED) != 0u);
+    sop_cfg.discharge_current_max_a[0] = 70.1f;
+    TEST_ASSERT(ams_fuse_observer_update(&observer, &cfg, &sop_cfg,
+                                         &input, &result));
+    TEST_ASSERT(!result.authority_valid);
     return true;
 }
 
@@ -625,6 +645,16 @@ static bool test_mission_strategy_and_request(void)
     TEST_ASSERT(result.active_profile == AMS_MISSION_QUALIFY);
     TEST_ASSERT(fabsf(limited.discharge_current_a[1] -
                       hard.discharge_current_a[1]) < 0.01f);
+    cfg.qualify_blocked = 1u;   /* first-drive build, also when already active */
+    TEST_ASSERT(ams_power_strategy_update(&state, &cfg, &input, NULL,
+                                          &hard, &limited, &result));
+    TEST_ASSERT(result.active_profile == AMS_MISSION_ENDURANCE);
+    TEST_ASSERT((result.reason_flags &
+                 AMS_STRATEGY_REASON_QUALIFY_BLOCKED) != 0u);
+    cfg.qualify_blocked = 0u;
+    TEST_ASSERT(ams_power_strategy_update(&state, &cfg, &input, NULL,
+                                          &hard, &limited, &result));
+    TEST_ASSERT(result.active_profile == AMS_MISSION_QUALIFY);
 
     ams_fuse_observer_result_t fuse;
     memset(&fuse, 0, sizeof(fuse));

@@ -4,7 +4,7 @@ D  BMS_OK stays high   R  BMS_OK drops, comes back by itself   L  drops and stay
 import concurrent.futures as cf, subprocess, sys
 rig = sys.argv[1]; runs = int(sys.argv[2]) if len(sys.argv) > 2 else 200
 #         0-3    4-7: chain  8-11      12-15   16-21 CAN  22-25    26-30     31-33   34-37
-expect = 'DDDD' + 'DDRR' + 'RRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'RD' + 'LLDLD' + 'DDDD' + 'D' + 'DD'   # 42-43: IMD PWM bad (42 scenarios have none)
+expect = 'DDDD' + 'DDRR' + 'RRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'RD' + 'LLDLD' + 'DDDD' + 'D' + 'DD' + 'DD' + 'DLLL'   # 42-43: IMD PWM bad (42 scenarios have none)   44: must reach 70 A   45: Qualify   46-49: overcurrent trips
 def one(i): return subprocess.run([rig, str(i)], capture_output=True, text=True, timeout=300)
 n = int(subprocess.run([rig], capture_output=True, text=True).stdout); bad = 0
 def code(o): return 'L' if 'LATCH' in o else 'D' if 'ok    drops 0 ' in o else 'R' if 'ok    drops' in o or 'LOW ' in o else '?'

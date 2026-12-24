@@ -892,6 +892,8 @@ ams-fault-rig: | make-build-dir
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig" 400
 	RIG_BUILD=drive bash rig/build.sh "$(BUILD_DIR)/ams_rig_drive"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_drive" 400
+	RIG_BUILD=first bash rig/build.sh "$(BUILD_DIR)/ams_rig_first"
+	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first" 400
 
 # The 60S car profiles: what the driving build shares with wheels-up and what not,
 # and that the driving build is locked until every flag is proven.
@@ -903,6 +905,7 @@ CAR_60S_FLAGS := AMS_IWDG_TARGET_VALIDATED AMS_CURRENT_POLARITY_VALIDATED AMS_CU
 	AMS_CAN_VEHICLE_CONTRACT_VALIDATED AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED
 DRIVE_60S := $(CAR_60S) -DAMS_DRIVE_60S=1 -DAMS_CURRENT_CALIBRATION_REVISION=\"test\"
 DRIVE_60S_FLAGS := $(CAR_60S_FLAGS) AMS_IMD_SHUTDOWN_VALIDATED
+FIRST_DRIVE = $(DRIVE_60S) $(patsubst %,-D%=1,$(filter-out AMS_FUSE_%,$(DRIVE_60S_FLAGS)) AMS_FUSE_FIRST_DRIVE_REVIEWED)
 .PHONY: drive-60s-test
 charge-only-ci: drive-60s-test
 drive-60s-test:
@@ -910,6 +913,17 @@ drive-60s-test:
 	@$(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) production/drive_60s_profile_test.c
 	@$(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_DRIVE_60S_TEST=1 production/drive_60s_profile_test.c
 	@$(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_DRIVE_60S_TEST=1 -D__arm__ production/drive_60s_profile_test.c
+	@$(CC) $(FIRST_DRIVE) production/drive_60s_profile_test.c
+	@$(CC) $(FIRST_DRIVE) -DAMS_DRIVE_60S_TEST=1 -D__arm__ production/drive_60s_profile_test.c
+	@! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_FUSE_FIRST_DRIVE_REVIEWED=1 production/drive_60s_profile_test.c 2>/dev/null || \
+		{ echo "ERROR: first drive accepted next to both fuse flags"; exit 1; }
+	@! $(CC) $(CAR_60S) -DAMS_WHEELS_UP_60S=1 -DAMS_IMD_TARGET_VALIDATED=1 $(patsubst %,-D%=1,$(filter-out AMS_FUSE_%,$(CAR_60S_FLAGS))) \
+		-DAMS_FUSE_FIRST_DRIVE_REVIEWED=1 production/drive_60s_profile_test.c 2>/dev/null || \
+		{ echo "ERROR: first drive accepted outside the driving build"; exit 1; }
+	@for flag in $(filter-out AMS_FUSE_%,$(DRIVE_60S_FLAGS)); do \
+		! $(CC) $(FIRST_DRIVE) -U$$flag production/drive_60s_profile_test.c 2>/dev/null || \
+			{ echo "ERROR: the first-drive build compiles without $$flag"; exit 1; }; \
+	done
 	@for flag in $(DRIVE_60S_FLAGS); do \
 		! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -U$$flag production/drive_60s_profile_test.c 2>/dev/null || \
 			{ echo "ERROR: the driving build compiles without $$flag"; exit 1; }; \

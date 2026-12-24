@@ -6,10 +6,13 @@ AMS_DIR="$ROOT_DIR/AMS"
 # CI only: sets every release flag of the driving build without evidence. The
 # result is called drive-60s-TEST, cannot turn BMS_OK on, and gives no image.
 AMS_DRIVE_TEST="${AMS_DRIVE_TEST:-0}"
+# With AMS_FUSE_FIRST_DRIVE_REVIEWED=1 it is the first-drive build, fuse flags at 0.
+test_first="${AMS_FUSE_FIRST_DRIVE_REVIEWED:-0}"
 case "$AMS_DRIVE_TEST" in
   0) ;;
   1) [[ "${AMS_BUILD_PROFILE:-}" == drive-60s ]] || { echo "AMS_DRIVE_TEST requires drive-60s" >&2; exit 2; }
      . "$ROOT_DIR/ci/stm32/presets/drive-60s.env"
+     AMS_FUSE_FIRST_DRIVE_REVIEWED="$test_first"
      SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}" ;;
   *) echo "AMS_DRIVE_TEST must be 0 or 1" >&2; exit 2 ;;
 esac
@@ -37,7 +40,8 @@ case "$AMS_BUILD_PROFILE" in
     AMS_BUILD_PROFILE=3
     AMS_DRIVE_60S=1
     AMS_BUILD_PROFILE_NAME="drive-60s"
-    [[ "$AMS_DRIVE_TEST" == 0 ]] || AMS_BUILD_PROFILE_NAME="drive-60s-TEST"
+    [[ "${AMS_FUSE_FIRST_DRIVE_REVIEWED:-0}" != 1 ]] || AMS_BUILD_PROFILE_NAME+="-first"
+    [[ "$AMS_DRIVE_TEST" == 0 ]] || AMS_BUILD_PROFILE_NAME+="-TEST"
     default_spi_dma=0
     ;;
   4) AMS_BUILD_PROFILE_NAME="charger-lv-60s-250"; default_spi_dma=1 ;;
@@ -58,8 +62,9 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
     AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED \
     AMS_VEHICLE_PROFILE_REVIEWED AMS_CAN_VEHICLE_CONTRACT_VALIDATED \
     AMS_SOP_CAN_CONTRACT_VALIDATED AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED \
-    AMS_IMD_SHUTDOWN_VALIDATED; do
-  [[ "$AMS_DRIVE_TEST" == 0 ]] || declare "$name=1"
+    AMS_IMD_SHUTDOWN_VALIDATED AMS_FUSE_FIRST_DRIVE_REVIEWED; do
+  [[ "$AMS_DRIVE_TEST" == 0 || "$name" == AMS_FUSE_FIRST_DRIVE_REVIEWED ||
+     ( "$test_first" == 1 && "$name" == AMS_FUSE_* ) ]] || declare "$name=1"
   if [[ -v "$name" ]]; then
     if [[ "$AMS_VEHICLE_60S" != 1 || ! "${!name}" =~ ^[01]$ ]]; then
       echo "$name requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
@@ -144,6 +149,7 @@ if [[ "$AMS_DRIVE_60S" == 1 && "$AMS_DRIVE_TEST" == 0 ]]; then
       AMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED AMS_VEHICLE_PROFILE_REVIEWED \
       AMS_CAN_VEHICLE_CONTRACT_VALIDATED AMS_SOP_CAN_CONTRACT_VALIDATED \
       AMS_MISSION_CAN_CONTRACT_VALIDATED AMS_C_ONLY_MVP_RELEASE_REVIEWED; do
+    [[ "$name" != AMS_FUSE_* || "${AMS_FUSE_FIRST_DRIVE_REVIEWED:-0}" != 1 ]] || continue
     [[ "${!name:-0}" == 1 ]] || missing+=("$name")
   done
   if (( ${#missing[@]} )); then
@@ -414,7 +420,7 @@ arm-none-eabi-gcc "${OBJECTS[@]}" "${LDFLAGS[@]}" -o "$BUILD_DIR/DER26-AMS.elf"
 arm-none-eabi-size "$BUILD_DIR/DER26-AMS.elf"
 if [[ "$AMS_DRIVE_TEST" == 1 ]]; then
   rm -f "$BUILD_DIR/DER26-AMS.elf"
-  echo "drive-60s-TEST compiles and links. Test only: no image is kept."
+  echo "$AMS_BUILD_PROFILE_NAME compiles and links. Test only: no image is kept."
   exit 0
 fi
 arm-none-eabi-objcopy -O ihex "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.hex"

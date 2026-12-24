@@ -23,7 +23,9 @@ _Static_assert(AMS_EKF_ACQ_CURRENT_ENTER_A == 0.50f && AMS_EKF_ACQ_CURRENT_ABORT
 _Static_assert(!AMS_EKF_ACQ_RESTED_FAST_PATH, "no rested-pack fast start");
 _Static_assert((AMS_BUILD_CONFIG_FINGERPRINT & 0x40000000u) != 0u, "own fingerprint");
 _Static_assert(((AMS_BUILD_CONFIG_FINGERPRINT & 0x80000000u) == 0u) == AMS_DRIVE_60S_TEST, "a test build shows in the fingerprint");
-_Static_assert(sizeof(AMS_BUILD_PROFILE_NAME) == (AMS_DRIVE_60S_TEST ? sizeof("drive-60s-TEST") : sizeof("drive-60s")), "own name");
+_Static_assert(sizeof(AMS_BUILD_PROFILE_NAME) == (AMS_DRIVE_60S_TEST ? sizeof("drive-60s-TEST") : sizeof("drive-60s")) + (AMS_FUSE_FIRST_DRIVE_REVIEWED ? sizeof("-first") - 1u : 0u), "own name");
+_Static_assert(((AMS_BUILD_CONFIG_FINGERPRINT ^ 0xA5055860u) & 0x00100000u) == (AMS_FUSE_FIRST_DRIVE_REVIEWED ? 0x00100000u : 0u), "the first-drive build shows in the fingerprint");
+_Static_assert(AMS_FIRST_DRIVE_CAP_A == 70.0f, "first-drive cap");
 #if defined(__arm__) && AMS_DRIVE_60S_TEST
 _Static_assert(!AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED, "a test image can never turn BMS_OK on");
 #else

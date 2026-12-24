@@ -874,6 +874,7 @@ static bool estimator_update_power(app_data_t *data,
         (AMS_CURRENT_POLARITY_VALIDATED != 0) ? 1u : 0u;
     policy.fuse_model_validated =
         (AMS_FUSE_MODEL_VALIDATED != 0) ? 1u : 0u;
+    policy.fuse_first_drive_reviewed = AMS_FUSE_FIRST_DRIVE_REVIEWED;
 #if AMS_ENABLE_MISSION_CAN
     policy.requested_mission = mission_request.requested_profile;
     policy.mission_request_valid =
