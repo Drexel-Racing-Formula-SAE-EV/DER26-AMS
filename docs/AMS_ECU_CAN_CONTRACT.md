@@ -66,8 +66,7 @@ epoch and moved the authority baseline past all pre-bus-off completions; if tran
 settlement itself is still pending at 2000 ms, AMS fails low rather than crediting a
 late old-epoch callback.
 CHARGE, BALANCE, and HIL configurations where CAN replaces ADBMS measurements fail low
-immediately on bus-off. Three bus-off events in 10 seconds or the AMS application TX
-inhibit latch also hard-fail immediately. Electrical controller recovery alone does not
+immediately on bus-off. In discharge, the first-event outage deadline applies regardless of event count. Electrical controller recovery alone does not
 restore AMS CAN authority; queue/commit success is insufficient, and every required frame in a fresh protected `0x680`–`0x687` generation must complete on the wire.
 
 ## Frame 0x680: AMS status and fault summary
