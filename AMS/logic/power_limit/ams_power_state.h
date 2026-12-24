@@ -90,10 +90,12 @@ typedef struct
     uint32_t valid_count;
     uint32_t invalid_count;
     uint32_t numeric_failure_count;
+    uint32_t hold_count; /* Rejected scans that kept the last limit. */
     uint32_t last_update_tick;
     uint32_t last_valid_tick;
     uint32_t last_solver_status;
     uint32_t estimator_good_tick; /* Last update with no estimator fault. */
+    uint8_t limit_held; /* published_result is kept from an earlier scan. */
     float discharge_soc_hold_reference;
     float charge_soc_hold_reference;
     double discharge_soc_hold_charge_as;
@@ -103,6 +105,10 @@ typedef struct
     ams_fuse_heat_t fuse_heat; /* New fuse model, watching only. */
 } ams_power_state_t;
 
+/* A rejected scan keeps the last limit for up to this long after the last good
+ * solve. */
+#define AMS_POWER_LIMIT_HOLD_MS 200u
+
 void ams_power_state_init(ams_power_state_t *state);
 void ams_power_state_invalidate(ams_power_state_t *state,
                                 uint32_t now_ms,
@@ -110,6 +116,10 @@ void ams_power_state_invalidate(ams_power_state_t *state,
 /* Keep the new fuse model's clock running when no measurement arrived.
  * ams_power_state_update() feeds it every measurement. */
 void ams_power_state_fuse_heat_missed(ams_power_state_t *state,
+                                      uint32_t now_ms);
+/* How much longer a held limit may stay, or UINT32_MAX if none is held. At 0
+ * the caller must invalidate it. */
+uint32_t ams_power_state_hold_left_ms(const ams_power_state_t *state,
                                       uint32_t now_ms);
 bool ams_power_state_update(ams_power_state_t *state,
                             const ams_measurement_snapshot_t *measurement,

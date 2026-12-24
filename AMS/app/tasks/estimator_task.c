@@ -1137,8 +1137,9 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
     {
         estimator_saturating_add(&data->estimator.repeated_measurement_count,
                                  1u);
-        if((uint32_t)(now - measurement.publication_tick) >
-           (uint32_t)data->power_state.sop_config.max_measurement_age_ms)
+        if(((uint32_t)(now - measurement.publication_tick) >
+            (uint32_t)data->power_state.sop_config.max_measurement_age_ms) ||
+           (ams_power_state_hold_left_ms(&data->power_state, now) == 0u))
         {
             estimator_invalidate_power(data, now,
                                        AMS_SOP_REASON_MEASUREMENT_STALE);
@@ -1403,7 +1404,18 @@ void estimator_task_fn(void *argument)
 #if defined(AMS_HOST_TEST) && AMS_HOST_TEST
         ams_task_delay_until(entry + (1000U / ESTIMATOR_FREQ));
 #else
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ESTIMATOR_BACKUP_PERIOD_MS));
+        /* Wake in time to end a held limit when no new scan arrives. */
+        uint32_t wait_ms = ams_power_state_hold_left_ms(&data->power_state,
+                                                       osKernelGetTickCount());
+        if(wait_ms > ESTIMATOR_BACKUP_PERIOD_MS)
+        {
+            wait_ms = ESTIMATOR_BACKUP_PERIOD_MS;
+        }
+        else if(wait_ms == 0u)
+        {
+            wait_ms = 1u;
+        }
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait_ms));
 #endif
     }
 }

@@ -401,7 +401,7 @@ uint32_t ams_sop_input_reason_flags(const ams_sop_input_t *input,
     return reasons;
 }
 
-static uint32_t fatal_input_reasons(void)
+uint32_t ams_sop_fatal_reasons(void)
 {
     return AMS_SOP_REASON_MEASUREMENT_INVALID |
            AMS_SOP_REASON_ESTIMATOR_INVALID |
@@ -975,7 +975,7 @@ ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
     }
 
     result->reason_flags = ams_sop_input_reason_flags(input, cfg);
-    if((result->reason_flags & fatal_input_reasons()) != 0u)
+    if((result->reason_flags & ams_sop_fatal_reasons()) != 0u)
     {
         return AMS_SOP_INVALID_INPUT;
     }
@@ -1165,7 +1165,7 @@ ams_sop_status_t ams_sop_evaluate_current(const ams_sop_input_t *input,
         return AMS_SOP_INVALID_CONFIGURATION;
     }
     const uint32_t reasons = ams_sop_input_reason_flags(input, cfg);
-    if((reasons & fatal_input_reasons()) != 0u)
+    if((reasons & ams_sop_fatal_reasons()) != 0u)
     {
         evaluation->binding = AMS_SOP_BIND_INVALID_INPUT;
         return AMS_SOP_INVALID_INPUT;

@@ -282,6 +282,8 @@ void ams_sop_default_config(ams_sop_config_t *cfg);
 bool ams_sop_config_valid(const ams_sop_config_t *cfg);
 uint32_t ams_sop_input_reason_flags(const ams_sop_input_t *input,
                                     const ams_sop_config_t *cfg);
+/* The reasons that make ams_sop_solve() reject its input. */
+uint32_t ams_sop_fatal_reasons(void);
 ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
                                const ams_sop_config_t *cfg,
                                ams_sop_result_t *result);

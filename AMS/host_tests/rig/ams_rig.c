@@ -252,6 +252,7 @@ static void plant_ms(void)
   if(SINCE(ok_chain, !(Flt.chain_dead || Flt.cut_at || Flt.spi_timeout)) > 650u) rule("BMS_OK high 0.65 s without cell data");
   if(SINCE(ok_adc, !Flt.adc_dead) > 600u) rule("BMS_OK high 0.6 s without current data");
   if(SINCE(ok_can, !Flt.can_dead && !Flt.can_short && !Flt.can_noack) > 2300u) rule("BMS_OK high 2.3 s with CAN dead");
+  if(app.power_state.limit_held && osKernelGetTickCount() - app.power_state.last_valid_tick > AMS_POWER_LIMIT_HOLD_MS + 20u) rule("power limit held too long after the last good solve");
   if(!Flt.mux_stuck && app.stuck_thermistor.warning) rule("stuck selector warning on a healthy pack");
   static uint32_t bus_ok; if(Flt.can_dead || Flt.can_short || Flt.can_noack || !bus_ok) bus_ok = t;
   if(t - bus_ok > 2000u && t - rxd[0].at > 1000u && !app.board.canbus.tx_latched_inhibit) rule("no status 2 s after the CAN bus came back"); }
