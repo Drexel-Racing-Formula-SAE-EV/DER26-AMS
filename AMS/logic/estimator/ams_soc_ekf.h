@@ -122,8 +122,7 @@ extern "C" {
 #define AMS_EKF_ACQ_RESTED_MIN_SAMPLES               5u
 #define AMS_EKF_ACQ_RESTED_MIN_SPAN_MS            4000u
 #define AMS_EKF_ACQ_RESTED_MAX_RMS_MV_CELL          1.0f
-#define AMS_EKF_ACQ_CONSENSUS_SOC_DEVIATION        0.015f
-#define AMS_EKF_ACQ_MIN_CONSENSUS_SEGMENTS           3u
+#define AMS_EKF_ACQ_CONSENSUS_SOC_DEVIATION        0.05f
 #define AMS_EKF_ACQ_MAX_SOC_CORRECTION              0.30f
 
 /* While startup acquisition is unresolved, terminal voltage may correct SoC
@@ -398,6 +397,7 @@ typedef struct
     uint16_t voltage_iir_valid_count[AMS_EKF_MAX_INSTANCES];
 
     float pack_soc;
+    bool segment_soc_spread_warning;
     float representative_cell_r0_ohm;
     float estimated_pack_r0_ohm;
     /* Deprecated compatibility alias. This remains per-cell resistance and
