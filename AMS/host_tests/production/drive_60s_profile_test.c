@@ -19,8 +19,8 @@ _Static_assert(AMS_ENABLE_IWDG && AMS_ENABLE_MISSION_CAN && AMS_SOP_AUTHORITY_RE
 
 #if AMS_DRIVE_60S
 _Static_assert(!AMS_ENABLE_SERVICE_CLI, "nothing can be changed over the CLI");
-_Static_assert(AMS_EKF_ACQ_CURRENT_ENTER_A == 0.50f && AMS_EKF_ACQ_CURRENT_ABORT_A == 1.00f, "strict start-up current");
-_Static_assert(!AMS_EKF_ACQ_RESTED_FAST_PATH, "no rested-pack fast start");
+_Static_assert(AMS_EKF_ACQ_CURRENT_ENTER_A == 2.50f && AMS_EKF_ACQ_CURRENT_ABORT_A == 3.50f, "vehicle start-up current");
+_Static_assert(AMS_EKF_ACQ_RESTED_FAST_PATH, "rested-pack fast start");
 _Static_assert((AMS_BUILD_CONFIG_FINGERPRINT & 0x40000000u) != 0u, "own fingerprint");
 _Static_assert(((AMS_BUILD_CONFIG_FINGERPRINT & 0x80000000u) == 0u) == AMS_DRIVE_60S_TEST, "a test build shows in the fingerprint");
 _Static_assert(sizeof(AMS_BUILD_PROFILE_NAME) == (AMS_DRIVE_60S_TEST ? sizeof("drive-60s-TEST") : sizeof("drive-60s")) + (AMS_FUSE_FIRST_DRIVE_REVIEWED ? sizeof("-first") - 1u : 0u), "own name");
