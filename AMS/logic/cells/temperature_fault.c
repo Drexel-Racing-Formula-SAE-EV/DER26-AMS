@@ -195,7 +195,19 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
         return;
     }
 
-    if(!acc->temp_full_usable && only_recovering_missing(acc))
+    bool coverage_ok = acc->temp_full_usable;
+#if AMS_VEHICLE_60S
+    if(!coverage_ok && acc->recovering_chip_mask == 0u)
+    {
+        coverage_ok = true;
+        for(uint8_t seg = 0u; seg < NSMBS; seg++)
+        {
+            coverage_ok = coverage_ok &&
+                ams_temperature_coverage_ok(acc->usable_temp_mask[seg]);
+        }
+    }
+#endif
+    if(!coverage_ok && only_recovering_missing(acc))
     {
         /* The other sensors are still judged. An over-temperature that was
          * being confirmed is not forgotten. */
@@ -217,7 +229,7 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
             return;
         }
     }
-    else if(!acc->temp_full_usable)
+    else if(!coverage_ok)
     {
         state->read_fault = true;
         state->confirmed = true;
@@ -247,6 +259,12 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
     }
 
     state->temp_valid = !state->read_fault;
+    if(state->temp_valid && (!acc->temp_full_usable ||
+       (AMS_VEHICLE_60S && (acc->temp_open_count != 0u || acc->temp_short_count != 0u))))
+    {
+        state->warning = true;
+        state->reason = TEMPERATURE_FAULT_REASON_PARTIAL_SCAN;
+    }
 
     if(acc->max_temp_deci_c >= (int16_t)(TEMP_HOT_SEVERE_C * 10.0f))
     {
