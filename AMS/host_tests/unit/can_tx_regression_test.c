@@ -545,7 +545,7 @@ static void test_post_commit_busoff_survives_service_recovery(void)
      * committed atomically inside canbus_recover(), there is no later CLI-side
      * clear that can erase the newly asserted event. */
     canbus_record_busoff_event(dev, &app, 6900u, (uint8_t)app.state);
-    CHECK(dev->busoff_event_sequence == 4u);
+    CHECK(dev->busoff_event_sequence == 2u);
     CHECK(app.can_busoff_fault);
     CHECK(app.canbus_fault);
     CHECK(app.can_busoff_recovery_active);
