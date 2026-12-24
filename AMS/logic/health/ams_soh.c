@@ -1,5 +1,7 @@
 #include "logic/health/ams_soh.h"
 
+#include "config/ams_pack_config.h"
+
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -40,7 +42,7 @@ void ams_soh_default_config(ams_soh_config_t *cfg)
     }
 
     memset(cfg, 0, sizeof(*cfg));
-    cfg->nominal_pack_capacity_ah = 25.2f; /* 4.2 Ah x 6p */
+    cfg->nominal_pack_capacity_ah = AMS_PACK_CAPACITY_AH;
     cfg->rest_current_max_a = 0.50f;
     cfg->required_rest_time_s = 60.0f;
     cfg->minimum_soc_excursion = 0.15f;

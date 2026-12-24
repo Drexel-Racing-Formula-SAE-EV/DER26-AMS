@@ -65,8 +65,33 @@ static void step(uint32_t now_ms, float temp_c, float volts_off)
     (void)ams_power_state_update(&state, &meas, &est, &policy, now_ms, 0.1f);
 }
 
+/* Estimator, SoP, SoH and strategy all take the cell capacity and parallel
+ * count from ams_pack_config.h. Exact compares: a rounding change must show. */
+static void check_pack_constants(void)
+{
+    ams_ekf_config_t ekf;
+    ams_sop_config_t sop;
+    ams_soh_config_t soh;
+    ams_power_strategy_config_t strategy;
+    CHECK(AMS_PACK_CAPACITY_AH == 25.2f);
+    ams_ekf_make_pack_config(&ekf);
+    CHECK(ekf.cell_capacity_Ah == 4.2f && ekf.parallel_cell_count == 6.0f);
+    ams_ekf_make_segment_config(&ekf, 0u);
+    CHECK(ekf.cell_capacity_Ah == 4.2f && ekf.parallel_cell_count == 6.0f);
+    ams_sop_default_config(&sop);
+    CHECK(sop.cell_capacity_ah == (float)AMS_PACK_CELL_CAPACITY_AH);
+    CHECK(sop.parallel_cells == (float)AMS_PACK_PARALLEL_CELLS);
+    CHECK(sop.soc_recovery_charge_as == 453.6f);
+    ams_soh_default_config(&soh);
+    CHECK(soh.nominal_pack_capacity_ah == AMS_PACK_CAPACITY_AH);
+    ams_power_strategy_default_config(&strategy);
+    CHECK(strategy.cells_per_segment == 90.0f);
+    puts("PASS estimator, SoP, SoH and strategy use the pack config constants");
+}
+
 int main(void)
 {
+    check_pack_constants();
     /* No cutoff at 5 C or 40 C, and a ramp from 47 C to 0 A at 52 C. */
     float last = -1.0f;
     for(int deci_c = -80; deci_c <= 540; deci_c += 5)

@@ -30,8 +30,8 @@ extern "C" {
 #define AMS_EKF_ADAPT_WIN           10U
 
 #define AMS_EKF_PACK_SERIES_GROUPS  AMS_PACK_SERIES_CELLS
-#define AMS_EKF_PACK_PARALLEL_CELLS 6.0f
-#define AMS_EKF_CELL_CAPACITY_AH    4.2f
+#define AMS_EKF_PACK_PARALLEL_CELLS ((float)AMS_PACK_PARALLEL_CELLS)
+#define AMS_EKF_CELL_CAPACITY_AH    ((float)AMS_PACK_CELL_CAPACITY_AH)
 #define AMS_EKF_DEFAULT_DT_S        0.1f
 
 /* Temporary 27% startup prior from the earlier roughly 3.55 V/cell
