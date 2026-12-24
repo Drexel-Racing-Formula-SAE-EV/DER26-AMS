@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run the AMS fault scenarios and random mixes. usage: run_rig.py <ams_rig> [random runs]
 D  BMS_OK stays high   R  BMS_OK drops, comes back by itself   L  drops and stays latched"""
-import concurrent.futures as cf, subprocess, sys
+import concurrent.futures as cf, os, subprocess, sys
 rig = sys.argv[1]; runs = int(sys.argv[2]) if len(sys.argv) > 2 else 200
 #         0-3    4-7: chain  8-11      12-15   16-21 CAN  22-25    26-30     31-33   34-37
-expect = 'DDDD' + 'DDRR' + 'RRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'DD' + 'LLDLD' + 'DDDD' + 'D' + 'DD' + 'DD' + 'DLLL' + 'DD' + 'DRL'   # 42-43: IMD PWM bad (42 scenarios have none)   44: must reach 70 A   45: Qualify   46-49: overcurrent trips   50-51: limp mode
+expect = 'DDDD' + 'DDRR' + 'DRDD' + 'DRDD' + 'DRLDD' + 'DDDD' + 'D' + 'RLLL' + 'DD' + 'LLDLD' + 'DDDD' + 'D' + 'DD' + 'DD' + 'DLLL' + 'DD' + 'DRL'   # 42-43: IMD PWM bad (42 scenarios have none)   44: must reach 70 A   45: Qualify   46-49: overcurrent trips   50-51: limp mode
 def one(i): return subprocess.run([rig, str(i)], capture_output=True, text=True, timeout=300)
 n = int(subprocess.run([rig], capture_output=True, text=True).stdout); bad = 0
 def code(o): return 'L' if 'LATCH' in o else 'D' if 'ok    drops 0 ' in o else 'R' if 'ok    drops' in o or 'LOW ' in o else '?'
@@ -18,4 +18,23 @@ with cf.ThreadPoolExecutor() as ex:
     out = [r.stdout for r in ex.map(one, [f'x{k}' for k in range(runs)])]
 wrong = [o for o in out if 'RULE' in o or not (o.startswith('ok') or o.startswith('LATCH'))]
 print(f'random faults: {runs} runs, {len(wrong)} broke a rule or did not recover'); print(''.join(wrong[:6]), end='')
+
+# Cell chip resets (r0, r1, ...). D and R as above, L: a real fault trips.
+resets = 'DDDR' + 'RDRR' + 'LLLLL' + 'D'
+def run(i, **env): return subprocess.run([rig, i], capture_output=True, text=True, timeout=300, env={**os.environ, **{k: str(v) for k, v in env.items()}})
+def drop(r): return int(r.stdout.split('first ')[-1].split()[0])
+count = int(run('r-1').stdout); bad += count != len(resets)
+with cf.ThreadPoolExecutor() as ex:
+    for i, r in enumerate(ex.map(run, [f'r{k}' for k in range(count)])):
+        got = code(r.stdout); ok = got == resets[i] and r.returncode == 0; bad += not ok
+        print(('  ' if ok else '!!') + f' r{i:<2} {got} ' + r.stdout.strip().split(' | gap')[0])
+    # A second chip at any time of a recovery, and every chip during start-up.
+    more = [('r7', dict(RIG_AT=a)) for a in range(3, 240, 9)] + [('r13', dict(RIG_AT=a, RIG_CHIP=c)) for c in range(4) for a in range(600, 1280, 85)]
+    late = [o for o in ex.map(lambda m: run(m[0], **m[1]), more) if o.returncode]
+    print(f'resets at other times: {len(more)} runs, {len(late)} wrong'); print(''.join(o.stdout for o in late[:4]), end=''); bad += len(late)
+    # Real trips must not wait for a recovery: 50 ms (0.2 s hot cell: it needs a new reading, one sweep is 0.8 s).
+    for i, allowed in ((8, 50), (9, 50), (10, 200), (11, 200), (12, 5)):
+        base = drop(run(f'r{i}', RIG_NORESET=1)); t = [drop(o) for o in ex.map(lambda a: run(f'r{i}', RIG_AT=a), range(0, 1300, 24))]
+        ok = base > 0 and min(t) > 0 and max(t) <= base + allowed; bad += not ok
+        print(('  ' if ok else '!!') + f' r{i} trips after {base} ms without a reset, {min(t)} to {max(t)} ms with one')
 sys.exit('FAIL AMS fault rig' if bad or wrong or n != len(expect) else print('PASS AMS fault rig') or 0)

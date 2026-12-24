@@ -39,7 +39,7 @@ static uint64_t now; static bool trace, running; static uint32_t base_tick;
 #define MS ((uint32_t)(now / 1000u))
 
 /* ---------------------------------------------------------------- faults */
-static struct { double pec, cmdloss, late, busload, spi_err; bool chain_dead, adc_dead, can_dead, can_short, can_noack, mux_nack, spi_timeout; int cut_at, adc50, adc800; int open_cell, spike_cell, therm_open, therm_open_extra, mux_stuck; double cell_dv[60], temp_dc[96], amps; int imd_hz; bool reset_chip[N]; uint32_t late_us; } Flt;
+static struct { double pec, cmdloss, late, busload, spi_err; bool chain_dead, adc_dead, can_dead, can_short, can_noack, mux_nack, spi_timeout; int cut_at, adc50, adc800; int open_cell, spike_cell, therm_open, therm_open_extra, mux_stuck; double cell_dv[60], temp_dc[96], amps; int imd_hz; bool reset_chip[N]; uint32_t late_us; bool keep_ctr; int deaf; } Flt;   /* keep_ctr: a reset that the counter does not show; deaf: chip that takes no settings */
 static double pack_ocv = 3900, amps, cell_mv_now[60], temp_now[96]; static bool air;
 
 /* ------------------------------------------------------------------ RTOS */
@@ -124,12 +124,12 @@ static void chip_read(int i, uint16_t cmd, uint8_t *p)
     case 0x0722: memcpy(p, c->comm, 6); break;
     default: if(trace) printf("%u unknown read %04x\n", MS, cmd); } }
 static void chip_cmd(int i, uint16_t cmd, const uint8_t *w)     /* w = this chip's 6 data bytes or NULL */
-{ chip_t *c = &ch[i]; const uint8_t hi = (uint8_t)(cmd >> 8), lo = (uint8_t)cmd; chip_convert(i); chip_aux(i);
+{ if(w && Flt.deaf == i + 1) { inc(&ch[i]); return; } chip_t *c = &ch[i]; const uint8_t hi = (uint8_t)(cmd >> 8), lo = (uint8_t)cmd; chip_convert(i); chip_aux(i);
   if(cmd == 0x0027) { chip_reset(i); return; } if(cmd == 0x002E) { c->ctr = 0; return; }
   if(cmd == 0x0723) { int m = (w ? 0 : 0); (void)m; const uint8_t a = c->comm[1] >> 1; bool ack = false; static const uint8_t ma[3] = {ADG728_U2_ADDR, ADG728_U3_ADDR, ADG728_U4_ADDR}; for(int k = 0; k < 3; k++) if(ma[k] == a && !Flt.mux_nack) { c->mux[k] = c->comm[3]; ack = true; }
       c->comm[0] = (uint8_t)(0x60 | (ack ? 7 : 0xF)); c->comm[2] = (uint8_t)(0x70 | (ack ? 7 : 0xF)); c->comm[4] = 0x1F; c->comm[5] = 0xFF; inc(c); return; }
   if(w) { switch(cmd) { case 0x0001: memcpy(c->cfga, w, 6); break; case 0x0024: memcpy(c->cfgb, w, 6); break; case 0x0020: memcpy(c->pwm[0], w, 6); break; case 0x0021: memcpy(c->pwm[1], w, 6); break; case 0x0721: memcpy(c->comm, w, 6); break;
-      case 0x0717: c->c4 = 0; c->c5 = 0; break; case 0x0715: memset(c->ovuv, 0, 4); break; default: if(trace) printf("%u unknown write %04x\n", MS, cmd); } inc(c); return; }
+      case 0x0717: c->c4 &= (uint8_t)~w[4]; c->c5 &= (uint8_t)~w[5]; break; case 0x0715: for(int k = 0; k < 4; k++) c->ovuv[k] &= (uint8_t)~w[k]; break; default: if(trace) printf("%u unknown write %04x\n", MS, cmd); } inc(c); return; }
   if(cmd == 0x002D) { c->snapped = true; memcpy(c->snap_cell, c->cell, sizeof c->cell); inc(c); return; } if(cmd == 0x002F) { c->snapped = false; inc(c); return; }
   if(cmd == 0x0028) { c->muted = true; inc(c); return; } if(cmd == 0x0029) { c->muted = false; inc(c); return; }
   if((hi & 0xFE) == 2 && (lo & 0x60) == 0x60) { c->conv = true; c->conv_at = now; chip_flags(c); inc(c); return; }         /* ADCV */
@@ -213,10 +213,12 @@ static struct { uint32_t n, at, max_gap; uint8_t d[8]; } rxd[16]; static int bad
 static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i < 16; i++) { if(seen[i] == n) return; if(!seen[i]) { seen[i] = n; break; } } bad_rules++; printf("RULE BROKEN at %u ms: %s\n", MS, n); }
 static uint32_t zero_auth_ms, blocked, no_limit_ms;
 static uint8_t info[8]; static unsigned info_n;   /* 0x6C1 cell information */
+static uint8_t event[8]; static unsigned event_n; static uint32_t event_at; /* 0x6C2 chip resets */
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
   if(id == 0x6C1) { info_n++; memcpy(info, d, 8); }
+  if(id == 0x6C2) { if(event_n && blocked < event_at && (uint8_t)(d[0] - event[0]) > 1) rule("0x6C2 missed a step"); event_n++; event_at = MS; memcpy(event, d, 8); }
   if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
   if(!counting) return; const double i = (int16_t)(d[0] << 8 | d[1]) * .1;
   if(id == 0x68C && d[2] && MS - blocked > 40u) { double lo = 1e9, hx = -1e9; for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if((i < lo - 9 || i > hx + 9) && !Flt.adc50 && !Flt.adc800) rule("0x68C current marked valid but wrong"); }
@@ -226,6 +228,13 @@ static void on_frame(uint32_t id, const uint8_t d[8])
 /* ------------------------------------------------- the pack and the rules */
 static bool xmode; /* The driving build needs a 20 s rest before its first power limit. */
 static const uint32_t SETTLE = AMS_DRIVE_60S ? 16000 : 0; static uint32_t T_INJ = 12000 + 16000 * AMS_DRIVE_60S, T_END; static void (*inject)(uint32_t t);
+static uint32_t reset_at[N], max_quiet;
+static void reset_rules(uint32_t t)     /* only readings newer than the reset may count once the chip is read again */
+{ const ams_chip_recovery_t *r = &app.chip_recovery; static uint32_t quiet;
+  if(r->active && r->settings_ok) for(int i = 0; i < N; i++) if(r->chip_mask & 1u << i) for(int k = 0; k < 24; k++) if(app.acc.usable_temp_mask[i] & 1u << k && (int32_t)(app.acc.temp_last_update_ms[i][k] - base_tick - reset_at[i]) < 0) rule("an old temperature counts after a chip reset");
+  if(r->active && t - (r->last_valid_tick - base_tick) > 401u && bms) rule("BMS_OK high 0.4 s after the last voltage of a reset chip");
+  if(r->event.quiet_count == quiet) return; quiet = r->event.quiet_count; if(r->event.duration_ms > max_quiet) max_quiet = r->event.duration_ms; if(!bms && !r->event.bms_dropped) rule("quiet recovery with BMS_OK low");
+  for(int i = 0; i < N; i++) if(memcmp(ch[i].cfga, app.acc.smb.ics[i].configa.tx_data, 5) || memcmp(ch[i].cfgb, app.acc.smb.ics[i].configb.tx_data, 6) || ch[i].pwm[0][0] || ch[i].c5 || !ch[i].muted) rule("wrong chip settings after a quiet recovery"); }
 static uint32_t limit_at; static double IDLE_A = .3; static uint32_t AIR_AT; /* contactors held open until this time */ static double HOLD_A; /* exact pack current */
 static double soc = -1, vrc1, vrc2; static FILE *truth;
 static void discharge_ms(void)     /* 6 cells in parallel, two RC pairs; cancels the fixed 2 mV/A of plant_ms */
@@ -233,18 +242,22 @@ static void discharge_ms(void)     /* 6 cells in parallel, two RC pairs; cancels
   soc -= i * .001 / (4.2 * 3600); vrc1 += .001 * (i * inv_c1 + vrc1 * inv_tau1); vrc2 += .001 * (i / 12000 - vrc2 / 48);
   pack_ocv = 1000 * (ams_p42a_ocv_v((float)soc, 30) - vrc1 - vrc2 - i * ams_p42a_r0_ohm((float)soc, 30)) + amps * 2 - 5;
   if(truth && MS % 100u == 0) fprintf(truth, "%u,%.6f\n", MS, soc); }
+static uint32_t prev_t = UINT32_MAX;     /* time can skip a few ms, so look for a crossing */
+static uint32_t START_RST, START_AT; static int START_CHIP;     /* reset during start-up */
 static void plant_ms(void)
-{ const uint32_t t = MS; if(t >= T_INJ && inject) inject(t - T_INJ); if(soc >= 0) discharge_ms();
+{ const uint32_t t = MS; if(t >= T_INJ && inject) { inject(t - T_INJ); prev_t = t - T_INJ; } if(soc >= 0) discharge_ms();
   if(bms && !air && now - bms_rise > 1500000u && t >= AIR_AT) air = true; if(!bms) air = false;
+  if(START_RST && t >= START_RST) { Flt.reset_chip[START_CHIP] = true; START_AT = t; START_RST = 0; }
   /* The ECU draws current only once the AMS power limit allows it. */
   static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed || (soc >= 0 && t < T_INJ)) drive = air ? IDLE_A : 0; if(HOLD_A > 0) drive = HOLD_A; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
   double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } for(int i = 0; i < 96; i++) { temp_now[i] = 28 + i % 5 + Flt.temp_dc[i]; th = fmax(th, temp_now[i]); }
   if(t % 5u == 0) { for(int i = 0; i < 60; i++) hist[i][hi & 63u] = cell_mv_now[i]; hi++; }
-  for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { chip_reset(i); Flt.reset_chip[i] = false; }
+  for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { const uint8_t ctr = ch[i].ctr; chip_reset(i); reset_at[i] = t; if(Flt.keep_ctr) ch[i].ctr = ctr; Flt.reset_chip[i] = false; }
   static uint32_t fed; RCC->CSR |= RCC_CSR_LSIRDY; if(IWDG->KR == 0xAAAAu || !fed) { fed = t; IWDG->KR = 0; } if(IWDG->RLR && t - fed > AMS_IWDG_TIMEOUT_MS * 7 / 10) rule("watchdog about to reset the AMS");
   if(Flt.can_noack || Flt.can_dead || Flt.can_short || Flt.busload > .4) blocked = t;   /* frames still waiting in a mailbox */
   if(Flt.imd_hz && t % 20u == 0) imd_capture_event(&app.board.imd, MS + base_tick);
   if(!running) return;
+  reset_rules(t);
   if(counting && bms && app.power_can_snapshot.discharge_power_w_1s <= 0) no_limit_ms++;
   static uint32_t ok_v, ok_t, ok_i1, ok_i2, ok_i3, ok_chain, ok_adc, ok_can; const double a = fabs(amps);
 #define SINCE(v, good) ((good) || !bms || !v ? (v = t, 0u) : t - v)
@@ -304,6 +317,26 @@ static const struct { const char *name; void (*f)(uint32_t); } sc[] = { {"nothin
  {"REAL: 100+ A", s_oc1}, {"REAL: around 120 A", s_oc2}, {"150 A for 50 ms", s_oc50}, {"REAL: 60 A regen", s_regen}, {"tasks up to 3 ms late", s_late}, {"pack at -4 C", s_cold}, {"pack at 47 C", s_47}, {"pack at 53 C", s_53}, {"current sensor 2 A off", s_zero}, {"thermistor selector stuck", s_muxstuck}, {"IMD PWM says ground fault", s_imdfault}, {"IMD PWM out of range", s_imdbad}, {"3 A standing, contactors at 25 s", s_stand}, {"ECU asks for Qualify", s_qualify},
  {"steady 78 A", s_oc78}, {"REAL: steady 95 A", s_oc95}, {"REAL: steady 130 A", s_oc130}, {"REAL: steady 300 A", s_oc300}, {"start at 13 % charge", s_low}, {"start at 9.5 % charge", s_limp}, {"two thermistors open 4 s", s_topen_two}, {"three thermistors open 4 s", s_topen_three}, {"REAL: hot with two thermistors open", s_topen_hot} };
 
+/* Cell chip resets: "r0", "r1", ... Every one checks reset_rules(). */
+static uint32_t RT(const char *k, uint32_t v) { return getenv(k) ? (uint32_t)atoi(getenv(k)) : v; }
+#define AT(at) (t >= (at) && (prev_t == UINT32_MAX || prev_t < (at)))
+static void rst(int i) { if(!getenv("RIG_NORESET")) Flt.reset_chip[i % N] = true; }
+static void clear_repeat(void) { memset(app.chip_recovery.reset_seen, 0, sizeof app.chip_recovery.reset_seen); }
+static void totals(unsigned quiet, unsigned full) { if(app.chip_recovery.event.quiet_count != quiet || app.chip_recovery.event.full_count != full) rule("wrong number of quiet recoveries or full restarts"); }
+S(r_sweep) { const uint32_t k = t / 1500u; if(k < 136u && AT(k * 1500u + k * 3u % 100u)) { clear_repeat(); rst((int)k); } if(AT(206000u)) totals(136, 0); }
+S(r_hidden) { const uint32_t k = t / 3500u; Flt.keep_ctr = true; if(k < 40u && AT(k * 3500u + k * 41u % 1100u)) { clear_repeat(); rst((int)k); } if(AT(142000u)) totals(40, 0); }
+S(r_noise) { Flt.pec = .02; Flt.cmdloss = .003; Flt.spi_err = .003; (void)t; if(app.adbms_device_reset_count) rule("noise counted as a chip reset"); }
+S(r_deaf) { Flt.deaf = WIN(3000) ? 3 : 0; if(AT(0)) rst(2); if(AT(17000u)) totals(0, 1); }
+S(r_twice) { if(AT(0) || AT(5000u)) rst(1); if(AT(9000u)) totals(1, 1); }
+S(r_later) { if(AT(0) || AT(10500u)) rst(1); if(AT(12000u)) totals(2, 0); }
+S(r_two) { if(AT(0)) { rst(0); rst(3); } if(AT(4000u)) totals(0, 1); }
+S(r_second) { if(AT(0)) rst(0); if(AT(RT("RIG_AT", 60))) rst(2); if(AT(5000u)) totals(0, 1); }
+S(r_ov) { if(AT(RT("RIG_AT", 0))) rst(0); s_ov(t); } S(r_uv) { if(AT(RT("RIG_AT", 0))) rst(0); s_uv(t); HOLD_A = 2; }
+S(r_hot) { if(AT(RT("RIG_AT", 700))) rst(0); s_hot(t); } S(r_hotsame) { if(AT(RT("RIG_AT", 700))) rst(1); s_hot(t); }
+S(r_oc) { if(AT(RT("RIG_AT", 0))) rst(0); HOLD_A = 130; } S(r_start) { (void)t; }
+static const struct { const char *name; void (*f)(uint32_t); uint32_t len; } rc[] = { {"each chip resets, 136 times", r_sweep, 207000}, {"resets the counter does not show", r_hidden, 143000}, {"noise and missed commands, no reset", r_noise, 60000}, {"reset chip takes no settings for 3 s", r_deaf, 18000}, {"same chip twice in 5 s", r_twice, 18000}, {"same chip again after 10.5 s", r_later, 18000}, {"two chips at once", r_two, 18000}, {"second chip during a recovery", r_second, 18000},
+ {"REAL over-voltage and a reset", r_ov, 18000}, {"REAL under-voltage and a reset", r_uv, 18000}, {"REAL hot cell and a reset", r_hot, 18000}, {"REAL hot cell on the reset chip", r_hotsame, 18000}, {"REAL 130 A and a reset", r_oc, 18000}, {"reset during start-up", r_start, 3000} };
+
 enum { X_PEC, X_CMD, X_DEAD, X_CUT, X_RST, X_SPI, X_SPIERR, X_ADC, X_A50, X_A800, X_CAN, X_SHORT, X_NOACK, X_LOAD, X_SPIKE, X_OPEN, X_OV, X_UV, X_HOT, X_TOPEN, X_MUX, X_OC, X_LATE, X_N };
 static const char *const xn[X_N] = {"cell reply noise","commands missed","chain dead","chain cut","chip restart","spi stuck","spi errors","adc dead","50A channel stuck","800A channel stuck","can dead","can short","can no answer","can busy","cell reads high","sense wire open","REAL over-voltage","REAL under-voltage","REAL hot cell","thermistor open","mux silent","REAL overcurrent","late tasks"};
 static struct { int e; uint32_t at, len; double v; int w; } ev[5]; static int nev;
@@ -321,10 +354,11 @@ static void finish(const char *why)
 
 int main(int argc, char **argv)
 {
-  if(argc < 2) { printf("%zu\n", sizeof sc / sizeof *sc); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const int n = atoi(argv[1] + xmode); srand(xmode ? (unsigned)n + 1u : 5u);
+  if(argc < 2) { printf("%zu\n", sizeof sc / sizeof *sc); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const bool rmode = argv[1][0] == 'r'; const int n = rmode ? 2 : atoi(argv[1] + xmode);   /* 2 has no special cases below */ const int rn = rmode ? atoi(argv[1] + 1) : 0; if(rmode && rn < 0) { printf("%zu\n", sizeof rc / sizeof *rc); return 0; } srand(xmode ? (unsigned)n + 1u : 5u);
   if(mmap((void *)0x40000000u, 0x20100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED || mmap((void *)0xE0000000u, 0x100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; }
   if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   if(!xmode && soc < 0 && (n == 50 || n == 51)) soc = n == 50 ? .13 : .095; if(!xmode && n == 44) { if(!getenv("RIG_IDLE")) IDLE_A = 3; AIR_AT = 25000; T_INJ = 28000; } T_END = T_INJ + 18000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u - SETTLE; } else inject = sc[n].f;
+  if(rmode) { inject = rc[rn].f; T_END = T_INJ + rc[rn].len; if(rn == 13) { START_RST = RT("RIG_AT", 900); START_CHIP = (int)RT("RIG_CHIP", 0); } }
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
   htim1.Instance = TIM1; htim2.Instance = TIM2; htim3.Instance = TIM3; htim4.Instance = TIM4; htim5.Instance = TIM5; for(int i = 0; i < N; i++) chip_reset(i); now = 200000; next_ms = now + 1000; plant_ms();
   if(getenv("RIG_END")) T_END = (uint32_t)atoi(getenv("RIG_END")); if(getenv("RIG_CMDLOSS")) Flt.cmdloss = atof(getenv("RIG_CMDLOSS"));
@@ -333,8 +367,12 @@ int main(int argc, char **argv)
   if(argc > 1 && strcmp(argv[1], "40") == 0) zero_a = getenv("RIG_ZERO") ? atof(getenv("RIG_ZERO")) : 2;
   app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.last_balance_mute_ok, app.acc.last_balance_durable_zero_verified); } running = true;
   run_until((uint64_t)T_INJ * 1000u - 1000u); if(!(bms && air)) { finish("NO START"); return 1; } counting = true; run_until((uint64_t)T_END * 1000u);
-  if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[3] != 0) != (n == 8))) rule("0x6C1 cell information missing or wrong");
+  if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[2] != 0) != (n == 8) || info[3] != 0)) rule("0x6C1 cell information missing or wrong");
   if(!xmode && n == 44 && (no_limit_ms || app.power_can_snapshot.discharge_current_a[1] < 69.9f)) rule("the power limit did not reach 70 A");
   if(n == 0 && !xmode && app.imd_valid) rule("no IMD PWM signal, but it reads valid");
-  if(!xmode) printf("%-34s ", sc[n].name); finish(NULL); return bad_rules != 0;
+  if(event_n < 2) rule("0x6C2 not sent"); const ams_chip_reset_event_t *e = &app.chip_recovery.event;
+  if(MS - blocked > 2000u && (event[0] != e->sequence || event[1] != e->chip_mask || (event[3] << 8 | event[4]) != e->duration_ms || event[5] != e->quiet_count || event[6] != e->full_count)) rule("0x6C2 is not the last event");
+  if(rmode && rn == 13 && (!e->full_count || e->quiet_count || e->bms_dropped || bms_rise < (START_AT + 300u) * 1000ull)) rule("reset during start-up: no full start-up");
+  if(rmode) printf("quiet %u full %u longest %u ms | ", e->quiet_count, e->full_count, max_quiet);
+  if(!xmode) printf("%-34s ", rmode ? rc[rn].name : sc[n].name); finish(NULL); return bad_rules != 0;
 }

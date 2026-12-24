@@ -66,8 +66,7 @@ epoch and moved the authority baseline past all pre-bus-off completions; if tran
 settlement itself is still pending at 2000 ms, AMS fails low rather than crediting a
 late old-epoch callback.
 CHARGE, BALANCE, and HIL configurations where CAN replaces ADBMS measurements fail low
-immediately on bus-off. Three bus-off events in 10 seconds or the AMS application TX
-inhibit latch also hard-fail immediately. Electrical controller recovery alone does not
+immediately on bus-off. In discharge, the first-event outage deadline applies regardless of event count. Electrical controller recovery alone does not
 restore AMS CAN authority; queue/commit success is insufficient, and every required frame in a fresh protected `0x680`–`0x687` generation must complete on the wire.
 
 ## Frame 0x680: AMS status and fault summary
@@ -246,15 +245,40 @@ this frame never sends it, and an ECU older than it counts it as ignored.
 A value that is not valid is sent as `0xFF`. `ECU/host_tests/power/ams_cell_info_test.c`
 in DER26-ECU and `AMS/host_tests/unit/cell_info_test.c` check the same bytes.
 
-The driver recognises a chip reset only when the next reply still shows command
-counter 0, so byte 2 can miss one. A missed reset costs the chip its settings and
-shows as a chain restart in byte 3. Byte 3 also counts restarts after a lost link.
+A wrong command counter makes a chip a suspect. Its settings are then read back,
+and only a chip at its power-up settings counts as reset. Byte 3 counts full
+restarts, also those after a lost link. `0x6C2` has the details of each reset.
 
 The weakest cell charge is the lowest segment charge from the estimator minus
 how far that segment's lowest cell sits below the segment average on the cell
 table. The difference is measured near rest (5 A or less, 20 mV of modelled
 polarization or less) and held while driving. It is not sent until every segment
 charge has been anchored and the pack has rested once.
+
+## Frame 0x6C2: Cell-chip reset
+
+The last cell chip that reset by itself. Sent at once after an event and again
+every second, with the same rules as `0x6C1`: neither board may act on it, an
+older AMS never sends it, and an older ECU counts it as ignored.
+
+| Byte | Field | Meaning |
+|---:|---|---|
+| 0 | Sequence | one step per quiet recovery, two per full restart (start and end) |
+| 1 | Chips | bit 0: chip of segment 0, and so on. 0: no reset since power-up |
+| 2 | Flags | bit 0: full restart, not quiet, 1: BMS_OK dropped, 2: finished |
+| 3-4 | Duration | ms from the last valid voltage to done, big-endian, `0xFFFF` while it runs |
+| 5 | Quiet recoveries | total since power-up, stops at 254 |
+| 6 | Full restarts | total after a chip reset, stops at 254 |
+| 7 | Reserved | 0 |
+
+A quiet recovery writes the settings again, reads them back and measures all
+cells and temperatures of that chip, with BMS_OK high. It has 400 ms from the
+last valid voltage. The power limit can be 0 A meanwhile. It is used for one chip
+while driving, and not twice within 10 s for the same chip. Everything else is a
+full restart with BMS_OK low.
+
+A reset that leaves the command counter right by chance (1 in 63) is found by the
+status or settings check, which runs once a second.
 
 ## Passive logger/diagnostic stream 0x690-0x6C0
 

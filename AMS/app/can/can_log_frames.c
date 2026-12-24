@@ -1543,6 +1543,26 @@ void canbus_send_cell_info(canbus_device_t *canbus,
     ams_cell_info_encode(&info, sequence, osKernelGetTickCount(), payload);
     (void)canbus_tx_aux(canbus, AMS_CELL_INFO_CAN_ID, payload);
 }
+
+/* 0x6C2, same rules. True when queued: an event is tried again until then. */
+bool canbus_send_chip_reset(canbus_device_t *canbus,
+                            const app_data_t *data,
+                            uint8_t *sequence)
+{
+    ams_chip_reset_event_t event;
+    uint8_t payload[8];
+
+    taskENTER_CRITICAL();
+    event = data->chip_recovery.event;
+    taskEXIT_CRITICAL();
+    ams_chip_reset_encode(&event, payload);
+    if(!canbus_tx_aux(canbus, AMS_CHIP_RESET_CAN_ID, payload))
+    {
+        return false;
+    }
+    *sequence = event.sequence;
+    return true;
+}
 #endif
 
 #if AMS_ENABLE_TUNING_CAN

@@ -232,8 +232,10 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
                                              uint32_t now)
 {
     uint32_t mask = 0u;
+    const bool chip_recovers = ams_chip_recovery_holds(data, now);
     if(!data->voltage_valid || data->voltage_fault ||
-       data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS)
+       (data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS &&
+        !(chip_recovers && data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS - NCELLS)))
         mask |= AMS_BMS_BLOCK_VOLTAGE;
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
     if(data->state == STATE_CHARGE)
@@ -242,7 +244,7 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
         if(!ams_charge_current_fresh(data, now)) mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
     }
 #endif
-    if(!ams_temperature_authority_fresh(data, now) || data->temp_fault) mask |= AMS_BMS_BLOCK_TEMP;
+    if((!ams_temperature_authority_fresh(data, now) && !chip_recovers) || data->temp_fault) mask |= AMS_BMS_BLOCK_TEMP;
     if(!data->current_valid || data->current_fault) mask |= AMS_BMS_BLOCK_CURRENT;
 #if AMS_VEHICLE_60S
     /* Hold START (and BMS_OK) until the DHAB record is applied at zero

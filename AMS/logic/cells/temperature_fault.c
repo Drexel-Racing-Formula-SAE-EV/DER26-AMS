@@ -24,6 +24,7 @@ static void temperature_clear_non_latched(temperature_fault_state_t *state)
 {
     state->temp_valid = false;
     state->read_fault = false;
+    state->read_fault_pending = false;
     state->warning = false;
     state->fan_max = false;
     state->charge_stop = false;
@@ -129,6 +130,20 @@ static void update_hot_pending(temperature_fault_state_t *state,
     }
 }
 
+/* Nothing is missing except the chip that is being read again after a reset. */
+static bool only_recovering_missing(const accumulator_t *acc)
+{
+    for(uint8_t ic = 0u; ic < NSMBS; ic++)
+    {
+        if(((acc->recovering_chip_mask & (1u << ic)) == 0u) &&
+           (acc->usable_temp_mask[ic] != ((1UL << NTEMPS) - 1UL)))
+        {
+            return false;
+        }
+    }
+    return acc->recovering_chip_mask != 0u;
+}
+
 void temperature_fault_update_with_period(temperature_fault_state_t *state,
                                           const accumulator_t *acc,
                                           uint32_t sample_period_ms)
@@ -182,7 +197,7 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
 
     bool coverage_ok = acc->temp_full_usable;
 #if AMS_VEHICLE_60S
-    if(!coverage_ok)
+    if(!coverage_ok && acc->recovering_chip_mask == 0u)
     {
         coverage_ok = true;
         for(uint8_t seg = 0u; seg < NSMBS; seg++)
@@ -192,7 +207,29 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
         }
     }
 #endif
-    if(!coverage_ok)
+    if(!coverage_ok && only_recovering_missing(acc))
+    {
+        /* The other sensors are still judged. An over-temperature that was
+         * being confirmed is not forgotten. */
+        state->read_fault = true;
+        state->read_fault_pending = true;
+        state->fan_max = true;
+        state->reason = TEMPERATURE_FAULT_REASON_PARTIAL_SCAN;
+        if(acc->max_temp_deci_c < (int16_t)(TEMP_HOT_HARD_C * 10.0f))
+        {
+            if(state->pending)
+            {
+                /* The hot sensor may be on the missing chip: keep counting. */
+                const bool severe = state->pending_reason == TEMPERATURE_FAULT_REASON_HOT_SEVERE;
+                update_hot_pending(state, state->pending_reason,
+                                   (int16_t)((severe ? TEMP_HOT_SEVERE_C : TEMP_HOT_HARD_C) * 10.0f),
+                                   severe ? TEMP_HOT_SEVERE_CONFIRM_MS : TEMP_HOT_HARD_CONFIRM_MS,
+                                   sample_period_ms);
+            }
+            return;
+        }
+    }
+    else if(!coverage_ok)
     {
         state->read_fault = true;
         state->confirmed = true;
@@ -221,9 +258,9 @@ void temperature_fault_update_with_period(temperature_fault_state_t *state,
         return;
     }
 
-    state->temp_valid = true;
-    if(!acc->temp_full_usable ||
-       (AMS_VEHICLE_60S && (acc->temp_open_count != 0u || acc->temp_short_count != 0u)))
+    state->temp_valid = !state->read_fault;
+    if(state->temp_valid && (!acc->temp_full_usable ||
+       (AMS_VEHICLE_60S && (acc->temp_open_count != 0u || acc->temp_short_count != 0u))))
     {
         state->warning = true;
         state->reason = TEMPERATURE_FAULT_REASON_PARTIAL_SCAN;

@@ -12,6 +12,7 @@ for p in \
   app/tasks/adbms_task.c \
   app/tasks/adbms_diagnostics.c \
   app/tasks/adbms_faults.c \
+  app/tasks/adbms_recovery.c \
   app/tasks/error_task.c \
   logic/cells/accumulator.c \
   logic/cells/accumulator_stats.c \
