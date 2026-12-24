@@ -107,7 +107,7 @@ typedef struct
 
 /* A rejected scan keeps the last limit for up to this long after the last good
  * solve. */
-#define AMS_POWER_LIMIT_HOLD_MS 200u
+#define AMS_POWER_LIMIT_HOLD_MS 250u
 
 void ams_power_state_init(ams_power_state_t *state);
 void ams_power_state_invalidate(ams_power_state_t *state,
