@@ -143,7 +143,7 @@
     },
     {
       "path": "sim/plant/configs/cells/p42a.m",
-      "sha256": "e2db17ba377dd90a9de3827518b127caa783ec416b2ea7d2b8735df6e1b9c296"
+      "sha256": "1e00aee5e0e1c325d5b80b245b919debe8d22e288981d76ec90832787ff461a4"
     },
     {
       "path": "sim/plant/configs/datasets/p42a_published_hcgt.m",
