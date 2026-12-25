@@ -462,6 +462,7 @@ void canbus_task_fn(void *arg)
             last_noise_tick = entry;
             canbus_send_noise(canbus, data);
         }
+        canbus_send_supply(canbus, data, entry);
         canbus_send_crash(canbus, entry - can_task_start_tick);
 #endif
 #endif

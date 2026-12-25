@@ -335,6 +335,19 @@ third within 60 s waits for the watchdog instead. The next start copies a new
 record to the crash log in flash (`0x08010000`, 64 KB, `logic/faults/crash_log.h`)
 before the scheduler runs. `fault crashes` lists the last 20.
 
+## Frame 0x6C6: Supplies and chip temperatures
+
+Five times a second, one page each, so every chip once a second. For the log only:
+no measurement is corrected with it. Values are big-endian.
+
+| Byte | Pages 0 to 3: cell chip of segment 1 to 4 | Page 4: processor |
+|---:|---|---|
+| 0 | bits 0-3: page, 4-7: sequence | same |
+| 1 | bit 0: valid, read in the last 3 s | bit 0: valid. Bits 4-6: why it restarted, `chip_reset_t`: 1 power-up, 2 brown-out, 3 watchdog, 4 software, 5 reset pin |
+| 2-3 | analog supply, mV | 3.3 V supply, mV |
+| 4-5 | chip temperature, signed, 0.1 °C | same |
+| 6-7 | digital supply, mV | dips below about 2.9 V since the start, at most 255 |
+
 ## Passive logger/diagnostic stream 0x690-0x6C0
 
 AMS also publishes a read-only telemetry stream for ECU SD logging and external

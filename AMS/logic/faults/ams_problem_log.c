@@ -34,3 +34,17 @@ void ams_noise_encode(const ams_noise_count_t *now, const ams_noise_count_t *las
     payload[6] = step_u8(now->rejected_current, last->rejected_current, 255u);
     payload[7] = (uint8_t)((now->brownout_code << 5u) | (now->reg_changed & 0x1Fu));
 }
+
+void ams_supply_encode(const ams_supply_t *s, uint8_t page, uint8_t sequence, uint8_t payload[8])
+{
+    const bool processor = page >= AMS_NOISE_CHIPS;
+    const uint16_t last = processor ? s->dips : (uint16_t)s->digital_mv;
+    payload[0] = (uint8_t)((sequence << 4u) | (page & 0x0Fu));
+    payload[1] = (uint8_t)((s->valid ? 1u : 0u) | (processor ? ((uint32_t)s->reset_reason << 4u) : 0u));
+    payload[2] = (uint8_t)((uint16_t)s->supply_mv >> 8u);
+    payload[3] = (uint8_t)s->supply_mv;
+    payload[4] = (uint8_t)((uint16_t)s->temp_deci_c >> 8u);
+    payload[5] = (uint8_t)s->temp_deci_c;
+    payload[6] = (uint8_t)(last >> 8u);
+    payload[7] = (uint8_t)last;
+}

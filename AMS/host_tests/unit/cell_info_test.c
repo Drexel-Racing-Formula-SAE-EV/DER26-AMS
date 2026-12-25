@@ -7,6 +7,7 @@
 #include "logic/cells/ams_cell_info.h"
 #include "logic/faults/ams_problem_log.h"
 #include "logic/estimator/ams_estimator_lut.h"
+#include "drivers/chip_supply.h"
 
 #include <assert.h>
 #include <math.h>
@@ -215,13 +216,52 @@ static void test_problem_log_frames(void)
     assert(d[7] == 0x8Du && memcmp(d, noise, 7u) == 0);
 }
 
+static void test_supply_frames(void)
+{
+    static const uint8_t chip[8] = { 0x32, 1, 0x13, 0x88, 0xFF, 0xCE, 0x0C, 0x80 };
+    static const uint8_t cpu[8] = { 0x34, 0x21, 0x0C, 0xDA, 0x01, 0x9C, 0, 7 };
+    uint8_t d[8];
+    const ams_supply_t c = { .valid = true, .supply_mv = 5000, .digital_mv = 3200, .temp_deci_c = -50 };
+    ams_supply_encode(&c, 2u, 0x13u, d);
+    assert(memcmp(d, chip, 8u) == 0);
+    const ams_supply_t p = { .valid = true, .supply_mv = 3290, .temp_deci_c = 412, .dips = 7u,
+        .reset_reason = CHIP_RESET_BROWN_OUT };
+    ams_supply_encode(&p, 4u, 3u, d);
+    assert(memcmp(d, cpu, 8u) == 0);
+}
+
+/* Factory values as on a real part: 1.21 V reference, 0.76 V at 25 C, 2.5 mV per C. */
+static void test_processor_supply(void)
+{
+    chip_supply_t s = {0};
+    assert(chip_supply_convert(5u * 1500u, 5u * 960u, 1500u, 960u, 1208u, &s));
+    assert(s.supply_mv == 3300u && s.temp_deci_c == 300);
+    /* 2 % low: every reading is 2 % high, the temperature is still right */
+    assert(chip_supply_convert((5u * 1500u * 3300u) / 3234u, (5u * 1208u * 3300u) / 3234u,
+                               1500u, 960u, 1208u, &s));
+    assert(s.supply_mv >= 3233u && s.supply_mv <= 3235u);
+    assert(s.temp_deci_c > 1090 && s.temp_deci_c < 1110);
+    assert(!chip_supply_convert(0u, 4800u, 1500u, 960u, 1208u, &s));
+    assert(!chip_supply_convert(7500u, 4800u, UINT16_MAX, 960u, 1208u, &s));
+    assert(!chip_supply_convert(7500u, 4800u, 1500u, 1208u, 1208u, &s));
+    /* power-up sets the brown-out and pin flags too, a brown-out not the power-up flag */
+    assert(chip_reset_reason(0x0Eu) == CHIP_RESET_POWER_UP);
+    assert(chip_reset_reason(0x06u) == CHIP_RESET_BROWN_OUT);
+    assert(chip_reset_reason(0x24u) == CHIP_RESET_WATCHDOG);
+    assert(chip_reset_reason(0x14u) == CHIP_RESET_SOFTWARE);
+    assert(chip_reset_reason(0x04u) == CHIP_RESET_PIN);
+    assert(chip_reset_reason(0u) == CHIP_RESET_UNKNOWN);
+}
+
 int main(void)
 {
+    test_supply_frames();
+    test_processor_supply();
     test_weakest_cell();
     test_not_known();
     test_frame();
     test_chip_reset_frame();
     test_problem_log_frames();
-    puts("PASS weakest-cell charge, 0x6C1 to 0x6C4 frame bytes");
+    puts("PASS weakest-cell charge, 0x6C1 to 0x6C6 frame bytes, processor supply");
     return 0;
 }

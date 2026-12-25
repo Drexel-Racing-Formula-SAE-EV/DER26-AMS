@@ -8,6 +8,7 @@
  */
 
 #include "app/tasks/current_task.h"
+#include "drivers/chip_supply.h"
 
 #include <math.h>
 
@@ -350,6 +351,8 @@ void current_task_fn(void *argument)
                                          sample_tick);
 #if AMS_VEHICLE_60S
         current_task_try_boot_calibration(app_data, current_sensor);
+        static uint8_t supply_cycle;
+        if((++supply_cycle % (CURRENT_FREQ / 10u)) == 0u) chip_supply_sample();
 #endif
         ams_current_window_unlock();
 #if AMS_VEHICLE_60S
