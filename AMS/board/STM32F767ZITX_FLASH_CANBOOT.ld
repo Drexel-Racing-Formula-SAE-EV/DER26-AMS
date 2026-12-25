@@ -48,12 +48,16 @@ MEMORY
   ITCM   (rx)     : ORIGIN = 0x00000100, LENGTH = 16K - 256 /* fast_code.h; first 256 B unused */
   SPI_DMA (xrw) : ORIGIN = 0x2007F000, LENGTH = 4K - 32
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 508K
+  DFU_HEADER (r)  : ORIGIN = 0x08020000, LENGTH = 512 /* filled in by Tools/flash/dfu_pack.py */
   FLASH    (rx)    : ORIGIN = 0x8020200,   LENGTH = 384K - 512
 }
 
 /* Sections */
 SECTIONS
 {
+  /* Blank until dfu_pack.py --elf: the bootloader starts no image without it. */
+  .dfu_header : { BYTE(0xFF) FILL(0xFFFFFFFF) . = 512; } >DFU_HEADER
+
   .spi_dma (NOLOAD) : { . = ALIGN(32); *(.spi_dma) . = ALIGN(32); } >SPI_DMA
   ASSERT(SIZEOF(.spi_dma) <= 4096, "SPI DMA bank overflow")
   /* The startup code into "FLASH" Rom type memory */
