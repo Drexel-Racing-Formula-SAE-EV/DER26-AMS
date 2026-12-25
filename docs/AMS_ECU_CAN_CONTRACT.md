@@ -1,5 +1,8 @@
 # AMS to ECU CAN Contract
 
+Bytes, units and scaling of 0x680 to 0x68C are in `can/MESSAGES.md`, written from `can/messages.toml`
+like the DBC file `can/ams_ecu.dbc`. This page has the rules for using them.
+
 > Vehicle communications reference. The current r3 charger project disables mission CAN and the active bench is UART-only. Future ECU–AMS validation requires the paired real vehicle images and their matching CAN contract.
 
 This document is the bench-test CAN contract for the DER26 AMS compact telemetry frames.

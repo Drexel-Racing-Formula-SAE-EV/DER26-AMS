@@ -823,6 +823,16 @@ can-fuzz-test: check-core-root make-build-dir
 	$(CAN_FUZZ) -DAMS_BUILD_PROFILE=4 -o "$(BUILD_DIR)/can_fuzz_charger" $(LDLIBS)
 	for t in car charger; do ASAN_OPTIONS=detect_leaks=0 "$(BUILD_DIR)/can_fuzz_$$t" 1 $(CAN_FUZZ_SECONDS) || exit 1; done
 
+# can/messages.toml against the sender of the AMS
+charge-only-ci: can-messages-test
+.PHONY: can-messages-test
+can-messages-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -O2 -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 -DAMS_HOST_VEHICLE_VARIANT_TEST=1 \
+		-ffunction-sections -fdata-sections unit/can_messages_test.c $(AMS_ROOT)/app/can/can_ecu_frames.c \
+		$(AMS_ROOT)/app/can/can_frames_common.c $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
+		$(AMS_ROOT)/logic/power_limit/ams_power_can.c -Wl,--gc-sections -o "$(BUILD_DIR)/can_messages_test" $(LDLIBS)
+	"$(BUILD_DIR)/can_messages_test"
+
 charge-only-ci: current-window-test
 current-window-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
