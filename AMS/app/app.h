@@ -17,6 +17,7 @@
 #include "main.h"
 #include "app/board.h"
 #include "drivers/late_timer.h"
+#include "logic/current/noise_spectrum.h"
 #include "logic/cells/accumulator.h"
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/current/current_fault.h"
@@ -716,6 +717,10 @@ struct app_data_t
 
 	uint32_t can_error_code;
 	uint32_t can_busoff_count;
+#if AMS_CURRENT_STREAM
+	noise_spectrum_t spectrum;	/* for the log */
+	uint32_t spectrum_runs;
+#endif
 	/* Information only, ams_reg_table.c. */
 	uint8_t reg_changed;	/* the last setup register that changed, from 1 */
 	uint8_t brownout_code;	/* reg_brownout_code() */

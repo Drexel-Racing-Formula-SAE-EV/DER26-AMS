@@ -1747,6 +1747,30 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
 }
 #endif
 
+#if AMS_CURRENT_STREAM
+/* 0x6C7, same rules: the four parts of every new spectrum, one per call. */
+void canbus_send_spectrum(canbus_device_t *canbus, const app_data_t *data)
+{
+    static noise_spectrum_t s;
+    static uint32_t runs;
+    static uint8_t part = NOISE_FRAMES;
+    uint8_t payload[8];
+    if(part >= NOISE_FRAMES)
+    {
+        taskENTER_CRITICAL();
+        const bool is_new = data->spectrum_runs != runs;
+        if(is_new) s = data->spectrum;
+        runs = data->spectrum_runs;
+        taskEXIT_CRITICAL();
+        if(!is_new) return;
+        part = 0u;
+    }
+    const uint32_t starts = data->board.current_sensor.stream_starts;
+    noise_spectrum_encode(&s, part, (uint8_t)runs, (uint8_t)((starts > 255u) ? 255u : starts), payload);
+    if(canbus_tx_aux(canbus, AMS_SPECTRUM_CAN_ID, payload)) part++;
+}
+#endif
+
 /* 0x6C4, same rules. Each frame covers the time since the last one sent. */
 void canbus_send_noise(canbus_device_t *canbus, const app_data_t *data)
 {

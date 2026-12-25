@@ -23,6 +23,7 @@
 #define AMS_CRASH_FRAME_PERIOD_MS    50u
 #define AMS_NOISE_CHIPS              4u
 #define AMS_SUPPLY_CAN_ID            0x6C6u
+#define AMS_SPECTRUM_CAN_ID          0x6C7u  /* logic/current/noise_spectrum.h */
 #define AMS_SUPPLY_PAGES             (AMS_NOISE_CHIPS + 1u) /* the last is the processor */
 #define AMS_SUPPLY_PAGE_PERIOD_MS    200u
 #define AMS_SUPPLY_OLD_MS            3000u

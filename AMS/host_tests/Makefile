@@ -161,6 +161,8 @@ INC := \
 	-I$(AMS_ROOT) \
 	-I$(AMS_ROOT)/board/Core/Inc \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/DSP/Include \
+	-I$(AMS_ROOT)/board/Drivers/CMSIS/DSP/PrivateInclude \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
 	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc \
 	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy \
@@ -791,6 +793,15 @@ current-stream-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 \
 		unit/current_stream_test.c $(AMS_ROOT)/drivers/current_stream.c -o "$(BUILD_DIR)/current_stream_test" $(LDLIBS)
 	"$(BUILD_DIR)/current_stream_test"
+
+charge-only-ci: noise-spectrum-test
+.PHONY: noise-spectrum-test
+CMSIS_DSP := $(AMS_ROOT)/board/Drivers/CMSIS/DSP
+noise-spectrum-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -O2 -D__GNUC_PYTHON__ -DAMS_BUILD_PROFILE=4 \
+		-ffunction-sections -fdata-sections unit/noise_spectrum_test.c $(AMS_ROOT)/logic/current/noise_spectrum.c \
+		$(wildcard $(CMSIS_DSP)/Source/*.c) -Wl,--gc-sections -o "$(BUILD_DIR)/noise_spectrum_test" $(LDLIBS)
+	"$(BUILD_DIR)/noise_spectrum_test"
 
 charge-only-ci: current-window-test
 current-window-test: check-core-root make-build-dir

@@ -51,6 +51,8 @@ if macro(problem_log, "AMS_STATUS_REASON_CAN_ID") != 0x6C3 or macro(problem_log,
     raise SystemExit("FAIL problem log IDs must be 0x6C3 and 0x6C4")
 if macro(problem_log, "AMS_SUPPLY_CAN_ID") != 0x6C6:
     raise SystemExit("FAIL supply ID must be 0x6C6")
+if macro(problem_log, "AMS_SPECTRUM_CAN_ID") != 0x6C7:
+    raise SystemExit("FAIL noise spectrum ID must be 0x6C7")
 if macro(problem_log, "AMS_CRASH_CAN_ID") != 0x6C5:
     raise SystemExit("FAIL crash record ID must be 0x6C5")
 if macro(cell_info, "AMS_CELL_INFO_PERIOD_MS") != 1000:

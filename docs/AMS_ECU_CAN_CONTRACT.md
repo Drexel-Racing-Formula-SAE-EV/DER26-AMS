@@ -351,6 +351,26 @@ no measurement is corrected with it. Values are big-endian.
 | 4-5 | chip temperature, signed, 0.1 °C | same |
 | 6-7 | digital supply, mV | dips below about 2.9 V since the start, at most 255 |
 
+## Frame 0x6C7: Noise spectrum
+
+Only with `AMS_CURRENT_STREAM`. Four frames a second from 20 ms of pack current samples.
+For the log only: neither board acts on it. Values are big-endian; the millivolts are at
+the current sensor, the ADC pin has 0.6 of them.
+
+Byte 0 bits 0-1: part, bits 4-7: sequence. Parts 0 to 2 are the three largest peaks
+between 100 Hz and 50 kHz, largest first:
+
+| Byte | Meaning |
+|---:|---|
+| 1-2 | frequency, Hz, 0: no further peak |
+| 3-4 | amplitude on the 50 A channel, 0.1 mV |
+| 5-6 | amplitude on the 800 A channel, 0.1 mV |
+| 7 | bits 0-1: 0 unknown, 1 real current (50 A channel 10 to 25 times the other), 2 pickup (below 4 times). Bit 4: 50 A channel out of range, bit 5: 800 A channel |
+
+Part 3 is the total noise as RMS in the bands to 1 kHz, 1 to 10 kHz and 10 to 50 kHz:
+bytes 1-3 on the 50 A channel, bytes 4-6 on the 800 A channel. A value v is
+0.01 mV x 10^((v - 1) / 40), 0: less. Byte 7: starts of the sample stream, 1 is normal.
+
 ## Passive logger/diagnostic stream 0x690-0x6C0
 
 AMS also publishes a read-only telemetry stream for ECU SD logging and external

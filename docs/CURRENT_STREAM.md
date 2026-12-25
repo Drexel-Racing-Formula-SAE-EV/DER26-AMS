@@ -20,6 +20,10 @@ before the ring starts; after that only the supply dips are counted.
 
 Build: `AMS_CURRENT_STREAM=1 bash ci/stm32/build_release.sh wheels-up-60s OUT`
 
+Once a second a spectrum of the last 20 ms goes to the log (`0x6C7`): the three largest
+peaks, each with its verdict, and the noise in three bands. Real current gives 16 times
+more voltage on the 50 A channel than on the 800 A channel, pickup about the same.
+
 ## On the bench, before it goes into the car
 
 1. Inverter off, 0 A and one known current: the readings with and without the switch agree

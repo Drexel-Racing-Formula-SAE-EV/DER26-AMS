@@ -246,7 +246,8 @@ def build_runner(out, cc="gcc"):
     hal, rtos = "board/Drivers", "board/Middlewares/Third_Party/FreeRTOS/Source"
     includes = ["host_tests/rig", ".", "board/Core/Inc", f"{hal}/STM32F7xx_HAL_Driver/Inc",
                 f"{hal}/STM32F7xx_HAL_Driver/Inc/Legacy", f"{hal}/CMSIS/Device/ST/STM32F7xx/Include",
-                f"{hal}/CMSIS/Include", f"{rtos}/include", f"{rtos}/CMSIS_RTOS_V2",
+                f"{hal}/CMSIS/Include", f"{hal}/CMSIS/DSP/Include", f"{hal}/CMSIS/DSP/PrivateInclude",
+                f"{rtos}/include", f"{rtos}/CMSIS_RTOS_V2",
                 f"{rtos}/portable/GCC/ARM_CM7/r0p1", "host_tests/include", "shared/boot"]
     # All of logic/, so a new file there needs no change here. replay_runner.c
     # stands in for these. The linker drops what is not used.

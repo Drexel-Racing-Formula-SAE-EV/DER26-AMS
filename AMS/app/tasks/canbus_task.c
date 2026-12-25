@@ -463,6 +463,9 @@ void canbus_task_fn(void *arg)
             canbus_send_noise(canbus, data);
         }
         canbus_send_supply(canbus, data, entry);
+#if AMS_CURRENT_STREAM
+        canbus_send_spectrum(canbus, data);
+#endif
         canbus_send_crash(canbus, entry - can_task_start_tick);
 #endif
 #endif
