@@ -20,6 +20,7 @@
 #if AMS_CAN_BUSOFF_REPEAT_LIMIT != 3u
 #error "CAN bus-off recent-event storage assumes repeat limit 3"
 #endif
+#include "FreeRTOS.h"
 #include "task.h"
 
 #if AMS_HOST_TEST

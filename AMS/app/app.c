@@ -8,6 +8,7 @@
 
 #include "app/app.h"
 
+#include "FreeRTOS.h"
 #include "cmsis_os.h"
 #include "app/tasks/fan_task.h"
 #include "app/tasks/cli_task.h"

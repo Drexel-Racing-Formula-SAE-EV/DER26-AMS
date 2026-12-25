@@ -1,6 +1,6 @@
 /* USER CODE BEGIN Header */
 /*
- * FreeRTOS Kernel V10.2.1
+ * FreeRTOS Kernel V11.3.1
  * Portion Copyright (C) 2017 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
  * Portion Copyright (C) 2019 StMicroelectronics, Inc.  All Rights Reserved.
  *
@@ -108,6 +108,12 @@ to exclude the API function. */
 #define INCLUDE_xQueueGetMutexHolder         1
 #define INCLUDE_uxTaskGetStackHighWaterMark  1
 #define INCLUDE_eTaskGetState                1
+#define INCLUDE_xTaskAbortDelay              1
+
+/* Needed by the kernel and the CMSIS wrapper since version 11. */
+#define CMSIS_device_header "stm32f7xx.h"
+#define configKERNEL_PROVIDED_STATIC_MEMORY      1  /* idle and timer task */
+
 
 /*
  * The CMSIS-RTOS V2 FreeRTOS wrapper is dependent on the heap implementation used
@@ -156,6 +162,8 @@ standard names. */
               to prevent overwriting SysTick_Handler defined within STM32Cube HAL */
 
 #define xPortSysTickHandler SysTick_Handler
+/* The kernel's own handler is SysTick_Handler: leave out the one of the CMSIS wrapper. */
+#define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 1
 
 /* USER CODE BEGIN Defines */
 #define configRECORD_STACK_HIGH_ADDRESS          1  /* drivers/call_stack.c */
@@ -164,6 +172,9 @@ standard names. */
 extern void fpu_flags_switch_out(const void *task, volatile uint32_t *top);
 #define traceTASK_SWITCHED_OUT() do { ams_perf_switch_out(); \
     fpu_flags_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack); } while(0)
+#define traceISR_ENTER() ams_perf_irq_enter()
+#define traceISR_EXIT() ams_perf_irq_exit()
+#define traceISR_EXIT_TO_SCHEDULER() ams_perf_irq_exit()
 #define traceMOVED_TASK_TO_READY_STATE(tcb) ams_perf_ready((const void*)(tcb),(tcb)->pcTaskName)
 
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */

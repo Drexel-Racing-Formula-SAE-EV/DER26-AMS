@@ -10,6 +10,8 @@
 #define INC_TASKS_FAN_TASK_H_
 
 #include "app/app.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "cmsis_os.h"
 
 TaskHandle_t fan_task_start(app_data_t *data);

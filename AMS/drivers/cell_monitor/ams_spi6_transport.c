@@ -46,13 +46,14 @@ void ams_spi6_dma_irq(void)
 {
     uint32_t flags = DMA2->HISR & (TX_FLAGS|RX_FLAGS);
     DMA2->HIFCR = flags;
+    BaseType_t higher = pdFALSE;
     if(active && flags) {
         events |= flags;
         if(flags & ERR_FLAGS) SPI6->CR2 &= ~(SPI_CR2_RXDMAEN|SPI_CR2_TXDMAEN);
-        BaseType_t higher = pdFALSE;
         xSemaphoreGiveFromISR(completion,&higher);
-        portYIELD_FROM_ISR(higher);
     }
+    /* Always: it also tells ams_perf that the interrupt ends. */
+    portYIELD_FROM_ISR(higher);
 }
 
 /* Finite stream shutdown: never return buffers to service while EN remains set.

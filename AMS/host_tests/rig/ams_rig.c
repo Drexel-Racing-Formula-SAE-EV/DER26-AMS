@@ -80,8 +80,8 @@ osStatus_t osMutexAcquire(osMutexId_t id, uint32_t t)
   const uint64_t end = t == osWaitForever ? UINT64_MAX : (uint64_t)(MS + (uint64_t)t) * 1000u;
   while(m->owner >= 0) { if(now >= end) return osErrorTimeout; tk[cur].mutex = m; block(end); tk[cur].mutex = NULL; } m->owner = cur; m->depth = 1; return osOK; }
 osStatus_t osMutexRelease(osMutexId_t id) { mtx_t *m = (mtx_t *)id; if(cur < 0) return osOK; if(m->owner != cur) return osErrorResource; if(--m->depth == 0) { m->owner = -1; preempt(); } return osOK; }
-BaseType_t xTaskGenericNotify(TaskHandle_t h, uint32_t v, eNotifyAction a, uint32_t *p) { (void)v; (void)a; (void)p; ((task_t *)h)->notes++; preempt(); return pdPASS; }
-uint32_t ulTaskNotifyTake(BaseType_t clr, TickType_t t) { (void)clr; task_t *k = &tk[cur]; if(!k->notes) { k->waits_note = true; block(((uint64_t)MS + t) * 1000u); k->waits_note = false; } const uint32_t n = k->notes; k->notes = 0; return n; }
+BaseType_t xTaskGenericNotify(TaskHandle_t h, UBaseType_t i, uint32_t v, eNotifyAction a, uint32_t *p) { (void)i; (void)v; (void)a; (void)p; ((task_t *)h)->notes++; preempt(); return pdPASS; }
+uint32_t ulTaskGenericNotifyTake(UBaseType_t i, BaseType_t clr, TickType_t t) { (void)i; (void)clr; task_t *k = &tk[cur]; if(!k->notes) { k->waits_note = true; block(((uint64_t)MS + t) * 1000u); k->waits_note = false; } const uint32_t n = k->notes; k->notes = 0; return n; }
 void vPortEnterCritical(void) { crit++; can_sync(); } void vPortExitCritical(void) { can_sync(); if(crit) crit--; }
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }

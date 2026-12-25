@@ -337,12 +337,12 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 
 #if AMS_ADBMS_SPI_DMA
 void DMA2_Stream5_IRQHandler(void) {
-  ams_perf_irq_enter(); ams_spi6_dma_irq(); 
-  ams_perf_irq_exit();
+  ams_perf_irq_enter();
+  ams_spi6_dma_irq(); /* its portYIELD_FROM_ISR() calls ams_perf_irq_exit() */
 }
 void DMA2_Stream6_IRQHandler(void) {
-  ams_perf_irq_enter(); ams_spi6_dma_irq(); 
-  ams_perf_irq_exit();
+  ams_perf_irq_enter();
+  ams_spi6_dma_irq(); /* its portYIELD_FROM_ISR() calls ams_perf_irq_exit() */
 }
 #endif
 

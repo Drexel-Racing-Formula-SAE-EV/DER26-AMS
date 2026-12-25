@@ -10,6 +10,8 @@
 #define __ADBMS_TASK_H_
 
 #include "app/app.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "cmsis_os.h"
 
 TaskHandle_t adbms_task_start(app_data_t *data);

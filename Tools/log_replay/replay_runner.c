@@ -225,8 +225,8 @@ static void apply_initial_soc(void)
     }
 }
 
-uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t ticks)
-{
+uint32_t ulTaskGenericNotifyTake(UBaseType_t index, BaseType_t clear, TickType_t ticks)
+{ (void)index;
     static char line[2048];
     (void)clear; (void)ticks;
     if(stepped)
