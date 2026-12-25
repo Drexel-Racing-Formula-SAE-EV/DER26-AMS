@@ -167,14 +167,15 @@ static int cli_spi_status_summary(void)
              (unsigned long)dma.timeouts, (unsigned long)dma.polling,
              (unsigned long)dma.quarantined);
     ret |= cli_printline(cli, outline);
-#if AMS_SPI6_CHECKED
-    snprintf(outline, CLI_LINESZ,
-             "SPI checked reg_poll:%u fifo reject/fail:%lu/%lu poll err/timeout:%lu/%lu",
-             (unsigned)AMS_SPI6_REGISTER_POLL, (unsigned long)dma.fifo_rejections,
-             (unsigned long)dma.fifo_failures, (unsigned long)dma.poll_errors,
-             (unsigned long)dma.poll_timeouts);
-    ret |= cli_printline(cli, outline);
-#endif
+    if(AMS_SPI6_CHECKED)
+    {
+        snprintf(outline, CLI_LINESZ,
+                 "SPI checked reg_poll:%u fifo reject/fail:%lu/%lu poll err/timeout:%lu/%lu",
+                 (unsigned)AMS_SPI6_REGISTER_POLL, (unsigned long)dma.fifo_rejections,
+                 (unsigned long)dma.fifo_failures, (unsigned long)dma.poll_errors,
+                 (unsigned long)dma.poll_timeouts);
+        ret |= cli_printline(cli, outline);
+    }
     return ret;
 }
 
@@ -447,17 +448,20 @@ static int get_spi_debug_locked(cli_spi_action_t action, int argc, char *argv[])
 	            {
 	                return CLI_RESULT_BUSY;
 	            }
-#if AMS_ENABLE_APM_2950 && !AMS_APM_STANDALONE_EVAL_BENCH
-                probe_status = adbms2950_spi_probe_sid(&data->acc.apm);
-                snprintf(outline, CLI_LINESZ,
-                         "ADBMS2950 RDSID CS_B/stringB probe status: %s",
-                         cli_hal_status_str(probe_status));
-#else
-                probe_status = adbms6830_spi_probe_rdcfga_on_string(smb, STRING_B);
-                snprintf(outline, CLI_LINESZ,
-                         "RDCFGA CS_B/stringB probe status: %s",
-                         cli_hal_status_str(probe_status));
-#endif
+                if(AMS_ENABLE_APM_2950 && !AMS_APM_STANDALONE_EVAL_BENCH)
+                {
+                    probe_status = adbms2950_spi_probe_sid(&data->acc.apm);
+                    snprintf(outline, CLI_LINESZ,
+                             "ADBMS2950 RDSID CS_B/stringB probe status: %s",
+                             cli_hal_status_str(probe_status));
+                }
+                else
+                {
+                    probe_status = adbms6830_spi_probe_rdcfga_on_string(smb, STRING_B);
+                    snprintf(outline, CLI_LINESZ,
+                             "RDCFGA CS_B/stringB probe status: %s",
+                             cli_hal_status_str(probe_status));
+                }
                 adbms6830_resync_command_counter_tracking(smb);
 	            ret |= cli_printline(cli, outline);
 	        }
@@ -713,14 +717,15 @@ static int get_spi_debug_locked(cli_spi_action_t action, int argc, char *argv[])
                 return CLI_RESULT_REFUSED;
             }
 
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-            if(data->state != STATE_START)
-                return cli_result(CLI_RESULT_REFUSED, "Stop charging before spi owc");
-            taskENTER_CRITICAL();
-            data->charge_open_wire_passed = false;
-            set_bms(false);
-            taskEXIT_CRITICAL();
-#endif
+            if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+            {
+                if(data->state != STATE_START)
+                    return cli_result(CLI_RESULT_REFUSED, "Stop charging before spi owc");
+                taskENTER_CRITICAL();
+                data->charge_open_wire_passed = false;
+                set_bms(false);
+                taskEXIT_CRITICAL();
+            }
             ow_rc = accumulator_run_c_open_wire_diagnostic(&data->acc, &ow);
             probe_status = (ow_rc == 0) ? HAL_OK : HAL_ERROR;
             taskENTER_CRITICAL();
@@ -791,14 +796,17 @@ static int get_spi_debug_locked(cli_spi_action_t action, int argc, char *argv[])
                 "Meaning: electrical cell-tap path open; inspect 1 A fuse, wire, connector, tab, trace, filter resistor and solder joint");
             ret |= cli_printline(cli,
                 "The diagnostic C image was discarded; restore must PASS before normal C authority can return");
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-            ret |= cli_printline(cli, data->charge_open_wire_passed ?
-                "Pre-charge OW PASS; wait for fresh normal scan, then state charge within 60 s" :
-                "Pre-charge OW NOT PASSED; charge inhibited");
-            if(!data->charge_open_wire_passed) ret = CLI_RESULT_HW_ERROR;
-#else
-            if(probe_status != HAL_OK) ret = CLI_RESULT_HW_ERROR;
-#endif
+            if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+            {
+                ret |= cli_printline(cli, data->charge_open_wire_passed ?
+                    "Pre-charge OW PASS; wait for fresh normal scan, then state charge within 60 s" :
+                    "Pre-charge OW NOT PASSED; charge inhibited");
+                if(!data->charge_open_wire_passed) ret = CLI_RESULT_HW_ERROR;
+            }
+            else
+            {
+                if(probe_status != HAL_OK) ret = CLI_RESULT_HW_ERROR;
+            }
         }
     }
 

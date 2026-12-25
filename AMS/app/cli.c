@@ -282,9 +282,7 @@ HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev)
     __HAL_UART_SEND_REQ(huart, UART_RXDATA_FLUSH_REQUEST);
     huart->ErrorCode = HAL_UART_ERROR_NONE;
 
-#if AMS_CLI_UART_DMA
-    dev->rx_dma_recover_pending = false;
-#endif
+    if(AMS_CLI_UART_DMA) dev->rx_dma_recover_pending = false;
     arm_status = cli_uart_start_rx(dev);
     if(arm_status == HAL_OK)
     {
@@ -312,14 +310,10 @@ HAL_StatusTypeDef cli_uart_service_rx(cli_device_t *dev)
     huart = dev->huart;
     cli_uart_service_tx(dev);
     error_code = HAL_UART_GetError(huart);
-#if !AMS_CLI_UART_DMA
-    rx_irq_enabled = ((huart->Instance->CR1 & USART_CR1_RXNEIE) != 0u);
-#endif
+    if(!AMS_CLI_UART_DMA) rx_irq_enabled = ((huart->Instance->CR1 & USART_CR1_RXNEIE) != 0u);
     error_irq_enabled = ((huart->Instance->CR3 & USART_CR3_EIE) != 0u);
 
-#if AMS_CLI_UART_DMA
-    if(dev->rx_dma_recover_pending) return cli_uart_force_recover(dev);
-#endif
+    if(AMS_CLI_UART_DMA && dev->rx_dma_recover_pending) return cli_uart_force_recover(dev);
     if(error_code != HAL_UART_ERROR_NONE)
     {
         /* Normally the HAL error callback records and clears this. Reaching

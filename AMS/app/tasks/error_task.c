@@ -32,27 +32,28 @@ void error_task_fn(void *arg);
 static StaticTask_t error_task_tcb;
 static StackType_t error_task_stack[AMS_STACK_ERROR_WORDS];
 static TaskHandle_t error_task_handle = NULL;
-#if AMS_ENABLE_FLIGHT_RECORDER
 /* Only the ERROR task invokes flight capture on target. The five-SMB
  * snapshot is larger than the old 256-word task stack by itself. Keep its
  * scratch storage static; the published measurement is still copied via
  * the measurement store's coherent snapshot API. */
 static ams_measurement_snapshot_t error_task_flight_snapshot_scratch;
-#endif
 
 static bool error_task_air_publication_fresh(const app_data_t *data,
                                              uint32_t now)
 {
-#if AMS_ENABLE_AIR_AUX_FEEDBACK
-    return (data != NULL) &&
-           (AMS_AIR_MONITOR_PUBLICATION_TIMEOUT_MS > 0u) &&
-           ((uint32_t)(now - data->air_monitor.last_update_tick) <=
-            AMS_AIR_MONITOR_PUBLICATION_TIMEOUT_MS);
-#else
-    (void)data;
-    (void)now;
-    return true;
-#endif
+    if(AMS_ENABLE_AIR_AUX_FEEDBACK)
+    {
+        return (data != NULL) &&
+               (AMS_AIR_MONITOR_PUBLICATION_TIMEOUT_MS > 0u) &&
+               ((uint32_t)(now - data->air_monitor.last_update_tick) <=
+                AMS_AIR_MONITOR_PUBLICATION_TIMEOUT_MS);
+    }
+    else
+    {
+        (void)data;
+        (void)now;
+        return true;
+    }
 }
 
 static bool error_task_air_feedback_ready(const app_data_t *data,
@@ -242,28 +243,28 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
        (data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS &&
         !(chip_recovers && data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS - NCELLS)))
         mask |= AMS_BMS_BLOCK_VOLTAGE;
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    if(data->state == STATE_CHARGE)
+    if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
     {
-        if(!ams_charge_voltage_fresh(data, now)) mask |= AMS_BMS_BLOCK_VOLTAGE_FRESH;
-        if(!ams_charge_current_fresh(data, now)) mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
+        if(data->state == STATE_CHARGE)
+        {
+            if(!ams_charge_voltage_fresh(data, now)) mask |= AMS_BMS_BLOCK_VOLTAGE_FRESH;
+            if(!ams_charge_current_fresh(data, now)) mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
+        }
     }
-#endif
     if(!ams_temperature_authority_fresh(data, now) && !chip_recovers) mask |= AMS_BMS_BLOCK_TEMP;
     if(!data->current_valid) mask |= AMS_BMS_BLOCK_CURRENT;
-#if AMS_VEHICLE_60S
-    /* Hold START (and BMS_OK) until the DHAB record is applied at zero
-     * current; otherwise SoP would publish zero authority indefinitely. */
-    if(!data->board.current_sensor.calibration_loaded_from_record)
-        mask |= AMS_BMS_BLOCK_CURRENT;
-#endif
+    if(AMS_VEHICLE_60S)
+    {
+        /* Hold START (and BMS_OK) until the DHAB record is applied at zero
+         * current; otherwise SoP would publish zero authority indefinitely. */
+        if(!data->board.current_sensor.calibration_loaded_from_record)
+            mask |= AMS_BMS_BLOCK_CURRENT;
+    }
     /* MUTE is transient. When balancing is inactive, require durable DCC/PWM zero. */
     if(!data->adbms_balance_active && !data->adbms_balance_durable_zero_verified)
         mask |= AMS_BMS_BLOCK_BALANCE;
     if(!error_task_air_feedback_ready(data, now)) mask |= AMS_BMS_BLOCK_AIR_FEEDBACK;
-#if !AMS_IMD_PWM_IGNORED
-    if(!data->imd_valid || !data->imd_ok) mask |= AMS_BMS_BLOCK_IMD;
-#endif
+    if(!AMS_IMD_PWM_IGNORED && (!data->imd_valid || !data->imd_ok)) mask |= AMS_BMS_BLOCK_IMD;
     if(data->hard_fault) mask |= AMS_BMS_BLOCK_HARD_FAULT;
     return mask;
 }
@@ -346,40 +347,44 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
     }
 
     uint32_t mask = error_task_operating_blockers(data, now);
-#if AMS_ENABLE_IWDG
-    /* A compile-enabled hardware watchdog is part of the safety architecture,
-     * not an optional diagnostic.  If its irreversible start handshake did
-     * not complete, keep BMS_OK low. */
-    if(!ams_safety_watchdog_hw_started()) mask |= AMS_BMS_BLOCK_WATCHDOG;
-#endif
+    if(AMS_ENABLE_IWDG)
+    {
+        /* A compile-enabled hardware watchdog is part of the safety architecture,
+         * not an optional diagnostic.  If its irreversible start handshake did
+         * not complete, keep BMS_OK low. */
+        if(!ams_safety_watchdog_hw_started()) mask |= AMS_BMS_BLOCK_WATCHDOG;
+    }
 
     /* Caller holds the short safety critical section. */
     if(!ams_state_allows_bms_ok(data->state)) mask |= AMS_BMS_BLOCK_MODE;
     if(data->state_transition_in_progress) mask |= AMS_BMS_BLOCK_TRANSITION;
     if(data->can_authority_refresh_pending) mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
-#if !AMS_CHARGER_ONLY_BUILD
-    /* Also cover expiry between two CAN task iterations. */
-    if(data->state == STATE_DISCARGE &&
-       data->board.canbus.tx_scheduler.protected_required_last_complete_generation != 0u &&
-       (uint32_t)(osKernelGetTickCount() - data->board.canbus.tx_scheduler.protected_required_last_complete_tick)
-           > AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS)
-        mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
-#endif
+    if(!AMS_CHARGER_ONLY_BUILD)
+    {
+        /* Also cover expiry between two CAN task iterations. */
+        if(data->state == STATE_DISCARGE &&
+           data->board.canbus.tx_scheduler.protected_required_last_complete_generation != 0u &&
+           (uint32_t)(osKernelGetTickCount() - data->board.canbus.tx_scheduler.protected_required_last_complete_tick)
+               > AMS_CAN_ECU_HEARTBEAT_TIMEOUT_MS)
+            mask |= AMS_BMS_BLOCK_CAN_RECOVERY;
+    }
     if(!error_task_current_policy_matches_state(data)) mask |= AMS_BMS_BLOCK_CURRENT_POLICY;
-#if AMS_VEHICLE_60S
-    if(data->state == STATE_DISCARGE &&
-       (data->current_sample_sequence == 0u ||
-        (uint32_t)(now - data->current_sample_tick) > AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS))
-        mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
-#endif
+    if(AMS_VEHICLE_60S)
+    {
+        if(data->state == STATE_DISCARGE &&
+           (data->current_sample_sequence == 0u ||
+            (uint32_t)(now - data->current_sample_tick) > AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS))
+            mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
+    }
     if(data->state == STATE_CHARGE)
     {
         if(data->temp_charge_stop) mask |= AMS_BMS_BLOCK_TEMP_STOP;
         if(data->charge_voltage_stop) mask |= AMS_BMS_BLOCK_VOLTAGE_STOP;
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-        if(!AMS_CHARGE_OWC_OK(data)) mask |= AMS_BMS_BLOCK_CHARGE_DIAG;
-        if(charger_charge_air_inhibit(&data->board.charger, now)) mask |= AMS_BMS_BLOCK_CHARGER;
-#endif
+        if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+        {
+            if(!AMS_CHARGE_OWC_OK(data)) mask |= AMS_BMS_BLOCK_CHARGE_DIAG;
+            if(charger_charge_air_inhibit(&data->board.charger, now)) mask |= AMS_BMS_BLOCK_CHARGER;
+        }
     }
 #if AMS_TEST_RELAXED
     mask = error_task_relax_blockers(data, mask, now);
@@ -391,7 +396,6 @@ static bool error_task_bms_ready(app_data_t *data, uint32_t now)
     return mask == 0u;
 }
 
-#if AMS_ENABLE_FLIGHT_RECORDER
 static int32_t error_task_flight_sat_i32(float value)
 {
     if(!isfinite(value))
@@ -440,9 +444,7 @@ static uint32_t error_task_flight_fault_mask(const app_data_t *data)
        data->current_overcurrent_fault)
         mask |= AMS_FLIGHT_FAULT_CURRENT;
     if(data->fuse_fault) mask |= AMS_FLIGHT_FAULT_FUSE;
-#if !AMS_IMD_PWM_IGNORED
-    if(data->imd_fault) mask |= AMS_FLIGHT_FAULT_IMD;
-#endif
+    if(!AMS_IMD_PWM_IGNORED && data->imd_fault) mask |= AMS_FLIGHT_FAULT_IMD;
     if(data->charger_fault) mask |= AMS_FLIGHT_FAULT_CHARGER;
     if(data->adbms_diag_fault) mask |= AMS_FLIGHT_FAULT_ADBMS;
     if(data->can_busoff_hard_fault_latched) mask |= AMS_FLIGHT_FAULT_CAN_HARD;
@@ -592,7 +594,6 @@ static void error_task_flight_capture(app_data_t *data, uint32_t now)
 
     (void)ams_flight_recorder_push(ams_app_recorder(data), &record);
 }
-#endif
 
 TaskHandle_t error_task_start(app_data_t *data)
 {
@@ -651,27 +652,28 @@ void error_task_update(app_data_t *data, uint32_t now)
      * Normalize it to the explicit fail-safe state before evaluating the
      * output gate.  STATE_NULL and STATE_ERROR remain intact but can never
      * authorize BMS_OK. */
-#if AMS_ENABLE_CLI
-    if(data->board.cli.stop_requested)
+    if(AMS_ENABLE_CLI)
     {
-        data->board.cli.stop_requested=false;
-        data->board.cli.stop_ack_pending=true;
-        data->board.cli.stop_count++;
-        log_stop = true;
-        stop_count = data->board.cli.stop_count;
-        data->board.cli.stop_applied_tick=now;
-        data->charger_service_power_requested=false;
-        data->charger_service_power_expires_tick=0u;
-        data->bms_output_inhibit=true;
-        set_bms(false);
-        (void)ams_state_transition_begin(data,STATE_START,
-                                        AMS_STATE_TRANSITION_SERVICE_COMMAND,now);
-        data->adbms_urgent_mute_requested=true;
-        data->adbms_urgent_mute_edge=true;
-        data->adbms_urgent_mute_generation++;
-        ams_state_transition_finish(data);
+        if(data->board.cli.stop_requested)
+        {
+            data->board.cli.stop_requested=false;
+            data->board.cli.stop_ack_pending=true;
+            data->board.cli.stop_count++;
+            log_stop = true;
+            stop_count = data->board.cli.stop_count;
+            data->board.cli.stop_applied_tick=now;
+            data->charger_service_power_requested=false;
+            data->charger_service_power_expires_tick=0u;
+            data->bms_output_inhibit=true;
+            set_bms(false);
+            (void)ams_state_transition_begin(data,STATE_START,
+                                            AMS_STATE_TRANSITION_SERVICE_COMMAND,now);
+            data->adbms_urgent_mute_requested=true;
+            data->adbms_urgent_mute_edge=true;
+            data->adbms_urgent_mute_generation++;
+            ams_state_transition_finish(data);
+        }
     }
-#endif
     if(!ams_state_is_valid(data->state))
     {
         set_bms(false);
@@ -756,9 +758,7 @@ void error_task_update(app_data_t *data, uint32_t now)
                             transition_count);
     }
 
-#if AMS_ENABLE_FLIGHT_RECORDER
-    error_task_flight_capture(data, now);
-#endif
+    if(AMS_ENABLE_FLIGHT_RECORDER) error_task_flight_capture(data, now);
     ams_safety_watchdog_task_update(data);
 }
 

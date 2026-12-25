@@ -20,18 +20,17 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     }
 
     uint16_t reasons = CHARGER_DISABLE_REASON_NONE;
-#if AMS_VEHICLE_ONLY_BUILD
-    reasons |= CHARGER_DISABLE_REASON_STATE_EXIT;
-#endif
+    if(AMS_VEHICLE_ONLY_BUILD) reasons |= CHARGER_DISABLE_REASON_STATE_EXIT;
 
     if(!charger_rx_fresh(&data->board.charger, osKernelGetTickCount()))
         reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    if(!data->charger_output_enabled)
-        reasons |= CHARGER_DISABLE_REASON_OPERATOR;
-    if(!AMS_CHARGE_OWC_OK(data))
-        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
-#endif
+    if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+    {
+        if(!data->charger_output_enabled)
+            reasons |= CHARGER_DISABLE_REASON_OPERATOR;
+        if(!AMS_CHARGE_OWC_OK(data))
+            reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
+    }
     if(data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS)
         reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
     if(charger_hw_fault)          reasons |= CHARGER_DISABLE_REASON_HW_FAULT;
@@ -44,12 +43,13 @@ static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_
     taskENTER_CRITICAL();
     uint32_t now = osKernelGetTickCount();
     bool temperature_fresh = ams_temperature_authority_fresh(data, now);
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    if(!ams_charge_voltage_fresh(data, now))
-        reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
-    if(!ams_charge_current_fresh(data, now))
-        reasons |= CHARGER_DISABLE_REASON_CURRENT_INVALID;
-#endif
+    if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+    {
+        if(!ams_charge_voltage_fresh(data, now))
+            reasons |= CHARGER_DISABLE_REASON_VOLTAGE_INVALID;
+        if(!ams_charge_current_fresh(data, now))
+            reasons |= CHARGER_DISABLE_REASON_CURRENT_INVALID;
+    }
     taskEXIT_CRITICAL();
     if(!temperature_fresh)        reasons |= CHARGER_DISABLE_REASON_TEMP_FAULT;
     if(data->current_fault)       reasons |= CHARGER_DISABLE_REASON_CURRENT_FAULT;
@@ -188,15 +188,18 @@ HAL_StatusTypeDef canbus_run_periodic_charger_command(
     bool disable_charge = (disable_reasons != CHARGER_DISABLE_REASON_NONE);
     ccs->disable_reason_mask = disable_reasons;
     uint16_t air_disable_reasons = disable_reasons;
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    data->charger_fault = charger_charge_air_inhibit(ccs, osKernelGetTickCount());
-    if(!data->charger_fault)
+    if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
     {
-        air_disable_reasons &= (uint16_t)~CHARGER_DISABLE_REASON_HW_FAULT;
+        data->charger_fault = charger_charge_air_inhibit(ccs, osKernelGetTickCount());
+        if(!data->charger_fault)
+        {
+            air_disable_reasons &= (uint16_t)~CHARGER_DISABLE_REASON_HW_FAULT;
+        }
     }
-#else
-    data->charger_fault = charger_hw_fault;
-#endif
+    else
+    {
+        data->charger_fault = charger_hw_fault;
+    }
     if(charger_disable_reasons_force_bms_low(air_disable_reasons))
     {
         const bool was_high = data->bms_state;
@@ -205,17 +208,18 @@ HAL_StatusTypeDef canbus_run_periodic_charger_command(
             ams_fault_log_event(AMS_FAULT_LOG_BMS_CHARGER_POLICY_DROP, air_disable_reasons, 0u, 0u);
     }
 
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    /* A charger that has not started may also be unable to acknowledge CAN.
-     * Hold zero demand and wait for status before normal periodic traffic.
-     * The separate STOP/exit disable path remains active. */
-    if(ccs->last_rx_tick == 0u)
+    if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
     {
-        ccs->target_voltage = 0.0f;
-        ccs->target_current = 0.0f;
-        return HAL_OK;
+        /* A charger that has not started may also be unable to acknowledge CAN.
+         * Hold zero demand and wait for status before normal periodic traffic.
+         * The separate STOP/exit disable path remains active. */
+        if(ccs->last_rx_tick == 0u)
+        {
+            ccs->target_voltage = 0.0f;
+            ccs->target_current = 0.0f;
+            return HAL_OK;
+        }
     }
-#endif
 
     HAL_StatusTypeDef status = canbus_publish_charger_command(
         canbus, 0u,

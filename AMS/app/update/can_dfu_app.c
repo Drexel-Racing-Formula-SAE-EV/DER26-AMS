@@ -93,9 +93,7 @@ void can_dfu_app_poll(app_data_t *data)
 {
     static bool s_confirm_done;
     static bool s_healthy_marked;
-#if !AMS_ENABLE_IWDG
-    IWDG->KR = 0xAAAAu; /* started by the bootloader for a new image */
-#endif
+    if(!AMS_ENABLE_IWDG) IWDG->KR = 0xAAAAu; /* started by the bootloader for a new image */
     s_loaded_tick = ams_safety_tick_now();
     s_loaded = data->current_valid && (fabsf(data->current) > CAN_DFU_MAX_CURRENT_A);
     if(s_request)
@@ -156,12 +154,8 @@ void can_link_publish(app_data_t *data)
     uint8_t d[8] = {(uint8_t)(dfu_running_boot_version() | (DFU_CAN_CONTRACT << 4))};
     if(app_confirmed()) d[1] |= DFU_FW_CONFIRMED;
     if(*(const uint32_t *)DFU_BACKUP_SLOT == DFU_IMAGE_MAGIC) d[1] |= DFU_FW_BACKUP;
-#if AMS_ENABLE_CLI
-    d[1] |= DFU_FW_CLI;
-#endif
-#if AMS_ENABLE_SERVICE_CLI
-    d[1] |= DFU_FW_CLI_FULL;
-#endif
+    if(AMS_ENABLE_CLI) d[1] |= DFU_FW_CLI;
+    if(AMS_ENABLE_SERVICE_CLI) d[1] |= DFU_FW_CLI_FULL;
     if(s_log != NULL)
     {
         d[1] |= (uint8_t)(s_log->event << 4);
@@ -279,38 +273,41 @@ void can_link_on_frame_isr(const uint8_t data[8]) { (void)data; }
 
 int can_dfu_cli(app_data_t *data, int argc, char *argv[])
 {
-#if AMS_ENABLE_CLI
-    static char line[CLI_LINESZ];
-    cli_device_t *const cli = &data->board.cli;
-    if((argc == 2) && !strcmp(argv[1], "id"))
+    if(AMS_ENABLE_CLI)
     {
-        const dfu_header_t *const h = (const dfu_header_t *)DFU_APP_SLOT;
-        const dfu_log_entry_t *const last = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
-        snprintf(line, sizeof(line), "DFU-ID board:1 boot:%u crc:%08lX confirmed:%u version:%.35s",
-                 (unsigned)dfu_running_boot_version(), (unsigned long)app_crc(),
-                 (unsigned)app_confirmed(), h->version);
-        (void)cli_printline(cli, line);
-        snprintf(line, sizeof(line), "last update: %s",
-                 dfu_event_str((last != NULL) ? last->event : 0u));
-        return cli_printline(cli, line);
-    }
-    if(argc == 1)
-    {
-        /* Entering the bootloader opens the AIRs. */
-        if(data->current_valid && (fabsf(data->current) > CAN_DFU_MAX_CURRENT_A))
+        static char line[CLI_LINESZ];
+        cli_device_t *const cli = &data->board.cli;
+        if((argc == 2) && !strcmp(argv[1], "id"))
         {
-            (void)cli_printline(cli, "Refused: pack current is above 5 A");
-            return CLI_RESULT_REFUSED;
+            const dfu_header_t *const h = (const dfu_header_t *)DFU_APP_SLOT;
+            const dfu_log_entry_t *const last = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
+            snprintf(line, sizeof(line), "DFU-ID board:1 boot:%u crc:%08lX confirmed:%u version:%.35s",
+                     (unsigned)dfu_running_boot_version(), (unsigned long)app_crc(),
+                     (unsigned)app_confirmed(), h->version);
+            (void)cli_printline(cli, line);
+            snprintf(line, sizeof(line), "last update: %s",
+                     dfu_event_str((last != NULL) ? last->event : 0u));
+            return cli_printline(cli, line);
         }
-        (void)cli_printline(cli, "DFU-ENTER: BMS_OK low, restarting into the bootloader (60 s)");
-        osDelay(50u);
-        s_request = true;
-        return HAL_OK;
+        if(argc == 1)
+        {
+            /* Entering the bootloader opens the AIRs. */
+            if(data->current_valid && (fabsf(data->current) > CAN_DFU_MAX_CURRENT_A))
+            {
+                (void)cli_printline(cli, "Refused: pack current is above 5 A");
+                return CLI_RESULT_REFUSED;
+            }
+            (void)cli_printline(cli, "DFU-ENTER: BMS_OK low, restarting into the bootloader (60 s)");
+            osDelay(50u);
+            s_request = true;
+            return HAL_OK;
+        }
+        (void)cli_printline(cli, "Usage: dfu | dfu id");
     }
-    (void)cli_printline(cli, "Usage: dfu | dfu id");
-#else
-    (void)data; (void)argc; (void)argv;
-#endif
+    else
+    {
+        (void)data; (void)argc; (void)argv;
+    }
     return -1;
 }
 

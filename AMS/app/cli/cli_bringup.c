@@ -139,9 +139,10 @@ int get_bringup(int argc, char *argv[])
     {
         ret |= cli_printline(cli, "bringup board          - LV board-only checklist, no accumulator required");
         ret |= cli_printline(cli, "bringup adbms6830      - SMB chain SPI/CS/PEC/SID/status summary");
-#if AMS_ENABLE_APM_2950
-        ret |= cli_printline(cli, "bringup apm2950        - ADBMS2950 advisory summary");
-#endif
+        if(AMS_ENABLE_APM_2950)
+        {
+            ret |= cli_printline(cli, "bringup apm2950        - ADBMS2950 advisory summary");
+        }
         ret |= cli_printline(cli, "bringup charger-lv     - charger CAN low-voltage sniffer checklist");
         ret |= cli_printline(cli, "bringup charger-battery - stricter charger test once battery path is safe");
         ret |= cli_printline(cli, "bringup ready          - profile authority and BMS_OK supervisor status");

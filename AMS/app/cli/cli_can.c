@@ -20,17 +20,20 @@ int get_can_diag(int argc, char *argv[])
 
     if((argc >= 2) && (argv[1] != NULL) && !strcmp(argv[1], "recover"))
     {
-#if AMS_ENABLE_SERVICE_CLI
-        /* canbus_recover() owns the atomic transport + application safety
-         * commit. The CLI must not clear CAN fault/latch fields after return:
-         * a physical BOFF could arrive in that gap and be erased. */
-        HAL_StatusTypeDef status =
-            canbus_recover(&data->board.canbus, data);
-        snprintf(outline, CLI_LINESZ, "CAN recover: %s", cli_hal_status_str(status));
-        ret |= cli_printline(cli, outline);
-#else
-        ret |= cli_service_action_refused("manual CAN recovery");
-#endif
+        if(AMS_ENABLE_SERVICE_CLI)
+        {
+            /* canbus_recover() owns the atomic transport + application safety
+             * commit. The CLI must not clear CAN fault/latch fields after return:
+             * a physical BOFF could arrive in that gap and be erased. */
+            HAL_StatusTypeDef status =
+                canbus_recover(&data->board.canbus, data);
+            snprintf(outline, CLI_LINESZ, "CAN recover: %s", cli_hal_status_str(status));
+            ret |= cli_printline(cli, outline);
+        }
+        else
+        {
+            ret |= cli_service_action_refused("manual CAN recovery");
+        }
     }
     else if((argc >= 2) && (argv[1] != NULL) && strcmp(argv[1], "diag"))
     {

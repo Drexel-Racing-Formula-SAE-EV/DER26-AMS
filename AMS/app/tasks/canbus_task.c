@@ -156,15 +156,16 @@ static void canbus_update_authority_from_wire_completion(
         return;
     }
 
-#if AMS_CHARGER_ONLY_BUILD
-    /* This image has no ECU authority publications and never grants BMS power.
-     * Transport settlement is sufficient to clear the inapplicable ECU refresh
-     * gate. Charger RX freshness remains separately reported by charger logic. */
-    data->can_authority_ready = false;
-    data->can_authority_refresh_pending = false;
-    taskEXIT_CRITICAL();
-    return;
-#endif
+    if(AMS_CHARGER_ONLY_BUILD)
+    {
+        /* This image has no ECU authority publications and never grants BMS power.
+         * Transport settlement is sufficient to clear the inapplicable ECU refresh
+         * gate. Charger RX freshness remains separately reported by charger logic. */
+        data->can_authority_ready = false;
+        data->can_authority_refresh_pending = false;
+        taskEXIT_CRITICAL();
+        return;
+    }
 
     completed_generation =
         canbus->tx_scheduler.protected_required_last_complete_generation;
@@ -396,11 +397,12 @@ void canbus_task_fn(void *arg)
         /* 10 Hz latest-generation protected authority/status publication. */
         HAL_StatusTypeDef protected_status = canbus_publish_protected_generation(
             canbus, data, &measurement_view, ecu_sequence++, entry);
-#if !AMS_CHARGER_ONLY_BUILD
-        canbus_record_tx_class(&data->can_tx_compact_bundle_count,
-                               &data->can_tx_compact_bundle_fail_count,
-                               protected_status);
-#endif
+        if(!AMS_CHARGER_ONLY_BUILD)
+        {
+            canbus_record_tx_class(&data->can_tx_compact_bundle_count,
+                                   &data->can_tx_compact_bundle_fail_count,
+                                   protected_status);
+        }
         task_status |= protected_status;
 
         if(canbus->tx_phase == CANBUS_TX_REFRESH && (task_status == HAL_OK))
@@ -428,17 +430,20 @@ void canbus_task_fn(void *arg)
                 , slow_tuning
 #endif
                 );
-#if !AMS_CHARGER_ONLY_BUILD
-            canbus_record_tx_class(&data->can_tx_detail_phase_count,
-                                   &data->can_tx_detail_phase_fail_count,
-                                   detail_status);
-            if(detail_status == HAL_OK)
+            if(!AMS_CHARGER_ONLY_BUILD)
             {
-                ams_heartbeat_kick(data, AMS_HEARTBEAT_LOGGER, entry);
+                canbus_record_tx_class(&data->can_tx_detail_phase_count,
+                                       &data->can_tx_detail_phase_fail_count,
+                                       detail_status);
+                if(detail_status == HAL_OK)
+                {
+                    ams_heartbeat_kick(data, AMS_HEARTBEAT_LOGGER, entry);
+                }
             }
-#else
-            (void)detail_status;
-#endif
+            else
+            {
+                (void)detail_status;
+            }
         }
 
 #if !AMS_CHARGER_ONLY_BUILD
@@ -513,14 +518,11 @@ void canbus_task_fn(void *arg)
          * ABOM recovery and software publication acceptance are insufficient. */
         canbus_update_authority_from_wire_completion(data, canbus);
 
-#if AMS_CAN_BOOT
-#if !AMS_CHARGER_ONLY_BUILD
-        can_link_publish(data);
-#endif
-#if AMS_DFU_SERIAL
-        can_dfu_serial_poll(data);
-#endif
-#endif
+        if(AMS_CAN_BOOT)
+        {
+            if(!AMS_CHARGER_ONLY_BUILD) can_link_publish(data);
+            if(AMS_DFU_SERIAL) can_dfu_serial_poll(data);
+        }
         ams_heartbeat_kick(data, AMS_HEARTBEAT_CAN, entry);
         canbus_wait_next_period(data, entry, &last_cycle);
     }

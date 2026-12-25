@@ -18,7 +18,6 @@
 #define CUR_SEN_CH_L ADC_CHANNEL_10
 #define CUR_SEN_CH_H ADC_CHANNEL_3
 
-#if AMS_ENABLE_IMD
 static uint32_t board_apb1_timer_clock_hz(void)
 {
 	RCC_ClkInitTypeDef clocks = {0};
@@ -32,7 +31,6 @@ static uint32_t board_apb1_timer_clock_hz(void)
 	}
 	return timer_clock;
 }
-#endif
 
 void board_init(board_t *board)
 {
@@ -43,24 +41,21 @@ void board_init(board_t *board)
 
 	stm32f767z_init(&board->stm32f767z);
 
-#if AMS_ENABLE_FAN_TASK
-	fan_init(&board->fans[0], TIM3, board->stm32f767z.htim3, FAN_MAX, &TIM3->CCR2, 2);
-	fan_init(&board->fans[1], TIM3, board->stm32f767z.htim3, FAN_MAX, &TIM3->CCR4, 4);
-	fan_init(&board->fans[2], TIM4, board->stm32f767z.htim4, FAN_MAX, &TIM4->CCR3, 3);
-	fan_init(&board->fans[3], TIM4, board->stm32f767z.htim4, FAN_MAX, &TIM4->CCR4, 4);
-	fan_init(&board->fans[4], TIM5, board->stm32f767z.htim5, FAN_MAX, &TIM5->CCR1, 1);
-	fan_init(&board->fans[5], TIM5, board->stm32f767z.htim5, FAN_MAX, &TIM5->CCR2, 2);
-#endif
+	if(AMS_ENABLE_FAN_TASK)
+	{
+		fan_init(&board->fans[0], TIM3, board->stm32f767z.htim3, FAN_MAX, &TIM3->CCR2, 2);
+		fan_init(&board->fans[1], TIM3, board->stm32f767z.htim3, FAN_MAX, &TIM3->CCR4, 4);
+		fan_init(&board->fans[2], TIM4, board->stm32f767z.htim4, FAN_MAX, &TIM4->CCR3, 3);
+		fan_init(&board->fans[3], TIM4, board->stm32f767z.htim4, FAN_MAX, &TIM4->CCR4, 4);
+		fan_init(&board->fans[4], TIM5, board->stm32f767z.htim5, FAN_MAX, &TIM5->CCR1, 1);
+		fan_init(&board->fans[5], TIM5, board->stm32f767z.htim5, FAN_MAX, &TIM5->CCR2, 2);
+	}
 
 
     /* CAN hardware starts in canbus_task_fn after FreeRTOS starts. */
 	charger_init(&board->charger, &board->canbus);
-#if AMS_ENABLE_CLI
-	cli_device_init(&board->cli, board->stm32f767z.huart3);
-#endif
-#if AMS_VEHICLE_60S
-	chip_supply_init();
-#endif
+	if(AMS_ENABLE_CLI) cli_device_init(&board->cli, board->stm32f767z.huart3);
+	if(AMS_VEHICLE_60S) chip_supply_init();
 	current_sensor_init(&board->current_sensor,
 						board->stm32f767z.hadc2,
 						board->stm32f767z.hadc1,
@@ -68,19 +63,20 @@ void board_init(board_t *board)
 						CUR_SEN_CH_H
 					   );
 
-#if AMS_ENABLE_IMD
-	/* TIM2 is configured in PWM-input/reset mode: CH1 captures the period and
-	 * CH2 captures high time.  TIM5 belongs to fan outputs and must not be used
-	 * for IMD capture. */
-	imd_init(&board->imd,
-	         board_apb1_timer_clock_hz(),
-	         board->stm32f767z.htim2,
-	         TIM2,
-	         TIM_CHANNEL_2,
-	         TIM_CHANNEL_1,
-	         IMD_STAT_GPIO_Port,
-	         IMD_STAT_Pin);
-#endif
+	if(AMS_ENABLE_IMD)
+	{
+		/* TIM2 is configured in PWM-input/reset mode: CH1 captures the period and
+		 * CH2 captures high time.  TIM5 belongs to fan outputs and must not be used
+		 * for IMD capture. */
+		imd_init(&board->imd,
+		         board_apb1_timer_clock_hz(),
+		         board->stm32f767z.htim2,
+		         TIM2,
+		         TIM_CHANNEL_2,
+		         TIM_CHANNEL_1,
+		         IMD_STAT_GPIO_Port,
+		         IMD_STAT_Pin);
+	}
 
 	return;
 }
