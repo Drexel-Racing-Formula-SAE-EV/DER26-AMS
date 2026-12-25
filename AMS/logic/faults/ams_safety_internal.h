@@ -4,11 +4,7 @@
 
 #include "logic/faults/ams_safety.h"
 
-#if defined(__GNUC__) && !defined(AMS_HOST_TEST)
 #define AMS_NOINIT __attribute__((section(".noinit")))
-#else
-#define AMS_NOINIT
-#endif
 
 typedef uint32_t ams_irq_state_t;
 
@@ -35,8 +31,5 @@ void ams_fault_log_event_raw_tick(uint32_t tick,
 extern bool g_watchdog_hw_started;
 extern bool g_watchdog_runtime_enabled;
 extern bool g_watchdog_stop_feed_test;
-#if AMS_HOST_TEST
-extern bool g_host_watchdog_start_fail;
-#endif
 
 #endif /* AMS_SAFETY_INTERNAL_H_ */

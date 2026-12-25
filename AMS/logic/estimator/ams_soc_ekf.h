@@ -22,10 +22,6 @@
 
 #include "config/ams_build_profile.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_EKF_MAX_INSTANCES       10U
 #define AMS_EKF_ADAPT_WIN           10U
 
@@ -93,16 +89,6 @@ extern "C" {
  * keeping the implementation small enough for the target MCU.  Hardware
  * correlation is still required before these become qualification constants.
  */
-/* No torque is allowed until the state of charge is anchored, so a pack that
- * already feeds more than this at start-up never drives. In the 6P pack 2.5 A
- * is about 6 mV per cell, or roughly 1 % state of charge. */
-#if AMS_WHEELS_UP_60S || AMS_DRIVE_60S
-#define AMS_EKF_ACQ_CURRENT_ENTER_A               2.50f
-#define AMS_EKF_ACQ_CURRENT_ABORT_A               3.50f
-#else
-#define AMS_EKF_ACQ_CURRENT_ENTER_A               0.50f
-#define AMS_EKF_ACQ_CURRENT_ABORT_A               1.00f
-#endif
 #define AMS_EKF_ACQ_WINDOW_MS                    20000u
 #define AMS_EKF_ACQ_SAMPLE_PERIOD_MS              1000u
 #define AMS_EKF_ACQ_MIN_FIT_SAMPLES                 15u
@@ -115,13 +101,7 @@ extern "C" {
 /* 60S vehicle rested-pack fast path (see acquisition_try_rested_candidate).
  * 5 samples / >=4 s span, flat to 1 mV/cell RMS (a linear drift of ~3.5 mV
  * over the window). Off for every other build. */
-#ifndef AMS_EKF_ACQ_RESTED_FAST_PATH
-#if AMS_WHEELS_UP_60S || AMS_DRIVE_60S
-#define AMS_EKF_ACQ_RESTED_FAST_PATH 1
-#else
-#define AMS_EKF_ACQ_RESTED_FAST_PATH 0
-#endif
-#endif
+#define AMS_EKF_ACQ_RESTED_FAST_PATH AMS_VEHICLE_60S
 #define AMS_EKF_ACQ_RESTED_MIN_SAMPLES               5u
 #define AMS_EKF_ACQ_RESTED_MIN_SPAN_MS            4000u
 #define AMS_EKF_ACQ_RESTED_MAX_RMS_MV_CELL          1.0f
@@ -542,9 +522,5 @@ void ams_estimator_refresh_summary(ams_estimator_t *est,
                                    ams_estimator_input_source_t source,
                                    uint32_t tick);
 uint8_t ams_estimator_status_flags(const ams_estimator_t *est);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_ESTIMATOR_AMS_SOC_EKF_H_ */

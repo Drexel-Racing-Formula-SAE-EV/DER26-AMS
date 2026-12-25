@@ -8,6 +8,9 @@
 #include <assert.h>
 
 #include "logic/faults/ams_safety.c"
+#include "logic/faults/ams_fault_log.c"
+#include "logic/faults/ams_watchdog.c"
+#include "ams_safety_host.h"
 
 app_data_t app;
 static uint32_t tick;

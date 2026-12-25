@@ -15,10 +15,6 @@
 
 #include "logic/cells/thermistor_model_generated.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define THERMISTOR_MODEL_REVISION                 1u
 /* SMB BOM: Panasonic EXB38V103JV, four isolated 10 kOhm elements,
  * +/-5% resistance tolerance and +/-200 ppm/K TCR. Runtime conversion uses
@@ -99,9 +95,5 @@ bool thermistor_adbms_raw_from_temperature_c(float temperature_c,
 
 bool thermistor_status_is_model_valid(thermistor_status_t status);
 const char *thermistor_status_str(thermistor_status_t status);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_EXT_DRIVERS_THERMISTOR_MODEL_H_ */

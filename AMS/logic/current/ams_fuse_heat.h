@@ -18,10 +18,6 @@
 
 #include "logic/power_limit/ams_sop.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_FUSE_HEAT_STAGES 4u
 
 typedef struct
@@ -70,9 +66,5 @@ float ams_fuse_heat_stage_share(const ams_fuse_heat_t *model, uint8_t stage);
 void ams_fuse_heat_update(ams_fuse_heat_t *model,
                           const ams_sop_config_t *sop_cfg,
                           const ams_fuse_heat_input_t *input);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_CURRENT_AMS_FUSE_HEAT_H_ */

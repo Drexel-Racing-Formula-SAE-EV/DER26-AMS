@@ -149,9 +149,7 @@ void ams_fuse_observer_init(ams_fuse_observer_t *observer)
 }
 
 /* Cold-boot fuse thermal utilization (fraction of the fuse budget). */
-#ifndef AMS_FUSE_COLD_START_UTILIZATION
 #define AMS_FUSE_COLD_START_UTILIZATION 0.5f
-#endif
 
 bool ams_fuse_observer_init_conservative(
     ams_fuse_observer_t *observer,

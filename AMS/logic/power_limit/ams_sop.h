@@ -15,10 +15,6 @@
 #include <stdint.h>
 #include "config/ams_pack_config.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_SOP_SEGMENTS             AMS_PACK_SEGMENTS
 #define AMS_SOP_CELLS_PER_SEGMENT   15u
 #define AMS_SOP_TOTAL_CELLS         AMS_PACK_SERIES_CELLS
@@ -312,9 +308,5 @@ void ams_sop_apply_recovery(const ams_sop_result_t *raw,
                             ams_sop_result_t *published);
 
 const char *ams_sop_binding_name(ams_sop_binding_t binding);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_SOP_AMS_SOP_H_ */

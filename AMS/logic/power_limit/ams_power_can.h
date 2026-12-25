@@ -8,10 +8,6 @@
 
 #include "logic/power_limit/ams_power_state.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_POWER_CAN_PROTOCOL_VERSION 2u
 #define AMS_POWER_CAN_DCL_ID       0x684u
 #define AMS_POWER_CAN_CCL_ID       0x685u
@@ -136,9 +132,5 @@ bool ams_power_can_decode_strategy(const uint8_t payload[8],
                                    ams_power_can_strategy_t *strategy);
 bool ams_power_can_decode_bindings(const uint8_t payload[8],
                                    ams_power_can_bindings_t *bindings);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_SOP_AMS_POWER_CAN_H_ */

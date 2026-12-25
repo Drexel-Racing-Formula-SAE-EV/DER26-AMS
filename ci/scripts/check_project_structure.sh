@@ -29,6 +29,7 @@ for path in "${required_paths[@]}"; do
 done
 
 python3 ci/scripts/check_layers.py AMS
+python3 ci/scripts/check_switches.py AMS
 python3 Tools/settings.py check
 
 echo "Project structure check passed."

@@ -790,7 +790,6 @@ static bool hold_last_limit(ams_power_state_t *state,
     return true;
 }
 
-#if AMS_TEST_RELAXED
 /* False when a cell or thermistor leaves no room for the backup limit. fresh:
  * every reading is there and new enough to say so. */
 static bool backup_room(ams_power_state_t *state, const ams_measurement_snapshot_t *m,
@@ -832,7 +831,6 @@ static bool backup_room(ams_power_state_t *state, const ams_measurement_snapshot
     *fresh = new_enough;
     return true;
 }
-#endif
 
 static bool solve_power_limit(ams_power_state_t *state,
                               const ams_measurement_snapshot_t *measurement,
@@ -856,16 +854,6 @@ static bool solve_power_limit(ams_power_state_t *state,
     state->last_update_tick = now_ms;
     update_fuse_heat(state, measurement, policy);
 
-#if NSMBS < AMS_SOP_SEGMENTS
-    /* The SoP/SoH state is explicitly a five-physical-segment model, while
-     * BENCH/HIL may intentionally compile a one-SMB measurement store.  Never
-     * index a smaller measurement snapshot as five segments merely to discover
-     * later that the estimator topology is incomplete.  Fail closed before
-     * touching any segment arrays. */
-    ams_power_state_invalidate(state, now_ms,
-                               AMS_SOP_REASON_INCOMPLETE_TOPOLOGY);
-    return false;
-#else
     if(!estimator_has_segment_topology(estimator))
     {
         ams_power_state_invalidate(state, now_ms,
@@ -914,11 +902,10 @@ static bool solve_power_limit(ams_power_state_t *state,
                                       &state->sop_config, &fuse_input,
                                       &state->fuse_result);
 
-#if AMS_TEST_RELAXED
         /* The limit is back after a dropout: start its ramp at the backup limit.
          * The ramp only holds the solved limit down, so this never goes above it. */
         bool fresh;
-        if(((previous.valid == 0u) || (previous.authority_valid == 0u)) &&
+        if(AMS_TEST_RELAXED && ((previous.valid == 0u) || (previous.authority_valid == 0u)) &&
            (state->valid_count != 0u) && backup_room(state, measurement, now_ms, &fresh) && fresh &&
            ((uint32_t)(now_ms - state->backup_bad_tick) >= AMS_POWER_BACKUP_RETRY_MS))
         {
@@ -931,7 +918,6 @@ static bool solve_power_limit(ams_power_state_t *state,
                 previous.discharge_binding[h] = AMS_SOP_BIND_NONE;
             }
         }
-#endif
 
         ams_sop_recovery_context_t recovery_context;
         update_soc_recovery(state, &sop_input, measurement, &previous,
@@ -986,10 +972,8 @@ static bool solve_power_limit(ams_power_state_t *state,
     }
     refresh_can_snapshot(state);
     return false;
-#endif
 }
 
-#if AMS_TEST_RELAXED
 /* Estimator not ready, invalid or stuck: a fixed limit as long as fresh readings
  * of every cell and every working thermistor leave room for it. Readings that
  * are missing hold it like any other limit, for AMS_POWER_LIMIT_HOLD_MS. */
@@ -1023,7 +1007,6 @@ static bool backup_limit(ams_power_state_t *state,
     return was_active ||
            ((uint32_t)(now_ms - state->backup_bad_tick) >= AMS_POWER_BACKUP_RETRY_MS);
 }
-#endif
 
 bool ams_power_state_update(ams_power_state_t *state,
                             const ams_measurement_snapshot_t *measurement,
@@ -1032,14 +1015,12 @@ bool ams_power_state_update(ams_power_state_t *state,
                             uint32_t now_ms,
                             float elapsed_s)
 {
-#if AMS_TEST_RELAXED
     const bool was_active = (state != NULL) && (state->backup_active != 0u);
-    if((state != NULL) && (state->update_count == 0u)) state->first_update_tick = now_ms;
-#endif
+    if(AMS_TEST_RELAXED && (state != NULL) && (state->update_count == 0u))
+        state->first_update_tick = now_ms;
     const bool solved = solve_power_limit(state, measurement, estimator, policy,
                                           now_ms, elapsed_s);
-#if AMS_TEST_RELAXED
-    if((state == NULL) || (measurement == NULL) || (policy == NULL))
+    if(!AMS_TEST_RELAXED || (state == NULL) || (measurement == NULL) || (policy == NULL))
     {
         return solved;
     }
@@ -1078,6 +1059,5 @@ bool ams_power_state_update(ams_power_state_t *state,
         state->limit_held = 0u;
         refresh_can_snapshot(state);
     }
-#endif
     return solved;
 }

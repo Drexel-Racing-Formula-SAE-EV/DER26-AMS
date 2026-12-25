@@ -10,10 +10,9 @@
 #include <string.h>
 
 #include "app/app.h"
-#if !AMS_HOST_TEST
 #include "FreeRTOS.h"
 #include "task.h"
-#endif
+#include "logic/faults/safety_hw.h"
 
 extern app_data_t app;
 
@@ -31,39 +30,14 @@ static struct { uint32_t crc, check; } g_run_image AMS_NOINIT;
 static struct { uint32_t boot, pc, lr, check, waits_for; } g_late AMS_NOINIT;
 bool g_panic_active;
 
-#if AMS_HOST_TEST
-static uint32_t g_host_reset_csr;
-static uint32_t g_host_reset_count;
-static uint32_t g_host_cfsr;
-static uint32_t g_host_hfsr;
-static uint32_t g_host_mmfar;
-static uint32_t g_host_bfar;
-static bool g_host_bms_forced_low;
-#endif
-
 ams_irq_state_t ams_safety_irq_save(void)
 {
-#if AMS_HOST_TEST
-    return 0u;
-#else
-    ams_irq_state_t state = __get_PRIMASK();
-    __disable_irq();
-    __DMB();
-    return state;
-#endif
+    return safety_hw_irq_off();
 }
 
 void ams_safety_irq_restore(ams_irq_state_t state)
 {
-#if AMS_HOST_TEST
-    (void)state;
-#else
-    __DMB();
-    if((state & 1u) == 0u)
-    {
-        __enable_irq();
-    }
-#endif
+    safety_hw_irq_restore(state);
 }
 
 void ams_safety_zero_bytes(void *ptr, size_t len)
@@ -93,59 +67,6 @@ static void ams_panic_record_init_if_needed(void)
     }
 }
 
-#if !AMS_HOST_TEST
-static void ams_safety_enable_gpio_clock(GPIO_TypeDef *port)
-{
-    if(port == GPIOA) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN; }
-    else if(port == GPIOB) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOBEN; }
-    else if(port == GPIOC) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOCEN; }
-    else if(port == GPIOD) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN; }
-    else if(port == GPIOE) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOEEN; }
-    else if(port == GPIOF) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOFEN; }
-    else if(port == GPIOG) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOGEN; }
-    else if(port == GPIOH) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOHEN; }
-#if defined(GPIOI) && defined(RCC_AHB1ENR_GPIOIEN)
-    else if(port == GPIOI) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOIEN; }
-#endif
-#if defined(GPIOJ) && defined(RCC_AHB1ENR_GPIOJEN)
-    else if(port == GPIOJ) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOJEN; }
-#endif
-#if defined(GPIOK) && defined(RCC_AHB1ENR_GPIOKEN)
-    else if(port == GPIOK) { RCC->AHB1ENR |= RCC_AHB1ENR_GPIOKEN; }
-#endif
-    else { /* Unsupported port: leave hardware defaults. */ }
-}
-
-static void ams_safety_force_gpio_output_low(GPIO_TypeDef *port, uint16_t pin_mask)
-{
-    if((port == NULL) || (pin_mask == 0u))
-    {
-        return;
-    }
-
-    ams_safety_enable_gpio_clock(port);
-    __DSB();
-
-    port->BSRR = ((uint32_t)pin_mask << 16u);
-
-    for(uint32_t pos = 0u; pos < 16u; pos++)
-    {
-        uint32_t bit = (1u << pos);
-        if(((uint32_t)pin_mask & bit) != 0u)
-        {
-            uint32_t shift = pos * 2u;
-            port->MODER = (port->MODER & ~(0x3u << shift)) | (0x1u << shift);
-            port->OTYPER &= ~bit;
-            port->PUPDR &= ~(0x3u << shift);
-        }
-    }
-
-    port->BSRR = ((uint32_t)pin_mask << 16u);
-    __DSB();
-    __ISB();
-}
-#endif
-
 /* One clock for the supervisor: heartbeat kicks and boot_tick are RTOS
  * ticks, so the startup grace, heartbeat ages and fault-log stamps must be
  * too. HAL_GetTick() ran a few ms (pre-kernel duration) ahead of the RTOS
@@ -153,15 +74,11 @@ static void ams_safety_force_gpio_output_low(GPIO_TypeDef *port, uint16_t pin_ma
  * to HAL time, like ams_rtos_now_tick_safe(). ISR- and task-safe. */
 uint32_t ams_safety_tick_now(void)
 {
-#if AMS_HOST_TEST
-    return osKernelGetTickCount();
-#else
     if(xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
     {
         return osKernelGetTickCount();
     }
     return HAL_GetTick();
-#endif
 }
 
 uint32_t ams_safety_now_tick(void)
@@ -171,14 +88,8 @@ uint32_t ams_safety_now_tick(void)
 
 void ams_safety_force_bms_low(void)
 {
-#if AMS_HOST_TEST
-    app.bms_state = false;
-    g_host_bms_forced_low = true;
-    HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, GPIO_PIN_RESET);
-#else
     app.bms_state = false;
     ams_safety_force_gpio_output_low(BMS_OK_GPIO_Port, BMS_OK_Pin);
-#endif
 }
 
 /* caller: used as PC when there is no exception frame. */
@@ -201,43 +112,7 @@ static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
     g_panic_record.detail = detail;
     g_panic_record.stacked_xpsr = 0u;
     g_panic_record.frame_valid = 0u;
-#if AMS_HOST_TEST
-    g_panic_record.cfsr = g_host_cfsr;
-    g_panic_record.hfsr = g_host_hfsr;
-    g_panic_record.mmfar = g_host_mmfar;
-    g_panic_record.bfar = g_host_bfar;
-#else
-    g_panic_record.cfsr = SCB->CFSR;
-    g_panic_record.hfsr = SCB->HFSR;
-    g_panic_record.mmfar = SCB->MMFAR;
-    g_panic_record.bfar = SCB->BFAR;
-
-    extern uint8_t _ams_ram_start, _estack;
-    const uintptr_t low = (uintptr_t)&_ams_ram_start;
-    const uintptr_t high = (uintptr_t)&_estack;
-    /* ARMv7-M permits basic and FP-extended frames on MSP or PSP (handler
-     * mode uses MSP). The eight core words start at SP in either layout.
-     * Reject stacking/unstacking or lazy FP stacking error indications. */
-    const uint32_t stack_faults = SCB_CFSR_MUNSTKERR_Msk | SCB_CFSR_MSTKERR_Msk |
-        SCB_CFSR_MLSPERR_Msk | SCB_CFSR_UNSTKERR_Msk | SCB_CFSR_STKERR_Msk |
-        SCB_CFSR_LSPERR_Msk;
-    const uint32_t basic_return = exception_return | 0x10u;
-    const uintptr_t frame_bytes = (exception_return & 0x10u) ? 32u : 104u;
-    if((basic_return == 0xFFFFFFF1u || basic_return == 0xFFFFFFF9u ||
-        basic_return == 0xFFFFFFFDu) &&
-       (g_panic_record.cfsr & stack_faults) == 0u &&
-       (sp & 3u) == 0u && sp >= low && sp < high && frame_bytes <= high - sp)
-    {
-        const volatile uint32_t *frame = (const volatile uint32_t *)sp;
-        /* Keep raw xPSR even for an invalid-state UsageFault. The frame
-         * can be readable while the saved execution state is invalid. */
-        g_panic_record.stacked_lr = frame[5];
-        g_panic_record.stacked_pc = frame[6];
-        g_panic_record.stacked_xpsr = frame[7];
-        __DMB();
-        g_panic_record.frame_valid = 1u;
-    }
-#endif
+    safety_hw_cpu_fault(&g_panic_record, sp, exception_return);
     g_panic_record.reset_count++;
 
     /* Panic context may be HardFault/NMI. Do not depend on HAL, FreeRTOS,
@@ -253,44 +128,13 @@ static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
  * none, then from the caller. */
 static void save_calls(ams_panic_reason_t reason, uintptr_t frame, uint32_t exception_return)
 {
-#if AMS_HOST_TEST
-    (void)reason;
-    (void)frame;
-    (void)exception_return;
-#else
-    TaskHandle_t const task = (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) ?
-                              xTaskGetCurrentTaskHandle() : NULL;
-    late_place_t place = {0};
-    if(frame != 0u)
-    {
-        (void)late_timer_frame(frame, exception_return, &place);
-    }
-    else if(reason == AMS_PANIC_RTOS_STACK_OVERFLOW)
-    {
-        /* The scheduler finds this after it saved the task. */
-        (void)late_timer_waiting(task, &place);
-    }
-    (void)timeline_freeze(TIMELINE_CRASH, (uint8_t)reason);
-    g_calls.crc = ~g_calls.crc;
-    g_calls.count = call_stack_read(task, place.sp, g_calls.address, CRASH_CALLS_MAX);
-    crash_calls_seal(&g_calls, CRASH_BOARD_AMS, g_fault_log.boot_sequence);
-    __DSB();
-#endif
+    safety_hw_calls(&g_calls, reason, frame, exception_return, g_fault_log.boot_sequence);
 }
 
 /* The record is saved and BMS_OK is low. Returns when the watchdog has to do it. */
 static void panic_reset(void)
 {
-#if AMS_VEHICLE_60S
-    const bool reset = crash_may_reset(&g_crash_times, HAL_GetTick());
-#if AMS_HOST_TEST
-    if(reset) g_host_reset_count++;
-#else
-    __DSB();
-    if((SCB->CCR & SCB_CCR_DC_Msk) != 0u) SCB_CleanDCache();
-    if(reset) NVIC_SystemReset();
-#endif
-#endif
+    if(AMS_VEHICLE_60S) safety_hw_reset(crash_may_reset(&g_crash_times, HAL_GetTick()));
 }
 
 void ams_safety_panic_at(ams_panic_reason_t reason, const void *caller, uint32_t detail)
@@ -309,11 +153,7 @@ void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp,
                                uint32_t exception_return)
 {
     ams_safety_record_panic(reason, sp, exception_return, NULL, 0u);
-#if !AMS_HOST_TEST
-    if((SCB->CCR & SCB_CCR_DC_Msk) != 0u)
-        SCB_CleanDCache_by_Addr((uint32_t *)&g_panic_record,sizeof(g_panic_record));
-    __DSB();
-#endif
+    safety_hw_save(&g_panic_record, sizeof(g_panic_record));
     save_calls(reason, sp, exception_return);
     panic_reset();
     for(;;) {}
@@ -326,28 +166,16 @@ bool ams_safety_panic_active(void)
 
 void ams_safety_unexpected_irq_panic_loop(void)
 {
-#if !AMS_HOST_TEST
-    __disable_irq();
-#endif
+    (void)safety_hw_irq_off();
     ams_safety_panic(AMS_PANIC_DEFAULT_HANDLER);
-    for(;;)
-    {
-#if !AMS_HOST_TEST
-        __NOP();
-#endif
-    }
+    for(;;) __NOP();
 }
 
 void ams_safety_enable_cpu_faults(void)
 {
-#if !AMS_HOST_TEST
-    SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk |
-                  SCB_SHCSR_BUSFAULTENA_Msk |
-                  SCB_SHCSR_USGFAULTENA_Msk;
-#endif
+    safety_hw_cpu_faults_on();
 }
 
-#if !AMS_HOST_TEST
 /* Interrupt of late_timer.c. The error task refreshes the watchdog. */
 TaskHandle_t late_timer_suspect(void)
 {
@@ -382,7 +210,6 @@ void late_timer_save(const late_place_t *place, TaskHandle_t task)
     (void)timeline_freeze(TIMELINE_WATCHDOG, 0u);
     __DSB();
 }
-#endif
 
 /* A panic or a watchdog reset in the last run makes a new crash record. */
 static void collect_last_crash(void)
@@ -436,10 +263,8 @@ static void collect_last_crash(void)
  * newest record there is the last crash. */
 void ams_safety_store_last_crash(const crash_flash_t *flash)
 {
-#if !AMS_HOST_TEST
     const bool cold = (g_reset_flags & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) != 0u;
     timeline_init(CRASH_BOARD_AMS, crash_image_crc(), !cold && ((g_reset_flags & RCC_CSR_IWDGRSTF) != 0u));
-#endif
     if(!g_crash_new)
     {
         if(crash_log_read(flash, 0u, &g_crash)) (void)crash_calls_read(flash, g_crash.sequence, &g_last_calls);
@@ -459,12 +284,7 @@ void ams_safety_record_reset_cause(void)
     ams_panic_record_init_if_needed();
     ams_fault_log_begin_boot();
 
-#if AMS_HOST_TEST
-    g_reset_flags = g_host_reset_csr;
-#else
-    g_reset_flags = RCC->CSR;
-    RCC->CSR |= RCC_CSR_RMVF;
-#endif
+    g_reset_flags = safety_hw_reset_flags();
 
     collect_last_crash();
 
@@ -559,7 +379,6 @@ void ams_safety_format_reset_flags(uint32_t flags, char *buf, size_t len)
                    (unsigned long)flags);
 }
 
-#if AMS_FAULT_INJECTION_CLI
 void ams_safety_fault_inject_hardfault(void)
 {
     ams_safety_panic(AMS_PANIC_FAULT_INJECTION_HARDFAULT);
@@ -569,53 +388,3 @@ void ams_safety_fault_inject_busfault(void)
 {
     ams_safety_panic(AMS_PANIC_FAULT_INJECTION_BUSFAULT);
 }
-#endif
-
-#if AMS_HOST_TEST
-void ams_safety_host_reset_state(void)
-{
-    memset(&g_panic_record, 0, sizeof(g_panic_record));
-    memset(&g_fault_log, 0, sizeof(g_fault_log));
-    memset(&g_crash_times, 0, sizeof(g_crash_times));
-    memset(&g_crash, 0, sizeof(g_crash));
-    memset(&g_calls, 0, sizeof(g_calls));
-    memset(&g_last_calls, 0, sizeof(g_last_calls));
-    g_crash_new = false;
-    g_host_reset_count = 0u;
-    g_reset_flags = 0u;
-    g_watchdog_hw_started = false;
-    g_watchdog_runtime_enabled = false;
-    g_watchdog_stop_feed_test = false;
-    g_panic_active = false;
-    g_host_reset_csr = 0u;
-    g_host_cfsr = 0u;
-    g_host_hfsr = 0u;
-    g_host_mmfar = 0u;
-    g_host_bfar = 0u;
-    g_host_bms_forced_low = false;
-    g_host_watchdog_start_fail = false;
-}
-
-void ams_safety_host_set_reset_csr(uint32_t csr)
-{
-    g_host_reset_csr = csr;
-}
-
-void ams_safety_host_set_fault_regs(uint32_t cfsr, uint32_t hfsr, uint32_t mmfar, uint32_t bfar)
-{
-    g_host_cfsr = cfsr;
-    g_host_hfsr = hfsr;
-    g_host_mmfar = mmfar;
-    g_host_bfar = bfar;
-}
-
-uint32_t ams_safety_host_reset_count(void)
-{
-    return g_host_reset_count;
-}
-
-bool ams_safety_host_bms_forced_low(void)
-{
-    return g_host_bms_forced_low;
-}
-#endif

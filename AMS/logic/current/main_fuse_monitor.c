@@ -12,10 +12,6 @@
 #define AMS_MAIN_FUSE_CLEAR_LOAD_PERMILLE       100u
 #define AMS_MAIN_FUSE_CLEAR_LOAD_MAX_MV       60000u
 
-#ifndef AMS_MAIN_FUSE_PLAUSIBILITY_VALIDATED
-#define AMS_MAIN_FUSE_PLAUSIBILITY_VALIDATED 0
-#endif
-
 static float main_fuse_absf(float value)
 {
     return (value < 0.0f) ? -value : value;

@@ -128,13 +128,11 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     cfg->discharge_current_max_a[1] = AMS_SOP_DISCHARGE_MAX_1S_A;
     cfg->discharge_current_max_a[2] = AMS_SOP_DISCHARGE_MAX_10S_A;
     cfg->discharge_current_max_a[3] = AMS_SOP_DISCHARGE_MAX_30S_A;
-#if AMS_FUSE_FIRST_DRIVE_REVIEWED
-    for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+    for(uint8_t h = 0u; AMS_FUSE_FIRST_DRIVE_REVIEWED && (h < AMS_SOP_HORIZONS); h++)
     {
         cfg->discharge_current_max_a[h] =
             fminf(cfg->discharge_current_max_a[h], AMS_FIRST_DRIVE_CAP_A);
     }
-#endif
 
     /* The installed charger is nominally 10 A and the charging branches are
      * fused at 15 A.  Regeneration uses the same magnitude envelope only after

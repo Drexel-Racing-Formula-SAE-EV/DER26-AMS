@@ -118,12 +118,13 @@ static void accumulator_smb_bring_up(accumulator_t *dev)
 		if(dev->smb_init_status == HAL_OK)
 		{
 			baseline_status = adbms6830_establish_diagnostic_baseline(&dev->smb);
-#if AMS_ENABLE_ADBMS_STARTUP_POST
-            if(baseline_status == HAL_OK)
+            if(AMS_ENABLE_ADBMS_STARTUP_POST)
             {
-                baseline_status = adbms6830_run_startup_post(&dev->smb);
+                if(baseline_status == HAL_OK)
+                {
+                    baseline_status = adbms6830_run_startup_post(&dev->smb);
+                }
             }
-#endif
 			health = adbms6830_diag_health_get(&dev->smb);
 
 			/* Keep the legacy safety-ready result strict, but preserve a separate
@@ -131,9 +132,7 @@ static void accumulator_smb_bring_up(accumulator_t *dev)
 			 * reported C-vs-S comparison.  Identity/configuration integrity and all
 			 * non-CS status/reference classes must still be clean. */
 			dev->smb_transport_ready = dev->delay_timer_ready &&
-#if AMS_ENABLE_ADBMS_STARTUP_POST
-                dev->smb.post.passed &&
-#endif
+                (!AMS_ENABLE_ADBMS_STARTUP_POST || dev->smb.post.passed) &&
 				adbms6830_diagnostic_transport_ok(&dev->smb) &&
 				adbms6830_non_cs_diagnostics_ok(&dev->smb) &&
 				(health != NULL) &&
@@ -553,9 +552,6 @@ int smb_read_voltage(adbms6830_driver_t* dev)
 static int smb_read_voltage_checked(adbms6830_driver_t *dev,
                                     bool *compatible_adi1_sent)
 {
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
-    bool continuous_c_was_running = false;
-#endif
     if(compatible_adi1_sent != NULL)
     {
         *compatible_adi1_sent = false;
@@ -576,10 +572,9 @@ static int smb_read_voltage_checked(adbms6830_driver_t *dev,
         return -1;
     }
 
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
-    continuous_c_was_running = dev->continuous_c_running;
+    const bool continuous_c = AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED;
+    const bool continuous_c_was_running = continuous_c && dev->continuous_c_running;
     if(!continuous_c_was_running)
-#endif
     {
         /* REFON maturity is verified once, then retained only with fresh,
          * integrity-checked chain traffic. No per-scan reference/wake delay. */
@@ -593,46 +588,23 @@ static int smb_read_voltage_checked(adbms6830_driver_t *dev,
 	}
 	if(compatible_adi1_sent != NULL)
 	{
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
 		/* Only the first/recovery ADCV is physically emitted once continuous C
 		 * is established. This also stops resetting an already-continuous
 		 * ADBMS2950 current-conversion epoch on every cell read. */
 		*compatible_adi1_sent = !continuous_c_was_running;
-#else
-		*compatible_adi1_sent = true;
-#endif
 	}
 
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
-	if(!continuous_c_was_running)
-	{
-		/* C provides 1 ms results and AVG8 needs one complete 8 ms window. */
-		if(adbms6830_wait_cooperative(dev, 9000u) != HAL_OK)
-		{
-			return -1;
-		}
-	}
-#else
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-    /* RD_OFF C results are available every millisecond; retain a complete
-     * 8 ms window for the optionally requested AVG8 product plus margin. */
-    if(adbms6830_wait_cooperative(dev,9000u)!=HAL_OK) return -1;
-#else
-	/* Current Rev5 uses the redundant C/S command. Depending on C-ADC
-	 * synchronization the documented result time is 8 ms to 16 ms. */
-	if(adbms6830_wait_cooperative(dev,
-	                               ADBMS6830_REDUNDANT_CONVERSION_WAIT_US) != HAL_OK)
+	/* C provides 1 ms results and AVG8 needs one complete 8 ms window: 9 ms. The
+	 * redundant C/S command takes 8 ms to 16 ms, depending on the C-ADC. */
+	const bool c_only = continuous_c || (AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP);
+	if(!continuous_c_was_running &&
+	   (adbms6830_wait_cooperative(dev, c_only ? 9000u : ADBMS6830_REDUNDANT_CONVERSION_WAIT_US) != HAL_OK))
 	{
 		return -1;
 	}
-#endif
-
-#endif
 	// 4. SNAP, READ, AND PARSE
-    bool optional_due = true;
-#if AMS_ESTIMATOR_VOLTAGE_SOURCE == AMS_ESTIMATOR_VOLTAGE_SOURCE_RAW
-    optional_due = (dev->session.optional_voltage_epoch++ % AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR) == 0u;
-#endif
+    const bool optional_due = (AMS_ESTIMATOR_VOLTAGE_SOURCE != AMS_ESTIMATOR_VOLTAGE_SOURCE_RAW) ||
+        ((dev->session.optional_voltage_epoch++ % AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR) == 0u);
 	if(adbms6830_read_cell_voltage_products(
            dev,
            optional_due && (AMS_ENABLE_ADBMS_AVG8_VOLTAGE != 0),
@@ -733,13 +705,9 @@ int accumulator_run_c_open_wire_diagnostic(
 }
 
 #define ACCUMULATOR_TEMP_MUX_SETTLE_US 3000u
-#if AMS_TEMP_PULLUPS_TARGET_VALIDATED
-#define ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS 2u
-#else
-/* Rev5 100-ohm pull-ups are not electrically validated. Explicit bench
- * commands make one bounded attempt only; automatic scanning is build-gated. */
-#define ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS 1u
-#endif
+/* One attempt while the Rev5 100-ohm pull-ups are not electrically validated.
+ * Automatic scanning is build-gated then. */
+#define ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS (AMS_TEMP_PULLUPS_TARGET_VALIDATED ? 2u : 1u)
 
 static int accumulator_temp_select_checked(adbms6830_driver_t *dev,
                                            uint8_t sensor)

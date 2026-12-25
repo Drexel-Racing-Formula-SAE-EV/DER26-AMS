@@ -13,10 +13,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_FLIGHT_RECORDER_SCHEMA_VERSION 1u
 #define AMS_FLIGHT_RECORDER_SAMPLE_HZ 20u
 #define AMS_FLIGHT_RECORDER_PRE_SAMPLES 100u
@@ -192,9 +188,5 @@ uint32_t ams_flight_recorder_header_crc32(
     const ams_flight_recorder_header_t *header);
 bool ams_flight_recorder_header_valid(
     const ams_flight_recorder_header_t *header);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_DIAGNOSTICS_AMS_FLIGHT_RECORDER_H_ */

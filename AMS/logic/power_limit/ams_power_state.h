@@ -14,10 +14,6 @@
 #include "logic/power_limit/ams_power_strategy.h"
 #include "logic/power_limit/ams_sop.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef struct
 {
     ams_sop_operating_mode_t operating_mode;
@@ -132,9 +128,5 @@ bool ams_power_state_update(ams_power_state_t *state,
                             const ams_power_policy_t *policy,
                             uint32_t now_ms,
                             float elapsed_s);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_SOP_AMS_POWER_STATE_H_ */
