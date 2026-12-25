@@ -154,6 +154,9 @@ void HAL_CAN_IRQHandler(CAN_HandleTypeDef *can)
 /* Include to exercise the private fixed-mailbox loader as well as public API.
  * Unused RX/HAL functions are removed by --gc-sections. */
 #include "drivers/can/canbus.c"
+#include "drivers/can/canbus_tx.c"
+#include "drivers/can/canbus_rx.c"
+#include "drivers/can/canbus_errors.c"
 
 static canbus_device_t *reset(void)
 {

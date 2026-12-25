@@ -18,6 +18,9 @@ for p in \
   logic/cells/accumulator_stats.c \
   logic/cells/accumulator_balance.c \
   drivers/can/canbus.c \
+  drivers/can/canbus_tx.c \
+  drivers/can/canbus_rx.c \
+  drivers/can/canbus_errors.c \
   drivers/charger.c; do
   if [[ ! -e "$ROOT/$p" ]]; then
     echo "missing: $ROOT/$p"

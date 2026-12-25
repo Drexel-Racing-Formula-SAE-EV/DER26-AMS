@@ -42,6 +42,7 @@ AIR_MONITOR_SRC := \
 
 THERMISTOR_SRC := \
 	$(AMS_ROOT)/logic/cells/thermistor_model.c
+CANBUS_SRC := $(sort $(wildcard $(AMS_ROOT)/drivers/can/canbus*.c))
 CAN_TX_SCHED_SRC := \
 	$(AMS_ROOT)/drivers/can/can_tx_scheduler.c
 CAN_TX_SCHED_UNIT_SRC := unit/can_tx_scheduler_unit_test.c
@@ -600,7 +601,7 @@ state-ownership-gate: check-core-root
 	fi
 	@if grep -R -nE 'HAL_CAN_(Start|Stop|ActivateNotification|DeactivateNotification|ConfigFilter)' \
 		$(FIRMWARE_SRC_DIRS) | \
-		grep -v "$(AMS_ROOT)/drivers/can/canbus.c:"; then \
+		grep -vE "$(AMS_ROOT)/drivers/can/canbus(_errors|_tx)?.c:"; then \
 		echo "ERROR: CAN control HAL call exists outside CAN service"; \
 		exit 1; \
 	fi
@@ -908,7 +909,7 @@ charge-review-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -fsyntax-only \
 		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
-		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/board/Core/Src/main.c
+		$(CANBUS_SRC) $(AMS_ROOT)/board/Core/Src/main.c
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=6 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
@@ -1025,7 +1026,7 @@ vehicle-variant-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -fsyntax-only \
 		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
-		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/app/cli.c \
+		$(CANBUS_SRC) $(AMS_ROOT)/app/cli.c \
 		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(ADBMS_TASK_SRC) $(AMS_ROOT)/board/Core/Src/main.c
 
 .PHONY: ecu-can-bench-test wheels-up-sil-build

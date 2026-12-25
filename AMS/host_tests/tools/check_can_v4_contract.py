@@ -9,7 +9,7 @@ app = (ROOT / "app/app.h").read_text()
 logger = (ROOT / "drivers/can/ams_can_logger.h").read_text()
 profile = (ROOT / "config/ams_build_profile.h").read_text()
 canbus_h = (ROOT / "drivers/can/canbus.h").read_text()
-canbus = (ROOT / "drivers/can/canbus.c").read_text()
+canbus = "".join(path.read_text() for path in sorted((ROOT / "drivers/can").glob("canbus*.c")))
 task = "\n".join(p.read_text() for p in [ROOT / "app/tasks/canbus_task.c", *sorted((ROOT / "app/can").glob("*.c"))])
 estimator = (ROOT / "logic/estimator/ams_soc_ekf.h").read_text()
 
@@ -108,7 +108,7 @@ if "vehicle build forbids legacy bulk telemetry" not in profile:
 if "hcan1.Init.TransmitFifoPriority = DISABLE" not in (ROOT / "board/Core/Src/main.c").read_text():
     raise SystemExit("FAIL TXFP must remain disabled so CAN-ID arbitration is authoritative")
 if "CAN_TX_TIMEOUT_TICKS" in canbus:
-    raise SystemExit("FAIL historical 1-tick mailbox timeout remains in production canbus.c")
+    raise SystemExit("FAIL historical 1-tick mailbox timeout remains in production canbus*.c")
 if re.search(r"HAL_CAN_GetTxMailboxesFreeLevel[^\n]*\n(?:.|\n){0,300}?osDelay\(", canbus):
     raise SystemExit("FAIL production TX path still polls mailboxes with osDelay")
 if "AMS_CAN_DETAIL_FULL_PERIOD_MS 500u" not in profile:
