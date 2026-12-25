@@ -118,6 +118,8 @@ typedef struct {
     volatile uint16_t rx_queue_head;
     volatile uint16_t rx_queue_tail;
     volatile uint16_t rx_queue_high_water;
+    uint16_t tx_aux_most;           /* canbus_tx_aux(), for the log */
+    uint32_t tx_aux_full_count;     /* refused, the sender tries again */
     volatile uint32_t rx_isr_count;
     volatile uint32_t rx_processed_count;
     volatile uint32_t rx_filtered_count;

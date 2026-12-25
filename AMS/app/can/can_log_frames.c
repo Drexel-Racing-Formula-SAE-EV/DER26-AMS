@@ -18,6 +18,9 @@
 #include "drivers/fpu_flags.h"
 #include "app/diagnostics/ams_perf.h"
 #include "logic/faults/run_stats.h"
+#include "drivers/interrupts_off.h"
+#include "drivers/task_wait.h"
+#include "drivers/timeline.h"
 #include "logic/cells/ams_cell_info.h"
 #include "logic/estimator/ams_soc_ekf.h"
 
@@ -1602,6 +1605,11 @@ static void status_limit_reason(const ams_power_can_snapshot_t *power, uint32_t 
     }
 }
 
+/* 0x6C3, 0x6C5, 0x6C8 and 0x6CA share 20 frames a second, so that the log stays within
+ * the bus load of tools/check_can_load_budget.py: the last two wait for the others. */
+static uint32_t shared_ms;
+static bool shared_free(uint32_t now) { return (uint32_t)(now - shared_ms) >= AMS_SHARED_LOG_PERIOD_MS; }
+
 /* 0x6C3, same rules as 0x6C1. A reason that came and went since the last frame is
  * still in it. */
 void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32_t now)
@@ -1688,6 +1696,7 @@ void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32
     ams_status_reason_encode(&r, sequence, payload);
     if(canbus_tx_aux(canbus, AMS_STATUS_REASON_CAN_ID, payload))
     {
+        shared_ms = now;
         sequence++;
         sent = r;
         sent_tick = now;
@@ -1756,11 +1765,16 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
 #define AMS_TASK_INTERRUPTS 10u
 #define AMS_TASK_NUMBERS 11u
 
-static bool task_cycles(const app_data_t *data, uint8_t number, ams_perf_row_t *out)
+static TaskHandle_t task_handle(const app_data_t *data, uint8_t number)
 {
     const TaskHandle_t handle[AMS_TASK_IDLE] = {
         data->error_task, data->current_task, data->adbms_task, data->canbus_task, data->estimator_task,
         data->fan_task, data->imd_task, data->air_task, data->cli_task };
+    return (number < AMS_TASK_IDLE) ? handle[number] : NULL;
+}
+
+static bool task_cycles(const app_data_t *data, uint8_t number, ams_perf_row_t *out)
+{
     if(number == AMS_TASK_INTERRUPTS)
     {
         *out = (ams_perf_row_t){ .cycles = ams_perf_irq_cycles() };
@@ -1769,7 +1783,7 @@ static bool task_cycles(const app_data_t *data, uint8_t number, ams_perf_row_t *
     for(unsigned i = 0u; i < AMS_PERF_TASKS; i++)
     {
         if(ams_perf_get(i, out) && ((number == AMS_TASK_IDLE) ? (strcmp(out->name, "IDLE") == 0) :
-                                    ((handle[number] != NULL) && (out->task == (const void *)handle[number]))))
+                                    ((out->task != NULL) && (out->task == (const void *)task_handle(data, number)))))
         {
             return true;
         }
@@ -1808,7 +1822,7 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
     }
 
     ams_perf_row_t row;
-    if((uint32_t)(now - task_ms) < AMS_TASK_PERIOD_MS) return;
+    if(((uint32_t)(now - task_ms) < AMS_TASK_PERIOD_MS) || !shared_free(now)) return;
     if(!task_cycles(data, number, &row))
     {
         number = (uint8_t)((number + 1u) % AMS_TASK_NUMBERS);   /* not in this build */
@@ -1830,8 +1844,103 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
     {
         cycles[number] = row.cycles;
         read_ms[number] = now;
-        task_ms = now;
+        task_ms = shared_ms = now;
         number = (uint8_t)((number + 1u) % AMS_TASK_NUMBERS);
+    }
+}
+
+enum { CELL_CHIP_LOCK, CURRENT_WINDOW_LOCK, LOCKS };
+enum { CAN_RECEIVE, CAN_SEND_LOG, CLI_LINES, CLI_OUTPUT, QUEUES };
+#define RTOS_PAGES (AMS_TASK_IDLE + 1u + LOCKS + QUEUES + AMS_BENCH_INTERRUPTS_OFF)
+
+static uint32_t in_10us(uint32_t cycles) { return cycles / (SystemCoreClock / 100000u); }
+
+static uint32_t task_number(const app_data_t *data, TaskHandle_t task)
+{
+    for(uint8_t i = 0u; (task != NULL) && (i < AMS_TASK_IDLE); i++)
+    {
+        if(task_handle(data, i) == task) return i;
+    }
+    return RTOS_NOBODY;
+}
+
+/* False: not in this build. */
+static bool rtos_page(const canbus_device_t *canbus, const app_data_t *data, uint8_t page, uint32_t now,
+                      uint8_t payload[8])
+{
+    static timeline_irq_t last;
+    static uint32_t last_ms;
+    if(page < AMS_TASK_IDLE)
+    {
+        task_wait_t w;
+        if(!task_wait_get(task_handle(data, page), &w)) return false;
+        rtos_page_encode(RTOS_TASK, page, w.late, w.skipped, in_10us(w.longest_job), payload);
+        return true;
+    }
+    page -= AMS_TASK_IDLE;
+    if(page == 0u)
+    {
+        const timeline_irq_t irq = timeline_irq_time();
+        const uint32_t ms = (now != last_ms) ? (now - last_ms) : 1u;
+        rtos_page_encode(RTOS_INTERRUPTS, 0u,
+                         (uint32_t)(((uint64_t)(uint32_t)(irq.cycles - last.cycles) * 1000u) /
+                                    ((uint64_t)ms * (SystemCoreClock / 1000u))),
+                         in_10us(irq.longest), ((irq.count - last.count) * 1000u) / ms, payload);
+        last = irq;
+        last_ms = now;
+        return true;
+    }
+    page -= 1u;
+    if(page < LOCKS)
+    {
+        const lock_wait_t w = lock_wait_read((page == (uint8_t)CELL_CHIP_LOCK) ? &data->adbms_spi_wait :
+                                                                                 &data->current_window_wait);
+        rtos_page_encode(RTOS_LOCK, page, in_10us(w.longest),
+                         rtos_pair(task_number(data, w.waited), task_number(data, w.held)),
+                         rtos_pair(w.waits, w.timeouts), payload);
+        return true;
+    }
+    page -= LOCKS;
+    if(page < QUEUES)
+    {
+        const cli_device_t *const cli = &data->board.cli;
+        const rtos_queue_t q =
+            (page == (uint8_t)CAN_RECEIVE) ? (rtos_queue_t){canbus->rx_queue_high_water,
+                                                            CANBUS_RX_QUEUE_DEPTH - 1u, canbus->rx_queue_drop_count} :
+            (page == (uint8_t)CAN_SEND_LOG) ? (rtos_queue_t){canbus->tx_aux_most,
+                                                             AMS_CAN_TX_AUX_DEPTH - 1u, canbus->tx_aux_full_count} :
+            (page == (uint8_t)CLI_LINES) ? (rtos_queue_t){cli->rx_most, CLI_RX_QUEUE_DEPTH, cli->rx_queue_overflow} :
+                                           (rtos_queue_t){cli->tx_high_water, CLI_TX_QUEUE_BYTES, cli->tx_dropped};
+        rtos_page_encode(RTOS_QUEUE, page, q.most, q.size, q.lost, payload);
+        return true;
+    }
+#if AMS_BENCH_INTERRUPTS_OFF
+    uint32_t where;
+    const uint32_t longest = interrupts_off_longest(&where);
+    rtos_page_encode(RTOS_INTERRUPTS_OFF, 0u, longest / (SystemCoreClock / 1000000u),
+                     where >> 16u, where & 0xFFFFu, payload);
+    return true;
+#else
+    return false;
+#endif
+}
+
+/* 0x6CA, same rules: late cycles, interrupts, mutexes and queues. */
+void canbus_send_rtos(canbus_device_t *canbus, const app_data_t *data, uint32_t now)
+{
+    static uint32_t sent_ms;
+    static uint8_t page, payload[8];
+    static bool waits;          /* made, but the queue was full */
+    if(((uint32_t)(now - sent_ms) < AMS_RTOS_PAGE_PERIOD_MS) || !shared_free(now)) return;
+    for(uint8_t i = 0u; !waits && (i < RTOS_PAGES); i++)
+    {
+        waits = rtos_page(canbus, data, page, now, payload);
+        page = (uint8_t)((page + 1u) % RTOS_PAGES);
+    }
+    if(waits && canbus_tx_aux(canbus, AMS_RTOS_CAN_ID, payload))
+    {
+        waits = false;
+        sent_ms = shared_ms = now;
     }
 }
 
@@ -1889,7 +1998,7 @@ void canbus_send_noise(canbus_device_t *canbus, const app_data_t *data)
 
 /* 0x6C5: the last crash, one frame per call and three times after every start.
  * now counts from the start of the CAN task. */
-void canbus_send_crash(canbus_device_t *canbus, uint32_t now)
+void canbus_send_crash(canbus_device_t *canbus, uint32_t now, uint32_t tick)
 {
     static uint8_t copy;
     static uint8_t part;
@@ -1905,7 +2014,9 @@ void canbus_send_crash(canbus_device_t *canbus, uint32_t now)
     const uint8_t before = (calls != NULL) ? CRASH_CALLS_PARTS : 0u;
     if(part < before) crash_calls_encode(calls, part, copy, payload);
     else crash_frame_encode(crash, (uint8_t)(part - before), copy, payload);
-    if(canbus_tx_aux(canbus, AMS_CRASH_CAN_ID, payload) && (++part >= (before + CRASH_FRAME_PARTS)))
+    if(!canbus_tx_aux(canbus, AMS_CRASH_CAN_ID, payload)) return;
+    shared_ms = tick;
+    if(++part >= (before + CRASH_FRAME_PARTS))
     {
         part = 0u;
         copy++;

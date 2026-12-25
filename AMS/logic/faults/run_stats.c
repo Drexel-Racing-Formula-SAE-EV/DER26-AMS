@@ -45,3 +45,21 @@ void can_errors_encode(const can_errors_t *now, const can_errors_t *last, uint8_
     d[6] = transmit;
     d[7] = receive;
 }
+
+uint32_t rtos_pair(uint32_t high, uint32_t low)
+{
+    return (((high > 255u) ? 255u : high) << 8u) | ((low > 255u) ? 255u : low);
+}
+
+void rtos_page_encode(rtos_page_t kind, uint8_t which, uint32_t a, uint32_t b, uint32_t c, uint8_t d[8])
+{
+    const uint32_t number[3] = {a, b, c};
+    d[0] = (uint8_t)kind;
+    d[1] = which;
+    for(uint32_t i = 0u; i < 3u; i++)
+    {
+        const uint32_t n = (number[i] > UINT16_MAX) ? UINT16_MAX : number[i];
+        d[2u + (2u * i)] = (uint8_t)(n >> 8u);
+        d[3u + (2u * i)] = (uint8_t)n;
+    }
+}

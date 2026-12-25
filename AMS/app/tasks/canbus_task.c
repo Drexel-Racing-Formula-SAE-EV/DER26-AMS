@@ -1,5 +1,5 @@
 #include "app/update/can_dfu_app.h"
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /**
  * @file canbus_task.c
  * @author Mahad Faisal* (current implementation, 2026)
@@ -103,7 +103,7 @@ static HAL_StatusTypeDef canbus_publish_protected_generation(
 #endif
 }
 
-static void canbus_wait_next_period(app_data_t *data, uint32_t entry_tick)
+static void canbus_wait_next_period(app_data_t *data, uint32_t entry_tick, TickType_t *last_cycle)
 {
     if(data != NULL)
     {
@@ -120,7 +120,7 @@ static void canbus_wait_next_period(app_data_t *data, uint32_t entry_tick)
         }
     }
 
-    (void)ams_task_delay_until(entry_tick + CAN_ECU_FAST_PERIOD_MS);
+    (void)task_wait_next(last_cycle, pdMS_TO_TICKS(CAN_ECU_FAST_PERIOD_MS));
 }
 
 static void canbus_update_authority_from_wire_completion(
@@ -282,6 +282,7 @@ void canbus_task_fn(void *arg)
     const uint16_t voltage10x = CHARGE_MAX_VOLTAGE_DECIV;
     const uint16_t current10x = CHARGE_MAX_CURRENT_DECIA;
 
+    TickType_t last_cycle = xTaskGetTickCount();
     for(;;)
     {
         uint32_t entry = osKernelGetTickCount();
@@ -323,7 +324,7 @@ void canbus_task_fn(void *arg)
             data->can_authority_ready = false;
             data->canbus_fault = true;
             ams_heartbeat_kick(data, AMS_HEARTBEAT_CAN, entry);
-            canbus_wait_next_period(data, entry);
+            canbus_wait_next_period(data, entry, &last_cycle);
             continue;
         }
 
@@ -464,10 +465,11 @@ void canbus_task_fn(void *arg)
         }
         canbus_send_supply(canbus, data, entry);
         canbus_send_run_stats(canbus, data, entry);
+        canbus_send_rtos(canbus, data, entry);
 #if AMS_CURRENT_STREAM
         canbus_send_spectrum(canbus, data);
 #endif
-        canbus_send_crash(canbus, entry - can_task_start_tick);
+        canbus_send_crash(canbus, entry - can_task_start_tick, entry);
 #endif
 #endif
 
@@ -520,6 +522,6 @@ void canbus_task_fn(void *arg)
 #endif
 #endif
         ams_heartbeat_kick(data, AMS_HEARTBEAT_CAN, entry);
-        canbus_wait_next_period(data, entry);
+        canbus_wait_next_period(data, entry, &last_cycle);
     }
 }

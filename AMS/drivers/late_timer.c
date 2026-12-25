@@ -44,6 +44,19 @@ bool late_timer_waiting(TaskHandle_t task, late_place_t *out)
     return late_timer_frame(top + 36u + (((exc_return & NO_FPU) != 0u) ? 0u : 64u), exc_return, out);
 }
 
+uint32_t late_timer_waits_for(TaskHandle_t task)
+{
+    const uintptr_t handle = (uintptr_t)task;
+    if((handle < RAM_START) || (handle > (RAM_END - sizeof(StaticTask_t))) || ((handle & 3u) != 0u))
+    {
+        return 0u;
+    }
+    /* xEventListItem, else xStateListItem; the last word of an item is its list. */
+    const StaticListItem_t *const item = ((const StaticTask_t *)handle)->xDummy3;
+    const void *const list = (item[1].pvDummy3[3] != NULL) ? item[1].pvDummy3[3] : item[0].pvDummy3[3];
+    return (uint32_t)(uintptr_t)list;
+}
+
 void late_timer_start(uint32_t watchdog_ms)
 {
     if(running)

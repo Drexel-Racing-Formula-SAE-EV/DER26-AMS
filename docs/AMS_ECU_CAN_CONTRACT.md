@@ -402,6 +402,26 @@ its CAN task, so it counts cycles with an error, not each single one.
 The ECU writes the same two contents about itself into its raw log as `0x6F2` and `0x6F3`.
 They are never on the bus. There every single error counts.
 
+## Frame 0x6CA: Late cycles, interrupts, mutexes and queues
+
+For the log only, a page every 100 ms, so each comes about every 1.6 s. Big-endian. All
+values count from the start; numbers stop at 65535, and those of 8 bits at 255.
+
+| Byte 0 | Byte 1 | Bytes 2-3 | Bytes 4-5 | Bytes 6-7 |
+|---:|---|---|---|---|
+| 0 task | number as in 0x6C8 | late cycles | periods skipped because of that | most processor time of one cycle, 10 us |
+| 1 interrupts | 0 | processor time since the last such page, 0.1 % | longest, 10 us | per second |
+| 2 mutex | 0 cell chip bus, 1 current window | longest wait, 10 us | who waited, who had it (tasks, 255 none) | waits, time-outs |
+| 3 queue | 0 CAN receive, 1 CAN log frames, 2 command lines, 3 command output in bytes | most ever used | size | lost, for 1: refused and sent later |
+| 4 critical sections, bench only | 0 | longest, us | code address of the one who started it, high | low |
+
+0x6C8 and 0x6CA are only sent when none of 0x6C3, 0x6C5, 0x6C8 and 0x6CA went out in the
+last 50 ms. So these four take at most 20 frames a second.
+
+The ECU writes the same pages about itself into its raw log as `0x6F4`, each once a second:
+mutexes 0 ADC3, 1 SD card; queues 0 torque command, 1 raw CAN log, 2 event rows, 3 text of
+the AMS.
+
 ## Passive logger/diagnostic stream 0x690-0x6C0
 
 AMS also publishes a read-only telemetry stream for ECU SD logging and external

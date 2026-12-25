@@ -1,6 +1,6 @@
 #include "app/update/can_dfu_app.h"
 #include <math.h>
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /**
 * @file cli_task.c
 * @author Mahad Faisal* (current implementation, 2026)
@@ -128,7 +128,6 @@ void cli_task_fn(void *arg)
     cli_device_t *local_cli = &data->board.cli;
     cli = local_cli;
 
-    uint32_t entry;
     char buf[CLI_LINESZ] = {0};
     char *tokens[MAXTOKS];
     int n;
@@ -180,9 +179,9 @@ void cli_task_fn(void *arg)
 	cli_printline(local_cli, "Type 'help' for list of commands");
 
     uint32_t last_transport_failures=0u;
+	TickType_t last_cycle = xTaskGetTickCount();
 	for(;;)
 	{
-		entry = osKernelGetTickCount();
 
         /* Self-heal USART3 RX if an overrun, debugger halt, transient power
          * disturbance, or failed HAL re-arm left reception disabled. */
@@ -250,7 +249,7 @@ void cli_task_fn(void *arg)
             last_transport_failures=after;
             local_cli->can_session=false;
 		}
-		ams_task_delay_until(entry + (1000 / CLI_FREQ));
+		(void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / CLI_FREQ));
 	}
 }
 

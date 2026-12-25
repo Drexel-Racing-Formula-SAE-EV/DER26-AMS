@@ -11,6 +11,8 @@
  *   0x08100000  384K  staging slot (image being received)
  * ECU only:
  *   0x08180000  384K  AMS image loaded by ST-LINK for `ams flash`
+ * AMS only:
+ *   0x08180000  256K  timelines, AMS/app/update/timeline_flash.h
  */
 #ifndef DFU_SHARED_H
 #define DFU_SHARED_H

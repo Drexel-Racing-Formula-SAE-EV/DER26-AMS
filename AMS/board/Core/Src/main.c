@@ -136,6 +136,7 @@ int main(void)
   /* If the crystal stops the chip goes on with its own clock: NMI_Handler(). */
   HAL_RCC_EnableCSS();
   ams_safety_store_last_crash(crash_flash());
+  timeline_flash_start();
 
   /* USER CODE END SysInit */
 

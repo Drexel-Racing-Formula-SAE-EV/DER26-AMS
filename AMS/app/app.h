@@ -18,6 +18,9 @@
 #include "app/board.h"
 #include "drivers/call_stack.h"
 #include "drivers/late_timer.h"
+#include "drivers/lock_wait.h"
+#include "drivers/timeline.h"
+#include "app/update/timeline_flash.h"
 #include "logic/current/noise_spectrum.h"
 #include "logic/cells/accumulator.h"
 #include "logic/estimator/ams_soc_ekf.h"
@@ -1003,6 +1006,8 @@ struct app_data_t
 	uint32_t adbms_spi_lock_acquire_count;
 	uint32_t adbms_spi_lock_contention_count;
 	uint32_t adbms_spi_cli_busy_count;
+	lock_wait_t adbms_spi_wait;
+	lock_wait_t current_window_wait;
 	uint32_t adbms_spi_lock_max_wait_ticks;
 	uint32_t adbms_spi_lock_max_hold_ticks;
 	uint32_t adbms_spi_lock_violation_count;

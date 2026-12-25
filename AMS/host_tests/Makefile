@@ -59,7 +59,7 @@ ACCUMULATOR_SRC := $(addprefix $(AMS_ROOT)/logic/cells/,accumulator.c accumulato
 ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c adbms_recovery.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
-SYSTEM_SRC := $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
+SYSTEM_SRC := src/rtos_log_stub.c $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c
 POWER_SRC := \
@@ -364,7 +364,7 @@ testday-lock-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=4 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/app/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
+		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(MEASUREMENT_SRC) $(POWER_SRC) \
 		$(ESTIMATOR_SRC) $(PERF_SRC) $(OWNER_SRC) -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/testday_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/testday_bms_writer_lock"
@@ -394,7 +394,7 @@ bench-validation-lock-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=5 -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
 		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/app/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
+		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(MEASUREMENT_SRC) $(POWER_SRC) \
 		$(ESTIMATOR_SRC) $(OWNER_SRC) -Wl,--gc-sections \
 		-o "$(BUILD_DIR)/bench_validation_bms_writer_lock" $(LDLIBS)
 	"$(BUILD_DIR)/bench_validation_bms_writer_lock"
@@ -556,7 +556,7 @@ production-gates: check-core-root
 	$(CC) $(CFLAGS_COMMON) $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BIN) $(LDLIBS)
 	$(BIN)
 	$(CC) $(CFLAGS_COMMON) -ffunction-sections -fdata-sections \
-		$(AMS_ROOT)/app/app.c $(MEASUREMENT_SRC) $(POWER_SRC) \
+		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(MEASUREMENT_SRC) $(POWER_SRC) \
 		$(ESTIMATOR_SRC) $(OWNER_SRC) \
 		-Wl,--gc-sections -o $(OWNER_BIN) $(LDLIBS)
 	$(OWNER_BIN)
@@ -894,13 +894,13 @@ charge-review-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/charge_review_tests" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=6 -fsyntax-only \
-		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
+		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/board/Core/Src/main.c
 	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
 		-DAMS_BUILD_PROFILE=6 -DNSMBS=4 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=4 \
 		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/app/app.c $(AMS_ROOT)/logic/cells/ams_measurement.c \
+		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(AMS_ROOT)/logic/cells/ams_measurement.c \
 		$(AMS_ROOT)/logic/health/ams_soh.c $(AMS_ROOT)/logic/power_limit/ams_sop.c \
 		$(AMS_ROOT)/logic/current/ams_fuse_observer.c $(AMS_ROOT)/logic/current/ams_fuse_heat.c $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
 		$(AMS_ROOT)/logic/power_limit/ams_power_state.c $(AMS_ROOT)/logic/power_limit/ams_power_can.c \
@@ -1011,7 +1011,7 @@ vehicle-variant-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/vehicle_variant_tests" $(LDLIBS)
 	"$(BUILD_DIR)/vehicle_variant_tests"
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -fsyntax-only \
-		$(AMS_ROOT)/app/app.c $(CLI_SRC) \
+		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(CLI_SRC) \
 		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
 		$(AMS_ROOT)/drivers/can/canbus.c $(AMS_ROOT)/app/cli.c \
 		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(ADBMS_TASK_SRC) $(AMS_ROOT)/board/Core/Src/main.c
@@ -1149,7 +1149,17 @@ reg-check-test: | make-build-dir
 	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) unit/reg_check_test.c $(AMS_ROOT)/logic/faults/reg_check.c -o $(BUILD_DIR)/reg_check_test
 	$(BUILD_DIR)/reg_check_test
 
-charge-only-ci: cell-info-test crash-log-test reg-check-test
+# Timeline, late cycles and mutex waits; the timelines in the flash.
+.PHONY: rtos-log-test
+rtos-log-test: | make-build-dir
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iunit/rtos_log_include -I$(AMS_ROOT) \
+		unit/rtos_log_test.c -o $(BUILD_DIR)/rtos_log_test
+	$(BUILD_DIR)/rtos_log_test
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -no-pie -Iunit/rtos_log_include -I$(AMS_ROOT) \
+		unit/timeline_flash_test.c -o $(BUILD_DIR)/timeline_flash_test
+	$(BUILD_DIR)/timeline_flash_test
+
+charge-only-ci: cell-info-test crash-log-test reg-check-test rtos-log-test can-load-budget
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir

@@ -37,4 +37,8 @@ void late_timer_save(const late_place_t *place, TaskHandle_t task);
 bool late_timer_frame(uintptr_t frame, uint32_t exc_return, late_place_t *out);
 /* A task that is not running, from what the scheduler saved. */
 bool late_timer_waiting(TaskHandle_t task, late_place_t *out);
+/* The list the scheduler has the task in, 0: not in RAM. Look it up in the .elf: inside
+ * a queue or mutex: waits for that. xDelayedTaskList1/2: sleeps. xSuspendedTaskList:
+ * waits for a notification. pxReadyTasksLists: runs, or could run. */
+uint32_t late_timer_waits_for(TaskHandle_t task);
 #endif

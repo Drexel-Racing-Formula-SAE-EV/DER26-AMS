@@ -168,14 +168,20 @@ standard names. */
 /* USER CODE BEGIN Defines */
 #define configRECORD_STACK_HIGH_ADDRESS          1  /* drivers/call_stack.c */
 #include "app/diagnostics/ams_perf.h"
-#define traceTASK_SWITCHED_IN() ams_perf_switch_in((const void*)pxCurrentTCB,pxCurrentTCB->pcTaskName)
+/* drivers/timeline.h; the numbers are timeline_what_t. */
+extern uint32_t timeline_task(const char *name);
+extern void timeline_add(uint32_t what, uint32_t who, uint32_t more);
+#define traceTASK_CREATE(tcb) ((tcb)->uxTaskNumber = timeline_task((tcb)->pcTaskName))
+#define traceTASK_SWITCHED_IN() do { timeline_add(1u, pxCurrentTCB->uxTaskNumber, 0u); \
+    ams_perf_switch_in((const void*)pxCurrentTCB,pxCurrentTCB->pcTaskName); } while(0)
 extern void fpu_flags_switch_out(const void *task, volatile uint32_t *top);
 #define traceTASK_SWITCHED_OUT() do { ams_perf_switch_out(); \
     fpu_flags_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack); } while(0)
 #define traceISR_ENTER() ams_perf_irq_enter()
 #define traceISR_EXIT() ams_perf_irq_exit()
 #define traceISR_EXIT_TO_SCHEDULER() ams_perf_irq_exit()
-#define traceMOVED_TASK_TO_READY_STATE(tcb) ams_perf_ready((const void*)(tcb),(tcb)->pcTaskName)
+#define traceMOVED_TASK_TO_READY_STATE(tcb) do { timeline_add(2u, (tcb)->uxTaskNumber, 0u); \
+    ams_perf_ready((const void*)(tcb),(tcb)->pcTaskName); } while(0)
 
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
 #define INCLUDE_xTaskGetCurrentTaskHandle 1

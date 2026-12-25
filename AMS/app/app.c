@@ -350,7 +350,7 @@ static bool adbms_spi_acquire(uint32_t timeout_ticks, bool cli_request)
 	}
 
 	wait_start = osKernelGetTickCount();
-	if(osMutexAcquire(adbms_spi_mutex, timeout_ticks) != osOK)
+	if(lock_wait_acquire(&app.adbms_spi_wait, adbms_spi_mutex, timeout_ticks) != osOK)
 	{
 		if(cli_request)
 		{
@@ -475,8 +475,8 @@ void ams_current_window_lock(void)
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_ACQUIRE_FAILED);
 	}
 
-	if(osMutexAcquire(current_window_mutex,
-	                  AMS_CURRENT_WINDOW_MUTEX_TIMEOUT_TICKS) != osOK)
+	if(lock_wait_acquire(&app.current_window_wait, current_window_mutex,
+	                     AMS_CURRENT_WINDOW_MUTEX_TIMEOUT_TICKS) != osOK)
 	{
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_ACQUIRE_FAILED);
 	}
@@ -956,6 +956,13 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
 #endif
 }
 
+static void bms_ok_dropped(void)
+{
+	timeline_add(TIMELINE_MARK, TIMELINE_AMS_BMS_OK_LOW, 1u);
+	(void)timeline_freeze(TIMELINE_EVENT, TIMELINE_AMS_BMS_OK_LOW);
+	ams_fault_log_event(AMS_FAULT_LOG_BMS_OK_DROPPED, 0u, app.hard_fault, app.soft_fault);
+}
+
 void set_bms(bool state)
 {
 	bool previous = app.bms_state;
@@ -1036,7 +1043,7 @@ void set_bms(bool state)
 		HAL_GPIO_WritePin(BMS_OK_GPIO_Port, BMS_OK_Pin, GPIO_PIN_RESET);
 		if(previous)
 		{
-			ams_fault_log_event(AMS_FAULT_LOG_BMS_OK_DROPPED, 0u, app.hard_fault, app.soft_fault);
+			bms_ok_dropped();
 		}
 		return;
 	}
@@ -1056,6 +1063,6 @@ void set_bms(bool state)
 	}
 	else if(!state && previous)
 	{
-		ams_fault_log_event(AMS_FAULT_LOG_BMS_OK_DROPPED, 0u, app.hard_fault, app.soft_fault);
+		bms_ok_dropped();
 	}
 }

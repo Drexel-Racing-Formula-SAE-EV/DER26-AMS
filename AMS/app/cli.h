@@ -65,7 +65,7 @@ typedef struct {
     volatile unsigned int msg_valid;
     char line[CLI_LINESZ];
     char rx_queue[CLI_RX_QUEUE_DEPTH][CLI_LINESZ];
-    volatile uint8_t rx_head, rx_tail, rx_count;
+    volatile uint8_t rx_head, rx_tail, rx_count, rx_most;
     volatile bool rx_discard_line;
     volatile uint32_t rx_line_overflow, rx_queue_overflow;
     volatile bool stop_requested, stop_ack_pending, report_cancel;
@@ -145,6 +145,7 @@ static inline void cli_rx_byte(cli_device_t *d, uint8_t c)
         memcpy(d->rx_queue[d->rx_head],d->line,CLI_LINESZ);
         d->rx_head=(uint8_t)((d->rx_head+1u)%CLI_RX_QUEUE_DEPTH);
         d->rx_count++;d->msg_pending=true;
+        if(d->rx_count>d->rx_most)d->rx_most=d->rx_count;
     }
     else if(d->rx_discard_line)return;
     else if(c<32u && c!='\t' && c!='\b')

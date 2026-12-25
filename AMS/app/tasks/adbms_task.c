@@ -1,4 +1,5 @@
 #include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /*
  * adbms_task.h
  *
@@ -647,8 +648,10 @@ void adbms_task_fn(void *argument)
     }
 #endif
 
+	TickType_t counted = xTaskGetTickCount();
 	for(;;)
 	{
+	    task_wait_count(&counted, pdMS_TO_TICKS(AMS_ADBMS_TASK_PERIOD_MS));
 	    entry = osKernelGetTickCount();
         data->adbms_diag_scan_start = entry;
         uint32_t scan_start_us = adbms_task_time_us(data);

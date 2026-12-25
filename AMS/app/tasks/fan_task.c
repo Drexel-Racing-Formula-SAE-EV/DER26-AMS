@@ -1,4 +1,5 @@
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
+#include "app/update/timeline_flash.h"
 /*
  * fan_task.c
  *
@@ -187,6 +188,7 @@ void fan_task_fn(void *argument)
     float percent = 0.0f;
     uint8_t reason = FAN_CONTROL_REASON_OFF_COOL;
 
+    TickType_t last_cycle = xTaskGetTickCount();
     for(;;)
     {
         entry = osKernelGetTickCount();
@@ -219,11 +221,12 @@ void fan_task_fn(void *argument)
          * temperature task cannot compensate for a fan task that stopped
          * executing, so publish an independent supervisor heartbeat. */
         ams_heartbeat_kick(data, AMS_HEARTBEAT_FAN, osKernelGetTickCount());
+        timeline_flash_poll(data->bms_state);
 #if AMS_CURRENT_STREAM
         static uint32_t cycle;
         if((++cycle % FAN_FREQ) == 0u) publish_spectrum(data);
 #endif
 
-        ams_task_delay_until(entry + (1000 / FAN_FREQ));
+        (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / FAN_FREQ));
     }
 }
