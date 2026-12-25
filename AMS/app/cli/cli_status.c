@@ -552,17 +552,9 @@ int get_version(int argc, char *argv[])
 static int bmsok_why(void)
 {
     static const struct { uint32_t mask; const char *name; } reasons[] = {
-        {AMS_BMS_BLOCK_MODE, "mode"}, {AMS_BMS_BLOCK_TRANSITION, "transition"},
-        {AMS_BMS_BLOCK_CAN_RECOVERY, "can_recovery"}, {AMS_BMS_BLOCK_CURRENT_POLICY, "current_policy"},
-        {AMS_BMS_BLOCK_VOLTAGE, "voltage"}, {AMS_BMS_BLOCK_VOLTAGE_FRESH, "voltage_freshness"},
-        {AMS_BMS_BLOCK_CURRENT, "current"}, {AMS_BMS_BLOCK_CURRENT_FRESH, "current_freshness"},
-        {AMS_BMS_BLOCK_TEMP, "temperature"}, {AMS_BMS_BLOCK_ADBMS, "adbms"},
-        {AMS_BMS_BLOCK_BALANCE, "balance_state"}, {AMS_BMS_BLOCK_HEARTBEAT, "heartbeat"},
-        {AMS_BMS_BLOCK_FUSE, "fuse"}, {AMS_BMS_BLOCK_CHARGER, "charger"},
-        {AMS_BMS_BLOCK_AIR_FEEDBACK, "air_feedback"}, {AMS_BMS_BLOCK_IMD, "imd"},
-        {AMS_BMS_BLOCK_HARD_FAULT, "hard_fault"}, {AMS_BMS_BLOCK_WATCHDOG, "watchdog"},
-        {AMS_BMS_BLOCK_TEMP_STOP, "temp_charge_stop"}, {AMS_BMS_BLOCK_VOLTAGE_STOP, "voltage_charge_stop"},
-        {AMS_BMS_BLOCK_CHARGE_DIAG, "charge_diagnostic"},
+#define REASON(name, text, test) {AMS_BMS_BLOCK_##name, text},
+        AMS_BMS_BLOCK_TABLE(REASON)
+#undef REASON
     };
     uint32_t mask, tick, voltage_age, current_age, temp_age, sample_age;
     unsigned cells, updated, current_mode, mode;
