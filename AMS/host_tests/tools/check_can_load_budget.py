@@ -40,6 +40,9 @@ AMS_CELL_INFO_FPS = 1
 # 0x6C2 chip resets: 1 Hz, and at once after an event. An event takes at least
 # 0.2 s, so 5 more frames in the worst second.
 AMS_CHIP_RESET_FPS = 1 + 5
+# 0x6C3 reasons: on a change, at most 10 Hz. 0x6C4 noise counters, 1 Hz. 0x6C5
+# the last crash, 7 frames three times after a start. Only in the 60S car images (AMS_VEHICLE_60S).
+AMS_PROBLEM_LOG_FPS = 10 + 1 + 7
 AMS_BASE_FPS = (AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS +
                 AMS_CELL_INFO_FPS + AMS_CHIP_RESET_FPS)
 
@@ -48,7 +51,7 @@ AMS_BASE_FPS = (AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS +
 # 0x68C is compiled only under AMS_WHEELS_UP_60S, never with five SMBs.
 WHEELS_UP_60S_FPS = (AMS_PROTECTED_FPS + 50 + ((AMS_DETAIL_FRAMES_PER_SNAPSHOT - 20) *
                      AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS + AMS_CELL_INFO_FPS + AMS_CHIP_RESET_FPS +
-                     (10 * 10) + (40 * 2) + (27 * 5) + (4 * 1))
+                     AMS_PROBLEM_LOG_FPS + (10 * 10) + (40 * 2) + (27 * 5) + (4 * 1))
 
 # Whole-vehicle planning load: six ECU-required CM200 broadcasts at 100 Hz,
 # the ECU 100 Hz command, plus optional A6 at 100 Hz and A0-A2/AE at 10 Hz.
@@ -73,6 +76,7 @@ print(f"  detail:    {AMS_DETAIL_FPS} frame/s "
 print(f"  critical:  {AMS_CRITICAL_FPS} frame/s allowance")
 print(f"  cell info: {AMS_CELL_INFO_FPS} frame/s")
 print(f"  chip resets: {AMS_CHIP_RESET_FPS} frame/s")
+print(f"  problem log: {AMS_PROBLEM_LOG_FPS} frame/s")
 print(f"  tuning:    {AMS_TUNING_FPS} frame/s (1M/500 kbps)")
 print(f"  AMS base:  {AMS_BASE_FPS} frame/s")
 

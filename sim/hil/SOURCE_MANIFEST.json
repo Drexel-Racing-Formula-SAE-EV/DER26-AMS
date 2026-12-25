@@ -3,7 +3,7 @@
   "file_records": [
     {
       "path": "AMS/logic/cells/accumulator.h",
-      "sha256": "d380d7a5115f56e9bd02d07fbd8737241f9af99f5e7090559a92f03f20e71405"
+      "sha256": "f73288c624cafed331d191624a9687339f3dc3af1bd723265c576f3fd6ed0b56"
     },
     {
       "path": "AMS/logic/cells/accumulator.c",
@@ -19,7 +19,7 @@
     },
     {
       "path": "AMS/logic/cells/accumulator_stats.c",
-      "sha256": "11f86eab68fec3d82f6247051e84e10ebafc5e0d49a2bf06cd05573824fa659a"
+      "sha256": "91837ba18bf591de1565afa5d4afa7cda4879865c8f7a0f746b775198b69db51"
     },
     {
       "path": "AMS/app/tasks/cli_task.c",
@@ -75,7 +75,7 @@
     },
     {
       "path": "AMS/app/cli/cli_status.c",
-      "sha256": "0cd15efbd393f2badd7ce24dfa117a619dc593e76776e3249c7b259080a87390"
+      "sha256": "f1218b20142584dec10c11abd764bcfba9c987de8611ed01d0ad607e10d014cd"
     },
     {
       "path": "AMS/app/cli/cli_system.c",
@@ -87,7 +87,7 @@
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "3f6f0db655b953c91e450ffc84ebba9a8892ebfdda7aa68f6ebe73c070d128ee"
+      "sha256": "926c97cd65c288e03aa8a255092547427412c14c25c9530bc8ee901ff7a78a64"
     },
     {
       "path": "AMS/host_tests/src/parts/build_variant_tests.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-24T18:58:22.892280+00:00",
+  "generated_utc": "2026-12-24T20:47:43.125224+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

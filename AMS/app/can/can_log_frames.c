@@ -10,6 +10,7 @@
  *
  */
 
+#include "app/tasks/error_task.h"
 #include "app/can/can_frames_internal.h"
 #include "drivers/can/ams_can_logger.h"
 #include "logic/cells/ams_cell_info.h"
@@ -1563,6 +1564,174 @@ bool canbus_send_chip_reset(canbus_device_t *canbus,
     *sequence = event.sequence;
     return true;
 }
+
+#if AMS_VEHICLE_60S
+/* Why the published limit is 0 A or lower than normal, and where. */
+static void status_limit_reason(const ams_power_can_snapshot_t *power, uint32_t solver_reasons,
+                                ams_status_reason_t *r)
+{
+    if((power->valid == 0u) ||
+       ((r->flags & AMS_STATUS_REASON_LIMIT_HELD) != 0u))
+    {
+        const uint32_t fatal = solver_reasons & ams_sop_fatal_reasons();
+        r->limit_reason = AMS_LIMIT_REASON_FATAL_BIT;
+        while((r->limit_reason < (AMS_LIMIT_REASON_FATAL_BIT + 31u)) &&
+              ((fatal & (1uL << (r->limit_reason - AMS_LIMIT_REASON_FATAL_BIT))) == 0u))
+        {
+            r->limit_reason++;
+        }
+        return;
+    }
+    const uint8_t binding = power->discharge_binding[1];
+    if((binding == AMS_SOP_BIND_NONE) || (binding == AMS_SOP_BIND_CURRENT_PATH) ||
+       (binding == AMS_SOP_BIND_HORIZON_ENVELOPE) || (binding == AMS_SOP_BIND_MISSION_PROFILE))
+    {
+        return;
+    }
+    r->limit_reason = (uint8_t)(AMS_LIMIT_REASON_BINDING + binding);
+    if((r->place == AMS_REASON_PLACE_NONE) &&
+       (power->discharge_limiting_segment[1] < NSMBS))
+    {
+        r->place = AMS_REASON_PLACE_CHIP;
+        r->segment = power->discharge_limiting_segment[1];
+    }
+}
+
+/* 0x6C3, same rules as 0x6C1. A reason that came and went since the last frame is
+ * still in it. */
+void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32_t now)
+{
+    static ams_status_reason_t sent;
+    static uint32_t sent_tick;
+    static uint8_t sequence;
+    ams_status_reason_t r = {0};
+    ams_power_can_snapshot_t power;
+    uint8_t payload[8];
+
+    taskENTER_CRITICAL();
+    power = data->power_can_snapshot;
+    r.blockers = data->bms_blockers_seen | data->bms_supervisor_blockers;
+    r.flags = (uint8_t)((data->bms_state ? AMS_STATUS_REASON_BMS_OK : 0u) |
+        ((data->power_state.limit_held != 0u) ? AMS_STATUS_REASON_LIMIT_HELD : 0u));
+    if((r.blockers & AMS_BMS_BLOCK_VOLTAGE) != 0u)
+    {
+        const bool low = data->undervoltage_fault;
+        r.detail = (uint8_t)(data->voltage_fault_latched ? data->voltage_fault_latched_reason :
+                                                          data->voltage_fault_reason);
+        if(low || data->overvoltage_fault || data->voltage_fault_latched)
+        {
+            r.place = AMS_REASON_PLACE_CELL;
+            r.segment = low ? data->min_voltage_seg : data->max_voltage_seg;
+            r.index = low ? data->min_voltage_cell : data->max_voltage_cell;
+        }
+        else
+        {
+            r.place = AMS_REASON_PLACE_CHIP;
+            for(uint8_t ic = 0u; ic < NSMBS; ic++)
+            {
+                if(data->acc.updated_voltage_mask[ic] != ((1u << NCELLS) - 1u))
+                {
+                    r.segment = ic;
+                    break;
+                }
+            }
+        }
+    }
+    else if((r.blockers & AMS_BMS_BLOCK_TEMP) != 0u)
+    {
+        r.detail = (uint8_t)(data->temp_fault_latched ? data->temp_fault_latched_reason :
+                                                       data->temp_fault_reason);
+        r.place = AMS_REASON_PLACE_SENSOR;
+        r.segment = data->max_temp_seg;
+        r.index = data->max_temp_sensor;
+        for(uint8_t ic = 0u; (ic < NSMBS) && !data->overtemp_fault && !data->temp_fault_latched; ic++)
+        {
+            const uint32_t missing = ((1UL << NTEMPS) - 1UL) & (~data->acc.usable_temp_mask[ic] |
+                data->acc.temp_open_mask[ic] | data->acc.temp_short_mask[ic]);
+            if(missing != 0u)
+            {
+                r.segment = ic;
+                r.index = (uint8_t)__builtin_ctz(missing);
+                break;
+            }
+        }
+    }
+    else if((r.blockers & AMS_BMS_BLOCK_CURRENT) != 0u)
+    {
+        r.detail = (uint8_t)(data->current_fault_latched ? data->current_fault_latched_reason :
+                                                          data->current_fault_reason);
+    }
+    taskEXIT_CRITICAL();
+
+    status_limit_reason(&power, data->power_state.raw_result.reason_flags, &r);
+    if(!data->bms_state && (r.limit_reason == 0u))
+    {
+        r.limit_reason = AMS_LIMIT_REASON_BMS_OFF;
+    }
+    if((memcmp(&r, &sent, sizeof(r)) == 0) &&
+       ((uint32_t)(now - sent_tick) < AMS_STATUS_REASON_PERIOD_MS))
+    {
+        return;
+    }
+    ams_status_reason_encode(&r, sequence, payload);
+    if(canbus_tx_aux(canbus, AMS_STATUS_REASON_CAN_ID, payload))
+    {
+        sequence++;
+        sent = r;
+        sent_tick = now;
+        taskENTER_CRITICAL();
+        data->bms_blockers_seen = 0u;
+        taskEXIT_CRITICAL();
+    }
+}
+
+/* 0x6C4, same rules. Each frame covers the time since the last one sent. */
+void canbus_send_noise(canbus_device_t *canbus, const app_data_t *data)
+{
+    static ams_noise_count_t last;
+    static uint8_t sequence;
+    ams_noise_count_t count = {0};
+    uint8_t payload[8];
+
+    taskENTER_CRITICAL();
+    for(uint8_t ic = 0u; (ic < NSMBS) && (ic < AMS_NOISE_CHIPS); ic++)
+    {
+        count.bad_reply[ic] = data->acc.smb.health.pec_fail_count[ic];
+    }
+    count.spi_error = data->acc.smb.health.spi_error_count;
+    count.rejected_current = data->board.current_sensor.rejected_sample_count;
+    count.bus_off = data->can_busoff_count;
+    taskEXIT_CRITICAL();
+
+    ams_noise_encode(&count, &last, sequence, payload);
+    if(canbus_tx_aux(canbus, AMS_NOISE_CAN_ID, payload))
+    {
+        sequence++;
+        last = count;
+    }
+}
+
+/* 0x6C5: the last crash, one frame per call and three times after every start.
+ * now counts from the start of the CAN task. */
+void canbus_send_crash(canbus_device_t *canbus, uint32_t now)
+{
+    static uint8_t copy;
+    static uint8_t part;
+    const crash_record_t *const crash = ams_safety_last_crash();
+    uint8_t payload[8];
+    if((crash == NULL) || (copy >= AMS_CRASH_COPIES) ||
+       (now < (((copy + 1u) * AMS_CRASH_COPY_PERIOD_MS) + (part * AMS_CRASH_FRAME_PERIOD_MS))))
+    {
+        return;
+    }
+    crash_frame_encode(crash, part, copy, payload);
+    if(canbus_tx_aux(canbus, AMS_CRASH_CAN_ID, payload) && (++part >= CRASH_FRAME_PARTS))
+    {
+        part = 0u;
+        copy++;
+    }
+}
+#endif
 #endif
 
 #if AMS_ENABLE_TUNING_CAN

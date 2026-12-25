@@ -37,6 +37,7 @@ can diag
 wdg status
 ```
 
+`fault crashes` lists the last 20 crash records, which also survive a power-off.
 `fault resetcause` prints decoded RCC reset flags. `fault panic` prints the
 last `.noinit` panic record, including CFSR/HFSR/MMFAR/BFAR. `fault log` prints
 the small RAM fault-event ring. `can diag` reports the last HAL CAN error,

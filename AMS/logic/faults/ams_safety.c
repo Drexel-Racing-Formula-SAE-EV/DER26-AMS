@@ -19,10 +19,17 @@ extern app_data_t app;
 
 static ams_panic_record_t g_panic_record AMS_NOINIT __attribute__((aligned(32)));
 static uint32_t g_reset_flags;
+/* How the last run ended: the newest record, new or not. */
+static crash_record_t g_crash;
+static bool g_crash_new;
+static crash_times_t g_crash_times AMS_NOINIT __attribute__((aligned(32)));
+/* Payload CRC of the image that runs, for a watchdog reset. */
+static struct { uint32_t crc, check; } g_run_image AMS_NOINIT;
 bool g_panic_active;
 
 #if AMS_HOST_TEST
 static uint32_t g_host_reset_csr;
+static uint32_t g_host_reset_count;
 static uint32_t g_host_cfsr;
 static uint32_t g_host_hfsr;
 static uint32_t g_host_mmfar;
@@ -170,8 +177,10 @@ void ams_safety_force_bms_low(void)
 #endif
 }
 
+/* caller: used as PC when there is no exception frame. */
 static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
-                                   uint32_t exception_return)
+                                   uint32_t exception_return, const void *caller,
+                                   uint32_t detail)
 {
     ams_safety_force_bms_low();
     ams_panic_record_init_if_needed_raw();
@@ -182,7 +191,10 @@ static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
     g_panic_record.exception_sp = (uint32_t)sp;
     g_panic_record.exception_return = exception_return;
     g_panic_record.stacked_lr = 0u;
-    g_panic_record.stacked_pc = 0u;
+    g_panic_record.stacked_pc = (uint32_t)(uintptr_t)caller;
+    g_panic_record.uptime_ms = HAL_GetTick();
+    g_panic_record.firmware_crc = crash_image_crc();
+    g_panic_record.detail = detail;
     g_panic_record.stacked_xpsr = 0u;
     g_panic_record.frame_valid = 0u;
 #if AMS_HOST_TEST
@@ -233,20 +245,42 @@ static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
                                  g_panic_record.hfsr);
 }
 
+/* The record is saved and BMS_OK is low. Returns when the watchdog has to do it. */
+static void panic_reset(void)
+{
+#if AMS_VEHICLE_60S
+    const bool reset = crash_may_reset(&g_crash_times, HAL_GetTick());
+#if AMS_HOST_TEST
+    if(reset) g_host_reset_count++;
+#else
+    __DSB();
+    if((SCB->CCR & SCB_CCR_DC_Msk) != 0u) SCB_CleanDCache();
+    if(reset) NVIC_SystemReset();
+#endif
+#endif
+}
+
+void ams_safety_panic_at(ams_panic_reason_t reason, const void *caller, uint32_t detail)
+{
+    ams_safety_record_panic(reason, 0u, 0u, caller, detail);
+    panic_reset();
+}
+
 void ams_safety_panic(ams_panic_reason_t reason)
 {
-    ams_safety_record_panic(reason, 0u, 0u);
+    ams_safety_panic_at(reason, __builtin_return_address(0), 0u);
 }
 
 void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp,
                                uint32_t exception_return)
 {
-    ams_safety_record_panic(reason, sp, exception_return);
+    ams_safety_record_panic(reason, sp, exception_return, NULL, 0u);
 #if !AMS_HOST_TEST
     if((SCB->CCR & SCB_CCR_DC_Msk) != 0u)
         SCB_CleanDCache_by_Addr((uint32_t *)&g_panic_record,sizeof(g_panic_record));
     __DSB();
 #endif
+    panic_reset();
     for(;;) {}
 }
 
@@ -278,6 +312,54 @@ void ams_safety_enable_cpu_faults(void)
 #endif
 }
 
+/* A panic or a watchdog reset in the last run makes a new crash record. */
+static void collect_last_crash(void)
+{
+    const uint32_t last_boot = g_fault_log.boot_sequence - 1u;
+    const bool cold = (g_reset_flags & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) != 0u;
+    memset(&g_crash, 0, sizeof(g_crash));
+    g_crash.board = CRASH_BOARD_AMS;
+    g_crash.reset_flags = (uint8_t)(g_reset_flags >> 24u);
+    g_crash.boot = last_boot;
+    if((g_panic_record.panic_reason != (uint32_t)AMS_PANIC_NONE) &&
+       (g_panic_record.boot_sequence == last_boot))
+    {
+        g_crash.kind = CRASH_PANIC;
+        g_crash.reason = (uint8_t)g_panic_record.panic_reason;
+        g_crash.uptime_ms = g_panic_record.uptime_ms;
+        g_crash.pc = g_panic_record.stacked_pc;
+        g_crash.lr = g_panic_record.stacked_lr;
+        g_crash.cfsr = g_panic_record.cfsr;
+        g_crash.hfsr = g_panic_record.hfsr;
+        g_crash.firmware_crc = g_panic_record.firmware_crc;
+        g_crash.detail = (g_panic_record.cfsr & SCB_CFSR_BFARVALID_Msk) ? g_panic_record.bfar :
+                         (g_panic_record.cfsr & SCB_CFSR_MMARVALID_Msk) ? g_panic_record.mmfar :
+                         g_panic_record.detail;
+    }
+    else if(!cold && ((g_reset_flags & RCC_CSR_IWDGRSTF) != 0u))
+    {
+        g_crash.kind = CRASH_WATCHDOG;
+        ams_fault_log_last_feed_stop(last_boot, &g_crash);
+        g_crash.firmware_crc = (g_run_image.check == ~g_run_image.crc) ? g_run_image.crc : 0u;
+    }
+    g_crash_new = g_crash.kind != CRASH_NONE;
+    g_run_image.crc = crash_image_crc();
+    g_run_image.check = ~g_run_image.crc;
+}
+
+/* Before the scheduler, BMS_OK low: copy a new record to flash. Without one, the
+ * newest record there is the last crash. */
+void ams_safety_store_last_crash(const crash_flash_t *flash)
+{
+    if(!g_crash_new)
+    {
+        (void)crash_log_read(flash, 0u, &g_crash);
+        return;
+    }
+    (void)crash_log_append(flash, &g_crash);
+    g_crash_new = false;
+}
+
 void ams_safety_record_reset_cause(void)
 {
     ams_panic_record_init_if_needed();
@@ -289,6 +371,8 @@ void ams_safety_record_reset_cause(void)
     g_reset_flags = RCC->CSR;
     RCC->CSR |= RCC_CSR_RMVF;
 #endif
+
+    collect_last_crash();
 
     ams_fault_log_event(AMS_FAULT_LOG_RESET_CAUSE, 0u, g_reset_flags, g_panic_record.panic_reason);
 }
@@ -309,6 +393,11 @@ void ams_safety_sync_app(app_data_t *data)
     data->watchdog_runtime_enabled = g_watchdog_runtime_enabled;
     data->watchdog_hw_started = g_watchdog_hw_started;
     data->watchdog_last_block_reason = AMS_WATCHDOG_BLOCK_NONE;
+}
+
+const crash_record_t *ams_safety_last_crash(void)
+{
+    return (g_crash.kind != CRASH_NONE) ? &g_crash : NULL;
 }
 
 uint32_t ams_safety_reset_flags(void)
@@ -387,6 +476,10 @@ void ams_safety_host_reset_state(void)
 {
     memset(&g_panic_record, 0, sizeof(g_panic_record));
     memset(&g_fault_log, 0, sizeof(g_fault_log));
+    memset(&g_crash_times, 0, sizeof(g_crash_times));
+    memset(&g_crash, 0, sizeof(g_crash));
+    g_crash_new = false;
+    g_host_reset_count = 0u;
     g_reset_flags = 0u;
     g_watchdog_hw_started = false;
     g_watchdog_runtime_enabled = false;
@@ -412,6 +505,11 @@ void ams_safety_host_set_fault_regs(uint32_t cfsr, uint32_t hfsr, uint32_t mmfar
     g_host_hfsr = hfsr;
     g_host_mmfar = mmfar;
     g_host_bfar = bfar;
+}
+
+uint32_t ams_safety_host_reset_count(void)
+{
+    return g_host_reset_count;
 }
 
 bool ams_safety_host_bms_forced_low(void)

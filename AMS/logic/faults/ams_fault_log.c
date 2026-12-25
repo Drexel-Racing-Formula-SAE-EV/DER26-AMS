@@ -314,6 +314,27 @@ void ams_fault_log_event_at(uint32_t tick, ams_fault_log_event_t event,
     ams_safety_irq_restore(irq_state);
 }
 
+void ams_fault_log_last_feed_stop(uint32_t boot_sequence, crash_record_t *out)
+{
+    uint32_t newest = 0u;
+    bool found = false;
+    for(uint32_t i = 0u; i < AMS_FAULT_LOG_DEPTH; i++)
+    {
+        const ams_fault_log_entry_t *const e = &g_fault_log.entry[i];
+        if(!ams_fault_log_entry_valid(e) || (e->boot_sequence != boot_sequence) ||
+           (e->event != (uint16_t)AMS_FAULT_LOG_WATCHDOG_FEED_STOPPED) ||
+           (found && !ams_fault_log_sequence_after(e->sequence, newest)))
+        {
+            continue;
+        }
+        found = true;
+        newest = e->sequence;
+        out->reason = (uint8_t)e->reason;
+        out->stuck_tasks = e->arg0;
+        out->uptime_ms = e->tick;
+    }
+}
+
 bool ams_fault_log_snapshot(ams_fault_log_t *out)
 {
     ams_irq_state_t irq_state;

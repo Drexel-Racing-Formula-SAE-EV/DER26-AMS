@@ -5,6 +5,7 @@
  * Both boards (boundaries are sector boundaries in single and dual bank):
  *   0x08000000   32K  bootloader
  *   0x08008000   32K  update log (append only)
+ *   0x08010000   64K  crash log (append only, written by the application at start-up)
  *   0x08020000  384K  application slot (512-byte header, then vector table)
  *   0x08080000  384K  backup slot (last confirmed application)
  *   0x08100000  384K  staging slot (image being received)

@@ -1079,7 +1079,11 @@ HAL_StatusTypeDef adbms6830_spi_write_profile(adbms6830_driver_t *dev,
             activity_lower, frame_start_ms);
     }
 
-    if(status != HAL_OK) adbms6830_link_forget(dev);
+    if(status != HAL_OK)
+    {
+        adbms6830_link_forget(dev);
+        adbms6830_increment_u32_sat(&dev->health.spi_error_count);
+    }
 
     if(dev->spi_debug.enabled)
     {
@@ -1561,7 +1565,11 @@ HAL_StatusTypeDef adbms6830_spi_write_read(adbms6830_driver_t *dev,
         memset(rx_data, 0, rx_len);
     }
 
-    if(status != HAL_OK) adbms6830_link_forget(dev);
+    if(status != HAL_OK)
+    {
+        adbms6830_link_forget(dev);
+        adbms6830_increment_u32_sat(&dev->health.spi_error_count);
+    }
 
     if(dev->spi_debug.enabled)
     {

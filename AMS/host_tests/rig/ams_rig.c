@@ -79,7 +79,7 @@ uint32_t ulTaskNotifyTake(BaseType_t clr, TickType_t t) { (void)clr; task_t *k =
 void vPortEnterCritical(void) { crit++; can_sync(); } void vPortExitCritical(void) { can_sync(); if(crit) crit--; }
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }
-UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { (void)h; return 2000; }
+uint32_t crash_image_crc(void) { return 0; } UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { (void)h; return 2000; }
 static uint64_t us_base;
 uint32_t rig_us(TIM_HandleTypeDef *h) { (void)h; now++; tick_regs(); preempt(); return (uint32_t)(now - us_base) & 0xFFFFu; }
 void rig_us_set(TIM_HandleTypeDef *h, uint32_t v) { (void)h; us_base = now - v; }
@@ -214,11 +214,16 @@ static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i 
 static uint32_t zero_auth_ms, blocked, no_limit_ms;
 static uint8_t info[8]; static unsigned info_n;   /* 0x6C1 cell information */
 static uint8_t event[8]; static unsigned event_n; static uint32_t event_at; /* 0x6C2 chip resets */
+static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
   if(id == 0x6C1) { info_n++; memcpy(info, d, 8); }
   if(id == 0x6C2) { if(event_n && blocked < event_at && (uint8_t)(d[0] - event[0]) > 1) rule("0x6C2 missed a step"); event_n++; event_at = MS; memcpy(event, d, 8); }
+  static uint32_t any_at, back_at; if(MS - any_at > 100u) back_at = MS; any_at = MS;   /* after a dead bus the queue comes at once */
+  if(id == 0x6C3) { static unsigned in_s; if(MS - why_at >= 1000u) { why_at = MS; in_s = 0; } if(MS - back_at > 10u && ++in_s > 11u) rule("0x6C3 more than ten times a second"); why_n++; memcpy(why, d, 8); if(counting) why_seen |= (uint32_t)d[1] << 16 | d[2] << 8 | d[3]; }
+  if(id == 0x6C5) last_n++;
+  if(id == 0x6C4) { noise_n++; for(int i = 1; i <= 4; i++) noise_bad += d[i]; }
   if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
   if(!counting) return; const double i = (int16_t)(d[0] << 8 | d[1]) * .1;
   if(id == 0x68C && d[2] && MS - blocked > 40u) { double lo = 1e9, hx = -1e9; for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if((i < lo - 9 || i > hx + 9) && !Flt.adc50 && !Flt.adc800) rule("0x68C current marked valid but wrong"); }
@@ -365,11 +370,14 @@ int main(int argc, char **argv)
   if(argc > 3) Flt.pec = atof(argv[3]); if(argc > 4) srand((unsigned)atoi(argv[4]));
   if(getenv("RIG_FRAMES")) rec = fopen(getenv("RIG_FRAMES"), "wb");
   if(argc > 1 && strcmp(argv[1], "40") == 0) zero_a = getenv("RIG_ZERO") ? atof(getenv("RIG_ZERO")) : 2;
+  if(mmap((void *)0x08000000u, 0x200000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; } memset((void *)CRASH_LOG_BASE, 0xFF, CRASH_LOG_SIZE); RCC->CSR |= RCC_CSR_IWDGRSTF; ams_safety_record_reset_cause(); ams_safety_store_last_crash(NULL);   /* the last run ended in a watchdog reset */
   app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.last_balance_mute_ok, app.acc.last_balance_durable_zero_verified); } running = true;
   run_until((uint64_t)T_INJ * 1000u - 1000u); if(!(bms && air)) { finish("NO START"); return 1; } counting = true; run_until((uint64_t)T_END * 1000u);
   if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[2] != 0) != (n == 8) || info[3] != 0)) rule("0x6C1 cell information missing or wrong");
   if(!xmode && n == 44 && (no_limit_ms || app.power_can_snapshot.discharge_current_a[1] < 69.9f)) rule("the power limit did not reach 70 A");
   if(n == 0 && !xmode && app.imd_valid) rule("no IMD PWM signal, but it reads valid");
+  if(why_n < 5 || noise_n < 5) rule("0x6C3 or 0x6C4 not sent"); if(last_n != (ams_safety_last_crash() ? 21u : 0u) && MS - blocked > 11000u) rule("0x6C5 not sent three times"); if(!xmode && !rmode && n == 2 && noise_bad < 100) rule("0x6C4 does not count bad replies");
+  if(!xmode && bms_drops && MS - blocked > 2000u && !why_seen) rule("BMS_OK dropped and 0x6C3 gave no reason");
   if(event_n < 2) rule("0x6C2 not sent"); const ams_chip_reset_event_t *e = &app.chip_recovery.event;
   if(MS - blocked > 2000u && (event[0] != e->sequence || event[1] != e->chip_mask || (event[3] << 8 | event[4]) != e->duration_ms || event[5] != e->quiet_count || event[6] != e->full_count)) rule("0x6C2 is not the last event");
   if(rmode && rn == 13 && (!e->full_count || e->quiet_count || e->bms_dropped || bms_rise < (START_AT + 300u) * 1000ull)) rule("reset during start-up: no full start-up");

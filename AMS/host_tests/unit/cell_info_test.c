@@ -5,6 +5,7 @@
  * Weakest-cell charge and the 0x6C1 frame bytes.
  */
 #include "logic/cells/ams_cell_info.h"
+#include "logic/faults/ams_problem_log.h"
 #include "logic/estimator/ams_estimator_lut.h"
 
 #include <assert.h>
@@ -190,12 +191,33 @@ static void test_chip_reset_frame(void)
     assert(d[2] == 0x07u && d[3] == 0x04u && d[4] == 0xB0u && d[5] == 0xFEu);
 }
 
+/* The ECU decodes these bytes in ECU/host_tests/power/ams_problem_log_test.c. */
+static void test_problem_log_frames(void)
+{
+    static const uint8_t reason[8] = { 0xB3, 0x01, 0x01, 0x10, 0x81, 0x12, 14, 9 };
+    static const uint8_t noise[8] = { 0x12, 5, 255, 0, 2, 4, 7, 0 };
+    uint8_t d[8];
+    const ams_status_reason_t r = { .blockers = 0x010110u,
+        .flags = AMS_STATUS_REASON_BMS_OK | AMS_STATUS_REASON_LIMIT_HELD,
+        .limit_reason = AMS_LIMIT_REASON_FATAL_BIT + 1u, .place = AMS_REASON_PLACE_CELL,
+        .segment = 2u, .index = 14u, .detail = 9u };
+    ams_status_reason_encode(&r, 0x2Bu, d);
+    assert(memcmp(d, reason, 8u) == 0);
+
+    const ams_noise_count_t last = { .bad_reply = {10u, 0u, 0u, UINT32_MAX}, .bus_off = 3u };
+    const ams_noise_count_t now = { .bad_reply = {15u, 300u, 0u, 1u}, .spi_error = 4u,
+        .rejected_current = 7u, .bus_off = 5u };
+    ams_noise_encode(&now, &last, 0x11u, d);
+    assert(memcmp(d, noise, 8u) == 0);
+}
+
 int main(void)
 {
     test_weakest_cell();
     test_not_known();
     test_frame();
     test_chip_reset_frame();
-    puts("PASS weakest-cell charge, 0x6C1 and 0x6C2 frame bytes");
+    test_problem_log_frames();
+    puts("PASS weakest-cell charge, 0x6C1 to 0x6C4 frame bytes");
     return 0;
 }
