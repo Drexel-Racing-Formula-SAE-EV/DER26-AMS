@@ -12,11 +12,10 @@ AMS = Path(__file__).resolve().parents[2]
 SOURCE = AMS / "board/Middlewares/Third_Party/FreeRTOS/Source"
 TASK_H = SOURCE / "include/task.h"
 
-# Pin the 30-file tree supplied in AMS60-r3.zip. See FREERTOS_PROVENANCE.md
-# for the archive hash and the older freeze pin.
-EXPECTED_TREE_SHA256 = "556a53865ac8766d4830f40d7a1fa1f056115b7208b45576ee54974a44110007"
-EXPECTED_TASK_H_VERSION = "V10.2.0"
-EXPECTED_BANNER_VERSION = "V10.2.1"
+# FreeRTOS 11.3.1 from ST, unedited. See docs/FREERTOS_PROVENANCE.md.
+EXPECTED_TREE_SHA256 = "40d3f9a40874f2fa22ad904b29fafdb82b66f2a47b480b15c07fe132e09e4a91"
+EXPECTED_TASK_H_VERSION = "V11.3.1"
+EXPECTED_BANNER_VERSION = "V11.3.1"
 
 
 def tree_sha256() -> str:
@@ -90,10 +89,6 @@ def main() -> int:
         print(
             "PASS bundled FreeRTOS provenance pinned: "
             f"tree={digest} task.h={api_version} banners={banner_text}"
-        )
-        print(
-            "NOTE task.h and source banners disagree; the hash, not a guessed "
-            "version label, is the authoritative bundled-source identity."
         )
     return 0
 

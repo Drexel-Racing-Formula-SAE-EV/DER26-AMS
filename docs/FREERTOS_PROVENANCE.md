@@ -1,36 +1,24 @@
-# Bundled FreeRTOS provenance
+# Bundled FreeRTOS
 
-The current AMS tree contains inconsistent upstream version labels:
+`AMS/board/Middlewares/Third_Party/FreeRTOS/Source` is FreeRTOS 11.3.1, unedited:
 
-- `Source/include/task.h` reports `tskKERNEL_VERSION_NUMBER` = `V10.2.0`.
-- The bundled FreeRTOS source/header banners report `FreeRTOS Kernel V10.2.1`.
+| Files | From |
+|---|---|
+| Kernel, `ARM_CM7/r0p1` port, `heap_4.c`, CMSIS-RTOS2 wrapper | [ST's stm32_mw_freertos](https://github.com/STMicroelectronics/stm32_mw_freertos), tag `v11.3.1_20261016`, commit `b2acad4f` |
+| `cmsis_os2.h` 2.3.0 | [ARM's CMSIS_6](https://github.com/ARM-software/CMSIS_6), commit `840f74e1` |
 
-The firmware does **not** rewrite those vendor files to make the labels agree.
-Doing that would manufacture provenance rather than establish it.
+DER26-ECU has the same files. A change to any of them fails CI, because the whole folder is pinned to
 
-For this r3 baseline, the exact bundled `board/Middlewares/Third_Party/FreeRTOS/Source`
-tree is pinned by the repository gate to:
+`SHA-256 40d3f9a40874f2fa22ad904b29fafdb82b66f2a47b480b15c07fe132e09e4a91`
 
-`SHA-256 556a53865ac8766d4830f40d7a1fa1f056115b7208b45576ee54974a44110007`
-
-The pin was calculated from the 30 source files in the supplied `AMS60-r3.zip`
-(`SHA-256 5b88b6d16b489d235586973047de68563079cc3b4eacea699413ebd60b6c0b91`).
-The working tree matched the archive file for file and byte for byte. The task
-header and banner version checks still apply. No vendor source was changed.
-
-The older freeze manifest retains its original pin,
-`4393c390c3939c1ce11c713c9b862ec1b27cd9a3448e73a7a48c9c11dbdc3824`.
-That freeze record describes a different tree and does not prove that the r3
-bundle is identical to it.
-
-The hash is computed over every file in that directory in sorted relative-path
-order, including each relative path and file bytes. Run:
+It is calculated over every file in sorted order, with its path and its bytes. Check it with:
 
 ```sh
 python3 AMS/host_tests/tools/check_freertos_provenance.py
 ```
 
-Any vendor-source change intentionally invalidates the gate and requires a
-reviewed provenance update. Target build evidence must additionally record the
-compiler/toolchain version, build type, source revision and deterministic build
-epoch; the headless build script writes those fields into its build directory.
+An update of the kernel changes the hash and both version numbers in that script, in the same PR. Settings belong in `AMS/board/Core/Inc/FreeRTOSConfig.h`, never in these files.
+
+Until December 2026 this was FreeRTOS 10.2 with one edit in `port.c` for the interrupt timing. The kernel now has hooks for it (`traceISR_ENTER` and others).
+
+**`portYIELD_FROM_ISR()` also reports the end of an interrupt.** A handler that calls it must call it on every path, and must not call `ams_perf_irq_exit()` as well.

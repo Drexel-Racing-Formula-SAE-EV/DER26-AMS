@@ -11,6 +11,8 @@
 #define INC_TASKS_IMD_TASK_H_
 
 #include "app/app.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "cmsis_os.h"
 #include "drivers/imd.h"
 

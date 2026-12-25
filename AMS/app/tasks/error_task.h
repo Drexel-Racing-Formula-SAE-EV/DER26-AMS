@@ -15,6 +15,8 @@
 
 #include "app/app.h"
 
+#include "FreeRTOS.h"
+#include "task.h"
 #include "cmsis_os.h"
 
 /* Stable bit assignments for bmsok why and the retained supervisor event. */

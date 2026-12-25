@@ -9,6 +9,8 @@
 #define INC_TASKS_ESTIMATOR_TASK_H_
 
 #include "app/app.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "cmsis_os.h"
 
 #if AMS_VEHICLE_60S

@@ -576,10 +576,12 @@ static-allocation-gate: check-core-root
 	fi
 	@grep -q 'configSUPPORT_STATIC_ALLOCATION[[:space:]]*1' \
 		"$(AMS_ROOT)/board/Core/Inc/FreeRTOSConfig.h"
-	@grep -q 'vApplicationGetIdleTaskMemory' \
-		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
-	@grep -q 'vApplicationGetTimerTaskMemory' \
-		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
+	@grep -q 'configKERNEL_PROVIDED_STATIC_MEMORY[[:space:]]*1' \
+		"$(AMS_ROOT)/board/Core/Inc/FreeRTOSConfig.h"
+	@grep -q 'void vApplicationGetIdleTaskMemory' \
+		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
+	@grep -q 'void vApplicationGetTimerTaskMemory' \
+		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
 	@grep -q 'xQueueCreateStatic' \
 		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
 	@grep -q 'cb_mem = &adbms_spi_mutex_cb' "$(AMS_ROOT)/app/app.c"
