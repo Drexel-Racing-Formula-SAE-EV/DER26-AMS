@@ -70,6 +70,10 @@ HAL_StatusTypeDef send_ecu_ams_phase(canbus_device_t *canbus,
                                       uint8_t phase);
 
 /* can_log_frames.c */
+void logger_put_u16(uint8_t payload[8], uint8_t offset, uint16_t value);
+void logger_put_i16(uint8_t payload[8], uint8_t offset, int16_t value);
+void logger_put_u32(uint8_t payload[8], uint8_t offset, uint32_t value);
+HAL_StatusTypeDef send_logger_frame(canbus_device_t *canbus, uint32_t id, const uint8_t payload[8]);
 HAL_StatusTypeDef canbus_publish_detail_snapshot(
     canbus_device_t *canbus,
     const app_data_t *data,
@@ -81,6 +85,7 @@ HAL_StatusTypeDef canbus_publish_detail_snapshot(
 #endif
     );
 #if !AMS_CHARGER_ONLY_BUILD
+/* can_log_health.c */
 void canbus_send_cell_info(canbus_device_t *canbus,
                            const app_data_t *data,
                            uint8_t sequence);
@@ -100,7 +105,11 @@ bool canbus_send_chip_reset(canbus_device_t *canbus,
                             const app_data_t *data,
                             uint8_t *sequence);
 #endif
+/* can_log_estimator.c */
+HAL_StatusTypeDef send_estimator_status(canbus_device_t *canbus, const app_data_t *data);
+HAL_StatusTypeDef send_estimator_voltage_compare(canbus_device_t *canbus, const app_data_t *data);
 #if AMS_ENABLE_TUNING_CAN
+HAL_StatusTypeDef send_tuning_ekf_slow(canbus_device_t *canbus, const ams_tuning_snapshot_t *snapshot);
 bool canbus_copy_tuning_snapshot(app_data_t *data,
                                  ams_tuning_snapshot_t *out);
 HAL_StatusTypeDef canbus_publish_tuning_fast(

@@ -72,6 +72,8 @@
 #include "app/can/can_ecu_frames.c"
 #include "app/can/can_frames_common.c"
 #include "app/can/can_log_frames.c"
+#include "app/can/can_log_estimator.c"
+#include "app/can/can_log_health.c"
 #include "app/tasks/cli_task.c"
 #include "app/cli/cli_adbms.c"
 #include "app/cli/cli_adc.c"
