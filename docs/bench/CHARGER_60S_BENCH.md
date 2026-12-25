@@ -33,7 +33,7 @@ Import the `AMS/board` directory as an Existing Project. Project name: `DER26-AM
 - `CHARGER LV 60S 250k Debug/Release`: profile 4, diagnostic only, BMS_OK compile-time inhibited.
 - `CHARGER 60S 250k Debug/Release`: profile 6, supervised charging, inhibited on boot.
 
-Clean the selected configuration before building; output directories are separate. No ECU is required. The old vehicle configurations are not included in the active CubeIDE project. The headless build defaults to profile 4; select `AMS_BUILD_PROFILE=6` explicitly for the charge build.
+Clean the selected configuration before building; output directories are separate. The board needs the bootloader first, see [Flash](../../README.md#flash). Debug builds use `-Og`: `-O0` does not fit the application slot. No ECU is required. The old vehicle configurations are not included in the active CubeIDE project. The headless build defaults to profile 4; select `AMS_BUILD_PROFILE=6` explicitly for the charge build.
 
 ## Switch between car and charger over USB
 

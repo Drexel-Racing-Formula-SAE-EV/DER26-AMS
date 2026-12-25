@@ -67,6 +67,12 @@ python Tools/flash/derflash.py --rollback ams
 
 New firmware must run healthy for 5 s to be kept.
 
+### ST-LINK and CubeIDE
+
+- A new board needs the bootloader once: write `AMS-first-install.bin` to `0x08000000` with STM32CubeProgrammer. Without it nothing starts.
+- After that, Run and Debug in CubeIDE and the `.elf` of a bootloader build write only the application and leave the bootloader alone.
+- CubeIDE runs `python` after the link to write the image header into the `.elf`. If the build log shows that step failing, the bootloader refuses the image and restores the backup, or waits for USB.
+
 ## Test
 
 ```sh
