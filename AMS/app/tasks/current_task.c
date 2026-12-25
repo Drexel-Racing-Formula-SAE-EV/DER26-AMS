@@ -57,6 +57,25 @@ static uint16_t current_task_selected_uncertainty_mA(
     }
 }
 
+/* AMS_TEST_RELAXED: the current windows use the last good sample for this long
+ * instead of a bad one. */
+#define CURRENT_HELD_SAMPLE_MS 60u
+/* Two samples closer than this are averaged, a real step is not. */
+#define CURRENT_STEADY_A       8.0f
+
+/* One sample as the current windows take it. */
+typedef struct
+{
+    float current_a;
+    float filtered_a;
+    uint32_t calibration_id;
+    uint32_t tick;
+    uint16_t uncertainty_mA;
+    uint8_t range;
+    bool calibrated;
+    bool valid;
+} current_window_sample_t;
+
 static current_fault_mode_t current_task_fault_mode_from_state(state_t state)
 {
     switch(state)
@@ -97,25 +116,51 @@ static void current_task_publish_fault_state(app_data_t *app_data,
         current_sensor_calibration_confident(sensor);
     uint32_t calibration_id = calibration_record_confident ?
                               sensor->calibration_id : 0u;
+    current_window_sample_t in = {
+        .current_a = published_current,
+        .filtered_a = sensor->current_filtered,
+        .calibration_id = calibration_id,
+        .uncertainty_mA = current_task_selected_uncertainty_mA(sensor),
+        .range = (uint8_t)sensor->selected_range,
+        .calibrated = calibration_record_confident,
+        .valid = sensor->current_valid };
+#if AMS_TEST_RELAXED
+    /* One bad sample marks its whole window uncalibrated. Only the windows use
+     * the held sample: the overcurrent trip never sees it. */
+    static current_window_sample_t last_good;
+    if(in.valid)
+    {
+        const float before_a = last_good.current_a;
+        const bool steady = last_good.valid && (last_good.range == in.range) &&
+            ((uint32_t)(sample_tick - last_good.tick) <= CURRENT_HELD_SAMPLE_MS) &&
+            (fabsf(in.current_a - before_a) < CURRENT_STEADY_A);
+        last_good = in;
+        last_good.tick = sample_tick;
+        /* Noise on a steady current looks like steps to the resistance learning. */
+        if(steady) in.current_a = 0.5f * (in.current_a + before_a);
+    }
+    else if(last_good.valid &&
+            ((uint32_t)(sample_tick - last_good.tick) <= CURRENT_HELD_SAMPLE_MS))
+    {
+        in = last_good;
+    }
+#endif
     ams_current_window_set_sensor_metadata(
-        &app_data->current_window,
-        current_task_selected_uncertainty_mA(sensor),
-        (uint8_t)sensor->selected_range);
+        &app_data->current_window, in.uncertainty_mA, in.range);
     ams_current_window_update(&app_data->current_window,
                               sample_tick,
-                              published_current,
-                              sensor->current_filtered,
-                              sensor->current_valid,
-                              calibration_record_confident,
-                              calibration_id);
+                              in.current_a,
+                              in.filtered_a,
+                              in.valid,
+                              in.calibrated,
+                              in.calibration_id);
 
 #if AMS_VEHICLE_60S
     ams_current_window_set_sensor_metadata(&app_data->can_current_window,
-        current_task_selected_uncertainty_mA(sensor), (uint8_t)sensor->selected_range);
+        in.uncertainty_mA, in.range);
     ams_current_window_update(&app_data->can_current_window, sample_tick,
-        published_current, sensor->current_filtered,
-        sensor->current_valid && !fault->sensor_fault,
-        calibration_record_confident, calibration_id);
+        in.current_a, in.filtered_a, in.valid && !fault->sensor_fault,
+        in.calibrated, in.calibration_id);
 #endif
 
     /* The supervisor runs at a higher priority. Publish the scalar safety

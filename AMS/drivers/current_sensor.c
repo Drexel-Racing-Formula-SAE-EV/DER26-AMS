@@ -15,6 +15,13 @@
 #define CURRENT_SENSOR_NOMINAL_SUPPLY_V         5.0f
 #define CURRENT_ADC_MAX_COUNT                   4095.0f
 #define CURRENT_ADC_TIMEOUT_MS                  5u
+/* AMS_TEST_RELAXED: one reading is the average of this many samples per channel,
+ * about 1.5 ms of every 20. */
+#define CURRENT_SENSOR_BURST                    48u
+#define CURRENT_SENSOR_BURST_MAX_FAILED         3u
+/* About 5 A from the mean counts as noise. */
+#define CURRENT_OUTLIER_COUNTS_50A              150u
+#define CURRENT_OUTLIER_COUNTS_800A             10u
 
 #define DHAB_NOMINAL_OFFSET_V                   2.5f
 #define DHAB_CH_50A_SENS_V_PER_A_AT_5V          0.040f
@@ -1029,6 +1036,89 @@ done:
 }
 #endif
 
+#if AMS_TEST_RELAXED && !AMS_CURRENT_PAIRED_START
+/* Mean without the highest and lowest sixteenth. Inverter noise lands in the dropped ends; those far
+ * from the mean are counted for the noise log. */
+static uint16_t current_sensor_middle_mean(current_sensor_t *dev, uint16_t *count, uint8_t n,
+                                           uint16_t outlier)
+{
+    for(uint8_t i = 1u; i < n; i++)
+    {
+        const uint16_t v = count[i];
+        uint8_t k = i;
+        for(; (k > 0u) && (count[k - 1u] > v); k--) count[k] = count[k - 1u];
+        count[k] = v;
+    }
+    const uint8_t cut = n / 16u;
+    const uint8_t used = (uint8_t)(n - (2u * cut));
+    uint32_t sum = 0u;
+    for(uint8_t i = cut; i < (uint8_t)(n - cut); i++) sum += count[i];
+    const uint16_t mean = (uint16_t)((sum + (used / 2u)) / used);
+    for(uint8_t i = 0u; i < n; i++)
+    {
+        const uint16_t off = (count[i] > mean) ? (uint16_t)(count[i] - mean) :
+                                                 (uint16_t)(mean - count[i]);
+        if(off > outlier) dev->rejected_sample_count++;
+    }
+    return mean;
+}
+
+bool current_sensor_read_adc(current_sensor_t *dev)
+{
+    if(dev == NULL)
+    {
+        return false;
+    }
+
+    dev->count_high_fresh = false;
+    dev->count_low_fresh = false;
+    dev->last_read_ok = false;
+
+    uint16_t high[CURRENT_SENSOR_BURST];
+    uint16_t low[CURRENT_SENSOR_BURST];
+    uint8_t good = 0u;
+    uint8_t tried = 0u;
+    if((dev->hadc_high != NULL) && (dev->hadc_low != NULL) &&
+       (stm32f767z_adc_switch_channel(dev->hadc_high, dev->channel_high) == HAL_OK) &&
+       (stm32f767z_adc_switch_channel(dev->hadc_low, dev->channel_low) == HAL_OK))
+    {
+        for(; tried < CURRENT_SENSOR_BURST; tried++)
+        {
+            /* Do not wait out every time-out of a dead converter. */
+            if((uint8_t)(tried - good) >= CURRENT_SENSOR_BURST_MAX_FAILED) break;
+            /* Both converters at once. */
+            const bool ok =
+                (HAL_ADC_Start(dev->hadc_high) == HAL_OK) &&
+                (HAL_ADC_Start(dev->hadc_low) == HAL_OK) &&
+                (HAL_ADC_PollForConversion(dev->hadc_high, CURRENT_ADC_TIMEOUT_MS) == HAL_OK) &&
+                (HAL_ADC_PollForConversion(dev->hadc_low, CURRENT_ADC_TIMEOUT_MS) == HAL_OK);
+            if(ok)
+            {
+                high[good] = (uint16_t)HAL_ADC_GetValue(dev->hadc_high);
+                low[good] = (uint16_t)HAL_ADC_GetValue(dev->hadc_low);
+                good++;
+            }
+            (void)HAL_ADC_Stop(dev->hadc_high);
+            (void)HAL_ADC_Stop(dev->hadc_low);
+        }
+    }
+    dev->rejected_sample_count += (uint32_t)(tried - good);
+    if(good < (CURRENT_SENSOR_BURST / 2u))
+    {
+        current_sensor_set_invalid(dev, CURRENT_SENSOR_REASON_ADC_READ);
+        return false;
+    }
+
+    dev->count_high = current_sensor_middle_mean(dev, high, good,
+        CURRENT_SENSOR_50A_CHANNEL_IS_HIGH ? CURRENT_OUTLIER_COUNTS_50A : CURRENT_OUTLIER_COUNTS_800A);
+    dev->count_low = current_sensor_middle_mean(dev, low, good,
+        CURRENT_SENSOR_50A_CHANNEL_IS_HIGH ? CURRENT_OUTLIER_COUNTS_800A : CURRENT_OUTLIER_COUNTS_50A);
+    dev->count_high_fresh = true;
+    dev->count_low_fresh = true;
+    dev->last_read_ok = true;
+    return true;
+}
+#else
 bool current_sensor_read_adc(current_sensor_t *dev)
 {
     stm32f767z_adc_read_result_t high_result;
@@ -1096,6 +1186,7 @@ bool current_sensor_read_adc(current_sensor_t *dev)
     dev->last_read_ok = true;
     return true;
 }
+#endif
 
 float current_sensor_current_read(current_sensor_t *dev)
 {

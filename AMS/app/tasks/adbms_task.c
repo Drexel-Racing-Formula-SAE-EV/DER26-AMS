@@ -872,6 +872,10 @@ void adbms_task_fn(void *argument)
 
         static voltage_fault_state_t next_voltage_fault; /* large, this task only */
         next_voltage_fault = data->voltage_fault_state;
+#if AMS_TEST_RELAXED
+        next_voltage_fault.ov_log_only = (data->state == STATE_DISCARGE) &&
+            current_window.valid && (current_window.average_A > -CELL_OV_CHARGE_CURRENT_A);
+#endif
         voltage_fault_update_at(&next_voltage_fault, acc, voltage_complete_tick,
                                 adbms_task_uv_load_present(data));
         adbms_task_publish_voltage_state(data, &next_voltage_fault, acc);

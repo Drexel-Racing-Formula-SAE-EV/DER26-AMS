@@ -13,7 +13,11 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "config/ams_build_profile.h"
 #include "drivers/current_sensor.h"
+
+/* So many samples in a row under a trip level do not restart its timer. */
+#define CURRENT_LOW_SAMPLES_IGNORED (AMS_TEST_RELAXED ? 2u : 0u)
 
 typedef enum
 {
@@ -71,6 +75,8 @@ typedef struct
     uint32_t pending_ms;
     uint32_t over_trip_ms;      /* time above the slow trip level, whatever the level now */
     uint32_t over_fast_ms;      /* the same for the fast trip level */
+    uint8_t below_trip_samples; /* in a row, while the timer above runs */
+    uint8_t below_fast_samples;
 
     float abs_current_a;
     float threshold_a;

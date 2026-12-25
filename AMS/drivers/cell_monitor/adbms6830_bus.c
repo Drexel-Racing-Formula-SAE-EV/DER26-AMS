@@ -1283,7 +1283,7 @@ static HAL_StatusTypeDef adbms6830_rd48_checked_owned(adbms6830_driver_t *dev, u
 /* Guarded by the SPI lock. */
 static bool rd48_first_try;
 #ifndef RD48_ATTEMPTS
-#define RD48_ATTEMPTS 3u
+#define RD48_ATTEMPTS (AMS_TEST_RELAXED ? 5u : 3u)
 #endif
 
 HAL_StatusTypeDef adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data)

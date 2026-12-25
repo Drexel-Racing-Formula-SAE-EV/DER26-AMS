@@ -1618,9 +1618,14 @@ void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32
     if((r.blockers & AMS_BMS_BLOCK_VOLTAGE) != 0u)
     {
         const bool low = data->undervoltage_fault;
+#if AMS_TEST_RELAXED
+        const bool high = data->overvoltage_fault || data->voltage_fault_state.ov_logged;
+#else
+        const bool high = data->overvoltage_fault;
+#endif
         r.detail = (uint8_t)(data->voltage_fault_latched ? data->voltage_fault_latched_reason :
                                                           data->voltage_fault_reason);
-        if(low || data->overvoltage_fault || data->voltage_fault_latched)
+        if(low || high || data->voltage_fault_latched)
         {
             r.place = AMS_REASON_PLACE_CELL;
             r.segment = low ? data->min_voltage_seg : data->max_voltage_seg;
