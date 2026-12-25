@@ -16,6 +16,7 @@
 #include "stm32f7xx_hal.h"
 #include "main.h"
 #include "app/board.h"
+#include "drivers/late_timer.h"
 #include "logic/cells/accumulator.h"
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/current/current_fault.h"

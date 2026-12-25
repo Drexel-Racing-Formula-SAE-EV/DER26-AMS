@@ -133,6 +133,8 @@ int main(void)
    * on the SPI6 DMA semaphore's side effect. HAL timeouts keep working via
    * the DWT-backed HAL_GetTick() in pre_kernel_tick.c. */
   pre_kernel_mask_irqs();
+  /* If the crystal stops the chip goes on with its own clock: NMI_Handler(). */
+  HAL_RCC_EnableCSS();
   ams_safety_store_last_crash(crash_flash());
 
   /* USER CODE END SysInit */
@@ -154,6 +156,8 @@ int main(void)
 #endif
   MX_TIM1_Init();
   /* USER CODE BEGIN 2 */
+  /* BMS_OK keeps its pin setup until the next reset. Writing a level still works. */
+  (void)HAL_GPIO_LockPin(BMS_OK_GPIO_Port, BMS_OK_Pin);
 
   /* USER CODE END 2 */
 
