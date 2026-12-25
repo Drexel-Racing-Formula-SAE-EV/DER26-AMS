@@ -50,9 +50,7 @@ static void full_restart(app_data_t *data)
     r->event.chip_mask = r->chip_mask;
     r->active = false;
     data->acc.recovering_chip_mask = 0u;
-#if !(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS)
-    data->adbms_chain_restart_needed = true;
-#endif
+    if(!AMS_ENABLE_APM_2950 && !AMS_HIL_REPLACE_ADBMS) data->adbms_chain_restart_needed = true;
     data->adbms_diag_fault = true;
     if(!ams_adbms_fault_tolerated(data, osKernelGetTickCount()))
     {

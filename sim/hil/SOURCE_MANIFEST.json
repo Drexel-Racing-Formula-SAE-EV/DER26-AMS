@@ -7,7 +7,7 @@
     },
     {
       "path": "AMS/logic/cells/accumulator.c",
-      "sha256": "d1a22bb2c41a5c1b94d546adf3130aebd40d2df4c62b88753640e20e2179c773"
+      "sha256": "c96cd6c2e48fd2ea04babd766cb88ced40f815d3553642d588dae62890bdd177"
     },
     {
       "path": "AMS/logic/cells/accumulator_balance.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-25T21:58:29.992207+00:00",
+  "generated_utc": "2026-12-25T22:03:27.681674+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

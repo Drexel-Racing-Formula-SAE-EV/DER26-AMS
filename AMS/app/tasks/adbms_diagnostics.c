@@ -95,9 +95,7 @@ bool adbms_task_diag_fault_from_components(const app_data_t *data)
         return true;
     }
 
-#if AMS_HIL_REPLACE_ADBMS
-    return data->can_busoff_fault || data->can_recover_pending;
-#else
+    if(AMS_HIL_REPLACE_ADBMS) return data->can_busoff_fault || data->can_recover_pending;
     return data->adbms_chain_restart_needed ||
            data->adbms_config_fault ||
            data->adbms_status_fault ||
@@ -105,7 +103,6 @@ bool adbms_task_diag_fault_from_components(const app_data_t *data)
            data->adbms_open_wire_restore_fault ||
            data->adbms_balance_write_fault ||
            adbms_task_s_redundancy_blocks(data);
-#endif
 }
 
 /* One failed check is repeated soon; only repeated failures are a fault. Until
