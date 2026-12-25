@@ -59,6 +59,7 @@ typedef enum
     AMS_PANIC_MUTEX_CREATE_FAILED,
     AMS_PANIC_MUTEX_ACQUIRE_FAILED,
     AMS_PANIC_MUTEX_RELEASE_FAILED,
+    AMS_PANIC_CLOCK,             /* the crystal stopped */
 } ams_panic_reason_t;
 
 typedef enum

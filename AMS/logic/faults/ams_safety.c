@@ -25,6 +25,8 @@ static bool g_crash_new;
 static crash_times_t g_crash_times AMS_NOINIT __attribute__((aligned(32)));
 /* Payload CRC of the image that runs, for a watchdog reset. */
 static struct { uint32_t crc, check; } g_run_image AMS_NOINIT;
+/* Where the program was when the watchdog refreshes stopped. */
+static struct { uint32_t boot, pc, lr, check; } g_late AMS_NOINIT;
 bool g_panic_active;
 
 #if AMS_HOST_TEST
@@ -312,6 +314,39 @@ void ams_safety_enable_cpu_faults(void)
 #endif
 }
 
+#if !AMS_HOST_TEST
+/* Interrupt of late_timer.c. The error task refreshes the watchdog. */
+TaskHandle_t late_timer_suspect(void)
+{
+    const uint16_t stuck = app.heartbeat.safety_stale_mask;
+    if((stuck & (AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_ADBMS) | AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_TEMP))) != 0u)
+    {
+        return app.adbms_task;
+    }
+    if((stuck & AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_CURRENT)) != 0u) return app.current_task;
+    if((stuck & AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_CAN)) != 0u) return app.canbus_task;
+    if((stuck & AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_IMD)) != 0u) return app.imd_task;
+    if((stuck & AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_FAN)) != 0u) return app.fan_task;
+    if((stuck & AMS_HEARTBEAT_BIT(AMS_HEARTBEAT_ESTIMATOR)) != 0u) return app.estimator_task;
+    return app.error_task;
+}
+
+void late_timer_save(const late_place_t *place, TaskHandle_t task)
+{
+    (void)task;
+    if(place == NULL)
+    {
+        g_late.check = 0u;
+        return;
+    }
+    g_late.boot = g_fault_log.boot_sequence;
+    g_late.pc = place->pc;
+    g_late.lr = place->lr;
+    g_late.check = ~(g_late.boot ^ g_late.pc ^ g_late.lr);
+    __DSB();
+}
+#endif
+
 /* A panic or a watchdog reset in the last run makes a new crash record. */
 static void collect_last_crash(void)
 {
@@ -341,7 +376,13 @@ static void collect_last_crash(void)
         g_crash.kind = CRASH_WATCHDOG;
         ams_fault_log_last_feed_stop(last_boot, &g_crash);
         g_crash.firmware_crc = (g_run_image.check == ~g_run_image.crc) ? g_run_image.crc : 0u;
+        if((g_late.boot == last_boot) && (g_late.check == ~(g_late.boot ^ g_late.pc ^ g_late.lr)))
+        {
+            g_crash.pc = g_late.pc;
+            g_crash.lr = g_late.lr;
+        }
     }
+    g_late.check = 0u;
     g_crash_new = g_crash.kind != CRASH_NONE;
     g_run_image.crc = crash_image_crc();
     g_run_image.check = ~g_run_image.crc;
@@ -435,6 +476,7 @@ const char *ams_safety_panic_reason_str(uint32_t reason)
     case AMS_PANIC_MUTEX_CREATE_FAILED: return "mutex_create_failed";
     case AMS_PANIC_MUTEX_ACQUIRE_FAILED: return "mutex_acquire_failed";
     case AMS_PANIC_MUTEX_RELEASE_FAILED: return "mutex_release_failed";
+    case AMS_PANIC_CLOCK: return "clock";
     default: return "unknown";
     }
 }

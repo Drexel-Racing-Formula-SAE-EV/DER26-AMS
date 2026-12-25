@@ -323,7 +323,7 @@ not sent if there never was one. Words are big-endian.
 | Part | Small value | Word |
 |---:|---|---|
 | 0 | kind (1: panic, 2: watchdog), reason (`ams_panic_reason_t` or `ams_watchdog_block_reason_t`) | number of the run that crashed |
-| 1 | stuck tasks, `AMS_HEARTBEAT_*` bits | PC |
+| 1 | stuck tasks, `AMS_HEARTBEAT_*` bits | PC, after a watchdog reset the place the stuck task was in |
 | 2 | reset cause of the start after it, top byte of `RCC_CSR` | LR |
 | 3 | record number, bits 8-23 | CFSR |
 | 4 | board, 1 | CRC of the firmware that crashed |

@@ -78,7 +78,9 @@ extern app_data_t app;
 void NMI_Handler(void)
 {
   /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
-  ams_safety_panic(AMS_PANIC_NMI);
+  const bool clock = __HAL_RCC_GET_IT(RCC_IT_CSS) != 0;
+  __HAL_RCC_CLEAR_IT(RCC_IT_CSS);
+  ams_safety_panic(clock ? AMS_PANIC_CLOCK : AMS_PANIC_NMI);
   /* USER CODE END NonMaskableInt_IRQn 0 */
   /* USER CODE BEGIN NonMaskableInt_IRQn 1 */
   while (1)

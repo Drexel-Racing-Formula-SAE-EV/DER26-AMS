@@ -6,6 +6,8 @@
 #include "logic/faults/ams_safety_internal.h"
 
 #include "app/app.h"
+#if !AMS_HOST_TEST
+#endif
 
 bool g_watchdog_hw_started;
 bool g_watchdog_runtime_enabled;
@@ -100,6 +102,7 @@ static bool watchdog_start_hw(void)
     {
         IWDG->KR = 0xAAAAu;
         g_watchdog_hw_started = true;
+        late_timer_start(AMS_IWDG_TIMEOUT_MS);
     }
     ams_safety_irq_restore(irq);
     return g_watchdog_hw_started;
@@ -116,6 +119,7 @@ static void watchdog_feed_hw(void)
     if(g_watchdog_hw_started)
     {
         IWDG->KR = 0xAAAAu;
+        late_timer_fed();
     }
 #endif
 #endif
