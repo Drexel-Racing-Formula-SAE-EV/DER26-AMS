@@ -4,7 +4,7 @@ IDENTICAL COPY in DER26-AMS and DER26-ECU.
 
 <NAME>-image.bin          update file for Tools/flash/derflash.py; for the AMS also ST-LINK
                           to the ECU at 0x08180000, then `ams flash`
-<NAME>-first-install.bin  bootloader + application, ST-LINK to 0x08000000, once
+<NAME>-first-install.bin  bootloader + application + the same as backup, ST-LINK to 0x08000000, once
 --elf FILE                also writes the header into the linked ELF, so a debugger can flash it
                           behind the bootloader. Alone (CubeIDE post-build step) it makes no files.
 """
@@ -46,8 +46,9 @@ sp, reset = struct.unpack_from("<II", app)
 if not (0x20000000 < sp <= 0x20080000 and reset & 1 and APP + HDR <= reset < APP + HDR + len(app)):
     raise SystemExit("application is not linked for the bootloader")
 if len(app) > SLOT - HDR or len(boot) > BOOT: raise SystemExit("image too large")
+# 0x8000: DFU_PROFILE_HEALTHY_MARK, the application in this tree sets the mark
 h = struct.pack("<IHHIIIHH36s", 0x57465244, 1, board, APP + HDR, len(app), zlib.crc32(app),
-                a.cells, a.profile, a.version.encode()[:35])
+                a.cells, a.profile | 0x8000, a.version.encode()[:35])
 h += struct.pack("<I", zlib.crc32(h)); assert len(h) == 64
 blank = h + b"\xff" * (HDR - 64)
 confirmed = bytearray(blank); confirmed[0x100:0x104] = bytes(4)
@@ -57,5 +58,6 @@ if not a.app:
     print(f"{a.elf}: header written, {len(app)} B, crc {zlib.crc32(app):08X}"); raise SystemExit
 out = pathlib.Path(a.out)
 (out / f"{name}-image.bin").write_bytes(blank + app)
-(out / f"{name}-first-install.bin").write_bytes(boot + b"\xff" * (0x20000 - len(boot)) + bytes(confirmed) + app)
+slot = bytes(confirmed) + app                   # twice: the second is the backup slot
+(out / f"{name}-first-install.bin").write_bytes(boot.ljust(0x20000, b"\xff") + slot.ljust(SLOT, b"\xff") + slot)
 print(f"packed {name} {a.version}: app {len(app)} B, crc {zlib.crc32(app):08X}, bootloader {len(boot)} B")
