@@ -507,7 +507,9 @@ void canbus_task_fn(void *arg)
         canbus_update_authority_from_wire_completion(data, canbus);
 
 #if AMS_CAN_BOOT
+#if !AMS_CHARGER_ONLY_BUILD
         can_link_publish(data);
+#endif
 #if AMS_DFU_SERIAL
         can_dfu_serial_poll(data);
 #endif
