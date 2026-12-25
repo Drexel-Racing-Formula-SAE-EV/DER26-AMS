@@ -51,6 +51,8 @@
 #if (AMS_BENCH_INTERRUPTS_OFF != 0 && AMS_BENCH_INTERRUPTS_OFF != 1) || (AMS_BENCH_INTERRUPTS_OFF && AMS_DRIVE_60S)
 #error "AMS_BENCH_INTERRUPTS_OFF is 0 or 1 and not for the driving build"
 #endif
+/* All numbers the team may want to change. They are in config/settings.toml. */
+#include "config/ams_settings.h"
 #if AMS_WHEELS_UP_60S == 1
 #include "config/ams_wheels_up_60s_project.h"
 #elif AMS_DRIVE_60S == 1
@@ -439,7 +441,6 @@
 #ifndef AMS_FUSE_FIRST_DRIVE_REVIEWED
 #define AMS_FUSE_FIRST_DRIVE_REVIEWED 0
 #endif
-#define AMS_FIRST_DRIVE_CAP_A 70.0f
 #if AMS_FUSE_FIRST_DRIVE_REVIEWED != 0 && AMS_FUSE_FIRST_DRIVE_REVIEWED != 1
 #error "AMS_FUSE_FIRST_DRIVE_REVIEWED must be 0 or 1"
 #endif

@@ -34,7 +34,7 @@ def macro(text, name, seen=None):
         return v
 
 build = read("config/ams_build_profile.h")
-voltage_h = read("logic/cells/voltage_fault.h")
+voltage_h = read("config/ams_settings.h")
 adbms_c = "\n".join(read(path) for path in ('drivers/cell_monitor/adbms6830_bus.c', 'drivers/cell_monitor/adbms6830_config.c', 'drivers/cell_monitor/adbms6830_cells.c', 'drivers/cell_monitor/adbms6830_temps.c', 'drivers/cell_monitor/adbms6830_diag.c'))
 acc_c = "\n".join(read(path) for path in ("logic/cells/accumulator.c", "logic/cells/accumulator_stats.c", "logic/cells/accumulator_balance.c"))
 main_c = read("board/Core/Src/main.c")

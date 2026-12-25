@@ -13,18 +13,6 @@
 #include "logic/cells/accumulator.h"
 
 #define AMS_EXPECTED_TEMP_SENSOR_COUNT     (NSMBS * NTEMPS)
-
-#define TEMP_FAN_RAMP_START_C              35.0f
-#define TEMP_CHARGE_MIN_C                  0.0f
-#define TEMP_CHARGE_MAX_C                  45.0f
-#define TEMP_FAN_MAX_C                     50.0f
-#define TEMP_HOT_WARNING_C                 50.0f
-#define TEMP_HOT_HARD_C                    60.0f
-#define TEMP_HOT_SEVERE_C                  65.0f
-/* Longer than one 0.8 s sweep (1.0 s with retries): the same sensor must read
- * hot twice, so one bad reading cannot latch an over-temperature fault. */
-#define TEMP_HOT_HARD_CONFIRM_MS        1200u
-#define TEMP_HOT_SEVERE_CONFIRM_MS      1200u
 #define TEMP_FAULT_DEFAULT_SAMPLE_MS       1000u
 
 typedef enum

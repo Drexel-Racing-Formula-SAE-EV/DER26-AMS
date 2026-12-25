@@ -20,10 +20,6 @@ static StaticTask_t fan_task_tcb;
 static StackType_t fan_task_stack[AMS_STACK_FAN_WORDS];
 static TaskHandle_t fan_task_handle = NULL;
 
-#define FAN_MIN_COMMAND_PERCENT        25.0f
-#define FAN_CHARGE_WARM_PERCENT       35.0f
-#define FAN_OFF_HYSTERESIS_C           3.0f
-
 static float fan_temp_for_control(const app_data_t *data)
 {
     if(data == NULL)

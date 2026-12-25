@@ -256,15 +256,10 @@
  * below AMS_HEARTBEAT_ESTIMATOR_TIMEOUT_MS. */
 #define ESTIMATOR_BACKUP_PERIOD_MS 150u
 
-/* Cell chips unusable this long with BMS_OK low: start them again, then
- * once per retry time. */
-/* One cell chip reset while driving: BMS_OK stays up at most this long after the
- * chip's last valid voltage. The supervisor runs every 1000 / ERR_FREQ ms, so it
+/* AMS_CHIP_RECOVERY_MAX_MS: the supervisor runs every 1000 / ERR_FREQ ms, so it
  * stops one period early. */
-#define AMS_CHIP_RECOVERY_MAX_MS 400u
 #define AMS_CHIP_RECOVERY_REPEAT_MS 10000u
 #define AMS_CHIP_RECOVERY_TEMP_STEP_MS 20u   /* about 12 ms, with margin */
-#define AMS_ADBMS_RESTART_AFTER_MS 1000u
 #define AMS_ADBMS_RESTART_RETRY_MS 2000u
 #define AMS_HEARTBEAT_STARTUP_GRACE_MS 3000u
 #define AMS_HEARTBEAT_ADBMS_TIMEOUT_MS 3000u
@@ -285,12 +280,8 @@
 #define AMS_ADBMS_MUTE_BACKOFF_MS 1000u
 #define AMS_ADBMS_CLI_MUTEX_TIMEOUT_TICKS 50u
 #define AMS_CURRENT_WINDOW_MUTEX_TIMEOUT_TICKS 100u /* a timeout is a panic */
-/* Cell-chip status and configuration checks: this many failed checks in a row
- * are a fault. A failed check is repeated after AMS_ADBMS_DIAG_RETRY_MS. */
-#define AMS_ADBMS_DIAG_CONFIRM_FAILS 5u
+/* A failed status or configuration check of the cell chips is repeated after this. */
 #define AMS_ADBMS_DIAG_RETRY_MS 200u
-/* Invalid DHAB samples are ridden through for this long. */
-#define AMS_CURRENT_INVALID_GRACE_MS 400u
 
 /* Isolate the onboard 6822/one-SMB link for an LV-only CLI bench test.
  * No periodic ADBMS traffic or measurement authority is published. */

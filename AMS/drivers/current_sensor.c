@@ -41,10 +41,7 @@
 #define DHAB_SENSOR_CLAMP_LOW_V                 0.30f
 #define DHAB_SENSOR_CLAMP_HIGH_V                4.70f
 
-#define CURRENT_50A_USE_LIMIT_A                 45.0f
-#define CURRENT_800A_RETURN_TO_50A_LIMIT_A      38.0f
 #define CURRENT_CHANNEL_COMPARE_MIN_A           10.0f
-#define CURRENT_CHANNEL_AGREE_ABS_A             7.5f
 #define CURRENT_CHANNEL_AGREE_PCT               0.15f
 /* Below CURRENT_CHANNEL_COMPARE_MIN_A the 800 A channel is mostly offset error,
  * but a dead 50 A channel also reads near zero there. */

@@ -1,0 +1,161 @@
+# AMS settings: every number the team may want to change, in one place.
+# Change it here, then run `python3 Tools/settings.py` and build.
+#
+# value      used by every build that has no number of its own below
+# wheels_up  the wheels-up build            drive  the driving build
+# test       both, when built as the test car (AMS_TEST_RELAXED=1)
+# bench      builds that are not the car (charger, bench)
+#            A number for one build wins over `test`, and `test` over `value`.
+# range      smallest and largest number that is accepted. SUGGESTIONS, not reviewed yet
+# c          name in the C code, in the generated config/ams_settings.h
+# scale      C number = number here x scale. It must come out as a whole number for as = "unsigned"
+# override   true: a test may set it with -D
+# note       where the number comes from
+#
+# Not in here: the size of the pack and the cell (config/ams_pack_config.h), CAN IDs
+# and the time-outs of messages, pins, registers, task rates, priorities and stacks,
+# the estimator model, and the *_VALIDATED flags of ci/stm32/presets.
+
+[cell_voltage]
+high_warn        = { value = 4.15, unit = "V", range = [4.0, 4.2], scale = 1000, as = "unsigned", c = "CELL_OV_WARN_MV" }
+charge_stop      = { value = 4.18, unit = "V", range = [4.0, 4.2], scale = 1000, as = "unsigned", c = "CELL_CHARGE_STOP_MV" }
+high_trip        = { value = 4.20, unit = "V", range = [4.0, 4.2], scale = 1000, as = "unsigned", c = "CELL_OV_HARD_MV", note = "cell data sheet maximum" }
+high_severe      = { value = 4.25, unit = "V", range = [4.2, 4.25], scale = 1000, as = "unsigned", c = "CELL_OV_SEVERE_MV" }
+high_trip_scans  = { value = 2, unit = "scans", range = [1, 3], as = "unsigned", c = "CELL_OV_CONFIRM_SCANS", note = "in a row, 0.1 s each: one bad contact on a sense wire is not a fault" }
+high_trip_charge = { value = 5, unit = "A", range = [1, 10], as = "float", c = "CELL_OV_CHARGE_CURRENT_A", note = "test car while driving: over-voltage only trips above this current into the pack" }
+low_warn         = { value = 3.00, unit = "V", range = [2.8, 3.4], scale = 1000, as = "unsigned", c = "CELL_UV_WARN_MV" }
+low_soft         = { value = 2.80, unit = "V", range = [2.6, 3.2], scale = 1000, as = "unsigned", c = "CELL_UV_SOFT_MV" }
+low_trip         = { value = 2.50, unit = "V", range = [2.5, 3.0], scale = 1000, as = "unsigned", c = "CELL_UV_HARD_MV", note = "cell data sheet minimum" }
+low_severe       = { value = 2.30, unit = "V", range = [2.3, 2.5], scale = 1000, as = "unsigned", c = "CELL_UV_SEVERE_MV", note = "trips under load too" }
+low_trip_time    = { value = 500, unit = "ms", range = [100, 500], as = "unsigned", c = "CELL_UV_HARD_PERSIST_MS", note = "at low_trip while discharging, so a short sag is allowed" }
+low_recover      = { value = 2.55, unit = "V", range = [2.5, 3.1], scale = 1000, as = "unsigned", c = "CELL_UV_RECOVER_MV", note = "every cell above this restarts that time" }
+low_trip_scans   = { value = 2, unit = "scans", range = [1, 3], as = "unsigned", c = "CELL_UV_CONFIRM_SCANS", note = "in a row, for low_severe, and for low_trip without load" }
+low_trip_load    = { value = 5, unit = "A", range = [1, 20], as = "float", c = "CELL_UV_LOAD_CURRENT_A", note = "more discharge than this counts as load" }
+
+[cell_temperature]
+warn        = { value = 50, unit = "C", range = [40, 55], as = "float", c = "TEMP_HOT_WARNING_C" }
+trip        = { value = 60, unit = "C", range = [45, 60], as = "float", c = "TEMP_HOT_HARD_C" }
+severe      = { value = 65, unit = "C", range = [50, 65], as = "float", c = "TEMP_HOT_SEVERE_C" }
+trip_time   = { value = 1200, unit = "ms", range = [900, 1200], as = "unsigned", c = "TEMP_HOT_HARD_CONFIRM_MS", note = "longer than one sweep of all sensors (0.8 s, 1.0 s with retries), so the same sensor must read hot twice" }
+severe_time = { value = 1200, unit = "ms", range = [900, 1200], as = "unsigned", c = "TEMP_HOT_SEVERE_CONFIRM_MS" }
+charge_min  = { value = 0, unit = "C", range = [0, 10], as = "float", c = "TEMP_CHARGE_MIN_C" }
+charge_max  = { value = 45, unit = "C", range = [30, 45], as = "float", c = "TEMP_CHARGE_MAX_C" }
+
+[fans]
+start           = { value = 35, unit = "C", range = [25, 40], as = "float", c = "TEMP_FAN_RAMP_START_C" }
+full            = { value = 50, unit = "C", range = [35, 50], as = "float", c = "TEMP_FAN_MAX_C", note = "100 % from here" }
+lowest_speed    = { value = 25, unit = "%", range = [15, 100], as = "float", c = "FAN_MIN_COMMAND_PERCENT" }
+charge_speed    = { value = 35, unit = "%", range = [15, 100], as = "float", c = "FAN_CHARGE_WARM_PERCENT", note = "warm cells while charging" }
+off_below_start = { value = 3, unit = "C", range = [1, 8], as = "float", c = "FAN_OFF_HYSTERESIS_C" }
+
+[discharge_current]
+warn           = { value = 70, unit = "A", range = [20, 80], as = "float", c = "CURRENT_DISCHARGE_WARN_A" }
+trip           = { value = 85, unit = "A", range = [30, 85], as = "float", c = "CURRENT_DISCHARGE_TRIP_A" }
+trip_time      = { value = 500, unit = "ms", range = [100, 500], as = "unsigned", c = "CURRENT_DISCHARGE_TRIP_MS" }
+fast_trip      = { value = 120, unit = "A", range = [40, 120], as = "float", c = "CURRENT_DISCHARGE_FAST_TRIP_A" }
+fast_trip_time = { value = 100, unit = "ms", range = [20, 100], as = "unsigned", c = "CURRENT_DISCHARGE_FAST_TRIP_MS" }
+extreme        = { value = 240, unit = "A", range = [120, 240], as = "float", c = "CURRENT_DISCHARGE_EXTREME_A" }
+extreme_time   = { value = 40, unit = "ms", range = [20, 40], as = "unsigned", c = "CURRENT_EXTREME_TRIP_MS", note = "every direction. Two samples, so one bad reading does not latch the AMS" }
+
+[charge_current]
+warn           = { value = 10.5, unit = "A", range = [2, 11], as = "float", c = "CURRENT_CHARGE_WARN_A" }
+trip           = { value = 12, unit = "A", range = [3, 12], as = "float", c = "CURRENT_CHARGE_TRIP_A" }
+trip_time      = { value = 500, unit = "ms", range = [100, 500], as = "unsigned", c = "CURRENT_CHARGE_TRIP_MS" }
+fast_trip      = { value = 15, unit = "A", range = [5, 15], as = "float", c = "CURRENT_CHARGE_FAST_TRIP_A" }
+fast_trip_time = { value = 100, unit = "ms", range = [20, 100], as = "unsigned", c = "CURRENT_CHARGE_FAST_TRIP_MS" }
+extreme        = { value = 30, unit = "A", range = [15, 30], as = "float", c = "CURRENT_CHARGE_EXTREME_A" }
+
+# Current into the pack while driving.
+[regen_current]
+unexpected     = { value = 5, unit = "A", range = [1, 10], as = "float", c = "CURRENT_REGEN_UNEXPECTED_A" }
+warn           = { value = 20, unit = "A", range = [5, 20], as = "float", c = "CURRENT_REGEN_WARN_A" }
+trip           = { value = 25, unit = "A", range = [5, 25], as = "float", c = "CURRENT_REGEN_TRIP_A" }
+trip_time      = { value = 500, unit = "ms", range = [100, 500], as = "unsigned", c = "CURRENT_REGEN_TRIP_MS" }
+fast_trip      = { value = 30, unit = "A", range = [10, 30], as = "float", c = "CURRENT_REGEN_FAST_TRIP_A" }
+fast_trip_time = { value = 100, unit = "ms", range = [20, 100], as = "unsigned", c = "CURRENT_REGEN_FAST_TRIP_MS" }
+extreme        = { value = 50, unit = "A", range = [20, 50], as = "float", c = "CURRENT_REGEN_EXTREME_A" }
+
+[precharge_current]
+warn           = { value = 0.8, unit = "A", range = [0.6, 1.0], as = "float", c = "CURRENT_PRECHARGE_WARN_A", note = "560 ohm: 0.45 A at 252 V" }
+trip           = { value = 1.2, unit = "A", range = [0.8, 1.5], as = "float", c = "CURRENT_PRECHARGE_TRIP_A" }
+trip_time      = { value = 200, unit = "ms", range = [40, 200], as = "unsigned", c = "CURRENT_PRECHARGE_TRIP_MS" }
+fast_trip      = { value = 2, unit = "A", range = [1.2, 3], as = "float", c = "CURRENT_PRECHARGE_FAST_TRIP_A" }
+fast_trip_time = { value = 40, unit = "ms", range = [20, 100], as = "unsigned", c = "CURRENT_PRECHARGE_FAST_TRIP_MS" }
+
+# The limit that the AMS sends to the ECU. It is worked out for four time spans.
+# The main fuse is 80 A, the contactor is rated 100 A.
+[power_limit]
+max_0_1s        = { value = 118, unit = "A", range = [10, 118], as = "float", c = "AMS_SOP_DISCHARGE_MAX_0S1_A" }
+max_1s          = { value = 80, unit = "A", range = [10, 80], as = "float", c = "AMS_SOP_DISCHARGE_MAX_1S_A" }
+max_10s         = { value = 70, unit = "A", range = [10, 70], as = "float", c = "AMS_SOP_DISCHARGE_MAX_10S_A" }
+max_30s         = { value = 70, unit = "A", range = [10, 70], as = "float", c = "AMS_SOP_DISCHARGE_MAX_30S_A" }
+first_drive_max = { value = 70, unit = "A", range = [10, 70], as = "float", c = "AMS_FIRST_DRIVE_CAP_A", note = "all four are cut to this with AMS_FUSE_FIRST_DRIVE_REVIEWED=1, as in the preset drive-60s" }
+charge_max_0_1s = { value = 11.5, unit = "A", range = [0, 11.5], as = "float", c = "AMS_SOP_CHARGE_MAX_0S1_A", note = "charger 10 A, charge fuses 15 A" }
+charge_max      = { value = 10, unit = "A", range = [0, 10], as = "float", c = "AMS_SOP_CHARGE_MAX_A", note = "for 1, 10 and 30 s" }
+cell_low        = { value = 2.80, unit = "V", range = [2.6, 3.3], as = "float", c = "AMS_SOP_CELL_LOW_V", note = "the limit keeps every cell above this" }
+cell_high       = { value = 4.15, unit = "V", range = [4.0, 4.18], as = "float", c = "AMS_SOP_CELL_HIGH_V" }
+cell_temp_max   = { value = 55, unit = "C", range = [40, 58], as = "float", c = "AMS_SOP_DISCHARGE_TEMP_MAX_C", note = "no current left at this cell temperature" }
+hot_ramp        = { value = 5, unit = "C", range = [2, 15], as = "float", c = "AMS_SOP_HOT_RAMP_C", note = "the limit falls to 0 A over this" }
+charge_temp_max = { value = 42, unit = "C", range = [30, 45], as = "float", c = "AMS_SOP_CHARGE_TEMP_MAX_C" }
+charge_temp_min = { value = 3, unit = "C", range = [0, 10], as = "float", c = "AMS_SOP_CHARGE_TEMP_MIN_C" }
+charge_left_min = { value = 0.05, unit = "of full", range = [0.02, 0.3], as = "float", c = "AMS_SOP_SOC_MIN" }
+charge_left_max = { value = 0.98, unit = "of full", range = [0.9, 1.0], as = "float", c = "AMS_SOP_SOC_MAX" }
+rise_rate       = { value = 40, unit = "A/s", range = [5, 40], as = "float", c = "AMS_SOP_DISCHARGE_RISE_A_PER_S" }
+keep_last       = { value = 250, test = 1000, unit = "ms", range = [100, 1000], as = "unsigned", c = "AMS_POWER_LIMIT_HOLD_MS", note = "after a bad scan the last limit stays this long" }
+
+# Test car: a fixed limit when the estimator gives none.
+[power_backup]
+limit         = { value = 35, unit = "A", range = [0, 35], as = "float", c = "AMS_POWER_BACKUP_A" }
+cell_min      = { value = 3.30, unit = "V", range = [3.0, 3.6], scale = 1000, as = "unsigned", c = "AMS_POWER_BACKUP_MIN_CELL_MV", note = "only above this" }
+temp_max      = { value = 45, unit = "C", range = [30, 50], scale = 10, c = "AMS_POWER_BACKUP_MAX_DECI_C", note = "only below this" }
+start         = { value = 30000, unit = "ms", range = [5000, 60000], as = "unsigned", c = "AMS_POWER_BACKUP_START_MS", note = "after power on" }
+retry         = { value = 1000, unit = "ms", range = [500, 10000], as = "unsigned", c = "AMS_POWER_BACKUP_RETRY_MS" }
+
+[limp_mode]
+charge_left = { value = 0.10, unit = "of full", range = [0.05, 0.3], as = "float", c = "AMS_LIMP_SOC", note = "for testing, review it before the competition" }
+current     = { value = 35, unit = "A", range = [10, 50], as = "float", c = "AMS_LIMP_CURRENT_A" }
+
+[balancing]
+start         = { value = 4.10, unit = "V", range = [3.9, 4.18], scale = 1000, as = "unsigned", c = "BALANCE_START_MV" }
+difference    = { value = 0.020, unit = "V", range = [0.005, 0.1], scale = 1000, as = "unsigned", c = "BALANCE_ON_DELTA_MV" }
+cells_at_once = { value = 4, unit = "per segment", range = [1, 4], as = "unsigned", c = "BALANCE_MAX_CELLS_PER_SEG", note = "heat in the resistors" }
+
+[current_sensor]
+small_range_until = { value = 45, unit = "A", range = [30, 48], as = "float", c = "CURRENT_50A_USE_LIMIT_A", note = "the 800 A channel is used above this" }
+small_range_again = { value = 38, unit = "A", range = [20, 44], as = "float", c = "CURRENT_800A_RETURN_TO_50A_LIMIT_A" }
+channels_agree    = { value = 7.5, unit = "A", range = [3, 15], as = "float", c = "CURRENT_CHANNEL_AGREE_ABS_A" }
+bad_reading_time  = { value = 400, unit = "ms", range = [100, 500], as = "unsigned", c = "AMS_CURRENT_INVALID_GRACE_MS", note = "bad samples are bridged for this long" }
+
+[cell_reading]
+lost_scans    = { value = 4, unit = "scans", range = [2, 5], as = "unsigned", c = "VOLTAGE_READ_FAULT_CONFIRM_SCANS", note = "failed scans in a row before BMS_OK drops, 0.1 s each. Inspection expects 0.5 s" }
+failed_checks = { value = 5, unit = "checks", range = [2, 10], as = "unsigned", c = "AMS_ADBMS_DIAG_CONFIRM_FAILS", note = "of the status and configuration of the cell chips, in a row" }
+chip_restart  = { value = 1000, unit = "ms", range = [500, 5000], as = "unsigned", c = "AMS_ADBMS_RESTART_AFTER_MS", note = "chips unusable this long with BMS_OK low: start them again" }
+chip_recovery = { value = 400, unit = "ms", range = [100, 400], as = "unsigned", c = "AMS_CHIP_RECOVERY_MAX_MS", note = "one chip reset while driving: BMS_OK stays at most this long after its last valid voltage" }
+
+# What must stay true between two numbers, in every build.
+[rules]
+must_hold = [
+  "cell_voltage.low_severe < cell_voltage.low_trip < cell_voltage.low_recover < cell_voltage.low_soft < cell_voltage.low_warn",
+  "cell_voltage.high_warn < cell_voltage.charge_stop < cell_voltage.high_trip < cell_voltage.high_severe",
+  "cell_temperature.warn < cell_temperature.trip < cell_temperature.severe",
+  "cell_temperature.charge_min < cell_temperature.charge_max < cell_temperature.trip",
+  "fans.start < fans.full <= cell_temperature.warn",
+  "discharge_current.warn < discharge_current.trip < discharge_current.fast_trip < discharge_current.extreme",
+  "charge_current.warn < charge_current.trip < charge_current.fast_trip < charge_current.extreme",
+  "regen_current.unexpected < regen_current.warn < regen_current.trip < regen_current.fast_trip < regen_current.extreme",
+  "precharge_current.warn < precharge_current.trip < precharge_current.fast_trip",
+  "power_limit.max_30s <= power_limit.max_10s <= power_limit.max_1s <= power_limit.max_0_1s",
+  "power_limit.max_0_1s < discharge_current.fast_trip",
+  "power_limit.max_1s < discharge_current.trip",
+  "power_limit.max_30s <= discharge_current.warn",
+  "power_limit.charge_max <= power_limit.charge_max_0_1s < charge_current.trip",
+  "power_limit.cell_low > cell_voltage.low_trip",
+  "power_limit.cell_high < cell_voltage.high_trip",
+  "power_limit.cell_temp_max < cell_temperature.trip",
+  "power_limit.charge_left_min < limp_mode.charge_left",
+  "power_backup.limit <= power_limit.max_30s",
+  "limp_mode.current <= power_limit.max_30s",
+  "balancing.start < cell_voltage.charge_stop",
+  "current_sensor.small_range_again < current_sensor.small_range_until",
+]
+# With the ECU of the same car: python3 Tools/settings.py pair ../DER26-ECU

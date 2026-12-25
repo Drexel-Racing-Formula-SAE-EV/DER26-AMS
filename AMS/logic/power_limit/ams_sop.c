@@ -9,8 +9,6 @@
 #include <stddef.h>
 #include <string.h>
 
-#define AMS_SOP_HOT_RAMP_C  5.0f    /* Discharge cap ramps to 0 A over this. */
-
 typedef struct
 {
     float soc;
@@ -111,28 +109,25 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
 
     /* P42A absolute range is 2.5..4.2 V.  These operational constraints leave
      * headroom for estimator, measurement, and dynamic-model uncertainty. */
-    cfg->cell_uv_operating_v = 2.80f;
-    cfg->cell_ov_operating_v = 4.15f;
-    cfg->soc_min = 0.05f;
-    cfg->soc_max = 0.98f;
-    cfg->discharge_core_temp_max_c = 55.0f;
-    cfg->discharge_surface_temp_max_c = 55.0f;
-    cfg->charge_core_temp_max_c = 42.0f;
-    cfg->charge_surface_temp_max_c = 42.0f;
-    cfg->charge_temp_min_c = 3.0f;
+    cfg->cell_uv_operating_v = AMS_SOP_CELL_LOW_V;
+    cfg->cell_ov_operating_v = AMS_SOP_CELL_HIGH_V;
+    cfg->soc_min = AMS_SOP_SOC_MIN;
+    cfg->soc_max = AMS_SOP_SOC_MAX;
+    cfg->discharge_core_temp_max_c = AMS_SOP_DISCHARGE_TEMP_MAX_C;
+    cfg->discharge_surface_temp_max_c = AMS_SOP_DISCHARGE_TEMP_MAX_C;
+    cfg->charge_core_temp_max_c = AMS_SOP_CHARGE_TEMP_MAX_C;
+    cfg->charge_surface_temp_max_c = AMS_SOP_CHARGE_TEMP_MAX_C;
+    cfg->charge_temp_min_c = AMS_SOP_CHARGE_TEMP_MIN_C;
 
     cfg->horizons_s[0] = 0.10f;
     cfg->horizons_s[1] = 1.00f;
     cfg->horizons_s[2] = 10.0f;
     cfg->horizons_s[3] = 30.0f;
 
-    /* System path envelope: existing firmware fast trip is 120 A / 100 ms,
-     * sustained trip is 85 A / 500 ms, the main fuse is 80 A, and the contactor
-     * is rated 100 A.  Long horizons stay at the existing 70 A warning level. */
-    cfg->discharge_current_max_a[0] = 118.0f;
-    cfg->discharge_current_max_a[1] = 80.0f;
-    cfg->discharge_current_max_a[2] = 70.0f;
-    cfg->discharge_current_max_a[3] = 70.0f;
+    cfg->discharge_current_max_a[0] = AMS_SOP_DISCHARGE_MAX_0S1_A;
+    cfg->discharge_current_max_a[1] = AMS_SOP_DISCHARGE_MAX_1S_A;
+    cfg->discharge_current_max_a[2] = AMS_SOP_DISCHARGE_MAX_10S_A;
+    cfg->discharge_current_max_a[3] = AMS_SOP_DISCHARGE_MAX_30S_A;
 #if AMS_FUSE_FIRST_DRIVE_REVIEWED
     for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
     {
@@ -144,10 +139,10 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     /* The installed charger is nominally 10 A and the charging branches are
      * fused at 15 A.  Regeneration uses the same magnitude envelope only after
      * its independent vehicle commissioning gate is asserted. */
-    cfg->charge_current_max_a[0] = 11.5f;
-    cfg->charge_current_max_a[1] = 10.0f;
-    cfg->charge_current_max_a[2] = 10.0f;
-    cfg->charge_current_max_a[3] = 10.0f;
+    cfg->charge_current_max_a[0] = AMS_SOP_CHARGE_MAX_0S1_A;
+    cfg->charge_current_max_a[1] = AMS_SOP_CHARGE_MAX_A;
+    cfg->charge_current_max_a[2] = AMS_SOP_CHARGE_MAX_A;
+    cfg->charge_current_max_a[3] = AMS_SOP_CHARGE_MAX_A;
 
     cfg->cell_capacity_ah = (float)AMS_PACK_CELL_CAPACITY_AH;
     cfg->parallel_cells = (float)AMS_PACK_PARALLEL_CELLS;
@@ -177,7 +172,7 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     cfg->fine_step_s = 0.10f;
     cfg->medium_step_s = 0.50f;
     cfg->coarse_step_s = 1.00f;
-    cfg->discharge_rise_rate_a_per_s = 40.0f;
+    cfg->discharge_rise_rate_a_per_s = AMS_SOP_DISCHARGE_RISE_A_PER_S;
     cfg->charge_rise_rate_a_per_s = 5.0f;
     cfg->discharge_voltage_recovery_a_per_s = 800.0f;
     cfg->charge_voltage_recovery_a_per_s = 120.0f;

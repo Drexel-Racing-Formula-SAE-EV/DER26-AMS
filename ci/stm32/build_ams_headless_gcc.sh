@@ -3,6 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 AMS_DIR="$ROOT_DIR/AMS"
+# A setting out of range, a broken rule or an old header stops the build here.
+python3 "$ROOT_DIR/Tools/settings.py" check
 # CI only: sets every release flag of the driving build without evidence. The
 # result is called drive-60s-TEST, cannot turn BMS_OK on, and gives no image.
 AMS_DRIVE_TEST="${AMS_DRIVE_TEST:-0}"

@@ -32,6 +32,7 @@ docs/           guides and contracts; old notes are in docs/history
 | --- | --- |
 | What each task does and how often | `app/tasks/`, rates in `app/app.h` |
 | Cell and temperature readings | `app/tasks/adbms_task.c`, `app/tasks/adbms_diagnostics.c`, `drivers/cell_monitor/`, `logic/cells/accumulator.c`, `logic/cells/accumulator_stats.c` |
+| Any limit, time or other number | `config/settings.toml`, then `python3 Tools/settings.py` |
 | Voltage, temperature and current limits | `logic/cells/voltage_fault.c`, `logic/cells/temperature_fault.c`, `logic/current/current_fault.c` |
 | When `BMS_OK` goes high or drops | `app/tasks/error_task.c` decides, `set_bms()` in `app/app.c` writes the pin |
 | Pack current sensor | `drivers/current_sensor.c`, `app/tasks/current_task.c` |

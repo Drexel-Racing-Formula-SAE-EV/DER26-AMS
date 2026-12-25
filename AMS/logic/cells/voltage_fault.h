@@ -21,16 +21,6 @@
 #define AMS_SERIES_CELLS                 AMS_PHYSICAL_SERIES_CELLS
 #define AMS_SEGMENT_SERIES_CELLS         15u
 
-#define CELL_OV_WARN_MV                  4150u
-#define CELL_CHARGE_STOP_MV              4180u
-#define CELL_OV_HARD_MV                  4200u
-#define CELL_OV_SEVERE_MV                4250u
-
-#define CELL_UV_WARN_MV                  3000u
-#define CELL_UV_SOFT_MV                  2800u
-#define CELL_UV_HARD_MV                  2500u
-#define CELL_UV_SEVERE_MV                2300u
-
 #define PACK_FULL_TARGET_MV              (CELL_OV_HARD_MV * AMS_SERIES_CELLS)
 #define SEGMENT_FULL_TARGET_MV           (CELL_OV_HARD_MV * AMS_SEGMENT_SERIES_CELLS)
 
@@ -43,12 +33,12 @@
  * only when the fresh C value is this far outside the threshold boundary. */
 #define ADBMS_OVUV_COMPARE_MARGIN_MV      20u
 
-/* Availability policy for transport/read faults only. A fresh electrical
+/* VOLTAGE_READ_FAULT_CONFIRM_SCANS:
+ * Availability policy for transport/read faults only. A fresh electrical
  * SEVERE/HARD OV/UV follows its own confirmation below. After at least one clean scan, up to
  * three failed full scans revoke measurement/torque authority but keep BMS_OK
  * eligible; the fourth in a row, 0.4 s after the last good scan, confirms a
  * shutdown fault. Inspection expects 0.5 s, so do not raise this further. */
-#define VOLTAGE_READ_FAULT_CONFIRM_SCANS   4u
 
 /* Under-voltage trip policy (voltage_fault_update_at; the legacy
  * voltage_fault_update() keeps the old immediate single-scan latch for the
@@ -67,16 +57,6 @@
  * only after a scan with the minimum cell at/above CELL_UV_RECOVER_MV, so a
  * cell bouncing around 2.50 V under pulsed load still accumulates time.
  * Worst-case response ~= persist + one scan + one supervisor period. */
-#define CELL_UV_HARD_PERSIST_MS          500u
-#define CELL_UV_RECOVER_MV              2550u
-#define CELL_UV_CONFIRM_SCANS              2u
-/* Over-voltage: two scans in a row (0.1 s), so one bad contact on a sense wire
- * cannot latch the AMS. The limits are unchanged. */
-#define CELL_OV_CONFIRM_SCANS              2u
-#define CELL_UV_LOAD_CURRENT_A           5.0f
-/* AMS_TEST_RELAXED while driving: over-voltage trips only above this current into
- * the pack. */
-#define CELL_OV_CHARGE_CURRENT_A         5.0f
 
 typedef enum
 {

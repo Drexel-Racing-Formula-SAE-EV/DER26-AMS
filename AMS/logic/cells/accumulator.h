@@ -24,9 +24,6 @@
 #define MUX_ADDR7_01 0x4D
 #define MUX_ADDR7_02 0x4E
 #define VNTC 5.0
-#define BALANCE_START_MV             4100u
-#define BALANCE_ON_DELTA_MV            20u
-#define BALANCE_MAX_CELLS_PER_SEG       4u
 /* Treat SMB balance resistors as 20 ohm / 0.75 W until assembly confirms otherwise. */
 #define BALANCE_PWM_DUTY       PWM_33_0_PCT
 #define ACCUMULATOR_CELL_STALE_TIMEOUT_MS      2500u
