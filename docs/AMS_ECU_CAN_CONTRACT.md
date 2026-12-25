@@ -376,6 +376,32 @@ Part 3 is the total noise as RMS in the bands to 1 kHz, 1 to 10 kHz and 10 to 50
 bytes 1-3 on the 50 A channel, bytes 4-6 on the 800 A channel. A value v is
 0.01 mV x 10^((v - 1) / 40), 0: less. Byte 7: starts of the sample stream, 1 is normal.
 
+## Frame 0x6C8: Processor time and math errors of a task
+
+For the log only. One task every 100 ms, so each about once a second. Big-endian.
+
+| Byte | Meaning |
+|---:|---|
+| 0 | 0 error, 1 current, 2 cell chips, 3 CAN, 4 estimator, 5 fan, 6 IMD, 7 AIR, 8 command line, 9 idle, 10 interrupts |
+| 1 | since its last frame it calculated: bit 0 something that is not a number, bit 1 a division by zero, bit 2 a number too large |
+| 2-3 | processor time since its last frame, 0.1 % |
+| 4-5 | longest time without a break since the start, 10 us |
+| 6-7 | stack that was never used, words |
+
+## Frame 0x6C9: CAN errors by type
+
+For the log only, once a second. The AMS looks at the chip's last error in every cycle of
+its CAN task, so it counts cycles with an error, not each single one.
+
+| Byte | Meaning |
+|---:|---|
+| 0 | sequence |
+| 1-5 | stuff, form, acknowledge, bit and CRC errors since the last frame, at most 255 |
+| 6-7 | the chip's transmit and receive error counters |
+
+The ECU writes the same two contents about itself into its raw log as `0x6F2` and `0x6F3`.
+They are never on the bus. There every single error counts.
+
 ## Passive logger/diagnostic stream 0x690-0x6C0
 
 AMS also publishes a read-only telemetry stream for ECU SD logging and external
