@@ -104,6 +104,9 @@ static void current_integrate(ams_current_window_accumulator_t *acc,
     double delta_charge = 0.5 * (from + to) * dt_s;
     double delta_abs_charge = 0.5 * (fabs(from) + fabs(to)) * dt_s;
     double delta_squared = 0.5 * ((from * from) + (to * to)) * dt_s;
+#if AMS_CURRENT_STREAM
+    delta_squared += (double)acc->ripple_A2 * dt_s;
+#endif
 
     acc->active.charge_As += delta_charge;
     acc->active.absolute_charge_As += delta_abs_charge;
@@ -127,6 +130,15 @@ void ams_current_window_init(ams_current_window_accumulator_t *acc,
     acc->sample_uncertainty_mA = UINT16_MAX;
     acc->initialized = true;
 }
+
+#if AMS_CURRENT_STREAM
+void ams_current_window_set_rms(ams_current_window_accumulator_t *acc,
+                                float average_A, float rms_A)
+{
+    const float ripple = (rms_A * rms_A) - (average_A * average_A);
+    if(acc != NULL) acc->ripple_A2 = (isfinite(ripple) && (ripple > 0.0f)) ? ripple : 0.0f;
+}
+#endif
 
 void ams_current_window_update(ams_current_window_accumulator_t *acc,
                                uint32_t now,

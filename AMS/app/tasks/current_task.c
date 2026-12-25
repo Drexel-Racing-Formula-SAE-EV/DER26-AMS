@@ -147,11 +147,19 @@ static void current_task_publish_fault_state(app_data_t *app_data,
         in = last_good;
     }
 #endif
+    float window_a = in.current_a;
+#if AMS_CURRENT_STREAM
+    /* The estimator gets the average of the last 20 ms, the fuse heat its RMS. The
+     * trips above and the CAN window below keep the newest 2 ms. */
+    if(sensor->average_valid) window_a = sensor->average_a;
+    ams_current_window_set_rms(&app_data->current_window, window_a,
+                               sensor->average_valid ? sensor->rms_a : fabsf(window_a));
+#endif
     ams_current_window_set_sensor_metadata(
         &app_data->current_window, in.uncertainty_mA, in.range);
     ams_current_window_update(&app_data->current_window,
                               sample_tick,
-                              in.current_a,
+                              window_a,
                               in.filtered_a,
                               in.valid,
                               in.calibrated,

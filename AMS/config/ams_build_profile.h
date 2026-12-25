@@ -1103,7 +1103,7 @@
 #ifndef AMS_CURRENT_STREAM
 #define AMS_CURRENT_STREAM 0
 #endif
-#if (AMS_CURRENT_STREAM != 0 && AMS_CURRENT_STREAM != 1) || (AMS_CURRENT_STREAM && !AMS_VEHICLE_60S)
+#if (AMS_CURRENT_STREAM != 0 && AMS_CURRENT_STREAM != 1) || (AMS_CURRENT_STREAM && !AMS_VEHICLE_60S && !defined(AMS_HOST_TEST))
 #error "AMS_CURRENT_STREAM is 0 or 1 and belongs to the 60S car builds"
 #endif
 

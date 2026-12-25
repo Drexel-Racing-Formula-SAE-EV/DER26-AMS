@@ -67,6 +67,9 @@ typedef struct
     double total_absolute_charge_As;
     uint32_t total_invalid_sample_count;
     double active_current_squared_A2s;
+#if AMS_CURRENT_STREAM
+    float ripple_A2;            /* RMS squared less average squared of the next sample */
+#endif
     uint32_t last_calibration_id;
     uint16_t last_uncertainty_mA;
     uint8_t last_selected_range;
@@ -122,6 +125,12 @@ typedef struct
 
 void ams_current_window_init(ams_current_window_accumulator_t *acc,
                              uint32_t now);
+#if AMS_CURRENT_STREAM
+/* Before ams_current_window_update(), when the sample is an average: its RMS. It
+ * only counts for rms_A of the window, which heats the fuse model. */
+void ams_current_window_set_rms(ams_current_window_accumulator_t *acc,
+                                float average_A, float rms_A);
+#endif
 void ams_current_window_update(ams_current_window_accumulator_t *acc,
                                uint32_t now,
                                float current_A,
