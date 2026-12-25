@@ -1,0 +1,225 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: AMS ECU
+
+BO_ 1664 status: 8 AMS
+ SG_ version : 7|8@0+ (1,0) [0|255] "" ECU
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" ECU
+ SG_ state : 23|8@0+ (1,0) [0|255] "" ECU
+ SG_ bms_ok : 24|1@0+ (1,0) [0|1] "" ECU
+ SG_ bms_inhibited : 25|1@0+ (1,0) [0|1] "" ECU
+ SG_ hard_fault : 26|1@0+ (1,0) [0|1] "" ECU
+ SG_ soft_fault : 27|1@0+ (1,0) [0|1] "" ECU
+ SG_ voltage_valid : 28|1@0+ (1,0) [0|1] "" ECU
+ SG_ current_valid : 29|1@0+ (1,0) [0|1] "" ECU
+ SG_ temp_valid : 30|1@0+ (1,0) [0|1] "" ECU
+ SG_ can_fault : 31|1@0+ (1,0) [0|1] "" ECU
+ SG_ voltage_fault : 32|1@0+ (1,0) [0|1] "" ECU
+ SG_ temp_fault : 33|1@0+ (1,0) [0|1] "" ECU
+ SG_ current_fault : 34|1@0+ (1,0) [0|1] "" ECU
+ SG_ charger_fault : 36|1@0+ (1,0) [0|1] "" ECU
+ SG_ adbms_diag_fault : 37|1@0+ (1,0) [0|1] "" ECU
+ SG_ task_heartbeat_fault : 38|1@0+ (1,0) [0|1] "" ECU
+ SG_ log_heartbeat_fault : 39|1@0+ (1,0) [0|1] "" ECU
+ SG_ voltage_reason : 47|8@0+ (1,0) [0|255] "" ECU
+ SG_ temp_reason : 55|8@0+ (1,0) [0|255] "" ECU
+ SG_ current_reason : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1665 electrical: 8 AMS
+ SG_ pack_voltage : 7|16@0+ (0.1,0) [0|6553.5] "V" ECU
+ SG_ pack_current : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" ECU
+ SG_ min_cell : 39|16@0+ (1,0) [0|65535] "mV" ECU
+ SG_ max_cell : 55|16@0+ (1,0) [0|65535] "mV" ECU
+
+BO_ 1666 thermal: 8 AMS
+ SG_ max_temp : 7|16@0- (0.1,0) [-3276.8|3276.7] "C" ECU
+ SG_ min_temp : 23|16@0- (0.1,0) [-3276.8|3276.7] "C" ECU
+ SG_ avg_temp : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" ECU
+ SG_ max_fan : 55|8@0+ (1,0) [0|255] "%" ECU
+ SG_ temp_warning : 56|1@0+ (1,0) [0|1] "" ECU
+ SG_ fan_max : 57|1@0+ (1,0) [0|1] "" ECU
+ SG_ charge_stop : 58|1@0+ (1,0) [0|1] "" ECU
+ SG_ overtemp_pending : 59|1@0+ (1,0) [0|1] "" ECU
+ SG_ overtemp : 60|1@0+ (1,0) [0|1] "" ECU
+ SG_ severe_overtemp : 61|1@0+ (1,0) [0|1] "" ECU
+ SG_ fan_fault : 62|1@0+ (1,0) [0|1] "" ECU
+ SG_ temp_read_fault : 63|1@0+ (1,0) [0|1] "" ECU
+
+BO_ 1667 health: 8 AMS
+ SG_ max_cell_segment : 7|8@0+ (1,0) [0|255] "" ECU
+ SG_ max_cell_index : 15|8@0+ (1,0) [0|255] "" ECU
+ SG_ min_cell_segment : 23|8@0+ (1,0) [0|255] "" ECU
+ SG_ min_cell_index : 31|8@0+ (1,0) [0|255] "" ECU
+ SG_ max_temp_segment : 39|8@0+ (1,0) [0|255] "" ECU
+ SG_ max_temp_index : 47|8@0+ (1,0) [0|255] "" ECU
+ SG_ usable_cells : 55|8@0+ (1,0) [0|255] "" ECU
+ SG_ usable_temps : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1668 discharge_limit: 8 AMS
+ SG_ version : 7|4@0+ (1,0) [0|15] "" ECU
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" ECU
+ SG_ valid : 8|1@0+ (1,0) [0|1] "" ECU
+ SG_ authority_valid : 9|1@0+ (1,0) [0|1] "" ECU
+ SG_ capacity_prior : 10|1@0+ (1,0) [0|1] "" ECU
+ SG_ resistance_prior : 11|1@0+ (1,0) [0|1] "" ECU
+ SG_ ambient_proxy : 12|1@0+ (1,0) [0|1] "" ECU
+ SG_ slewed : 13|1@0+ (1,0) [0|1] "" ECU
+ SG_ direction_inhibit : 14|1@0+ (1,0) [0|1] "" ECU
+ SG_ fallback : 15|1@0+ (1,0) [0|1] "" ECU
+ SG_ current : 23|16@0+ (0.1,0) [0|6553.5] "A" ECU
+ SG_ power : 39|16@0+ (10,0) [0|655350] "W" ECU
+ SG_ binding : 55|4@0+ (1,0) [0|15] "" ECU
+ SG_ segment : 51|4@0+ (1,0) [0|15] "" ECU
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1669 charge_limit: 8 AMS
+ SG_ version : 7|4@0+ (1,0) [0|15] "" ECU
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" ECU
+ SG_ valid : 8|1@0+ (1,0) [0|1] "" ECU
+ SG_ authority_valid : 9|1@0+ (1,0) [0|1] "" ECU
+ SG_ capacity_prior : 10|1@0+ (1,0) [0|1] "" ECU
+ SG_ resistance_prior : 11|1@0+ (1,0) [0|1] "" ECU
+ SG_ ambient_proxy : 12|1@0+ (1,0) [0|1] "" ECU
+ SG_ slewed : 13|1@0+ (1,0) [0|1] "" ECU
+ SG_ direction_inhibit : 14|1@0+ (1,0) [0|1] "" ECU
+ SG_ fallback : 15|1@0+ (1,0) [0|1] "" ECU
+ SG_ current : 23|16@0+ (0.1,0) [0|6553.5] "A" ECU
+ SG_ power : 39|16@0+ (10,0) [0|655350] "W" ECU
+ SG_ binding : 55|4@0+ (1,0) [0|15] "" ECU
+ SG_ segment : 51|4@0+ (1,0) [0|15] "" ECU
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1670 health_estimate: 8 AMS
+ SG_ version : 7|4@0+ (1,0) [0|15] "" ECU
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" ECU
+ SG_ capacity : 15|8@0+ (1,0) [0|255] "%" ECU
+ SG_ capacity_lower : 23|8@0+ (1,0) [0|255] "%" ECU
+ SG_ resistance_growth : 31|8@0+ (0.01,0) [0|2.55] "" ECU
+ SG_ combined : 39|8@0+ (1,0) [0|255] "%" ECU
+ SG_ capacity_valid : 47|1@0+ (1,0) [0|1] "" ECU
+ SG_ capacity_confidence : 46|7@0+ (1,0) [0|127] "%" ECU
+ SG_ resistance_valid : 55|1@0+ (1,0) [0|1] "" ECU
+ SG_ resistance_confidence : 54|7@0+ (1,0) [0|127] "%" ECU
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1671 envelope: 8 AMS
+ SG_ version : 7|4@0+ (1,0) [0|15] "" ECU
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_100ms : 15|8@0+ (1,0) [0|255] "A" ECU
+ SG_ discharge_10s : 23|8@0+ (1,0) [0|255] "A" ECU
+ SG_ discharge_30s : 31|8@0+ (1,0) [0|255] "A" ECU
+ SG_ charge_100ms : 39|8@0+ (1,0) [0|255] "A" ECU
+ SG_ charge_10s : 47|8@0+ (1,0) [0|255] "A" ECU
+ SG_ charge_30s : 55|8@0+ (1,0) [0|255] "A" ECU
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1672 mission_request: 8 ECU
+ SG_ version : 7|4@0+ (1,0) [0|15] "" AMS
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" AMS
+ SG_ profile : 15|8@0+ (1,0) [0|255] "" AMS
+ SG_ stationary : 16|1@0+ (1,0) [0|1] "" AMS
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" AMS
+
+BO_ 1673 strategy: 8 AMS
+ SG_ version : 7|4@0+ (1,0) [0|15] "" ECU
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" ECU
+ SG_ mission_profile : 9|2@0+ (1,0) [0|3] "" ECU
+ SG_ mission_horizon : 11|2@0+ (1,0) [0|3] "" ECU
+ SG_ thermal_ready : 12|1@0+ (1,0) [0|1] "" ECU
+ SG_ fuse_authority_valid : 13|1@0+ (1,0) [0|1] "" ECU
+ SG_ limp : 14|1@0+ (1,0) [0|1] "" ECU
+ SG_ mission_fallback : 15|1@0+ (1,0) [0|1] "" ECU
+ SG_ fuse_use : 23|8@0+ (1,0) [0|255] "%" ECU
+ SG_ min_core_temp : 31|8@0+ (1,-40) [-40|215] "C" ECU
+ SG_ energy_to_target : 39|16@0+ (0.1,0) [0|6553.5] "Wh" ECU
+ SG_ r0_progress : 55|8@0+ (1,0) [0|255] "%" ECU
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1674 bindings: 8 AMS
+ SG_ version : 7|4@0+ (1,0) [0|15] "" ECU
+ SG_ counter : 3|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_100ms : 15|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_10s : 11|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_30s : 23|4@0+ (1,0) [0|15] "" ECU
+ SG_ charge_100ms : 19|4@0+ (1,0) [0|15] "" ECU
+ SG_ charge_10s : 31|4@0+ (1,0) [0|15] "" ECU
+ SG_ charge_30s : 27|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_segment_100ms : 39|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_segment_10s : 35|4@0+ (1,0) [0|15] "" ECU
+ SG_ discharge_segment_30s : 47|4@0+ (1,0) [0|15] "" ECU
+ SG_ charge_segment_100ms : 43|4@0+ (1,0) [0|15] "" ECU
+ SG_ charge_segment_10s : 55|4@0+ (1,0) [0|15] "" ECU
+ SG_ charge_segment_30s : 51|4@0+ (1,0) [0|15] "" ECU
+ SG_ checksum : 63|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 1675 current_source: 8 AMS
+ SG_ source : 7|8@0+ (1,0) [0|255] "" ECU
+ SG_ quality : 15|8@0+ (1,0) [0|255] "" ECU
+ SG_ boundary : 23|8@0+ (1,0) [0|255] "" ECU
+ SG_ epoch : 31|8@0+ (1,0) [0|255] "" ECU
+ SG_ sequence : 39|16@0+ (1,0) [0|65535] "" ECU
+ SG_ sample_age : 55|16@0+ (1,0) [0|65535] "ms" ECU
+
+BO_ 1676 fast_current: 8 AMS
+ SG_ current : 7|16@0- (0.1,0) [-3276.8|3276.7] "A" ECU
+ SG_ valid : 16|1@0+ (1,0) [0|1] "" ECU
+ SG_ average_valid : 17|1@0+ (1,0) [0|1] "" ECU
+ SG_ sequence : 31|8@0+ (1,0) [0|255] "" ECU
+ SG_ average : 39|16@0- (0.1,0) [-3276.8|3276.7] "A" ECU
+ SG_ rms : 55|16@0+ (0.1,0) [0|6553.5] "A" ECU
+
+CM_ BO_ 1664 "a repeated sequence does not count as new";
+CM_ SG_ 1664 version "1";
+CM_ SG_ 1664 sequence "+1 for each group 0x680 to 0x68B";
+CM_ SG_ 1664 state "app_state_t of the AMS";
+CM_ SG_ 1664 current_valid "for 0x681 and 0x68C";
+CM_ SG_ 1664 voltage_reason "voltage_fault_reason_t";
+CM_ SG_ 1664 temp_reason "temp_fault_reason_t";
+CM_ SG_ 1664 current_reason "current_fault_reason_t";
+CM_ BO_ 1665 "the measured current limit of the ECU uses it for 400 ms at most";
+CM_ SG_ 1665 pack_current "average of 100 ms, discharge is positive";
+CM_ BO_ 1666 "temperatures are -32768 when they are not valid";
+CM_ SG_ 1666 temp_read_fault "or the temperatures are not valid";
+CM_ BO_ 1667 "where the highest and lowest cell and the hottest sensor are, counted from 0";
+CM_ BO_ 1668 "0x684 to 0x687 count only together, with the same counter";
+CM_ SG_ 1668 version "2";
+CM_ SG_ 1668 binding "ams_sop_binding_t: what limits";
+CM_ SG_ 1668 segment "15 = none";
+CM_ SG_ 1669 version "2";
+CM_ SG_ 1669 binding "ams_sop_binding_t: what limits";
+CM_ SG_ 1669 segment "15 = none";
+CM_ SG_ 1670 resistance_growth "upper bound, 1 = new";
+CM_ BO_ 1671 "constant current that is possible for 0.1, 10 and 30 s";
+CM_ BO_ 1672 "the AMS can read it, the ECU does not send it today";
+CM_ SG_ 1672 version "1";
+CM_ SG_ 1672 profile "ams_mission_profile_t";
+CM_ BO_ 1673 "information only";
+CM_ BO_ 1674 "information only. What limits the current and in which segment, for 0.1, 10 and 30 s";
+CM_ BO_ 1675 "information only";
+CM_ SG_ 1675 source "0 none, 1 DHAB, 2 ADBMS2950";
+CM_ SG_ 1675 quality "0 none, 1 not calibrated, 2 calibrated, 3 calibrated with a second sensor";
+CM_ SG_ 1675 boundary "1 = valid";
+CM_ SG_ 1675 epoch "1";
+CM_ SG_ 1675 sequence "low half of the sample counter";
+CM_ BO_ 1676 "after every sample of the current sensor. Average and RMS only in builds with the sample stream, else 0";
+CM_ SG_ 1676 current "discharge is positive";
+CM_ SG_ 1676 average "of the last 20 ms";
+CM_ SG_ 1676 rms "of the last 20 ms";
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_ "GenMsgCycleTime" BO_ 1664 100;
+BA_ "GenMsgCycleTime" BO_ 1665 100;
+BA_ "GenMsgCycleTime" BO_ 1666 100;
+BA_ "GenMsgCycleTime" BO_ 1667 100;
+BA_ "GenMsgCycleTime" BO_ 1668 100;
+BA_ "GenMsgCycleTime" BO_ 1669 100;
+BA_ "GenMsgCycleTime" BO_ 1670 100;
+BA_ "GenMsgCycleTime" BO_ 1671 100;
+BA_ "GenMsgCycleTime" BO_ 1673 100;
+BA_ "GenMsgCycleTime" BO_ 1674 100;
+BA_ "GenMsgCycleTime" BO_ 1675 100;
+BA_ "GenMsgCycleTime" BO_ 1676 20;
