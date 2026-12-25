@@ -31,7 +31,7 @@
 
 #define DFU_IMAGE_MAGIC      0x57465244u /* "DRFW" */
 #define DFU_HEADER_VERSION   1u
-#define DFU_BOOT_VERSION     3u
+#define DFU_BOOT_VERSION     4u
 #define DFU_BOARD_ANY        0u /* serial link only: whoever is listening */
 #define DFU_BOARD_AMS        1u
 #define DFU_BOARD_ECU        2u
@@ -45,11 +45,15 @@ typedef struct
     uint32_t payload_size;   /* multiple of 4 */
     uint32_t payload_crc;
     uint16_t series_cells;
-    uint16_t build_profile;
+    uint16_t build_profile;  /* | DFU_PROFILE_HEALTHY_MARK */
     char version[36];
     uint32_t header_crc;     /* CRC-32 of the 60 bytes above */
 } dfu_header_t;
 _Static_assert(sizeof(dfu_header_t) == 64u, "DFU header layout");
+
+/* The application calls dfu_mark_healthy(). Without this bit a confirmed image
+ * is never rolled back: its late crashes would look like early ones. */
+#define DFU_PROFILE_HEALTHY_MARK 0x8000u
 
 /* Write-once words in the header page, outside header_crc. */
 #define DFU_CONFIRM_OFFSET   0x100u /* 0 = confirmed healthy */
@@ -60,6 +64,13 @@ _Static_assert(sizeof(dfu_header_t) == 64u, "DFU header layout");
 #define DFU_REQUEST_ADDR     0x2007FFE0u
 #define DFU_REQUEST_MAGIC    0x21554644u
 #define DFU_CLEAN_MAGIC      0x4E45434Cu /* a restart on purpose: not a crash */
+
+/* Start record, same RAM: early crashes in a row, its complement, bootloader
+ * version. Written by bootloader v4 and later before every start. */
+#define DFU_START_ADDR       (DFU_REQUEST_ADDR + 8u)
+#define DFU_RAN_HEALTHY      UINT32_MAX /* one more crash wraps to 0 */
+#define DFU_EARLY_CRASH_MS   5000u
+#define DFU_MAX_COPY_FAILURES 3u /* per reset, then wait for an update */
 
 #define DFU_CAN_ID_CMD       0x7E0u /* ECU -> AMS */
 #define DFU_CAN_ID_DATA      0x7E1u /* ECU -> AMS */
@@ -155,6 +166,29 @@ static inline void dfu_mark_clean_restart(void)
     volatile uint32_t *const request = (volatile uint32_t *)(uintptr_t)DFU_REQUEST_ADDR;
     request[0] = DFU_CLEAN_MAGIC;
     request[1] = ~DFU_CLEAN_MAGIC;
+}
+
+static inline bool dfu_start_valid(void)
+{
+    const volatile uint32_t *const start = (const volatile uint32_t *)(uintptr_t)DFU_START_ADDR;
+    return start[1] == ~start[0];
+}
+
+/* The bootloader on this board, which may be older than this source. */
+static inline uint32_t dfu_running_boot_version(void)
+{
+    return dfu_start_valid() ? ((const volatile uint32_t *)(uintptr_t)DFU_START_ADDR)[2] : 3u;
+}
+
+/* After DFU_EARLY_CRASH_MS. Clean the D-cache line afterwards. */
+static inline void dfu_mark_healthy(void)
+{
+    volatile uint32_t *const start = (volatile uint32_t *)(uintptr_t)DFU_START_ADDR;
+    if(dfu_start_valid())
+    {
+        start[0] = DFU_RAN_HEALTHY;
+        start[1] = ~DFU_RAN_HEALTHY;
+    }
 }
 
 uint32_t dfu_crc32(uint32_t crc, const void *data, size_t length);

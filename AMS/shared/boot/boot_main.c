@@ -435,14 +435,22 @@ int main(void)
     request[0] = 0u;
     request[1] = 0u;
     /* The application clears these flags when it starts, so they describe how
-     * it last ended. A power-up, a reset button, or a restart on purpose is not
-     * a crash. */
+     * it last ended. A power-up, a reset button, a restart on purpose or one by
+     * the debugger is not a crash. */
     const uint32_t cause = RCC->CSR;
-    const bool crashed = !requested && !clean && ((cause & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) == 0u) &&
+    const bool debugger = (CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) != 0u;
+    const bool crashed = !requested && !clean && !debugger && ((cause & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) == 0u) &&
                          ((cause & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF | RCC_CSR_SFTRSTF |
                                     RCC_CSR_LPWRRSTF)) != 0u);
 
+    volatile uint32_t *const start = (volatile uint32_t *)DFU_START_ADDR;
+    const uint32_t early = !crashed ? 0u : dfu_start_valid() ? (start[0] + 1u) : 1u;
+    start[0] = early;
+    start[1] = ~early;
+    start[2] = DFU_BOOT_VERSION;
+
     boot_core_init(&core, &io, BOOT_BOARD);
+    core.early_crashes = early;
     core.reset_flags = (uint8_t)(cause >> 24);
     const bool can_ok = clock_init(&pclk1) && can_init();
     serial_init(pclk1);

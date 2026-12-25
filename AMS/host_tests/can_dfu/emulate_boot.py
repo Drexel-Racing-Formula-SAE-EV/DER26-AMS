@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run the real ARM bootloader binary (unicorn) against the real ECU sender.
-usage: emulate_boot.py AMS-first-install.bin AMS-image.bin sender.so"""
+usage: emulate_boot.py AMS-first-install.bin AMS-image.bin sender.so   (two different builds)"""
 import ctypes, random, struct, sys
 from stm32f767_emu import *
 first = open(sys.argv[1], 'rb').read(); image = open(sys.argv[2], 'rb').read()
@@ -47,7 +47,7 @@ for dual in (False, True):
     assert bytes(b.uc.mem_read(FL + 0x20100, 4)) != bytes(4)   # power-ups do not count
     for n in range(3): b.cause = 0x24000000; b.reset(); assert b.run(96000 * 9000) == 'app'   # watchdog resets do
     assert bytes(b.uc.mem_read(FL + 0x20100, 4)) == bytes(4); print('   unconfirmed image rolled back to the backup')
-# app slot destroyed: must stay in the bootloader and accept an update
-f = bytearray(bytes(old).ljust(0x200000, b'\xff')); f[0x20000:0x50000] = b'\xff' * 0x30000
+# app and backup slots destroyed: must stay in the bootloader and accept an update
+f = bytearray(bytes(old).ljust(0x200000, b'\xff')); f[0x20000:0x100000] = b'\xff' * 0xE0000
 b = Board(bytes(f), False); assert b.run(96000 * 1000) == 'boot'; r, _ = update(b); assert r == 0 and b.run(96000 * 3000) == 'app'
-print('empty application slot: stays in bootloader, update works')
+print('empty application and backup slots: stays in bootloader, update works')

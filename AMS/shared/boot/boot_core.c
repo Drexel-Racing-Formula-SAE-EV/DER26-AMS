@@ -176,7 +176,7 @@ static dfu_result_t rollback(boot_core_t *c, uint32_t payload_crc)
     return install(c, payload_crc, DFU_EVENT_USER_ROLLBACK);
 }
 
-bool boot_core_select(boot_core_t *c, bool crashed)
+static bool select_image(boot_core_t *c, bool crashed)
 {
     const uint32_t from_crc = slot_crc(c, DFU_APP_SLOT);
     c->flags_known = false;
@@ -202,11 +202,19 @@ bool boot_core_select(boot_core_t *c, bool crashed)
     }
     /* A power-up says nothing about the image. Hangs do not hide here: the
      * watchdog runs before an unconfirmed application is started. */
-    if(app_confirmed(c) || !crashed)
+    if(!crashed)
     {
         return true;
     }
-    for(uint32_t i = 0u; i < (DFU_MAX_CRASHES - 1u); i++)
+    if(app_confirmed(c))
+    {
+        if(((slot_header(c, DFU_APP_SLOT)->build_profile & DFU_PROFILE_HEALTHY_MARK) == 0u) ||
+           (c->early_crashes < DFU_MAX_CRASHES))
+        {
+            return true;
+        }
+    }
+    else for(uint32_t i = 0u; i < (DFU_MAX_CRASHES - 1u); i++)
     {
         const uint32_t address = DFU_APP_SLOT + DFU_ATTEMPT_OFFSET + (4u * i);
         const uint32_t zero = 0u;
@@ -215,9 +223,9 @@ bool boot_core_select(boot_core_t *c, bool crashed)
             return c->io->program(address, &zero, 1u);
         }
     }
-    /* Crash number DFU_MAX_CRASHES without ever being confirmed: restore the last good
-     * application. Without a backup there is nothing better to run. */
-    if(slot_valid(c, DFU_BACKUP_SLOT))
+    /* Crash number DFU_MAX_CRASHES: restore the last good application. Without
+     * a backup, or with the same image in it, there is nothing better to run. */
+    if(slot_valid(c, DFU_BACKUP_SLOT) && (slot_crc(c, DFU_BACKUP_SLOT) != slot_crc(c, DFU_APP_SLOT)))
     {
         if(!slot_retire(c, DFU_STAGING_SLOT) ||
            !slot_copy(c, DFU_BACKUP_SLOT, DFU_APP_SLOT, true))
@@ -227,6 +235,20 @@ bool boot_core_select(boot_core_t *c, bool crashed)
         log_event(c, DFU_EVENT_ROLLED_BACK, from_crc);
     }
     return true;
+}
+
+bool boot_core_select(boot_core_t *c, bool crashed)
+{
+    if(c->select_failures >= DFU_MAX_COPY_FAILURES)
+    {
+        return false; /* do not wear the flash out; keep listening */
+    }
+    if(select_image(c, crashed))
+    {
+        return true;
+    }
+    c->select_failures++;
+    return false;
 }
 
 static void reply(const boot_core_t *c, uint8_t command, uint8_t b1, uint8_t b2,
@@ -441,7 +463,7 @@ void boot_core_on_frame(boot_core_t *c, uint32_t id, const uint8_t d[8])
                                       DFU_APP_SLOT : DFU_BACKUP_SLOT;
                 value = ((c->flags & (DFU_STATUS_APP_VALID | DFU_STATUS_BACKUP_VALID)) == 0u) ? 0u :
                         ((uint32_t)slot_header(c, slot)->series_cells |
-                         ((uint32_t)slot_header(c, slot)->build_profile << 16));
+                         ((uint32_t)(slot_header(c, slot)->build_profile & ~DFU_PROFILE_HEALTHY_MARK) << 16));
             }
             reply(c, d[0], d[1], (uint8_t)c->board, DFU_OK, value);
             break;

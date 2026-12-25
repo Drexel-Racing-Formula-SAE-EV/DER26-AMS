@@ -92,6 +92,7 @@ static void confirm_image(void)
 void can_dfu_app_poll(app_data_t *data)
 {
     static bool s_confirm_done;
+    static bool s_healthy_marked;
 #if !AMS_ENABLE_IWDG
     IWDG->KR = 0xAAAAu; /* started by the bootloader for a new image */
 #endif
@@ -100,6 +101,13 @@ void can_dfu_app_poll(app_data_t *data)
     if(s_request)
     {
         enter_bootloader();
+    }
+    if(!s_healthy_marked &&
+       ((uint32_t)(ams_safety_tick_now() - data->heartbeat.boot_tick) >= DFU_EARLY_CRASH_MS))
+    {
+        dfu_mark_healthy();
+        SCB_CleanDCache_by_Addr((uint32_t *)DFU_REQUEST_ADDR, 32);
+        s_healthy_marked = true;
     }
     if(!s_confirm_done &&
        ((uint32_t)(ams_safety_tick_now() - data->heartbeat.boot_tick) >= CAN_DFU_HEALTHY_MS) &&
@@ -145,7 +153,7 @@ void can_link_publish(app_data_t *data)
         s_log = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
         s_log_read = true;
     }
-    uint8_t d[8] = {DFU_BOOT_VERSION | (DFU_CAN_CONTRACT << 4)};
+    uint8_t d[8] = {(uint8_t)(dfu_running_boot_version() | (DFU_CAN_CONTRACT << 4))};
     if(app_confirmed()) d[1] |= DFU_FW_CONFIRMED;
     if(*(const uint32_t *)DFU_BACKUP_SLOT == DFU_IMAGE_MAGIC) d[1] |= DFU_FW_BACKUP;
 #if AMS_ENABLE_CLI
@@ -279,7 +287,7 @@ int can_dfu_cli(app_data_t *data, int argc, char *argv[])
         const dfu_header_t *const h = (const dfu_header_t *)DFU_APP_SLOT;
         const dfu_log_entry_t *const last = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
         snprintf(line, sizeof(line), "DFU-ID board:1 boot:%u crc:%08lX confirmed:%u version:%.35s",
-                 (unsigned)DFU_BOOT_VERSION, (unsigned long)app_crc(),
+                 (unsigned)dfu_running_boot_version(), (unsigned long)app_crc(),
                  (unsigned)app_confirmed(), h->version);
         (void)cli_printline(cli, line);
         snprintf(line, sizeof(line), "last update: %s",
@@ -404,7 +412,7 @@ void can_dfu_serial_poll(app_data_t *data)
         const dfu_log_entry_t *const last = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
         n = snprintf(s_serial.tx, sizeof(s_serial.tx),
                      "DFU-ID board:1 boot:%u crc:%08lX confirmed:%u version:%.35s\r\nlast update: %s\r\n",
-                     (unsigned)DFU_BOOT_VERSION, (unsigned long)app_crc(), (unsigned)app_confirmed(),
+                     (unsigned)dfu_running_boot_version(), (unsigned long)app_crc(), (unsigned)app_confirmed(),
                      ((const dfu_header_t *)DFU_APP_SLOT)->version,
                      dfu_event_str((last != NULL) ? last->event : 0u));
     }

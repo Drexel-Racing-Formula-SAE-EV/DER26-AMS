@@ -65,11 +65,11 @@ python Tools/flash/derflash.py --rollback ams
 
 `--both` needs the cable in the ECU. It updates the AMS first, through the ECU firmware that already works, and stops if that fails. At the end it checks that each board runs its new image, and exits with an error if one doesn't.
 
-New firmware must run healthy for 5 s to be kept.
+New firmware must run healthy for 5 s to be kept. After that, three crashes in a row within 5 s of the start bring the previous firmware back (bootloader v4).
 
 ### ST-LINK and CubeIDE
 
-- A new board needs the bootloader once: write `AMS-first-install.bin` to `0x08000000` with STM32CubeProgrammer. Without it nothing starts.
+- A new board needs the bootloader once: write `AMS-first-install.bin` to `0x08000000` with STM32CubeProgrammer. Without it nothing starts. A newer bootloader is installed the same way, which erases the update and crash logs. `derflash.py --status` shows the version on the board.
 - After that, Run and Debug in CubeIDE and the `.elf` of a bootloader build write only the application and leave the bootloader alone.
 - CubeIDE runs `python` after the link to write the image header into the `.elf`. If the build log shows that step failing, the bootloader refuses the image and restores the backup, or waits for USB.
 

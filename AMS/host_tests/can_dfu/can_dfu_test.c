@@ -1,5 +1,5 @@
 /* Bootloader + ECU sender co-simulation: frame loss, power loss at every
- * flash operation, rollback, event log, serial framing, wrong images; single-
+ * flash operation, failing flash, rollback, early crashes, event log, serial framing, wrong images; single-
  * and dual-bank layouts. */
 #include <setjmp.h>
 #include <stdio.h>
@@ -20,6 +20,8 @@ static jmp_buf power_lost;
 static long ops, fail_at = -1;
 static uint32_t now, loss_permille;
 static bool powered, app_running, app_has_boot = true, app_hung;
+static uint32_t broken_at = UINT32_MAX, writes; /* flash address that no longer takes data */
+static uint32_t early;                           /* the RAM record */
 static uint32_t fails, checks;
 static struct { uint32_t id; uint8_t d[8]; } q[64];
 static unsigned qh, qt;
@@ -56,6 +58,7 @@ static bool f_program(uint32_t a, const uint32_t *w, uint32_t n)
     for(uint32_t i = 0; i < n; i++)
     {
         uint32_t *p = &flash_words[(a - 0x08000000u) / 4u + i];
+        if(a + 4u * i == broken_at) { writes++; return false; }
         /* only erased words, or clearing to zero */
         if(*p != UINT32_MAX && w[i] != 0u) { printf("reprogram %08x\n", a + 4 * i); fails++; return false; }
         op((uint8_t *)p, 4);
@@ -71,7 +74,7 @@ static const boot_io_t bio = {f_erase, f_program, f_map, f_reply};
 
 static bool power_up(void) { boot_core_init(&core, &bio, DFU_BOARD_AMS); app_running = false; powered = true; return true; }
 static bool crashed;
-static void start_app(void) { app_running = boot_core_select(&core, crashed); }
+static void start_app(void) { early = crashed ? early + 1u : 0u; core.early_crashes = early; app_running = boot_core_select(&core, crashed); }
 static const dfu_log_entry_t *last_event(void) { return dfu_log_last(flash + 0x8000u, NULL); }
 static void confirm(void) { flash_words[(DFU_APP_SLOT - 0x08000000u + DFU_CONFIRM_OFFSET) / 4u] = 0u; }
 
@@ -101,6 +104,7 @@ static void s_prog(const char *s, uint32_t p) { (void)s; (void)p; }
 static const dfu_sender_io_t sio = {s_send, s_recv, s_now, s_prog};
 
 static uint32_t img_words[2][0x2000]; 
+static uint16_t profile = 3u | DFU_PROFILE_HEALTHY_MARK;
 static uint8_t *make(int which, uint32_t payload, uint16_t board)
 {
     uint8_t *b = (uint8_t *)img_words[which];
@@ -108,7 +112,7 @@ static uint8_t *make(int which, uint32_t payload, uint16_t board)
     for(uint32_t i = 0; i < payload; i++) b[DFU_HEADER_SIZE + i] = (uint8_t)(rand());
     dfu_put32(b + DFU_HEADER_SIZE, 0x2007F000u);
     dfu_put32(b + DFU_HEADER_SIZE + 4u, DFU_APP_VECTORS + 0x201u);
-    dfu_header_t h = {DFU_IMAGE_MAGIC, 1, board, DFU_APP_VECTORS, payload, 0, 60, 3, "test", 0};
+    dfu_header_t h = {DFU_IMAGE_MAGIC, 1, board, DFU_APP_VECTORS, payload, 0, 60, profile, "test", 0};
     h.payload_crc = dfu_crc32(0, b + DFU_HEADER_SIZE, payload);
     h.header_crc = dfu_crc32(0, &h, offsetof(dfu_header_t, header_crc));
     memcpy(b, &h, sizeof(h));
@@ -118,7 +122,7 @@ static void factory(const uint8_t *old)
 {
     memset(flash, 0xFF, FLASH_SIZE);
     memcpy(flash + 0x20000u, old, DFU_HEADER_SIZE + PAY_OLD);
-    confirm(); ops = 0; fail_at = -1; loss_permille = 0; app_hung = false; app_has_boot = true; qh = qt = 0;
+    confirm(); ops = 0; fail_at = -1; crashed = false; broken_at = UINT32_MAX; loss_permille = 0; app_hung = false; app_has_boot = true; qh = qt = 0;
     power_up(); start_app();
 }
 static bool runs(const uint8_t *img, uint32_t pay) { return app_running && !memcmp(flash + 0x20000u, img, 64) && !memcmp(flash + 0x20200u, img + DFU_HEADER_SIZE, pay); }
@@ -145,10 +149,35 @@ int main(void)
         crash(); CHECK(runs(old, PAY_OLD)); crash(); CHECK(runs(old, PAY_OLD));
         CHECK(last_event()->event == DFU_EVENT_ROLLED_BACK);
         CHECK(last_event()->from_crc == ((const dfu_header_t *)(const void *)new)->payload_crc);
-        /* confirmed image is kept forever */
+        /* a confirmed image survives any number of crashes later in a drive */
+        CHECK(update(new) == DFU_OK); confirm();
+        for(int i = 0; i < 8; i++) { early = DFU_RAN_HEALTHY; crash(); }
+        CHECK(runs(new, PAY_NEW));
+        /* two early ones, a healthy run or a power-up in between */
+        for(int i = 0; i < 8; i++) { crash(); crash(); if(i & 1) reboot(); else early = DFU_RAN_HEALTHY, crash(); }
+        CHECK(runs(new, PAY_NEW));
+        /* three in a row right after the start bring the backup back, once */
+        crash(); crash(); CHECK(runs(new, PAY_NEW)); crash(); CHECK(runs(old, PAY_OLD));
+        CHECK(last_event()->event == DFU_EVENT_ROLLED_BACK);
+        ops = 0; for(int i = 0; i < 20; i++) crash();
+        CHECK(runs(old, PAY_OLD)); CHECK(ops == 0);
+        /* an image from before the mark existed is never judged by it */
+        profile = 3u; new = make(1, PAY_NEW, DFU_BOARD_AMS); profile |= DFU_PROFILE_HEALTHY_MARK;
         CHECK(update(new) == DFU_OK); confirm();
         for(int i = 0; i < 8; i++) crash();
-        CHECK(runs(new, PAY_NEW));
+        CHECK(runs(new, PAY_NEW)); new = make(1, PAY_NEW, DFU_BOARD_AMS);
+        /* first install: the backup is the same image, so there is nothing to change to */
+        factory(old); memcpy(flash + 0x80000u, flash + 0x20000u, DFU_HEADER_SIZE + PAY_OLD);
+        ops = 0; for(int i = 0; i < 20; i++) crash();
+        CHECK(runs(old, PAY_OLD)); CHECK(ops == 0);
+        memset(flash + 0x20000u, 0, 64); reboot(); CHECK(runs(old, PAY_OLD));      /* damaged: repaired */
+        CHECK(last_event()->event == DFU_EVENT_REPAIRED);
+        /* flash that no longer takes data: three tries, then it only listens */
+        memset(flash + 0x20000u, 0, 64); broken_at = DFU_APP_SLOT + 0x400u; writes = 0u;
+        reboot(); CHECK(!app_running);
+        for(int i = 0; i < 1000; i++) start_app();
+        CHECK(!app_running); CHECK(writes == DFU_MAX_COPY_FAILURES);
+        broken_at = UINT32_MAX; CHECK(update(new) == DFU_OK); CHECK(runs(new, PAY_NEW));
         /* unconfirmed app does not overwrite the good backup */
         factory(old); CHECK(update(new) == DFU_OK); CHECK(update(new) == DFU_OK);
         for(int i = 0; i < 4; i++) crash();
@@ -179,6 +208,16 @@ int main(void)
             if(!runs(old, PAY_OLD) && !runs(new, PAY_NEW)) bad++;
         }
         CHECK(bad == 0);
+        /* power loss at every step of a rollback after early crashes */
+        static long at; bool whole = false;
+        for(at = 0; !whole; at++)
+        {
+            factory(old); (void)update(new); confirm(); crash(); crash(); ops = 0;
+            if(!setjmp(power_lost)) { power_up(); crashed = true; fail_at = at; start_app(); }
+            whole = ops <= at;
+            reboot(); if(!runs(old, PAY_OLD) && !runs(new, PAY_NEW)) bad++;
+        }
+        CHECK(bad == 0); CHECK(at > 1000);
         /* lossy bus */
         for(int k = 0; k < 200; k++)
         {
