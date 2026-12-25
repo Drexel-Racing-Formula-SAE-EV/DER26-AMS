@@ -24,6 +24,10 @@
 #define AMS_NOISE_CHIPS              4u
 #define AMS_SUPPLY_CAN_ID            0x6C6u
 #define AMS_SPECTRUM_CAN_ID          0x6C7u  /* logic/current/noise_spectrum.h */
+#define AMS_TASK_CAN_ID              0x6C8u  /* logic/faults/run_stats.h */
+#define AMS_TASK_PERIOD_MS           100u    /* one task each time */
+#define AMS_CAN_ERRORS_CAN_ID        0x6C9u
+#define AMS_CAN_ERRORS_PERIOD_MS     1000u
 #define AMS_SUPPLY_PAGES             (AMS_NOISE_CHIPS + 1u) /* the last is the processor */
 #define AMS_SUPPLY_PAGE_PERIOD_MS    200u
 #define AMS_SUPPLY_OLD_MS            3000u

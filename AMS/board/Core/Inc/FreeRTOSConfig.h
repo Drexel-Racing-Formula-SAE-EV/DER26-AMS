@@ -161,7 +161,9 @@ standard names. */
 #define configRECORD_STACK_HIGH_ADDRESS          1  /* drivers/call_stack.c */
 #include "app/diagnostics/ams_perf.h"
 #define traceTASK_SWITCHED_IN() ams_perf_switch_in((const void*)pxCurrentTCB,pxCurrentTCB->pcTaskName)
-#define traceTASK_SWITCHED_OUT() ams_perf_switch_out()
+extern void fpu_flags_switch_out(const void *task, volatile uint32_t *top);
+#define traceTASK_SWITCHED_OUT() do { ams_perf_switch_out(); \
+    fpu_flags_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack); } while(0)
 #define traceMOVED_TASK_TO_READY_STATE(tcb) ams_perf_ready((const void*)(tcb),(tcb)->pcTaskName)
 
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */

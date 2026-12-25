@@ -15,6 +15,9 @@
 #include "drivers/current_stream.h"
 #include "drivers/can/ams_can_logger.h"
 #include "drivers/chip_supply.h"
+#include "drivers/fpu_flags.h"
+#include "app/diagnostics/ams_perf.h"
+#include "logic/faults/run_stats.h"
 #include "logic/cells/ams_cell_info.h"
 #include "logic/estimator/ams_soc_ekf.h"
 
@@ -1746,6 +1749,91 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
     }
 }
 #endif
+
+/* Tools/logs/decode_can_log.py of the ECU has the same order, then idle and the
+ * interrupts. */
+#define AMS_TASK_IDLE 9u
+#define AMS_TASK_INTERRUPTS 10u
+#define AMS_TASK_NUMBERS 11u
+
+static bool task_cycles(const app_data_t *data, uint8_t number, ams_perf_row_t *out)
+{
+    const TaskHandle_t handle[AMS_TASK_IDLE] = {
+        data->error_task, data->current_task, data->adbms_task, data->canbus_task, data->estimator_task,
+        data->fan_task, data->imd_task, data->air_task, data->cli_task };
+    if(number == AMS_TASK_INTERRUPTS)
+    {
+        *out = (ams_perf_row_t){ .cycles = ams_perf_irq_cycles() };
+        return true;
+    }
+    for(unsigned i = 0u; i < AMS_PERF_TASKS; i++)
+    {
+        if(ams_perf_get(i, out) && ((number == AMS_TASK_IDLE) ? (strcmp(out->name, "IDLE") == 0) :
+                                    ((handle[number] != NULL) && (out->task == (const void *)handle[number]))))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 0x6C8: one task every 100 ms, so each about once a second. 0x6C9: CAN errors, once a
+ * second. Same rules. */
+void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint32_t now)
+{
+    static uint64_t cycles[AMS_TASK_NUMBERS];
+    static uint32_t read_ms[AMS_TASK_NUMBERS];
+    static uint32_t task_ms, errors_ms;
+    static uint8_t number, sequence;
+    static can_errors_t errors, sent;
+    uint8_t payload[8];
+
+    /* The last error since the last call of this 100 Hz task: the interrupt for each
+     * single error stays off. 7: none, only software writes it. */
+    CAN_TypeDef *const can = canbus->hcan->Instance;
+    const uint32_t esr = can->ESR;
+    can_errors_note(&errors, (esr & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos);
+    can->ESR = CAN_ESR_LEC;
+    if((uint32_t)(now - errors_ms) >= AMS_CAN_ERRORS_PERIOD_MS)
+    {
+        can_errors_encode(&errors, &sent, (uint8_t)((esr & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos),
+                          (uint8_t)((esr & CAN_ESR_REC) >> CAN_ESR_REC_Pos), sequence, payload);
+        if(canbus_tx_aux(canbus, AMS_CAN_ERRORS_CAN_ID, payload))
+        {
+            sequence++;
+            sent = errors;
+            errors_ms = now;
+        }
+        return;
+    }
+
+    ams_perf_row_t row;
+    if((uint32_t)(now - task_ms) < AMS_TASK_PERIOD_MS) return;
+    if(!task_cycles(data, number, &row))
+    {
+        number = (uint8_t)((number + 1u) % AMS_TASK_NUMBERS);   /* not in this build */
+        return;
+    }
+    const uint32_t cycles_per_ms = SystemCoreClock / 1000u;
+    const uint64_t window = (uint64_t)(now - read_ms[number]) * cycles_per_ms;
+    const uint64_t load = (window != 0u) ? (((row.cycles - cycles[number]) * 1000u) / window) : 0u;
+    const uint32_t longest = row.max_slice_cycles / (cycles_per_ms / 100u);
+    const run_task_t t = {
+        .task = number,
+        .fpu = fpu_flags_take(row.task),
+        .cpu_permille = (uint16_t)((load > 1000u) ? 1000u : load),
+        .longest_10us = (uint16_t)((longest > UINT16_MAX) ? UINT16_MAX : longest),
+        .stack_free = (row.task != NULL) ?
+            (uint16_t)uxTaskGetStackHighWaterMark((TaskHandle_t)(uintptr_t)row.task) : 0u };
+    run_stats_task_encode(&t, payload);
+    if(canbus_tx_aux(canbus, AMS_TASK_CAN_ID, payload))
+    {
+        cycles[number] = row.cycles;
+        read_ms[number] = now;
+        task_ms = now;
+        number = (uint8_t)((number + 1u) % AMS_TASK_NUMBERS);
+    }
+}
 
 #if AMS_CURRENT_STREAM
 /* 0x6C7, same rules: the four parts of every new spectrum, one per call. */
