@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include "logic/cells/ams_measurement.h"
 static void sample(ams_current_window_accumulator_t *a, unsigned t, int valid) {
@@ -23,6 +24,19 @@ int main(void) {
  assert(!ams_current_window_rotate(&can,2025,&w));
  sample(&can,2040,1);
  assert(!ams_current_window_rotate(&can,2141,&w));
+#if AMS_CURRENT_STREAM
+ /* 20 A with a 20 A ripple: the charge is that of 20 A, the heat that of 24.5 A. */
+ ams_current_window_init(&scan,3000);
+ for(unsigned t=3000;t<=4000;t+=20) {
+  ams_current_window_set_rms(&scan,20.0f,24.494897f);
+  ams_current_window_update(&scan,t,20.0f,20.0f,true,true,1);
+ }
+ assert(ams_current_window_rotate(&scan,4000,&w));
+ assert(w.average_A>19.999f && w.average_A<20.001f && w.rms_A>24.49f && w.rms_A<24.50f);
+ ams_current_window_set_rms(&scan,20.0f,NAN);
+ ams_current_window_update(&scan,4020,20.0f,20.0f,true,true,1);
+ assert(ams_current_window_rotate(&scan,4021,&w) && w.rms_A>19.9f && w.rms_A<20.1f);
+#endif
  puts("PASS independent windows, calibration, sequence, invalid and stale samples");
 }
 void vPortEnterCritical(void){}

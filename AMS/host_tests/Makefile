@@ -798,6 +798,10 @@ current-window-test: check-core-root make-build-dir
 		unit/current_window_test.c $(MEASUREMENT_SRC) \
 		-Wl,--gc-sections -o "$(BUILD_DIR)/current_window_tests" $(LDLIBS)
 	"$(BUILD_DIR)/current_window_tests"
+	$(CC) $(CFLAGS_COMMON) -DAMS_BUILD_PROFILE=4 -DAMS_CURRENT_STREAM=1 -ffunction-sections -fdata-sections \
+		unit/current_window_test.c $(MEASUREMENT_SRC) \
+		-Wl,--gc-sections -o "$(BUILD_DIR)/current_window_stream_tests" $(LDLIBS)
+	"$(BUILD_DIR)/current_window_stream_tests"
 
 .PHONY: adbms-post-sequence-test
 adbms-post-sequence-test: check-core-root

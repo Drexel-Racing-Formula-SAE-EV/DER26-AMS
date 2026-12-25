@@ -7,7 +7,9 @@ Off by default. With it on, the AMS samples both channels of the pack current se
 | User | Gets |
 |---|---|
 | Overcurrent trips, power limits, `0x681`, `0x68C` bytes 0-1 | the newest 2 ms, with the same checks, offsets and limits as before |
-| SD log, `0x68C` bytes 4-7 | average and RMS of the last 20 ms |
+| Charge and resistance estimator | the average of the last 20 ms |
+| Fuse heat model | the RMS of the last 20 ms, so a real ripple counts and pickup does not |
+| SD log, `0x68C` bytes 4-7 | the same average and RMS |
 
 If the ring stops, or noise changed one of its settings, that cycle is polled as before
 and the ring starts again. This is counted in the noise counters (`0x6C4`) and in the
