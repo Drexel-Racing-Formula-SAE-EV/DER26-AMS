@@ -209,6 +209,10 @@ static void test_problem_log_frames(void)
         .rejected_current = 7u, .bus_off = 5u };
     ams_noise_encode(&now, &last, 0x11u, d);
     assert(memcmp(d, noise, 8u) == 0);
+    ams_noise_count_t changed = now;
+    changed.reg_changed = 13u; changed.brownout_code = 4u;
+    ams_noise_encode(&changed, &last, 0x11u, d);
+    assert(d[7] == 0x8Du && memcmp(d, noise, 7u) == 0);
 }
 
 int main(void)

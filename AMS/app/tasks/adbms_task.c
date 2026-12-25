@@ -7,6 +7,7 @@
  *      First version by: Cole Bardin
  */
 
+#include "app/diagnostics/ams_reg_table.h"
 #include "app/tasks/adbms_task.h"
 #include "app/tasks/adbms_task_internal.h"
 #include <math.h>
@@ -1191,6 +1192,9 @@ void adbms_task_fn(void *argument)
 
 	        data->adbms_scan_active = false;
         adbms6830_session_end_scan(&acc->smb);
+#if AMS_VEHICLE_60S
+            ams_reg_check_poll(data, osKernelGetTickCount());
+#endif
 	        adbms_spi_unlock();
             adbms_phase_end(data, 7u, &phase_start_us, phase_elapsed_us);
             /* Publish one completed scan's phase vector atomically. Do not

@@ -715,6 +715,9 @@ struct app_data_t
 
 	uint32_t can_error_code;
 	uint32_t can_busoff_count;
+	/* Information only, ams_reg_table.c. */
+	uint8_t reg_changed;	/* the last setup register that changed, from 1 */
+	uint8_t brownout_code;	/* reg_brownout_code() */
 	uint32_t can_error_count;
 	uint32_t can_recover_count;
 	uint32_t can_last_error_tick;
