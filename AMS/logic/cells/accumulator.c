@@ -49,8 +49,8 @@ bool accumulator_final_ring_topology_valid(const accumulator_t *dev)
         return false;
     }
 
-#if AMS_ENABLE_APM_2950 && !AMS_HIL_REPLACE_ADBMS
-    if((dev->apm.num_ics != NAPMS) ||
+    if(AMS_ENABLE_APM_2950 && !AMS_HIL_REPLACE_ADBMS &&
+      ((dev->apm.num_ics != NAPMS) ||
        (dev->apm.ics_capacity != NAPMS) ||
        (dev->apm.ics != dev->apm_ics) ||
        (dev->apm.string != STRING_B) ||
@@ -60,11 +60,10 @@ bool accumulator_final_ring_topology_valid(const accumulator_t *dev)
        (dev->apm.cs_port[STRING_A] != dev->smb.cs_port[STRING_A]) ||
        (dev->apm.cs_port[STRING_B] != dev->smb.cs_port[STRING_B]) ||
        (dev->apm.cs_pin[STRING_A] != dev->smb.cs_pin[STRING_A]) ||
-       (dev->apm.cs_pin[STRING_B] != dev->smb.cs_pin[STRING_B]))
+       (dev->apm.cs_pin[STRING_B] != dev->smb.cs_pin[STRING_B])))
     {
         return false;
     }
-#endif
 
     return true;
 }
@@ -153,11 +152,7 @@ bool accumulator_restart_smb(accumulator_t *dev,
                              adbms6830_time_us_fn_t time_fn,
                              void *ctx)
 {
-#if AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS || AMS_APM_STANDALONE_EVAL_BENCH
-    (void)dev; (void)wait_fn; (void)time_fn; (void)ctx;
-    return false;
-#else
-    if((dev == NULL) || (dev->smb.hspi == NULL) || !dev->delay_timer_ready)
+    if(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS || AMS_APM_STANDALONE_EVAL_BENCH || (dev == NULL) || (dev->smb.hspi == NULL) || !dev->delay_timer_ready)
     {
         return false;
     }
@@ -187,7 +182,6 @@ bool accumulator_restart_smb(accumulator_t *dev,
     }
     adbms_spi_unlock();
     return dev->smb_transport_ready;
-#endif
 }
 
 bool accumulator_rewrite_chip_settings(accumulator_t *dev, uint8_t ic)

@@ -859,8 +859,7 @@ void app_create(void)
 	app.adbms_fault_active_mask |= AMS_ADBMS_FAULT_VOLTAGE_DEGRADED;
 	app.adbms_fault_latched_mask |= AMS_ADBMS_FAULT_VOLTAGE_DEGRADED;
 #endif
-#if !AMS_HIL_REPLACE_ADBMS
-	if(!app.acc.delay_timer_ready || !app.acc.smb_transport_ready)
+	if(!AMS_HIL_REPLACE_ADBMS && (!app.acc.delay_timer_ready || !app.acc.smb_transport_ready))
 	{
 		/* ADBMS startup is not trustworthy without the microsecond timer and a
 		 * transport-clean identity/configuration/Status image. */
@@ -870,7 +869,7 @@ void app_create(void)
 		                             app.acc.smb_init_status :
 		                             app.acc.delay_timer_status;
 	}
-	else if(!app.acc.smb_ready)
+	else if(!AMS_HIL_REPLACE_ADBMS && !app.acc.smb_ready)
 	{
 		/* The bus and primary measurement path are usable, but a safety-policy
 		 * class such as CSxFLT still blocks the normal redundant build.  Preserve
@@ -879,7 +878,6 @@ void app_create(void)
 		app.adbms_diag_fault = true;
 		app.adbms_last_diag_status = HAL_OK;
 	}
-#endif
 #if AMS_ENABLE_CLI
 	(void)cli_uart_start_rx(&app.board.cli);
 	app.cli_task = cli_task_start(&app);

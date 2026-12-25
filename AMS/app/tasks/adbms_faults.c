@@ -9,6 +9,7 @@
  */
 
 #include "app/tasks/adbms_task_internal.h"
+#include "app/tasks/adbms_sim.h"
 
 /* Authority ages are deliberately wider than the nominal diagnostic period,
  * but finite: a surviving old register snapshot must not remain authoritative
@@ -59,46 +60,7 @@ static uint16_t adbms_task_compute_c_authority(const app_data_t *data)
     expected_ic_mask = adbms_task_expected_ic_mask(smb);
     expected_cell_count = accumulator_required_cell_count();
 
-#if AMS_HIL_REPLACE_ADBMS
-    /* The HIL image has no physical ADBMS PEC, command counter, configuration,
-     * reference or SID registers. A fresh, accepted CAN image satisfies those
-     * not-applicable transport-contract checks; the same C-code/range/slew/
-     * freshness and topology gates remain real. */
-    if(data->adbms_last_voltage_scan_ok &&
-       !data->can_busoff_fault && !data->can_recover_pending)
-    {
-        mask |= AMS_ADBMS_C_AUTH_TRANSPORT |
-                AMS_ADBMS_C_AUTH_PEC |
-                AMS_ADBMS_C_AUTH_COUNTER |
-                AMS_ADBMS_C_AUTH_CONFIG |
-                AMS_ADBMS_C_AUTH_REFERENCE |
-                AMS_ADBMS_C_AUTH_IDENTITY;
-    }
-    if(data->acc.voltage_full_updated &&
-       (data->voltage_updated_cell_count == expected_cell_count))
-    {
-        mask |= AMS_ADBMS_C_AUTH_CODES;
-    }
-    if((data->voltage_usable_cell_count == expected_cell_count) &&
-       !data->voltage_read_fault)
-    {
-        mask |= AMS_ADBMS_C_AUTH_RANGE;
-    }
-    if(data->voltage_jump_cell_count == 0u)
-    {
-        mask |= AMS_ADBMS_C_AUTH_SLEW;
-    }
-    if((data->voltage_stale_cell_count == 0u) &&
-       data->acc.voltage_full_usable)
-    {
-        mask |= AMS_ADBMS_C_AUTH_FRESH;
-    }
-    if(accumulator_final_ring_topology_valid(&data->acc))
-    {
-        mask |= AMS_ADBMS_C_AUTH_TOPOLOGY;
-    }
-    return mask;
-#endif
+    if(AMS_HIL_REPLACE_ADBMS) return adbms_sim_authority_mask(data, expected_cell_count);
 
     if(data->adbms_voltage_scan_attempted && data->adbms_last_voltage_scan_ok)
     {
@@ -223,30 +185,7 @@ static uint16_t adbms_task_fault_active_mask(const app_data_t *data)
     }
     expected_cell_count = accumulator_required_cell_count();
 
-#if AMS_HIL_REPLACE_ADBMS
-    /* In CAN-fed HIL there is no physical ADBMS chain to classify.  Preserve
-     * the same mask vocabulary, but derive it only from injected-image
-     * freshness and the CAN transport. */
-    if(data->can_busoff_fault || data->can_recover_pending ||
-       !data->adbms_last_voltage_scan_ok)
-    {
-        mask |= AMS_ADBMS_FAULT_COMMUNICATION;
-    }
-    if(!data->acc.voltage_full_updated ||
-       (data->voltage_updated_cell_count == 0u))
-    {
-        mask |= AMS_ADBMS_FAULT_C_DATA_INVALID;
-    }
-    if(data->voltage_stale_cell_count != 0u)
-    {
-        mask |= AMS_ADBMS_FAULT_CELL_DATA_STALE;
-    }
-    if(!data->temp_valid || data->temp_read_fault)
-    {
-        mask |= AMS_ADBMS_FAULT_TEMP_UNAVAILABLE;
-    }
-    return mask;
-#endif
+    if(AMS_HIL_REPLACE_ADBMS) return adbms_sim_fault_mask(data);
 
     if(!accumulator_final_ring_topology_valid(&data->acc) ||
        (expected_ic_mask == 0u))
@@ -466,10 +405,8 @@ void adbms_task_update_fault_classification(app_data_t *data)
     /* adbms_recovery.c already decided; this covers resets seen elsewhere. */
     if(log_device_reset && !data->chip_recovery.unclassified)
     {
-#if !(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS)
         /* That chip lost its configuration. */
-        data->adbms_chain_restart_needed = true;
-#endif
+        if(!AMS_ENABLE_APM_2950 && !AMS_HIL_REPLACE_ADBMS) data->adbms_chain_restart_needed = true;
         data->adbms_diag_fault = true;
         data->adbms_last_diag_status = HAL_ERROR;
     }

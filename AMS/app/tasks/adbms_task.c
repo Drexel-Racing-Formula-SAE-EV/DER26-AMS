@@ -11,6 +11,7 @@
 #include "app/diagnostics/ams_reg_table.h"
 #include "app/tasks/adbms_task.h"
 #include "app/tasks/adbms_task_internal.h"
+#include "app/tasks/adbms_sim.h"
 #include <math.h>
 #include <string.h>
 
@@ -129,13 +130,11 @@ static HAL_StatusTypeDef adbms_task_cooperative_wait(void *ctx, uint32_t wait_us
 
     while(remaining >= 1000u)
     {
-#if !AMS_SPI_LINK_DIAGNOSTIC_ONLY
-        if(data->adbms_urgent_mute_edge &&
+        if(!AMS_SPI_LINK_DIAGNOSTIC_ONLY && data->adbms_urgent_mute_edge &&
            !data->acc.smb.balance_inhibit_in_progress)
         {
             return HAL_BUSY;
         }
-#endif
         uint32_t yield_start = adbms_task_time_us(ctx);
         osDelay(1u);
         uint32_t now_us = adbms_task_time_us(ctx);
@@ -144,13 +143,11 @@ static HAL_StatusTypeDef adbms_task_cooperative_wait(void *ctx, uint32_t wait_us
         remaining = (elapsed >= wait_us) ? 0u : wait_us - elapsed;
     }
 
-#if !AMS_SPI_LINK_DIAGNOSTIC_ONLY
-    if(data->adbms_urgent_mute_edge &&
-           !data->acc.smb.balance_inhibit_in_progress)
+    if(!AMS_SPI_LINK_DIAGNOSTIC_ONLY && data->adbms_urgent_mute_edge &&
+       !data->acc.smb.balance_inhibit_in_progress)
     {
         return HAL_BUSY;
     }
-#endif
     if(remaining != 0u)
     {
         return adbms6830_us_delay(&data->acc.smb, (uint16_t)remaining);
@@ -507,7 +504,6 @@ static void adbms_task_publish_temperature_state(app_data_t *data,
     }
 }
 
-#if !AMS_HIL_REPLACE_ADBMS
 /* A cell chip that restarted has lost its configuration, and one garbled reply
  * during the start-up self-test leaves the chain unusable. Neither heals by
  * itself, so start the chain again. BMS_OK is already low; the supervisor
@@ -593,7 +589,6 @@ static void adbms_task_restart_chain(app_data_t *data)
     data->adbms_config_next_due_tick = last_try;
     taskEXIT_CRITICAL();
 }
-#endif
 
 TaskHandle_t adbms_task_start(app_data_t *data)
 {
@@ -634,19 +629,17 @@ void adbms_task_fn(void *argument)
                                  adbms_task_time_us,
                                  data);
 
-#if AMS_SPI_LINK_DIAGNOSTIC_ONLY
     /* The CLI owns all post-startup SPI traffic in this diagnostic image.
      * Leave the measurement heartbeat stale and BMS_OK low intentionally.
      * This LV-only build has no balancing authority. Its CLI conversion
      * waits must finish even when fail-low supervision has queued a mute
      * request that the parked measurement task cannot consume. The request
      * remains visible; this build must never operate a powered pack. */
-    for(;;)
+    while(AMS_SPI_LINK_DIAGNOSTIC_ONLY)
     {
         set_bms(0);
         osDelay(1000u);
     }
-#endif
 
 	TickType_t counted = xTaskGetTickCount();
 	for(;;)
@@ -676,14 +669,13 @@ void adbms_task_fn(void *argument)
 	    adbms_spi_lock();
         adbms6830_session_begin_scan(&acc->smb);
 	    adbms_phase_end(data, 0u, &phase_start_us, phase_elapsed_us);
-#if !AMS_HIL_REPLACE_ADBMS
-	    adbms_task_restart_chain(data);
-#endif
+	    if(!AMS_HIL_REPLACE_ADBMS) adbms_task_restart_chain(data);
 	    adbms_task_run_periodic_diagnostics(data, false);
-#if !AMS_HIL_REPLACE_ADBMS
-	    adbms_task_check_chip_reset(data);
-	    (void)adbms_task_chip_recovery_step(data);
-#endif
+	if(!AMS_HIL_REPLACE_ADBMS)
+	{
+		    adbms_task_check_chip_reset(data);
+		    (void)adbms_task_chip_recovery_step(data);
+	}
         adbms_phase_end(data, 1u, &phase_start_us, phase_elapsed_us);
 	    for(uint8_t seg = 0u; seg < NSMBS; seg++)
 	    {
@@ -692,9 +684,8 @@ void adbms_task_fn(void *argument)
 	        balance_was_active = balance_was_active ||
 	                             (balance_mask_at_acquisition[seg] != 0u);
 	    }
-#if !AMS_HIL_REPLACE_ADBMS
-	    bool balance_recovery_required = balance_was_active;
-        if(balance_was_active)
+	    const bool balance_recovery_required = !AMS_HIL_REPLACE_ADBMS && balance_was_active;
+        if(balance_recovery_required)
         {
             taskENTER_CRITICAL();
             data->adbms_urgent_mute_requested = true;
@@ -702,15 +693,15 @@ void adbms_task_fn(void *argument)
             data->adbms_urgent_mute_generation++;
             taskEXIT_CRITICAL();
         }
-#endif
 
-#if !AMS_HIL_REPLACE_ADBMS
-        /* A fail-low supervisor decision never blocks in the high-priority
-         * task.  Service its queued ASIC-native balance kill here while the
-         * ADBMS task owns the recursive transport lock. */
-        (void)adbms_task_service_urgent_mute_at(
-            data, ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN, true);
-#endif
+        if(!AMS_HIL_REPLACE_ADBMS)
+        {
+            /* A fail-low supervisor decision never blocks in the high-priority
+             * task.  Service its queued ASIC-native balance kill here while the
+             * ADBMS task owns the recursive transport lock. */
+            (void)adbms_task_service_urgent_mute_at(
+                data, ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN, true);
+        }
 	    data->adbms_scan_active = true;
         /* Do not oscillate READY/FAULTED -> MEASURING -> READY/FAULTED on
          * every periodic scan. Lifecycle events describe meaningful external
@@ -736,15 +727,12 @@ void adbms_task_fn(void *argument)
         voltage_fault_reason_t voltage_prev_latched_reason = data->voltage_fault_latched_reason;
         bool temp_was_latched = data->temp_fault_latched;
         temperature_fault_reason_t temp_prev_latched_reason = data->temp_fault_latched_reason;
-#if !AMS_HIL_REPLACE_ADBMS
         bool adbms_diag_was_faulted = data->adbms_diag_fault;
-#endif
 
 	    /* Turn off balancing before reading so cell voltages recover from load.
 	     * Do not impose this delay on every non-balancing scan: at 10 Hz the
 	     * old unconditional 100 ms wait consumed the complete task period before
 	     * conversion, temperature, diagnostics, and SPI work even started. */
-#if !AMS_HIL_REPLACE_ADBMS
 	    if(balance_recovery_required)
 	    {
 	        /* The scan-boundary edge service already performed the physical
@@ -788,73 +776,67 @@ void adbms_task_fn(void *argument)
                 osDelay(AMS_ADBMS_BALANCE_RECOVERY_MS);
             }
 	    }
-#endif
 
         adbms_phase_end(data, 2u, &phase_start_us, phase_elapsed_us);
-#if AMS_HIL_REPLACE_ADBMS
-        accumulator_hil_refresh_update_masks(acc,
-                                             osKernelGetTickCount(),
-                                             AMS_HIL_ADBMS_IMAGE_TIMEOUT_MS);
-        data->adbms_voltage_scan_attempted = true;
-        data->adbms_last_voltage_scan_ok = acc->voltage_full_updated;
-#else
-#if AMS_APM_STANDALONE_EVAL_BENCH
-        /* This release is a dedicated one-device ADBMS2950B bench image.  Do
-         * not create a synthetic SMB scan failure every cycle; periodically
-         * sample the APM directly while keeping all cell-voltage authority
-         * invalid and BMS_OK inhibited by the bench profile. */
-        taskENTER_CRITICAL();
-        data->adbms_voltage_scan_attempted = false;
-        data->adbms_last_voltage_scan_ok = false;
-        taskEXIT_CRITICAL();
-        (void)accumulator_read_apm(acc, osKernelGetTickCount());
-#else
-        bool voltage_scan_attempted = acc->smb_transport_ready &&
-                                      accumulator_final_ring_topology_valid(acc);
-#if AMS_ENABLE_AUTO_TEMP_MUX_SCAN
-        /* Select/ACK muxes before C conversion; its independent conversion
-         * window covers the physical settling interval without extra wakes. */
-        (void)accumulator_prepare_temp(acc);
-#endif
-        int voltage_scan_result = accumulator_read_volt(acc);
-        adbms_task_check_chip_reset(data);
-        if(adbms_task_chip_recovery_step(data))
+        if(AMS_HIL_REPLACE_ADBMS)
         {
-            /* Found by this very reading: read again with the settings back. */
-#if AMS_ENABLE_AUTO_TEMP_MUX_SCAN
-            (void)accumulator_prepare_temp(acc);
-#endif
-            voltage_scan_result = accumulator_read_volt(acc);
+            adbms_sim_read_cells(data);
+        }
+        else if(AMS_APM_STANDALONE_EVAL_BENCH)
+        {
+            /* This release is a dedicated one-device ADBMS2950B bench image.  Do
+             * not create a synthetic SMB scan failure every cycle; periodically
+             * sample the APM directly while keeping all cell-voltage authority
+             * invalid and BMS_OK inhibited by the bench profile. */
+            taskENTER_CRITICAL();
+            data->adbms_voltage_scan_attempted = false;
+            data->adbms_last_voltage_scan_ok = false;
+            taskEXIT_CRITICAL();
+            (void)accumulator_read_apm(acc, osKernelGetTickCount());
+        }
+        else
+        {
+            bool voltage_scan_attempted = acc->smb_transport_ready &&
+                                          accumulator_final_ring_topology_valid(acc);
+            /* Select/ACK muxes before C conversion; its independent conversion
+             * window covers the physical settling interval without extra wakes. */
+            if(AMS_ENABLE_AUTO_TEMP_MUX_SCAN) (void)accumulator_prepare_temp(acc);
+            int voltage_scan_result = accumulator_read_volt(acc);
             adbms_task_check_chip_reset(data);
+            if(adbms_task_chip_recovery_step(data))
+            {
+                /* Found by this very reading: read again with the settings back. */
+                if(AMS_ENABLE_AUTO_TEMP_MUX_SCAN) (void)accumulator_prepare_temp(acc);
+                voltage_scan_result = accumulator_read_volt(acc);
+                adbms_task_check_chip_reset(data);
+            }
+            const bool chip_waits = data->chip_recovery.active && !data->chip_recovery.settings_ok;
+            taskENTER_CRITICAL();
+            data->adbms_voltage_scan_attempted = voltage_scan_attempted;
+            data->adbms_last_voltage_scan_ok =
+                voltage_scan_attempted && (voltage_scan_result == 0) && !chip_waits &&
+                (acc->smb.health.suspect_reset_mask == 0u);
+            if(voltage_scan_attempted && (voltage_scan_result != 0) &&
+               (data->adbms_comm_failure_count != UINT32_MAX))
+            {
+                data->adbms_comm_failure_count++;
+            }
+            taskEXIT_CRITICAL();
+            if(data->adbms_urgent_mute_requested)
+            {
+                (void)adbms_task_service_urgent_mute(
+                    data, ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN);
+            }
+    		if(voltage_scan_result == 0)
+    		{
+    			/* The compatible ADCV command also starts the ADBMS2950 conversion.
+    			 * Read the one-device String-B APM subset only after the successful
+    			 * SMB transaction has proven the complete ring was awake.  This makes
+    			 * the three shared SNAP/UNSNAP counter increments deterministic.
+    			 * Results remain diagnostic only and never enter BMS_OK. */
+    			(void)accumulator_read_apm(acc, osKernelGetTickCount());
+    		}
         }
-        const bool chip_waits = data->chip_recovery.active && !data->chip_recovery.settings_ok;
-        taskENTER_CRITICAL();
-        data->adbms_voltage_scan_attempted = voltage_scan_attempted;
-        data->adbms_last_voltage_scan_ok =
-            voltage_scan_attempted && (voltage_scan_result == 0) && !chip_waits &&
-            (acc->smb.health.suspect_reset_mask == 0u);
-        if(voltage_scan_attempted && (voltage_scan_result != 0) &&
-           (data->adbms_comm_failure_count != UINT32_MAX))
-        {
-            data->adbms_comm_failure_count++;
-        }
-        taskEXIT_CRITICAL();
-        if(data->adbms_urgent_mute_requested)
-        {
-            (void)adbms_task_service_urgent_mute(
-                data, ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN);
-        }
-		if(voltage_scan_result == 0)
-		{
-			/* The compatible ADCV command also starts the ADBMS2950 conversion.
-			 * Read the one-device String-B APM subset only after the successful
-			 * SMB transaction has proven the complete ring was awake.  This makes
-			 * the three shared SNAP/UNSNAP counter increments deterministic.
-			 * Results remain diagnostic only and never enter BMS_OK. */
-			(void)accumulator_read_apm(acc, osKernelGetTickCount());
-		}
-#endif
-#endif
         accumulator_update_voltage_stats_at(acc, osKernelGetTickCount());
         adbms_phase_end(data, 3u, &phase_start_us, phase_elapsed_us);
 	    /* Close the logical voltage/current epoch on the same serialized
@@ -940,43 +922,43 @@ void adbms_task_fn(void *argument)
                                        data->current,
                                        data->current_valid,
                                        voltage_complete_tick);
-#if AMS_MAIN_FUSE_PLAUSIBILITY_VALIDATED
-            if(data->main_fuse_monitor.authority_valid &&
+            if(AMS_MAIN_FUSE_PLAUSIBILITY_VALIDATED &&
+               data->main_fuse_monitor.authority_valid &&
                data->main_fuse_monitor.confirmed_open)
             {
                 data->fuse_fault = true;
             }
-#endif
         }
 
-#if !AMS_HIL_REPLACE_ADBMS
-        if(data->adbms_urgent_mute_requested)
+        if(!AMS_HIL_REPLACE_ADBMS && data->adbms_urgent_mute_requested)
         {
             (void)adbms_task_service_urgent_mute(
                 data, ACCUMULATOR_BALANCE_INHIBIT_VOLTAGE);
         }
-#endif
         adbms_phase_end(data, 4u, &phase_start_us, phase_elapsed_us);
-#if AMS_HIL_REPLACE_ADBMS
-        accumulator_hil_refresh_update_masks(acc,
-                                             osKernelGetTickCount(),
-                                             AMS_HIL_ADBMS_IMAGE_TIMEOUT_MS);
-#elif AMS_ENABLE_AUTO_TEMP_MUX_SCAN
-        (void)accumulator_read_temp(acc);
-        adbms_task_check_chip_reset(data);
-#else
-        /* Explicit-only profiles do not publish stale mux samples as fresh. */
-        for(uint8_t ic = 0u; ic < ADBMS6830_MAX_TRACKED_ICS; ic++)
+        if(AMS_HIL_REPLACE_ADBMS)
         {
-            acc->smb.last_temp_updated_mask[ic] = 0u;
+            adbms_sim_read_temps(data);
         }
-#endif
+        else if(AMS_ENABLE_AUTO_TEMP_MUX_SCAN)
+        {
+            (void)accumulator_read_temp(acc);
+            adbms_task_check_chip_reset(data);
+        }
+        else
+        {
+            /* Explicit-only profiles do not publish stale mux samples as fresh. */
+            for(uint8_t ic = 0u; ic < ADBMS6830_MAX_TRACKED_ICS; ic++)
+            {
+                acc->smb.last_temp_updated_mask[ic] = 0u;
+            }
+        }
         accumulator_update_temp_stats_at(acc, osKernelGetTickCount());
         ams_stuck_thermistor_step(&data->stuck_thermistor, acc);
-#if !AMS_HIL_REPLACE_ADBMS && AMS_ENABLE_AUTO_TEMP_MUX_SCAN
         /* One step reads 3 of a chip's 24 sensors. Take as many steps as this
          * scan has time for, so the next voltage reading stays on time. */
-        while(adbms_task_chip_recovery_pending(data) && data->chip_recovery.settings_ok &&
+        while(!AMS_HIL_REPLACE_ADBMS && AMS_ENABLE_AUTO_TEMP_MUX_SCAN &&
+              adbms_task_chip_recovery_pending(data) && data->chip_recovery.settings_ok &&
               ((uint32_t)(osKernelGetTickCount() - entry) <
                (AMS_ADBMS_TASK_PERIOD_MS - AMS_CHIP_RECOVERY_TEMP_STEP_MS)))
         {
@@ -986,7 +968,6 @@ void adbms_task_fn(void *argument)
             accumulator_update_temp_stats_at(acc, osKernelGetTickCount());
             ams_stuck_thermistor_step(&data->stuck_thermistor, acc);
         }
-#endif
         temperature_fault_state_t next_temp_fault = data->temp_fault_state;
         temperature_fault_update_with_period(&next_temp_fault,
                                              acc,
@@ -1018,35 +999,25 @@ void adbms_task_fn(void *argument)
 	    ams_heartbeat_kick(data, AMS_HEARTBEAT_TEMP, osKernelGetTickCount());
         adbms_phase_end(data, 5u, &phase_start_us, phase_elapsed_us);
 
-#if AMS_HIL_REPLACE_ADBMS
-	    taskENTER_CRITICAL();
-	    data->adbms_config_fault = false;
-	    data->adbms_status_fault = false;
-	    data->adbms_open_wire_fault = false;
-	    data->adbms_open_wire_restore_fault = false;
-	    memset(data->adbms_sense_path_open_mask, 0,
-	           sizeof(data->adbms_sense_path_open_mask));
-	    data->adbms_balance_write_fault = false;
-        /* In ADBMS-image HIL mode, CAN is the measurement transport. Do not
-         * clear a CAN bus-off/recovery-pending condition inside the ADBMS task
-         * just because the last injected image has not aged out yet. */
-	    data->adbms_diag_fault = (data->can_busoff_fault || data->can_recover_pending);
-	    data->adbms_last_diag_status = data->adbms_diag_fault ? HAL_ERROR : HAL_OK;
-	    taskEXIT_CRITICAL();
-#else
-	    if(!data->chip_recovery.active)
+	    if(AMS_HIL_REPLACE_ADBMS)
 	    {
-	        adbms_task_run_periodic_diagnostics(data, true);
-	        adbms_task_check_chip_reset(data);
+	        adbms_sim_diagnostics(data);
 	    }
-        if(data->adbms_diag_fault && !adbms_diag_was_faulted)
-        {
-            ams_fault_log_event(AMS_FAULT_LOG_ADBMS_DIAG_FAIL,
-                                adbms_task_diag_reason_bits(data),
-                                (uint32_t)data->adbms_last_diag_status,
-                                data->adbms_scan_count);
-        }
-#endif
+	    else
+	    {
+    	    if(!data->chip_recovery.active)
+    	    {
+    	        adbms_task_run_periodic_diagnostics(data, true);
+    	        adbms_task_check_chip_reset(data);
+    	    }
+            if(data->adbms_diag_fault && !adbms_diag_was_faulted)
+            {
+                ams_fault_log_event(AMS_FAULT_LOG_ADBMS_DIAG_FAIL,
+                                    adbms_task_diag_reason_bits(data),
+                                    (uint32_t)data->adbms_last_diag_status,
+                                    data->adbms_scan_count);
+            }
+	    }
 
         adbms_phase_end(data, 6u, &phase_start_us, phase_elapsed_us);
         adbms_task_update_fault_classification(data);
@@ -1073,8 +1044,7 @@ void adbms_task_fn(void *argument)
 	     * supervisor owns the complete readiness decision and is the only task
 	     * permitted to drive the output high. */
 
-#if !AMS_HIL_REPLACE_ADBMS
-        if(data->adbms_urgent_mute_requested)
+        if(!AMS_HIL_REPLACE_ADBMS && data->adbms_urgent_mute_requested)
         {
             accumulator_balance_inhibit_reason_t reason =
                 data->temp_fault ? ACCUMULATOR_BALANCE_INHIBIT_TEMP :
@@ -1082,12 +1052,10 @@ void adbms_task_fn(void *argument)
                                           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN);
             (void)adbms_task_service_urgent_mute(data, reason);
         }
-#endif
 
         /* Voltage charge-stop can still balance; hard faults/temp stop cannot. */
-#if !AMS_HIL_REPLACE_ADBMS
 	        bool balance_applied_active = false;
-	        if(AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED &&
+	        if(!AMS_HIL_REPLACE_ADBMS && AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED &&
                (data->state == STATE_CHARGE) &&
 	           !data->balance_inhibit &&
 	           data->voltage_valid &&
@@ -1127,8 +1095,8 @@ void adbms_task_fn(void *argument)
                         acc->last_balance_inhibit_reason;
             }
         }
-        else if(data->adbms_balance_active ||
-                accumulator_balance_shadow_active(acc))
+        else if(!AMS_HIL_REPLACE_ADBMS && (data->adbms_balance_active ||
+                accumulator_balance_shadow_active(acc)))
         {
 	        (void)adbms_record_balance_write_result(data,
                                                    accumulator_clear_balance(acc));
@@ -1144,10 +1112,6 @@ void adbms_task_fn(void *argument)
 	            balance_apply_tick = osKernelGetTickCount();
 	            data->adbms_balance_apply_tick = balance_apply_tick;
 	        }
-#else
-	        const bool balance_applied_active = false;
-	        data->adbms_balance_active = false;
-#endif
 
 	        uint32_t measurement_flags = 0u;
 	        if(data->voltage_valid && !data->voltage_read_fault)
@@ -1195,9 +1159,7 @@ void adbms_task_fn(void *argument)
 
 	        data->adbms_scan_active = false;
         adbms6830_session_end_scan(&acc->smb);
-#if AMS_VEHICLE_60S
-            ams_reg_check_poll(data, osKernelGetTickCount());
-#endif
+            if(AMS_VEHICLE_60S) ams_reg_check_poll(data, osKernelGetTickCount());
 	        adbms_spi_unlock();
             adbms_phase_end(data, 7u, &phase_start_us, phase_elapsed_us);
             /* Publish one completed scan's phase vector atomically. Do not
