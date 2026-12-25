@@ -649,6 +649,7 @@ typedef struct
 	bool unclassified;      /* quiet one, not seen by the fault classification yet */
 	bool full_running;
 	bool bms_dropped;
+	bool started_high;      /* BMS_OK was on when the full restart began */
 	bool no_answer;         /* a suspect did not answer in this scan */
 	uint32_t no_answer_scan;
 	uint8_t chip_mask;
@@ -657,6 +658,15 @@ typedef struct
 	uint32_t reset_tick[NSMBS];
 	ams_chip_reset_event_t event;
 } ams_chip_recovery_t;
+
+/* AMS_TEST_RELAXED: readings missing while driving open the shutdown circuit only
+ * after this long. */
+#define AMS_READING_LOSS_MAX_MS 5000u
+typedef struct
+{
+    bool active;
+    uint32_t since;             /* last good reading */
+} ams_reading_loss_t;
 
 typedef struct
 {
@@ -940,6 +950,7 @@ struct app_data_t
 	uint32_t adbms_chain_restart_count;
 	bool adbms_chain_restart_needed; /* a cell chip restarted by itself */
 	ams_chip_recovery_t chip_recovery;
+	ams_reading_loss_t reading_loss;
 	uint32_t adbms_device_reset_count;
 	uint32_t adbms_device_reset_driver_count_seen;
 	uint16_t adbms_last_device_reset_mask;
@@ -1203,6 +1214,23 @@ static inline bool ams_chip_recovery_holds(const app_data_t *data, uint32_t now)
     return data->chip_recovery.active &&
            ((uint32_t)(now - data->chip_recovery.last_valid_tick) <
             (AMS_CHIP_RECOVERY_MAX_MS - (1000u / ERR_FREQ)));
+}
+
+/* BMS_OK stays on without some readings. Never true for a reading that is past a
+ * limit: callers ask only about missing ones. */
+static inline bool ams_reading_loss_tolerated(const app_data_t *data, uint32_t now)
+{
+    return AMS_TEST_RELAXED && data->bms_state && (data->state == STATE_DISCARGE) &&
+           (!data->reading_loss.active ||
+            ((uint32_t)(now - data->reading_loss.since) < AMS_READING_LOSS_MAX_MS));
+}
+
+/* The chip checks fail with a lost or restarting chain. An open wire or a failed
+ * balancing write is not a missing reading. */
+static inline bool ams_adbms_fault_tolerated(const app_data_t *data, uint32_t now)
+{
+    return ams_reading_loss_tolerated(data, now) && !data->adbms_open_wire_fault &&
+           !data->adbms_open_wire_restore_fault && !data->adbms_balance_write_fault;
 }
 
 static inline bool ams_temperature_authority_fresh(const app_data_t *data,

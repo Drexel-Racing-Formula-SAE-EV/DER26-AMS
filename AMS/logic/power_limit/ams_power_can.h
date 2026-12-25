@@ -19,7 +19,8 @@ extern "C" {
 #define AMS_POWER_CAN_ENVELOPE_ID  0x687u
 #define AMS_POWER_CAN_STRATEGY_ID  0x689u
 #define AMS_POWER_CAN_BINDINGS_ID  0x68Au
-#define AMS_POWER_CAN_MAX_AGE_MS   500u
+/* Longer than the last limit is held. */
+#define AMS_POWER_CAN_MAX_AGE_MS   (AMS_TEST_RELAXED ? 1200u : 500u)
 
 /* The wire envelope intentionally omits the internal 1 s horizon because the
  * active 1 s / mission-selected scalar is carried at higher resolution in the

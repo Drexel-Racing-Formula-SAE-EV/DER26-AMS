@@ -1571,7 +1571,7 @@ static void status_limit_reason(const ams_power_can_snapshot_t *power, uint32_t 
                                 ams_status_reason_t *r)
 {
     if((power->valid == 0u) ||
-       ((r->flags & AMS_STATUS_REASON_LIMIT_HELD) != 0u))
+       ((r->flags & (AMS_STATUS_REASON_LIMIT_HELD | AMS_STATUS_REASON_LIMIT_BACKUP)) != 0u))
     {
         const uint32_t fatal = solver_reasons & ams_sop_fatal_reasons();
         r->limit_reason = AMS_LIMIT_REASON_FATAL_BIT;
@@ -1612,7 +1612,9 @@ void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32
     power = data->power_can_snapshot;
     r.blockers = data->bms_blockers_seen | data->bms_supervisor_blockers;
     r.flags = (uint8_t)((data->bms_state ? AMS_STATUS_REASON_BMS_OK : 0u) |
-        ((data->power_state.limit_held != 0u) ? AMS_STATUS_REASON_LIMIT_HELD : 0u));
+        ((data->power_state.limit_held != 0u) ? AMS_STATUS_REASON_LIMIT_HELD : 0u) |
+        ((data->power_state.backup_active != 0u) ? AMS_STATUS_REASON_LIMIT_BACKUP : 0u) |
+        (AMS_TEST_RELAXED ? AMS_STATUS_REASON_RELAXED : 0u));
     if((r.blockers & AMS_BMS_BLOCK_VOLTAGE) != 0u)
     {
         const bool low = data->undervoltage_fault;

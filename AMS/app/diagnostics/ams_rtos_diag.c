@@ -289,6 +289,12 @@ void ams_rtos_diag_update(app_data_t *data)
     data->rtos_stack_warn_mask = warn_mask;
     data->rtos_stack_critical_mask = critical_mask;
     data->rtos_stack_warning = (warn_mask != 0u);
+#if AMS_TEST_RELAXED
+    /* The command line and the fans do not protect the pack: only logged. A real
+     * overflow still panics. */
+    critical_mask &= (uint16_t)~(AMS_RTOS_TASK_BIT(AMS_RTOS_TASK_CLI) |
+                                 AMS_RTOS_TASK_BIT(AMS_RTOS_TASK_FAN));
+#endif
     data->rtos_stack_critical = (critical_mask != 0u);
     data->rtos_heap_warning = (data->rtos_heap_min_ever_free_bytes < AMS_RTOS_HEAP_WARN_BYTES);
 

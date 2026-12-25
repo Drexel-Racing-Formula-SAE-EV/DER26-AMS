@@ -58,7 +58,13 @@ static inline bool ams_temperature_age_fresh(uint32_t age, uint32_t elapsed)
 static inline bool ams_temperature_coverage_ok(uint32_t usable_mask)
 {
     uint32_t missing = ((1UL << NTEMPS) - 1UL) & ~usable_mask;
-#if AMS_VEHICLE_60S
+#if AMS_TEST_RELAXED
+    /* Half of a segment's sensors are enough, with a warning. */
+    for(uint32_t allowed = NTEMPS / 2u; (allowed != 0u) && (missing != 0u); allowed--)
+    {
+        missing &= missing - 1u;
+    }
+#elif AMS_VEHICLE_60S
     if(missing != 0u)
     {
         missing &= missing - 1u;
@@ -303,6 +309,21 @@ typedef struct
 	adbms6830_asic smb_ics[NSMBS];
 	adbms6830_driver_t smb;
 } accumulator_t;
+
+#if AMS_TEST_RELAXED
+/* More than two missing in a segment: BMS_OK would be off without the switch. */
+static inline bool ams_missing_thermistors_would_block(const accumulator_t *acc)
+{
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
+    {
+        uint32_t missing = ((1UL << NTEMPS) - 1UL) & (~acc->usable_temp_mask[seg] |
+            acc->temp_open_mask[seg] | acc->temp_short_mask[seg]);
+        for(uint8_t i = 0u; (i < 2u) && (missing != 0u); i++) missing &= missing - 1u;
+        if(missing != 0u) return true;
+    }
+    return false;
+}
+#endif
 
 static inline uint32_t ams_temperature_coverage_mask(const accumulator_t *acc, uint8_t segment)
 {

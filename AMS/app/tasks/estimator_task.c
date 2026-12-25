@@ -24,6 +24,8 @@ void estimator_task_fn(void *argument);
 #define ESTIMATOR_STACK_WORDS       AMS_STACK_ESTIMATOR_WORDS
 #define ESTIMATOR_HIL_TIMEOUT_TICKS 500U
 #define ESTIMATOR_HW_TIMEOUT_TICKS  500U
+/* AMS_TEST_RELAXED keeps the last limit longer than the estimator its inputs. */
+#define ESTIMATOR_LIMIT_KEEP_MS (AMS_TEST_RELAXED ? AMS_POWER_LIMIT_HOLD_MS : ESTIMATOR_HW_TIMEOUT_TICKS)
 #define ESTIMATOR_HW_MIN_TEMP_C     (-40.0f)
 #define ESTIMATOR_HW_MAX_TEMP_C     120.0f
 #define ESTIMATOR_EPOCH_MIN_DT_MS    1U
@@ -1128,8 +1130,11 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
                                       AMS_ESTIMATOR_INPUT_HARDWARE,
                                       now);
         data->estimator_fault = true;
-        estimator_invalidate_power(data, now,
-                                   AMS_SOP_REASON_MEASUREMENT_STALE);
+        if((uint32_t)(now - measurement.publication_tick) > ESTIMATOR_LIMIT_KEEP_MS)
+        {
+            estimator_invalidate_power(data, now,
+                                       AMS_SOP_REASON_MEASUREMENT_STALE);
+        }
         return false;
     }
 
@@ -1139,7 +1144,8 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         estimator_saturating_add(&data->estimator.repeated_measurement_count,
                                  1u);
         if(((uint32_t)(now - measurement.publication_tick) >
-            (uint32_t)data->power_state.sop_config.max_measurement_age_ms) ||
+            (AMS_TEST_RELAXED ? ESTIMATOR_LIMIT_KEEP_MS :
+             (uint32_t)data->power_state.sop_config.max_measurement_age_ms)) ||
            (ams_power_state_hold_left_ms(&data->power_state, now) == 0u))
         {
             estimator_invalidate_power(data, now,

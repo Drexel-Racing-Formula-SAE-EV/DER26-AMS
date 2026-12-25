@@ -13,7 +13,8 @@
 /* A single bad scan can cause these. Any other fatal reason gives 0 A at once. */
 #define AMS_POWER_HOLD_REASONS \
     (AMS_SOP_REASON_MEASUREMENT_INVALID | AMS_SOP_REASON_MEASUREMENT_STALE | \
-     AMS_SOP_REASON_ESTIMATOR_INVALID)
+     AMS_SOP_REASON_ESTIMATOR_INVALID | \
+     (AMS_TEST_RELAXED ? AMS_SOP_REASON_CURRENT_UNCALIBRATED : 0u)) /* no current reading */
 
 static uint32_t saturating_increment(uint32_t value)
 {
@@ -668,6 +669,7 @@ void ams_power_state_invalidate(ams_power_state_t *state,
     state->raw_result.fallback_active = 1u;
     state->published_result = state->raw_result;
     state->limit_held = 0u;
+    state->backup_active = 0u;
     state->last_update_tick = now_ms;
     state->invalid_count = saturating_increment(state->invalid_count);
     refresh_can_snapshot(state);
@@ -727,7 +729,8 @@ uint32_t ams_power_state_hold_left_ms(const ams_power_state_t *state,
     {
         return UINT32_MAX;
     }
-    const uint32_t age_ms = (uint32_t)(now_ms - state->last_valid_tick);
+    const uint32_t age_ms = (uint32_t)(now_ms -
+        ((state->backup_active != 0u) ? state->backup_good_tick : state->last_valid_tick));
     return (age_ms > AMS_POWER_LIMIT_HOLD_MS) ? 0u :
         AMS_POWER_LIMIT_HOLD_MS + 1u - age_ms;
 }
@@ -787,12 +790,56 @@ static bool hold_last_limit(ams_power_state_t *state,
     return true;
 }
 
-bool ams_power_state_update(ams_power_state_t *state,
-                            const ams_measurement_snapshot_t *measurement,
-                            const ams_estimator_t *estimator,
-                            const ams_power_policy_t *policy,
-                            uint32_t now_ms,
-                            float elapsed_s)
+#if AMS_TEST_RELAXED
+/* False when a cell or thermistor leaves no room for the backup limit. fresh:
+ * every reading is there and new enough to say so. */
+static bool backup_room(ams_power_state_t *state, const ams_measurement_snapshot_t *m,
+                        uint32_t now_ms, bool *fresh)
+{
+    const uint32_t needed = AMS_MEAS_VALID_VOLTAGE | AMS_MEAS_VALID_TEMPERATURE |
+                            AMS_MEAS_VALID_CURRENT;
+    *fresh = false;
+    if(((m->validity_flags & needed) != needed) || !snapshot_cell_and_temp_coverage(m) ||
+       ((uint32_t)(now_ms - m->publication_tick) > AMS_POWER_LIMIT_HOLD_MS))
+    {
+        return true;
+    }
+    bool room = true;
+    bool new_enough = true;
+    uint32_t pack_mv = 0u;
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
+    {
+        for(uint8_t c = 0u; c < NCELLS; c++)
+        {
+            new_enough = new_enough && (m->cell_age_ms[seg][c] <= AMS_POWER_BACKUP_MAX_AGE_MS);
+            room = room && (m->cell_mv[seg][c] > AMS_POWER_BACKUP_MIN_CELL_MV);
+            pack_mv += m->cell_mv[seg][c];
+        }
+        for(uint8_t t = 0u; t < NTEMPS; t++)
+        {
+            if((m->temp_usable_mask[seg] & (1UL << t)) == 0u) continue;
+            new_enough = new_enough && (m->temp_age_ms[seg][t] <= AMS_POWER_BACKUP_MAX_AGE_MS);
+            room = room && (m->temp_deci_c[seg][t] < AMS_POWER_BACKUP_MAX_DECI_C);
+        }
+    }
+    if(!room)
+    {
+        state->backup_bad_tick = now_ms;
+        return false;
+    }
+    if(new_enough) state->backup_good_tick = now_ms;
+    state->backup_power_w = AMS_POWER_BACKUP_A * (float)pack_mv / 1000.0f;
+    *fresh = new_enough;
+    return true;
+}
+#endif
+
+static bool solve_power_limit(ams_power_state_t *state,
+                              const ams_measurement_snapshot_t *measurement,
+                              const ams_estimator_t *estimator,
+                              const ams_power_policy_t *policy,
+                              uint32_t now_ms,
+                              float elapsed_s)
 {
     if((state == NULL) || (measurement == NULL) || (estimator == NULL) ||
        (policy == NULL) || !isfinite(elapsed_s) || (elapsed_s <= 0.0f))
@@ -867,6 +914,25 @@ bool ams_power_state_update(ams_power_state_t *state,
                                       &state->sop_config, &fuse_input,
                                       &state->fuse_result);
 
+#if AMS_TEST_RELAXED
+        /* The limit is back after a dropout: start its ramp at the backup limit.
+         * The ramp only holds the solved limit down, so this never goes above it. */
+        bool fresh;
+        if(((previous.valid == 0u) || (previous.authority_valid == 0u)) &&
+           (state->valid_count != 0u) && backup_room(state, measurement, now_ms, &fresh) && fresh &&
+           ((uint32_t)(now_ms - state->backup_bad_tick) >= AMS_POWER_BACKUP_RETRY_MS))
+        {
+            previous.valid = 1u;
+            previous.authority_valid = 1u;
+            for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+            {
+                previous.discharge_current_a[h] = AMS_POWER_BACKUP_A;
+                previous.charge_current_a[h] = 0.0f;
+                previous.discharge_binding[h] = AMS_SOP_BIND_NONE;
+            }
+        }
+#endif
+
         ams_sop_recovery_context_t recovery_context;
         update_soc_recovery(state, &sop_input, measurement, &previous,
                             &recovery_context);
@@ -921,4 +987,97 @@ bool ams_power_state_update(ams_power_state_t *state,
     refresh_can_snapshot(state);
     return false;
 #endif
+}
+
+#if AMS_TEST_RELAXED
+/* Estimator not ready, invalid or stuck: a fixed limit as long as fresh readings
+ * of every cell and every working thermistor leave room for it. Readings that
+ * are missing hold it like any other limit, for AMS_POWER_LIMIT_HOLD_MS. */
+static bool backup_limit(ams_power_state_t *state,
+                         const ams_measurement_snapshot_t *m,
+                         const ams_power_policy_t *policy,
+                         bool was_active,
+                         uint32_t now_ms)
+{
+    if((policy->operating_mode != AMS_SOP_MODE_DRIVE) || (policy->discharge_authorized == 0u))
+    {
+        return false;
+    }
+    /* Current now would take the estimator the rest it needs to start. */
+    if((state->valid_count == 0u) &&
+       ((uint32_t)(now_ms - state->first_update_tick) < AMS_POWER_BACKUP_START_MS))
+    {
+        return false;
+    }
+    bool fresh;
+    if(!backup_room(state, m, now_ms, &fresh))
+    {
+        return false;
+    }
+    if(!fresh && (!was_active ||
+       ((uint32_t)(now_ms - state->backup_good_tick) > AMS_POWER_LIMIT_HOLD_MS)))
+    {
+        return false;
+    }
+    /* Not on and off with every current step. */
+    return was_active ||
+           ((uint32_t)(now_ms - state->backup_bad_tick) >= AMS_POWER_BACKUP_RETRY_MS);
+}
+#endif
+
+bool ams_power_state_update(ams_power_state_t *state,
+                            const ams_measurement_snapshot_t *measurement,
+                            const ams_estimator_t *estimator,
+                            const ams_power_policy_t *policy,
+                            uint32_t now_ms,
+                            float elapsed_s)
+{
+#if AMS_TEST_RELAXED
+    const bool was_active = (state != NULL) && (state->backup_active != 0u);
+    if((state != NULL) && (state->update_count == 0u)) state->first_update_tick = now_ms;
+#endif
+    const bool solved = solve_power_limit(state, measurement, estimator, policy,
+                                          now_ms, elapsed_s);
+#if AMS_TEST_RELAXED
+    if((state == NULL) || (measurement == NULL) || (policy == NULL))
+    {
+        return solved;
+    }
+    state->backup_active = 0u;
+    if(!solved && ((state->limit_held == 0u) || was_active) &&
+       backup_limit(state, measurement, policy, was_active, now_ms))
+    {
+        ams_sop_result_t *const out = &state->published_result;
+        memset(out, 0, sizeof(*out));
+        out->valid = 1u;
+        out->authority_valid = 1u;
+        out->fallback_active = 1u;
+        out->reason_flags = AMS_SOP_REASON_LIMP_HOME | AMS_SOP_REASON_REGEN_INHIBITED;
+        out->measurement_sequence = measurement->sequence;
+        out->measurement_timestamp_ms = state->backup_good_tick;
+        out->solve_timestamp_ms = state->backup_good_tick;
+        for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
+        {
+            out->discharge_current_a[h] = AMS_POWER_BACKUP_A;
+            out->discharge_power_w[h] = state->backup_power_w;
+            out->discharge_binding[h] = AMS_SOP_BIND_MISSION_PROFILE;
+            out->charge_binding[h] = AMS_SOP_BIND_DIRECTION_INHIBIT;
+            out->discharge_limiting_segment[h] = AMS_SOP_INVALID_INDEX;
+            out->discharge_limiting_cell[h] = AMS_SOP_INVALID_INDEX;
+            out->charge_limiting_segment[h] = AMS_SOP_INVALID_INDEX;
+            out->charge_limiting_cell[h] = AMS_SOP_INVALID_INDEX;
+        }
+        state->backup_active = 1u;
+        state->limit_held = (state->backup_good_tick != now_ms) ? 1u : 0u;
+        refresh_can_snapshot(state);
+    }
+    else if(was_active && !solved && (state->limit_held != 0u))
+    {
+        /* solve_power_limit() held the old backup limit, which no longer applies. */
+        state->published_result = state->raw_result;
+        state->limit_held = 0u;
+        refresh_can_snapshot(state);
+    }
+#endif
+    return solved;
 }

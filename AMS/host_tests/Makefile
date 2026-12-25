@@ -894,6 +894,10 @@ ams-fault-rig: | make-build-dir
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_drive" 400
 	RIG_BUILD=first bash rig/build.sh "$(BUILD_DIR)/ams_rig_first"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first" 400
+	RIG_RELAXED=1 bash rig/build.sh "$(BUILD_DIR)/ams_rig_relaxed"
+	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_relaxed" 400
+	RIG_RELAXED=1 RIG_BUILD=first bash rig/build.sh "$(BUILD_DIR)/ams_rig_first_relaxed"
+	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first_relaxed" 400
 
 # The 60S car profiles: what the driving build shares with wheels-up and what not,
 # and that the driving build is locked until every flag is proven.
