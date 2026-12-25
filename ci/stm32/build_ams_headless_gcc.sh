@@ -346,6 +346,8 @@ INCLUDES=(
   -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
   -I"$AMS_DIR/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include"
   -I"$AMS_DIR/board/Drivers/CMSIS/Include"
+  -I"$AMS_DIR/board/Drivers/CMSIS/DSP/Include"
+  -I"$AMS_DIR/board/Drivers/CMSIS/DSP/PrivateInclude"
   -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/include"
   -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
   -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
@@ -366,6 +368,11 @@ done < <(find "$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -pri
 [[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$AMS_DIR/shared/boot/dfu_shared.c")
 
 FREERTOS_SOURCES=(
+  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_bitreversal2.c"
+  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_cfft_f32.c"
+  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_cfft_radix8_f32.c"
+  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_common_tables_2048.c"
+  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_rfft_fast_f32.c"
   "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
   "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c"
   "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/list.c"

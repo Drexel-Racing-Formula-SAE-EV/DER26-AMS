@@ -8,6 +8,7 @@
  */
 #include "app/tasks/fan_task.h"
 
+#include "drivers/current_stream.h"
 #include "drivers/fans.h"
 
 #include <math.h>
@@ -156,6 +157,23 @@ TaskHandle_t fan_task_start(app_data_t *data)
     return fan_task_handle;
 }
 
+#if AMS_CURRENT_STREAM
+/* Once a second, about 2 ms. Here because only the IMD and the command line have a
+ * lower priority. For the log only. */
+static void publish_spectrum(app_data_t *data)
+{
+    static noise_spectrum_t s;
+    uint32_t end;
+    const volatile uint32_t *const ring = current_stream_ring(&end);
+    if(ring == NULL) return;
+    noise_spectrum_run(ring, CURRENT_STREAM_PAIRS, end, &s);
+    taskENTER_CRITICAL();
+    data->spectrum = s;
+    data->spectrum_runs++;
+    taskEXIT_CRITICAL();
+}
+#endif
+
 void fan_task_fn(void *argument)
 {
     app_data_t *data = (app_data_t *) argument;
@@ -201,6 +219,10 @@ void fan_task_fn(void *argument)
          * temperature task cannot compensate for a fan task that stopped
          * executing, so publish an independent supervisor heartbeat. */
         ams_heartbeat_kick(data, AMS_HEARTBEAT_FAN, osKernelGetTickCount());
+#if AMS_CURRENT_STREAM
+        static uint32_t cycle;
+        if((++cycle % FAN_FREQ) == 0u) publish_spectrum(data);
+#endif
 
         ams_task_delay_until(entry + (1000 / FAN_FREQ));
     }
