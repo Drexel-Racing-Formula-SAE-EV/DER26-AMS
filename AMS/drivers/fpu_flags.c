@@ -18,6 +18,9 @@ static uint8_t seen[TASKS];
 
 void fpu_flags_switch_out(const void *task, volatile uint32_t *top)
 {
+#if defined(ECU_LOGGER_CONTAINED) && ECU_LOGGER_CONTAINED
+    return;     /* the registers are not on the stack with that kernel port */
+#endif
     if((top[RETURN_CODE] & NO_FPU) != 0u) return;
     const uint32_t errors = top[FPSCR_PLACE] & FPSCR_ERRORS;
     if(errors == 0u) return;

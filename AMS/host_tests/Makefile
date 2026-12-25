@@ -1149,6 +1149,12 @@ reg-check-test: | make-build-dir
 	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) unit/reg_check_test.c $(AMS_ROOT)/logic/faults/reg_check.c -o $(BUILD_DIR)/reg_check_test
 	$(BUILD_DIR)/reg_check_test
 
+# The real FreeRTOS kernel on an emulated Cortex-M7. Needs qemu-system-arm and the ARM
+# compiler, so it runs with the firmware build and not in `charge-only-ci`.
+.PHONY: kernel-test
+kernel-test: | make-build-dir
+	bash kernel/run.sh "$(BUILD_DIR)/kernel"
+
 # Timeline, late cycles and mutex waits; the timelines in the flash.
 .PHONY: rtos-log-test
 rtos-log-test: | make-build-dir

@@ -7,7 +7,7 @@
 | Kernel, `ARM_CM7/r0p1` port, `heap_4.c`, CMSIS-RTOS2 wrapper | [ST's stm32_mw_freertos](https://github.com/STMicroelectronics/stm32_mw_freertos), tag `v11.3.1_20261016`, commit `b2acad4f` |
 | `cmsis_os2.h` 2.3.0 | [ARM's CMSIS_6](https://github.com/ARM-software/CMSIS_6), commit `840f74e1` |
 
-DER26-ECU has the same files. A change to any of them fails CI, because the whole folder is pinned to
+DER26-ECU has the same files, and from the same source the port with memory protection (`ARM_CM4_MPU`, `mpu_wrappers_v2.c`) for one bench build. A change to any of them fails CI, because the whole folder is pinned to
 
 `SHA-256 40d3f9a40874f2fa22ad904b29fafdb82b66f2a47b480b15c07fe132e09e4a91`
 

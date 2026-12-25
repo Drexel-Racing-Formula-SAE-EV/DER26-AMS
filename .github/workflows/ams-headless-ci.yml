@@ -124,8 +124,13 @@ jobs:
             gcc-arm-none-eabi \
             binutils-arm-none-eabi \
             libnewlib-arm-none-eabi \
+            qemu-system-arm \
             make \
             python3
+
+      - name: Run the FreeRTOS kernel tests in the emulator
+        working-directory: AMS/host_tests
+        run: make kernel-test && rm -rf build
 
       - name: Build the 60S car firmware
         run: |
