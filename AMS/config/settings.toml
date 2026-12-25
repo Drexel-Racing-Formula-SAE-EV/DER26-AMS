@@ -132,6 +132,13 @@ failed_checks = { value = 5, unit = "checks", range = [2, 10], as = "unsigned", 
 chip_restart  = { value = 1000, unit = "ms", range = [500, 5000], as = "unsigned", c = "AMS_ADBMS_RESTART_AFTER_MS", note = "chips unusable this long with BMS_OK low: start them again" }
 chip_recovery = { value = 400, unit = "ms", range = [100, 400], as = "unsigned", c = "AMS_CHIP_RECOVERY_MAX_MS", note = "one chip reset while driving: BMS_OK stays at most this long after its last valid voltage" }
 
+# No torque is allowed until the state of charge is anchored, so a pack that already
+# feeds more than this at start-up never drives. 2.5 A is about 6 mV per cell, or
+# roughly 1 % state of charge.
+[charge_estimate]
+start_below = { value = 2.5, bench = 0.5, unit = "A", range = [0.2, 3], as = "float", c = "AMS_EKF_ACQ_CURRENT_ENTER_A" }
+stop_above  = { value = 3.5, bench = 1.0, unit = "A", range = [0.5, 5], as = "float", c = "AMS_EKF_ACQ_CURRENT_ABORT_A", note = "a start under way is given up" }
+
 # What must stay true between two numbers, in every build.
 [rules]
 must_hold = [
@@ -156,6 +163,7 @@ must_hold = [
   "power_backup.limit <= power_limit.max_30s",
   "limp_mode.current <= power_limit.max_30s",
   "balancing.start < cell_voltage.charge_stop",
+  "charge_estimate.start_below < charge_estimate.stop_above",
   "current_sensor.small_range_again < current_sensor.small_range_until",
 ]
 # With the ECU of the same car: python3 Tools/settings.py pair ../DER26-ECU

@@ -14,10 +14,6 @@
 
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* First and last temperature of the tables. */
 #define AMS_P42A_TEMP_MIN_C   (-10.0f)
 #define AMS_P42A_TEMP_MAX_C   55.0f
@@ -27,9 +23,5 @@ float ams_p42a_r0_ohm(float soc, float temp_c);
 float ams_p42a_inv_c1(float soc, float temp_c);
 float ams_p42a_neg_inv_tau1(float soc, float temp_c);
 float ams_p42a_inv_r1_from_luts(float inv_c1, float neg_inv_tau1);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_ESTIMATOR_AMS_ESTIMATOR_LUT_H_ */

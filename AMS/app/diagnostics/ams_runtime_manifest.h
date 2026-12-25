@@ -13,10 +13,6 @@
 
 #include "drivers/current_sensor.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_RUNTIME_MANIFEST_MAGIC 0x414D524Du /* "AMRM" */
 #define AMS_RUNTIME_MANIFEST_SCHEMA 1u
 
@@ -71,9 +67,5 @@ struct app_data_t;
  * manifest CRC while preserving the current boot sequence. */
 void ams_runtime_identity_refresh(struct app_data_t *data,
                                   bool reset_flight_recorder);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_DIAGNOSTICS_AMS_RUNTIME_MANIFEST_H_ */

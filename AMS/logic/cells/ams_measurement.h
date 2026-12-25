@@ -16,10 +16,6 @@
 
 #include "logic/cells/accumulator.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS 100u
 #define AMS_CURRENT_WINDOW_MAX_INTEGRATION_GAP_MS 100u
 
@@ -167,9 +163,5 @@ uint32_t ams_measurement_store_publish(ams_measurement_store_t *store,
                                        ams_measurement_snapshot_t *snapshot);
 bool ams_measurement_store_copy_latest(ams_measurement_store_t *store,
                                        ams_measurement_snapshot_t *snapshot);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_MEASUREMENT_AMS_MEASUREMENT_H_ */

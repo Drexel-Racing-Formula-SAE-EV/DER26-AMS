@@ -89,18 +89,6 @@ static inline bool ams_temperature_coverage_ok(uint32_t usable_mask)
  * The standalone ADBMS2950 evaluation path is disabled in this release so a
  * missing APM cannot disturb the validated one-SMB transport test.  The shared
  * source still supports the APM/final-ring profile through explicit overrides. */
-#ifndef AMS_APM_STANDALONE_EVAL_BENCH
-#define AMS_APM_STANDALONE_EVAL_BENCH 0
-#endif
-
-#ifndef AMS_ENABLE_APM_2950
-#define AMS_ENABLE_APM_2950 0
-#endif
-
-#ifndef AMS_HIL_REPLACE_ADBMS
-#define AMS_HIL_REPLACE_ADBMS 0
-#endif
-
 /* GPO1/GPO2 drive the APM high-voltage divider enables.  Leave them forced
  * low for first hardware tests; current measurement does not require them. */
 #ifndef AMS_APM_ENABLE_HV_DIVIDERS

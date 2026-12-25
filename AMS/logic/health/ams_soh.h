@@ -15,10 +15,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_SOH_SEGMENTS AMS_PACK_SEGMENTS
 #define AMS_SOH_PERSIST_MAGIC 0x534F4834u /* "SOH4" */
 #define AMS_SOH_PERSIST_SCHEMA 4u
@@ -194,9 +190,5 @@ bool ams_soh_select_newest_record(const ams_soh_config_t *cfg,
                                   const ams_soh_persist_record_t *second,
                                   ams_soh_persist_record_t *selected);
 uint32_t ams_soh_record_crc32(const ams_soh_persist_record_t *record);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_SOH_AMS_SOH_H_ */

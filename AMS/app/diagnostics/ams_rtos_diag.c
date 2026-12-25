@@ -11,12 +11,6 @@
 
 extern app_data_t app;
 
-#if AMS_HOST_TEST
-static uint32_t g_host_heap_free = 8192u;
-static uint32_t g_host_heap_min = 4096u;
-static uint16_t g_host_stack_hw[AMS_RTOS_TASK_COUNT];
-#endif
-
 static uint16_t g_last_logged_stack_warn_mask;
 static bool g_last_logged_heap_warn;
 
@@ -149,15 +143,11 @@ static ams_rtos_task_id_t ams_rtos_task_id_from_handle(TaskHandle_t handle)
 
 static uint32_t ams_rtos_now_tick_safe(void)
 {
-#if AMS_HOST_TEST
-    return osKernelGetTickCount();
-#else
     if(xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
     {
         return osKernelGetTickCount();
     }
     return HAL_GetTick();
-#endif
 }
 
 static void ams_rtos_set_fault(app_data_t *data,
@@ -240,13 +230,8 @@ void ams_rtos_diag_update(app_data_t *data)
         return;
     }
 
-#if AMS_HOST_TEST
-    data->rtos_heap_free_bytes = g_host_heap_free;
-    data->rtos_heap_min_ever_free_bytes = g_host_heap_min;
-#else
     data->rtos_heap_free_bytes = (uint32_t)xPortGetFreeHeapSize();
     data->rtos_heap_min_ever_free_bytes = (uint32_t)xPortGetMinimumEverFreeHeapSize();
-#endif
 
     for(uint8_t i = 0u; i < (uint8_t)AMS_RTOS_TASK_COUNT; i++)
     {
@@ -257,12 +242,8 @@ void ams_rtos_diag_update(app_data_t *data)
         data->rtos_stack_config_words[i] = g_stack_words[i];
         if(handle != NULL)
         {
-#if AMS_HOST_TEST
-            hw = g_host_stack_hw[i];
-#else
             UBaseType_t raw_hw = uxTaskGetStackHighWaterMark(handle);
             hw = (raw_hw > 0xFFFFu) ? 0xFFFFu : (uint16_t)raw_hw;
-#endif
             if(hw < min_hw)
             {
                 min_hw = hw;
@@ -352,9 +333,7 @@ void ams_rtos_diag_update(app_data_t *data)
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
     (void)pcTaskName;
-#if !AMS_HOST_TEST
     taskDISABLE_INTERRUPTS();
-#endif
     /* A stack-overflow hook is already running with potentially corrupted
      * task state. Make the physical safety action the first operation that
      * can affect the application: BMS_OK goes low before anything touches
@@ -364,30 +343,18 @@ void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
     ams_rtos_task_id_t id = ams_rtos_task_id_from_handle(xTask);
     ams_safety_panic_at(AMS_PANIC_RTOS_STACK_OVERFLOW, NULL, (uint32_t)id);
     ams_rtos_set_fault(&app, AMS_RTOS_FAULT_STACK_OVERFLOW, id, 0u);
-    for(;;)
-    {
-#if !AMS_HOST_TEST
-        __NOP();
-#endif
-    }
+    for(;;) __NOP();
 }
 
 void vApplicationMallocFailedHook(void)
 {
-#if !AMS_HOST_TEST
     taskDISABLE_INTERRUPTS();
-#endif
     /* Treat fatal RTOS allocation failure like the stack-overflow path: make
      * BMS_OK fail-low before diagnostic bookkeeping. */
     ams_safety_panic(AMS_PANIC_RTOS_MALLOC_FAILED);
     ams_rtos_set_fault(&app, AMS_RTOS_FAULT_MALLOC_FAILED, AMS_RTOS_TASK_COUNT, 0u);
     ams_fault_log_event(AMS_FAULT_LOG_RTOS_MALLOC_FAILED, 0u, app.rtos_malloc_fail_count, 0u);
-    for(;;)
-    {
-#if !AMS_HOST_TEST
-        __NOP();
-#endif
-    }
+    for(;;) __NOP();
 }
 
 void ams_rtos_assert_failed(const char *file, int line)
@@ -403,31 +370,3 @@ void ams_rtos_assert_failed(const char *file, int line)
                         (uint32_t)line,
                         app.rtos_assert_fail_count);
 }
-
-#if AMS_HOST_TEST
-void ams_rtos_host_set_heap(uint32_t free_bytes, uint32_t min_ever_free_bytes)
-{
-    g_host_heap_free = free_bytes;
-    g_host_heap_min = min_ever_free_bytes;
-}
-
-void ams_rtos_host_set_stack_high_water(ams_rtos_task_id_t id, uint16_t words)
-{
-    if(id < AMS_RTOS_TASK_COUNT)
-    {
-        g_host_stack_hw[id] = words;
-    }
-}
-
-void ams_rtos_host_reset_state(void)
-{
-    g_host_heap_free = 8192u;
-    g_host_heap_min = 4096u;
-    g_last_logged_stack_warn_mask = 0u;
-    g_last_logged_heap_warn = false;
-    for(uint8_t i = 0u; i < (uint8_t)AMS_RTOS_TASK_COUNT; i++)
-    {
-        g_host_stack_hw[i] = (uint16_t)(g_stack_words[i] / 2u);
-    }
-}
-#endif

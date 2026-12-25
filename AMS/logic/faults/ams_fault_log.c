@@ -9,15 +9,6 @@
 
 ams_fault_log_t g_fault_log AMS_NOINIT;
 
-static void ams_safety_memory_barrier(void)
-{
-#if AMS_HOST_TEST
-    __asm__ volatile("" ::: "memory");
-#else
-    __DMB();
-#endif
-}
-
 static uint32_t ams_fault_log_crc32_byte(uint32_t crc, uint8_t value)
 {
     crc ^= value;
@@ -94,11 +85,11 @@ static void ams_fault_log_reset_raw(void)
     g_fault_log.version = AMS_FAULT_LOG_VERSION;
     g_fault_log.entry_size = (uint16_t)sizeof(ams_fault_log_entry_t);
     g_fault_log.next_sequence = 1u;
-    ams_safety_memory_barrier();
+    __DMB();
     /* Publish the magic last so a reset during initialisation cannot make a
      * partially initialised schema look valid on the next boot. */
     g_fault_log.magic = AMS_FAULT_LOG_MAGIC;
-    ams_safety_memory_barrier();
+    __DMB();
 }
 
 static void ams_fault_log_recover_raw(void)
@@ -286,7 +277,7 @@ void ams_fault_log_begin_boot(void)
     ams_fault_log_init_if_needed();
     g_fault_log.boot_sequence =
         ams_fault_log_next_sequence(g_fault_log.boot_sequence);
-    ams_safety_memory_barrier();
+    __DMB();
     ams_safety_irq_restore(irq_state);
 }
 
@@ -369,7 +360,7 @@ void ams_fault_log_clear(void)
     boot_sequence = g_fault_log.boot_sequence;
     ams_fault_log_reset_raw();
     g_fault_log.boot_sequence = boot_sequence;
-    ams_safety_memory_barrier();
+    __DMB();
     ams_safety_irq_restore(irq_state);
 }
 
@@ -411,9 +402,7 @@ const char *ams_fault_log_event_str(uint16_t event)
     case AMS_FAULT_LOG_ADBMS_DEVICE_RESET: return "ADBMS_DEVICE_RESET";
     case AMS_FAULT_LOG_ADBMS_FAULT_INJECTION: return "ADBMS_FAULT_INJECTION";
     case AMS_FAULT_LOG_REGISTER_CHANGED: return "REGISTER_CHANGED";
-#if AMS_CURRENT_STREAM
     case AMS_FAULT_LOG_CURRENT_STREAM: return "CURRENT_STREAM";
-#endif
     default: return "UNKNOWN";
     }
 }
@@ -439,7 +428,7 @@ void ams_fault_log_event_raw_tick(uint32_t tick,
     /* Invalidate the destination before changing any payload field. The final
      * commit word is the publication point for this retained record. */
     entry->commit = 0u;
-    ams_safety_memory_barrier();
+    __DMB();
     entry->boot_sequence = g_fault_log.boot_sequence;
     entry->sequence = sequence;
     entry->tick = tick;
@@ -448,9 +437,9 @@ void ams_fault_log_event_raw_tick(uint32_t tick,
     entry->arg0 = arg0;
     entry->arg1 = arg1;
     entry->crc32 = ams_fault_log_entry_crc(entry);
-    ams_safety_memory_barrier();
+    __DMB();
     entry->commit = AMS_FAULT_LOG_ENTRY_COMMIT;
-    ams_safety_memory_barrier();
+    __DMB();
 
     g_fault_log.write_index = (index + 1u) % AMS_FAULT_LOG_DEPTH;
     if(!replacing_valid_entry && (g_fault_log.count < AMS_FAULT_LOG_DEPTH))
@@ -459,30 +448,3 @@ void ams_fault_log_event_raw_tick(uint32_t tick,
     }
     g_fault_log.next_sequence = ams_fault_log_next_sequence(sequence);
 }
-
-#if AMS_HOST_TEST
-void ams_safety_host_fault_log_invalidate_entry(uint32_t index)
-{
-    if(index < AMS_FAULT_LOG_DEPTH)
-    {
-        g_fault_log.entry[index].commit = 0u;
-    }
-}
-
-void ams_safety_host_fault_log_corrupt_entry_crc(uint32_t index)
-{
-    if(index < AMS_FAULT_LOG_DEPTH)
-    {
-        g_fault_log.entry[index].crc32 ^= 0x00000001u;
-    }
-}
-
-void ams_safety_host_fault_log_corrupt_metadata(uint32_t write_index,
-                                                uint32_t count,
-                                                uint32_t next_sequence)
-{
-    g_fault_log.write_index = write_index;
-    g_fault_log.count = count;
-    g_fault_log.next_sequence = next_sequence;
-}
-#endif

@@ -122,4 +122,16 @@
 #define AMS_ADBMS_RESTART_AFTER_MS 1000u                     /* cell_reading.chip_restart: 1000 ms */
 #define AMS_CHIP_RECOVERY_MAX_MS 400u                        /* cell_reading.chip_recovery: 400 ms */
 
+/* charge_estimate */
+#if !(AMS_WHEELS_UP_60S || AMS_DRIVE_60S)
+#define AMS_EKF_ACQ_CURRENT_ENTER_A 0.5f                     /* charge_estimate.start_below: 2.5 A, bench 0.5 A */
+#else
+#define AMS_EKF_ACQ_CURRENT_ENTER_A 2.5f
+#endif
+#if !(AMS_WHEELS_UP_60S || AMS_DRIVE_60S)
+#define AMS_EKF_ACQ_CURRENT_ABORT_A 1.0f                     /* charge_estimate.stop_above: 3.5 A, bench 1.0 A */
+#else
+#define AMS_EKF_ACQ_CURRENT_ABORT_A 3.5f
+#endif
+
 #endif

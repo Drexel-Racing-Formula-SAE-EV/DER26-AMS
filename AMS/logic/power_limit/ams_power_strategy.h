@@ -9,10 +9,6 @@
 #include "logic/current/ams_fuse_observer.h"
 #include "logic/power_limit/ams_sop.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_MISSION_CAN_REQUEST_ID       0x688u
 #define AMS_MISSION_CAN_STATUS_ID        0x689u
 #define AMS_MISSION_PROTOCOL_VERSION     1u
@@ -120,9 +116,5 @@ bool ams_power_strategy_update(ams_power_strategy_state_t *state,
                                const ams_sop_result_t *hard_result,
                                ams_sop_result_t *limited_result,
                                ams_power_strategy_result_t *strategy_result);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_SOP_AMS_POWER_STRATEGY_H_ */

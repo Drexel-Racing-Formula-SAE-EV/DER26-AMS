@@ -646,7 +646,6 @@ static ams_ekf_acquisition_reason_t acquisition_build_candidate(
     return AMS_EKF_ACQ_REASON_COLLECTING_RELAXATION;
 }
 
-#if AMS_EKF_ACQ_RESTED_FAST_PATH
 /* Wheels-up only: a pack that has sat at low current long enough to be
  * electrically relaxed shows a flat terminal voltage, so its OCV is the mean
  * of a short window. Accept that only if the window is flat; a pack still
@@ -695,7 +694,6 @@ static bool acquisition_try_rested_candidate(ams_ekf_instance_t *ekf)
     acq->reason = AMS_EKF_ACQ_REASON_COLLECTING_RELAXATION;
     return true;
 }
-#endif
 
 void ams_ekf_make_pack_config(ams_ekf_config_t *cfg)
 {
@@ -1447,12 +1445,10 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
         return;
     }
 
-#if AMS_EKF_ACQ_RESTED_FAST_PATH
-    if(acquisition_try_rested_candidate(ekf))
+    if(AMS_EKF_ACQ_RESTED_FAST_PATH && acquisition_try_rested_candidate(ekf))
     {
         return;
     }
-#endif
 
     if((uint32_t)(measurement_tick - acq->start_tick) < AMS_EKF_ACQ_WINDOW_MS)
     {
@@ -2042,11 +2038,8 @@ void ams_estimator_init_default(ams_estimator_t *est)
     memset(est, 0, sizeof(*est));
     est->input_source = AMS_ESTIMATOR_INPUT_NONE;
     ams_estimator_cc_reset(est, AMS_EKF_DEFAULT_SOC_INIT);
-#if AMS_ESTIMATOR_DEFAULT_TOPOLOGY == AMS_ESTIMATOR_TOPOLOGY_SEGMENTS
-    if(!ams_estimator_configure_segments(est))
-#else
-    if(!ams_estimator_configure_pack(est))
-#endif
+    if(!((AMS_ESTIMATOR_DEFAULT_TOPOLOGY == AMS_ESTIMATOR_TOPOLOGY_SEGMENTS) ?
+         ams_estimator_configure_segments(est) : ams_estimator_configure_pack(est)))
     {
         est->enabled = 0u;
         est->fault_flags |= AMS_EKF_FAULT_BAD_CONFIG;

@@ -44,11 +44,7 @@ typedef struct
 
 static bool current_is_discharge(float current_a)
 {
-#if CURRENT_DIRECTION_DISCHARGE_POSITIVE
-    return current_a > 0.0f;
-#else
-    return current_a < 0.0f;
-#endif
+    return CURRENT_DIRECTION_DISCHARGE_POSITIVE ? (current_a > 0.0f) : (current_a < 0.0f);
 }
 
 static current_fault_reason_t sensor_reason_to_fault_reason(current_sensor_reason_t reason)
@@ -161,8 +157,8 @@ static current_fault_eval_t eval_regen(float abs_current_a)
 {
     current_fault_eval_t eval = {0};
 
-#if CURRENT_REGEN_ENABLED_PLACEHOLDER == 0u
-    if((abs_current_a >= CURRENT_REGEN_UNEXPECTED_A) &&
+    if((CURRENT_REGEN_ENABLED_PLACEHOLDER == 0u) &&
+       (abs_current_a >= CURRENT_REGEN_UNEXPECTED_A) &&
        (abs_current_a < CURRENT_REGEN_WARN_A))
     {
         eval.active = true;
@@ -170,7 +166,6 @@ static current_fault_eval_t eval_regen(float abs_current_a)
         eval.warning_reason = CURRENT_FAULT_REASON_REGEN_UNEXPECTED;
         eval.threshold_a = CURRENT_REGEN_UNEXPECTED_A;
     }
-#endif
 
     if(abs_current_a >= CURRENT_REGEN_EXTREME_A)
     {

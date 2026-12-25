@@ -16,10 +16,6 @@
 
 #include "logic/power_limit/ams_sop.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_FUSE_EAC14_80_RATED_CURRENT_A       80.0f
 #define AMS_FUSE_MODEL_REVISION "EAC14-80|ELX1308|2026-01|typical-curve|8020-A2s-anchor"
 
@@ -145,9 +141,5 @@ bool ams_fuse_observer_update(ams_fuse_observer_t *observer,
                               const ams_sop_config_t *sop_cfg,
                               const ams_fuse_observer_input_t *input,
                               ams_fuse_observer_result_t *result);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_SOP_AMS_FUSE_OBSERVER_H_ */

@@ -5,10 +5,6 @@
 
 #include "config/ams_build_profile.h"
 
-#ifndef AMS_PARALLEL_CONNECTION_OBSERVER_VALIDATED
-#define AMS_PARALLEL_CONNECTION_OBSERVER_VALIDATED 0
-#endif
-
 static float observer_absf(float value)
 {
     return (value < 0.0f) ? -value : value;

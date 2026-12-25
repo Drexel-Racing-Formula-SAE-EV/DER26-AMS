@@ -156,7 +156,9 @@ FIRMWARE_SRC_DIRS = "$(AMS_ROOT)/app" "$(AMS_ROOT)/config" "$(AMS_ROOT)/drivers"
 	"$(AMS_ROOT)/shared/hw" "$(AMS_ROOT)/board/Core/Src" "$(AMS_ROOT)/board/stm32f767z.c"
 FIRMWARE_INC_DIRS = "$(AMS_ROOT)/board/Core/Inc" "$(AMS_ROOT)/board/stm32f767z.h"
 
+# standin/ comes first: PC versions of files that touch registers.
 INC := \
+	-Istandin \
 	-Iinclude \
 	-I$(AMS_ROOT) \
 	-I$(AMS_ROOT)/board/Core/Inc \
@@ -1130,8 +1132,8 @@ vehicle-ci: stage4-test
 
 .PHONY: crash-log-test
 crash-log-test: | make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/crash_log_test.c $(AMS_ROOT)/logic/faults/ams_fault_log.c \
-		$(AMS_ROOT)/logic/faults/ams_watchdog.c $(AMS_ROOT)/logic/faults/crash_log.c $(AMS_ROOT)/app/update/crash_flash.c \
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/crash_log_test.c \
+		$(AMS_ROOT)/logic/faults/crash_log.c $(AMS_ROOT)/app/update/crash_flash.c \
 		-o $(BUILD_DIR)/crash_log_test $(LDLIBS)
 	$(BUILD_DIR)/crash_log_test
 

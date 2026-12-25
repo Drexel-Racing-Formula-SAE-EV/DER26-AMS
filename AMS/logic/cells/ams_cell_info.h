@@ -14,10 +14,6 @@
 #include "logic/cells/ams_measurement.h"
 #include "logic/estimator/ams_soc_ekf.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AMS_CELL_INFO_CAN_ID     0x6C1u
 #define AMS_CELL_INFO_PERIOD_MS  1000u
 
@@ -89,9 +85,5 @@ void ams_cell_info_encode(const ams_cell_info_t *info,
                           uint8_t sequence,
                           uint32_t now_ms,
                           uint8_t payload[8]);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* INC_CELLS_AMS_CELL_INFO_H_ */
