@@ -12,6 +12,7 @@
 
 #include "app/tasks/error_task.h"
 #include "app/can/can_frames_internal.h"
+#include "drivers/current_stream.h"
 #include "drivers/can/ams_can_logger.h"
 #include "drivers/chip_supply.h"
 #include "logic/cells/ams_cell_info.h"
@@ -1733,6 +1734,10 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
             .reset_reason = (uint8_t)chip_reset_reason((uint8_t)(ams_safety_reset_flags() >> 24u)) };
     }
     ams_supply_encode((page < AMS_NOISE_CHIPS) ? &chip[page] : &cpu, page, sequence, payload);
+#if AMS_CURRENT_STREAM
+    /* The converter is busy since the start: so old are the voltage and temperature. */
+    if((page >= AMS_NOISE_CHIPS) && current_stream_running()) payload[1] |= 2u;
+#endif
     if(canbus_tx_aux(canbus, AMS_SUPPLY_CAN_ID, payload))
     {
         sent = now;

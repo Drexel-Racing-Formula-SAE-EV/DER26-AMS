@@ -135,6 +135,13 @@ SECTIONS
     . = ALIGN(4);
   } >RAM
 
+  /* AMS_CURRENT_STREAM: written by DMA. The first 128 KB of RAM are never cached. */
+  .adc_ring (NOLOAD) :
+  {
+    *(.adc_ring)
+  } >RAM
+  ASSERT(ADDR(.adc_ring) + SIZEOF(.adc_ring) <= ORIGIN(RAM) + 128K, "the sample ring must be in uncached RAM")
+
   /* Used by the startup to initialize data */
   _sidata = LOADADDR(.data);
 

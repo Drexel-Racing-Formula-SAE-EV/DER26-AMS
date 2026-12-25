@@ -9,6 +9,8 @@
 #include "drivers/current_sensor.h"
 #include "board/stm32f767z.h"
 #include "config/ams_build_profile.h"
+#include "drivers/chip_supply.h"
+#include "drivers/current_stream.h"
 #include <math.h>
 
 #define CURRENT_ADC_NOMINAL_VREF_V              3.3f
@@ -1063,7 +1065,11 @@ static uint16_t current_sensor_middle_mean(current_sensor_t *dev, uint16_t *coun
     return mean;
 }
 
+#if AMS_CURRENT_STREAM
+static bool current_sensor_read_burst(current_sensor_t *dev)
+#else
 bool current_sensor_read_adc(current_sensor_t *dev)
+#endif
 {
     if(dev == NULL)
     {
@@ -1119,7 +1125,11 @@ bool current_sensor_read_adc(current_sensor_t *dev)
     return true;
 }
 #else
+#if AMS_CURRENT_STREAM
+static bool current_sensor_read_burst(current_sensor_t *dev)
+#else
 bool current_sensor_read_adc(current_sensor_t *dev)
+#endif
 {
     stm32f767z_adc_read_result_t high_result;
     stm32f767z_adc_read_result_t low_result;
@@ -1185,6 +1195,94 @@ bool current_sensor_read_adc(current_sensor_t *dev)
 
     dev->last_read_ok = true;
     return true;
+}
+#endif
+
+#if AMS_CURRENT_STREAM
+#define CURRENT_STREAM_WAIT_READS 250u  /* 5 s */
+static current_stream_t g_stream;
+
+/* One channel in A, as current_sensor_convert() does it, without the deadband. */
+static float current_sensor_count_to_a(const current_sensor_t *dev, float count, bool range_50a)
+{
+    const float sensor_v = (((count * dev->adc_vref_v) / CURRENT_ADC_MAX_COUNT) / SENSOR_DIVIDER_GAIN);
+    float a = current_sensor_voltage_to_current(dev, sensor_v,
+        range_50a ? DHAB_CH_50A_SENS_V_PER_A_AT_5V : DHAB_CH_800A_SENS_V_PER_A_AT_5V);
+    if(current_sensor_offsets_usable(dev))
+    {
+        a -= range_50a ? dev->zero_offset_50a : dev->zero_offset_800a;
+    }
+    return -a;  /* discharge is positive, as in current_sensor_convert() */
+}
+
+/* The last 20 ms. The 50 A channel only if it was in its range all the time. A
+ * channel that failed between two readings is still in there: then no average. */
+void current_sensor_average(current_sensor_t *dev)
+{
+    static bool valid_before;
+    const bool both_valid = valid_before && dev->current_valid;
+    valid_before = dev->current_valid;
+    dev->average_valid = false;
+    if(!dev->stream_used || !g_stream.full || !both_valid) return;
+
+    const uint32_t column_50a = CURRENT_SENSOR_50A_CHANNEL_IS_HIGH ? 0u : 1u;
+    bool range_50a = dev->selected_range == CURRENT_SENSOR_RANGE_50A;
+    float sum[2] = {0.0f, 0.0f};        /* 0: 800 A channel, 1: 50 A channel */
+    float square[2] = {0.0f, 0.0f};
+    for(uint32_t i = 0u; i < CURRENT_STREAM_BLOCKS; i++)
+    {
+        for(uint32_t k = 0u; k < 2u; k++)
+        {
+            const float a = current_sensor_count_to_a(dev,
+                g_stream.block[i][(k == 1u) ? column_50a : (1u - column_50a)], k == 1u);
+            sum[k] += a;
+            square[k] += a * a;
+            if((k == 1u) && !(fabsf(a) <= CURRENT_50A_USE_LIMIT_A)) range_50a = false;
+        }
+    }
+    const float average[2] = {sum[0] / (float)CURRENT_STREAM_BLOCKS, sum[1] / (float)CURRENT_STREAM_BLOCKS};
+    const uint32_t used = range_50a ? 1u : 0u;
+    if(range_50a && (fabsf(average[1] - average[0]) >
+                     (CURRENT_CHANNEL_AGREE_ABS_A + (CURRENT_CHANNEL_AGREE_PCT * fabsf(average[1])))))
+    {
+        return;
+    }
+    dev->average_a = average[used];
+    dev->rms_a = sqrtf(square[used] / (float)CURRENT_STREAM_BLOCKS);
+    dev->average_valid = isfinite(dev->average_a) && isfinite(dev->rms_a);
+}
+
+/* From the ring. If that stopped: polled as before, and the ring starts again. */
+bool current_sensor_read_adc(current_sensor_t *dev)
+{
+    if(dev == NULL) return false;
+    dev->stream_used = current_stream_read(&g_stream);
+    if(dev->stream_used)
+    {
+        dev->count_high = (uint16_t)(g_stream.fast[0] + 0.5f);
+        dev->count_low = (uint16_t)(g_stream.fast[1] + 0.5f);
+        dev->count_high_fresh = true;
+        dev->count_low_fresh = true;
+        dev->last_read_ok = true;
+        return true;
+    }
+    if(current_stream_running())
+    {
+        current_stream_stop();
+        dev->rejected_sample_count++;
+    }
+    const bool ok = current_sensor_read_burst(dev);
+    static uint32_t waited;
+    if(waited < CURRENT_STREAM_WAIT_READS) waited++;
+    /* The chip's own supply and temperature need ADC1 too: they come first, once. */
+    if((dev->hadc_high != NULL) && (dev->hadc_high->Instance == ADC1) &&
+       (dev->hadc_low != NULL) && (dev->hadc_low->Instance == ADC2) &&
+       (chip_supply_get().valid || (waited >= CURRENT_STREAM_WAIT_READS)))
+    {
+        current_stream_start(dev->channel_high, dev->channel_low);
+        if(dev->stream_starts != UINT32_MAX) dev->stream_starts++;
+    }
+    return ok;
 }
 #endif
 

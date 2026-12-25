@@ -194,7 +194,10 @@ Do not use any reserved bit as a safety-good signal.
 
 Sent by the current task after every 50 Hz sample. Bytes 0-1: signed current,
 0.1 A, big-endian, same sign as `0x681`. Byte 2 bit 0: sample valid. Byte 3:
-sequence. Bytes 4-7: zero. It says nothing about the rest of the AMS, so a
+sequence. Bytes 4-7: zero. With `AMS_CURRENT_STREAM`, off by default, bytes 0-1
+are the average of the newest 2 ms, byte 2 bit 1 says that bytes 4-7 are valid,
+bytes 4-5 are the signed average of the last 20 ms and bytes 6-7 its RMS value
+around zero, unsigned, both 0.1 A. Those four are for the log only. It says nothing about the rest of the AMS, so a
 receiver must not use it as a heartbeat. `0x681` is unchanged.
 
 ## Frame 0x68B: Current source and freshness diagnostic
@@ -343,7 +346,7 @@ no measurement is corrected with it. Values are big-endian.
 | Byte | Pages 0 to 3: cell chip of segment 1 to 4 | Page 4: processor |
 |---:|---|---|
 | 0 | bits 0-3: page, 4-7: sequence | same |
-| 1 | bit 0: valid, read in the last 3 s | bit 0: valid. Bits 4-6: why it restarted, `chip_reset_t`: 1 power-up, 2 brown-out, 3 watchdog, 4 software, 5 reset pin |
+| 1 | bit 0: valid, read in the last 3 s | bit 0: valid. Bit 1: bytes 2-5 are from the start, because the sample stream (`AMS_CURRENT_STREAM`) keeps the converter busy. Bits 4-6: why it restarted, `chip_reset_t`: 1 power-up, 2 brown-out, 3 watchdog, 4 software, 5 reset pin |
 | 2-3 | analog supply, mV | 3.3 V supply, mV |
 | 4-5 | chip temperature, signed, 0.1 °C | same |
 | 6-7 | digital supply, mV | dips below about 2.9 V since the start, at most 255 |

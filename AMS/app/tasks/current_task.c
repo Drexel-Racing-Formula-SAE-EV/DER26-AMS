@@ -9,6 +9,7 @@
 
 #include "app/tasks/current_task.h"
 #include "drivers/chip_supply.h"
+#include "drivers/current_stream.h"
 
 #include <math.h>
 
@@ -282,7 +283,17 @@ static float current_task_fault_current(const app_data_t *app_data,
 #endif
 
 #if AMS_VEHICLE_60S
-/* 0x68C: i16 current 0.1 A, valid flag, sequence, four reserved zeros. */
+#if AMS_CURRENT_STREAM
+static uint16_t current_task_deci(float a, float most)
+{
+    const float scaled = a * 10.0f;
+    return (uint16_t)(int32_t)((scaled > most) ? most : (scaled < -most) ? -most :
+                               (scaled + ((scaled < 0.0f) ? -0.5f : 0.5f)));
+}
+#endif
+
+/* 0x68C: i16 current 0.1 A, valid flag, sequence, four reserved zeros. With the
+ * sample stream: flag bit 1, i16 average and u16 RMS of the last 20 ms, 0.1 A. */
 static void current_task_send_fast(app_data_t *app_data, float current_a, bool valid)
 {
     static uint8_t sequence;
@@ -293,9 +304,19 @@ static void current_task_send_fast(app_data_t *app_data, float current_a, bool v
         valid = false;
     }
     const int16_t deci_a = (int16_t)(scaled + ((scaled < 0.0f) ? -0.5f : 0.5f));
+#if AMS_CURRENT_STREAM
+    const current_sensor_t *const s = &app_data->board.current_sensor;
+    const uint16_t average = s->average_valid ? current_task_deci(s->average_a, 32767.0f) : 0u;
+    const uint16_t rms = s->average_valid ? current_task_deci(s->rms_a, 65535.0f) : 0u;
+    const uint8_t payload[8] = {
+        (uint8_t)((uint16_t)deci_a >> 8), (uint8_t)deci_a,
+        (uint8_t)((valid ? 1u : 0u) | (s->average_valid ? 2u : 0u)), sequence++,
+        (uint8_t)(average >> 8u), (uint8_t)average, (uint8_t)(rms >> 8u), (uint8_t)rms };
+#else
     const uint8_t payload[8] = {
         (uint8_t)((uint16_t)deci_a >> 8), (uint8_t)deci_a,
         valid ? 1u : 0u, sequence++, 0u, 0u, 0u, 0u };
+#endif
     (void)canbus_tx_fast(&app_data->board.canbus, AMS_ECU_CAN_ID_FAST_CURRENT, payload);
 }
 #endif
@@ -324,6 +345,15 @@ void current_task_fn(void *argument)
         {
             (void)current_sensor_convert(current_sensor);
         }
+#if AMS_CURRENT_STREAM
+        current_sensor_average(current_sensor);
+        static uint32_t stream_starts;
+        if(current_sensor->stream_starts != stream_starts)
+        {
+            stream_starts = current_sensor->stream_starts;
+            ams_fault_log_event(AMS_FAULT_LOG_CURRENT_STREAM, 0u, stream_starts, 0u);
+        }
+#endif
         if(!current_sensor->current_valid) current_sensor->rejected_sample_count++;
         /* Sample completion, not task release before waiting on the mutex. */
         uint32_t sample_tick = osKernelGetTickCount();
@@ -352,6 +382,14 @@ void current_task_fn(void *argument)
 #if AMS_VEHICLE_60S
         current_task_try_boot_calibration(app_data, current_sensor);
         static uint8_t supply_cycle;
+#if AMS_CURRENT_STREAM
+        /* ADC1 is busy: only count the supply dips. */
+        if(current_stream_running())
+        {
+            chip_supply_watch();
+        }
+        else
+#endif
         if((++supply_cycle % (CURRENT_FREQ / 10u)) == 0u) chip_supply_sample();
 #endif
         ams_current_window_unlock();

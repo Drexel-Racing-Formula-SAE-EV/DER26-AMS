@@ -785,6 +785,13 @@ measurement-integrity-test: check-core-root make-build-dir
 	"$(BUILD_DIR)/measurement_integrity_tests"
 
 .PHONY: current-window-test
+charge-only-ci: current-stream-test
+.PHONY: current-stream-test
+current-stream-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 \
+		unit/current_stream_test.c $(AMS_ROOT)/drivers/current_stream.c -o "$(BUILD_DIR)/current_stream_test" $(LDLIBS)
+	"$(BUILD_DIR)/current_stream_test"
+
 charge-only-ci: current-window-test
 current-window-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
@@ -879,6 +886,8 @@ ams-fault-rig: | make-build-dir
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first" 400
 	RIG_RELAXED=1 bash rig/build.sh "$(BUILD_DIR)/ams_rig_relaxed"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_relaxed" 400
+	RIG_RELAXED=1 RIG_DEFS=-DAMS_CURRENT_STREAM=1 bash rig/build.sh "$(BUILD_DIR)/ams_rig_stream"
+	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_stream" 400
 	RIG_RELAXED=1 RIG_BUILD=first bash rig/build.sh "$(BUILD_DIR)/ams_rig_first_relaxed"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first_relaxed" 400
 
