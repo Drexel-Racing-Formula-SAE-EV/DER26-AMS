@@ -147,6 +147,7 @@ SECTIONS
   /* The program code and other data into "FLASH" Rom type memory */
   .text :
   {
+    _stext = .;        /* for the call stack of a crash */
     . = ALIGN(4);
     *(.text)           /* .text sections (code) */
     *(.text*)          /* .text* sections (code) */

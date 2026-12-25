@@ -1812,8 +1812,12 @@ void canbus_send_crash(canbus_device_t *canbus, uint32_t now)
     {
         return;
     }
-    crash_frame_encode(crash, part, copy, payload);
-    if(canbus_tx_aux(canbus, AMS_CRASH_CAN_ID, payload) && (++part >= CRASH_FRAME_PARTS))
+    /* The calls first: the record completes the message. */
+    const crash_calls_t *const calls = ams_safety_last_calls();
+    const uint8_t before = (calls != NULL) ? CRASH_CALLS_PARTS : 0u;
+    if(part < before) crash_calls_encode(calls, part, copy, payload);
+    else crash_frame_encode(crash, (uint8_t)(part - before), copy, payload);
+    if(canbus_tx_aux(canbus, AMS_CRASH_CAN_ID, payload) && (++part >= (before + CRASH_FRAME_PARTS)))
     {
         part = 0u;
         copy++;

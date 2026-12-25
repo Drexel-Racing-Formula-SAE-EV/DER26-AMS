@@ -65,6 +65,7 @@ SECTIONS
   /* The program code and other data into "RAM" Ram type memory */
   .text :
   {
+    _stext = .;        /* for the call stack of a crash */
     . = ALIGN(4);
     *(.text)           /* .text sections (code) */
     *(.text*)          /* .text* sections (code) */

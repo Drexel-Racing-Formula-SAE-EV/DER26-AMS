@@ -161,6 +161,7 @@ INC := \
 	-I$(AMS_ROOT) \
 	-I$(AMS_ROOT)/board/Core/Inc \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
+	-I$(AMS_ROOT)/board/Middlewares/Third_Party/CmBacktrace \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/DSP/Include \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/DSP/PrivateInclude \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \

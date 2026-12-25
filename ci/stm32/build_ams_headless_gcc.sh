@@ -348,6 +348,7 @@ INCLUDES=(
   -I"$AMS_DIR/board/Drivers/CMSIS/Include"
   -I"$AMS_DIR/board/Drivers/CMSIS/DSP/Include"
   -I"$AMS_DIR/board/Drivers/CMSIS/DSP/PrivateInclude"
+  -I"$AMS_DIR/board/Middlewares/Third_Party/CmBacktrace"
   -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/include"
   -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
   -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
@@ -373,6 +374,7 @@ FREERTOS_SOURCES=(
   "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_cfft_radix8_f32.c"
   "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_common_tables_2048.c"
   "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_rfft_fast_f32.c"
+  "$AMS_DIR/board/Middlewares/Third_Party/CmBacktrace/cm_backtrace.c"
   "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
   "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c"
   "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/list.c"
@@ -406,6 +408,7 @@ for i in "${!SOURCES[@]}"; do
   if [[ "$AMS_WARNINGS_AS_ERRORS" == 1 && "$i" -lt "$PROJECT_SOURCE_COUNT" ]]; then
     PROJECT_FLAGS=(-Werror)
   fi
+  [[ "$src" != */CmBacktrace/* ]] || PROJECT_FLAGS=(-w) # unchanged library file
   arm-none-eabi-gcc "${CFLAGS[@]}" "${PROJECT_FLAGS[@]}" "${INCLUDES[@]}" -c "$src" -o "$obj"
   OBJECTS+=("$obj")
 done

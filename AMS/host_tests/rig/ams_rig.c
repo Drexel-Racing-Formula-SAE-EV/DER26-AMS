@@ -174,6 +174,7 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState s)
 GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *p, uint16_t pin) { if((p == CS_A_GPIO_Port && pin == CS_A_Pin) || (p == CS_B_GPIO_Port && pin == CS_B_Pin)) return cs_now; if(p == BMS_OK_GPIO_Port && pin == BMS_OK_Pin) return bms ? GPIO_PIN_SET : GPIO_PIN_RESET; return GPIO_PIN_SET; }
 void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *i) { (void)p; (void)i; }
 HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *h, ADC_ChannelConfTypeDef *c) { (void)h; (void)c; return HAL_OK; }
+uint8_t call_stack_read(TaskHandle_t t, uint32_t sp, uint32_t *a, uint8_t n) { (void)t; (void)sp; (void)a; (void)n; return 0; }
 void HAL_NVIC_SetPriority(IRQn_Type n, uint32_t p, uint32_t s) { (void)n; (void)p; (void)s; } void HAL_NVIC_EnableIRQ(IRQn_Type n) { (void)n; }
 static uint64_t adc_done[2];     /* 492 clocks at 18 MHz, 3 us to switch on */
 HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *h) { adc_done[h == &hadc2] = now + 31u; return Flt.adc_dead ? HAL_ERROR : HAL_OK; } HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *h) { (void)h; return HAL_OK; }

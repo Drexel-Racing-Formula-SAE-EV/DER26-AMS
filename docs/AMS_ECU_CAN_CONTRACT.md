@@ -312,7 +312,7 @@ at its largest value.
 
 ## Frame 0x6C5: The last crash
 
-For the log only. Seven frames, sent three times after every start (after 3, 6 and
+For the log only. Seven frames, or 14 with the calls, sent three times after every start (after 3, 6 and
 9 s). The record is the last one the AMS saved, also from before a power-off, and
 not sent if there never was one. Words are big-endian.
 
@@ -332,6 +332,11 @@ not sent if there never was one. Words are big-endian.
 | 4 | board, 1 | CRC of the firmware that crashed |
 | 5 | 0 | time since the start of that run, ms |
 | 6 | 0 | assert line, task whose stack overflowed, or fault address |
+
+Parts 7 to 13 come first and say which functions led to the crash, found on the stack
+with CmBacktrace (`drivers/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
+newest first, 0: none. Bits 0-22: place; bit 23: code in the fast RAM at 0, else in the
+flash at `0x08000000`. `Tools/logs/read_crash.py` of the ECU turns them into lines of code.
 
 A panic sets BMS_OK low, saves the record in RAM and resets the board at once. The
 third within 60 s waits for the watchdog instead. The next start copies a new
