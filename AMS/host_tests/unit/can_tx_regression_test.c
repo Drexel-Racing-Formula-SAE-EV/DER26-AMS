@@ -314,7 +314,7 @@ static void test_busoff_settlement_and_freshness(void)
     CHECK(dev->tx_phase == CANBUS_TX_RUNNING);
     CHECK(dev->tx_mailbox_meta[0].request_id == 42u);
     CHECK(regs.sTxMailBox[0].TIR ==
-        ((CCS_CANBUS_ID << CAN_TI0R_EXID_Pos) | CAN_ID_EXT | CAN_TI0R_TXRQ));
+        (((uint32_t)CCS_CANBUS_ID << CAN_TI0R_EXID_Pos) | CAN_ID_EXT | CAN_TI0R_TXRQ));
 }
 
 static void test_busoff_recovery_counts_once(void)

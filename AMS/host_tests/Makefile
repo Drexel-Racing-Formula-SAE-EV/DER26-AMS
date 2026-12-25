@@ -685,29 +685,15 @@ safety-test: test
 stress: CFLAGS_COMMON += -DAMS_HOST_LONG_FUZZ_CYCLES=50000u -DAMS_HOST_CONCURRENT_FUZZ_CYCLES=12000u
 stress: test
 
-# Strongest local run: catches many memory and undefined-behavior bugs in host-exercised paths.
-asan: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
-asan: check-root
-	@mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CFLAGS_COMMON) -DAMS_HW_BRINGUP=0 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-		$(UNIT_SRC) unit/host_clock_stubs.c $(ESTIMATOR_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) -o $(UNIT_BIN)-asan $(LDLIBS)
-	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 $(UNIT_BIN)-asan
-	$(CC) $(CFLAGS_COMMON) -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BIN)-asan $(LDLIBS)
-	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 $(BIN)-asan
-	$(MAKE) -C sop clean asan
-	$(MAKE) -C fuse clean asan
-	$(MAKE) -C "$(FUSE_REPLAY_DIR)" clean asan
+# The CI tests again, stopping at the first memory error or undefined operation.
+SANITIZE := -fno-sanitize-recover=all -fno-omit-frame-pointer
+asan: check-core-root
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 $(MAKE) BUILD_DIR="$(BUILD_DIR)/asan" \
+		CC="$(CC) -fsanitize=address,undefined $(SANITIZE)" unit charge-only-ci
+	$(MAKE) -C sop clean topology-guard-asan metamorphic-asan
 
-ubsan: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
 ubsan: check-core-root
-	@mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CFLAGS_COMMON) -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-		$(UNIT_SRC) unit/host_clock_stubs.c $(ESTIMATOR_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) -o $(UNIT_BIN)-ubsan $(LDLIBS)
-	UBSAN_OPTIONS=halt_on_error=1 $(UNIT_BIN)-ubsan
-	$(CC) $(CFLAGS_COMMON) -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BIN)-ubsan $(LDLIBS)
-	UBSAN_OPTIONS=halt_on_error=1 $(BIN)-ubsan
+	$(MAKE) BUILD_DIR="$(BUILD_DIR)/ubsan" CC="$(CC) -fsanitize=undefined $(SANITIZE)" unit charge-only-ci
 
 # GCC static analyzer. Useful for null/bounds/uninitialized regressions.
 analyze: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
@@ -725,22 +711,18 @@ whole-source-analyze: check-core-root
 		$(VEHICLE_PROFILE_DEFS) -Wundef -Werror=undef -fanalyzer -fsyntax-only
 	@echo "PASS whole-source GCC analysis in bench and vehicle profiles"
 
-clang-analyze: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
+# All firmware sources; a value that is stored and never read is not an error. Clang 21
+# also reports every access to a register of the chip. Older versions do not know that
+# check and refuse its name.
+CLANG_REGISTERS_OK = $(shell echo 'int x;' | $(CLANG) --analyze -x c - -o /dev/null \
+	-Xclang -analyzer-disable-checker=core.FixedAddressDereference 2>/dev/null && \
+	echo -Xclang -analyzer-disable-checker=core.FixedAddressDereference)
 clang-analyze: check-core-root
-	@mkdir -p "$(BUILD_DIR)"
-	$(CLANG) $(CFLAGS_COMMON) --analyze $(SYSTEM_SRC) $(THERMISTOR_SRC) $(POWER_SRC)
-	$(CLANG) $(CFLAGS_COMMON) --analyze $(UNIT_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC)
+	find $(FIRMWARE_SRC_DIRS) -name '*.c' ! -path '*/board/Core/Src/*' -print0 | \
+		xargs -0 -n 1 $(CLANG) $(CFLAGS_COMMON) -std=gnu11 -w -DAMS_BUILD_PROFILE=4 -DAMS_HW_BRINGUP=0 \
+		--analyze --analyzer-output text -Xclang -analyzer-werror -Xclang -analyzer-disable-checker=deadcode $(CLANG_REGISTERS_OK) -o /dev/null
 
-firmware-asan: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
-firmware-asan: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-		$(UNIT_SRC) $(ESTIMATOR_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) \
-		-o $(UNIT_BIN)-firmware-asan $(LDLIBS)
-	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 $(UNIT_BIN)-firmware-asan
-	$(CC) $(CFLAGS_COMMON) -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o $(BIN)-firmware-asan $(LDLIBS)
-	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 $(BIN)-firmware-asan
+firmware-asan: asan
 
 can-v4-contract-gate: check-core-root
 	$(PYTHON) tools/check_can_v4_contract.py

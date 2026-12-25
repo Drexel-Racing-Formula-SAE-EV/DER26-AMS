@@ -68,6 +68,38 @@ jobs:
           make clean
           make CC=gcc charge-only-ci
 
+  memory-checkers:
+    name: Memory checkers
+    runs-on: ubuntu-latest
+    needs: repo-checks
+    steps:
+      - name: Checkout repository (organization-policy compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Install host toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang gcc make python3
+
+      - name: Host tests with the memory and undefined-behaviour checkers
+        working-directory: AMS/host_tests
+        run: |
+          make CC=gcc asan
+          make CC=gcc ubsan
+
+      - name: Search the firmware sources for memory errors
+        working-directory: AMS/host_tests
+        run: make clang-analyze
+
   stm32-headless-build:
     name: STM32 ARM-GCC build
     runs-on: ubuntu-latest
