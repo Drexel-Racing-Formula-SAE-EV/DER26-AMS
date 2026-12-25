@@ -13,6 +13,7 @@
 #include "app/tasks/error_task.h"
 #include "app/can/can_frames_internal.h"
 #include "drivers/can/ams_can_logger.h"
+#include "drivers/chip_supply.h"
 #include "logic/cells/ams_cell_info.h"
 #include "logic/estimator/ams_soc_ekf.h"
 
@@ -1691,6 +1692,55 @@ void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32
         taskEXIT_CRITICAL();
     }
 }
+
+#if AMS_VEHICLE_60S
+/* 0x6C6, same rules. Every 100 ms; one page goes out every 200 ms. */
+void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_t now)
+{
+    static ams_supply_t chip[AMS_NOISE_CHIPS];
+    static uint32_t seen[AMS_NOISE_CHIPS];
+    static uint32_t sent;
+    static uint8_t page;
+    static uint8_t sequence;
+    uint8_t payload[8];
+
+    /* The values are not valid for a moment while the chip is being read. */
+    taskENTER_CRITICAL();
+    for(uint8_t ic = 0u; (ic < NSMBS) && (ic < AMS_NOISE_CHIPS); ic++)
+    {
+        const adbms6830_ic_diag_t *const d = &data->acc.smb.diag[ic];
+        if(d->reference_values_valid)
+        {
+            chip[ic] = (ams_supply_t){ .valid = true, .supply_mv = d->va_mv,
+                .digital_mv = d->vd_mv, .temp_deci_c = d->die_temp_deci_c };
+            seen[ic] = now;
+        }
+        else if((uint32_t)(now - seen[ic]) > AMS_SUPPLY_OLD_MS)
+        {
+            chip[ic].valid = false;
+        }
+    }
+    taskEXIT_CRITICAL();
+    if((uint32_t)(now - sent) < AMS_SUPPLY_PAGE_PERIOD_MS) return;
+
+    ams_supply_t cpu = {0};
+    if(page >= AMS_NOISE_CHIPS)
+    {
+        const chip_supply_t own = chip_supply_get();
+        cpu = (ams_supply_t){ .valid = own.valid, .supply_mv = (int16_t)own.supply_mv,
+            .temp_deci_c = own.temp_deci_c,
+            .dips = (uint8_t)((own.dips > 255u) ? 255u : own.dips),
+            .reset_reason = (uint8_t)chip_reset_reason((uint8_t)(ams_safety_reset_flags() >> 24u)) };
+    }
+    ams_supply_encode((page < AMS_NOISE_CHIPS) ? &chip[page] : &cpu, page, sequence, payload);
+    if(canbus_tx_aux(canbus, AMS_SUPPLY_CAN_ID, payload))
+    {
+        sent = now;
+        page = (uint8_t)((page + 1u) % AMS_SUPPLY_PAGES);
+        if(page == 0u) sequence++;
+    }
+}
+#endif
 
 /* 0x6C4, same rules. Each frame covers the time since the last one sent. */
 void canbus_send_noise(canbus_device_t *canbus, const app_data_t *data)

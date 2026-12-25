@@ -1095,7 +1095,8 @@ crash-log-test: | make-build-dir
 
 .PHONY: cell-info-test
 cell-info-test: | make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/cell_info_test.c $(AMS_ROOT)/logic/cells/ams_cell_info.c \
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DCHIP_SUPPLY_HOST_TEST unit/cell_info_test.c $(AMS_ROOT)/logic/cells/ams_cell_info.c \
+		$(AMS_ROOT)/drivers/chip_supply.c \
 		$(AMS_ROOT)/logic/faults/ams_problem_log.c \
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)

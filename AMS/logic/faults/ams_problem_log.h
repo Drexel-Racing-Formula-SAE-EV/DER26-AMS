@@ -4,7 +4,8 @@
  *
  * Two log-only CAN frames: what blocks BMS_OK and why the current limit is low
  * (0x6C3), and how noisy the readings are (0x6C4). Nothing acts on them. docs/AMS_ECU_CAN_CONTRACT.md has the bytes.
- * 0x6C5 is the last crash, logic/faults/crash_log.h.
+ * 0x6C5 is the last crash, logic/faults/crash_log.h. 0x6C6 has the supplies and
+ * temperatures of the cell chips and of the processor.
  */
 #ifndef INC_AMS_PROBLEM_LOG_H_
 #define INC_AMS_PROBLEM_LOG_H_
@@ -21,6 +22,10 @@
 #define AMS_CRASH_COPY_PERIOD_MS     3000u
 #define AMS_CRASH_FRAME_PERIOD_MS    50u
 #define AMS_NOISE_CHIPS              4u
+#define AMS_SUPPLY_CAN_ID            0x6C6u
+#define AMS_SUPPLY_PAGES             (AMS_NOISE_CHIPS + 1u) /* the last is the processor */
+#define AMS_SUPPLY_PAGE_PERIOD_MS    200u
+#define AMS_SUPPLY_OLD_MS            3000u
 
 #define AMS_STATUS_REASON_BMS_OK        (1u << 0u)
 #define AMS_STATUS_REASON_LIMIT_HELD    (1u << 1u)
@@ -62,6 +67,17 @@ typedef struct
     uint8_t brownout_code;
 } ams_noise_count_t;
 
+typedef struct
+{
+    bool valid;
+    int16_t supply_mv;          /* cell chip: analog, processor: 3.3 V */
+    int16_t digital_mv;         /* cell chip only */
+    int16_t temp_deci_c;
+    uint8_t dips;               /* processor only, stops at 255 */
+    uint8_t reset_reason;       /* processor only, chip_reset_t */
+} ams_supply_t;
+
+void ams_supply_encode(const ams_supply_t *s, uint8_t page, uint8_t sequence, uint8_t payload[8]);
 void ams_status_reason_encode(const ams_status_reason_t *r, uint8_t sequence, uint8_t payload[8]);
 void ams_noise_encode(const ams_noise_count_t *now, const ams_noise_count_t *last,
                       uint8_t sequence, uint8_t payload[8]);

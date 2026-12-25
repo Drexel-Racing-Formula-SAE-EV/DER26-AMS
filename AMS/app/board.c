@@ -11,6 +11,7 @@
 
 #include "main.h"
 #include "drivers/charger.h"
+#include "drivers/chip_supply.h"
 
 #define FAN_MAX 3360
 /* Rechecked net path: C_SNS_L=PC0/ADC2_IN10/50A, C_SNS_H=PA3/ADC1_IN3/800A. */
@@ -56,6 +57,9 @@ void board_init(board_t *board)
 	charger_init(&board->charger, &board->canbus);
 #if AMS_ENABLE_CLI
 	cli_device_init(&board->cli, board->stm32f767z.huart3);
+#endif
+#if AMS_VEHICLE_60S
+	chip_supply_init();
 #endif
 	current_sensor_init(&board->current_sensor,
 						board->stm32f767z.hadc2,

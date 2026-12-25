@@ -27,6 +27,7 @@
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/faults/ams_safety.h"
 #include "app/update/can_dfu_app.h"
+#include "drivers/chip_supply.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
 #define ADG728_U3_ADDR 0x4Du
@@ -179,6 +180,7 @@ HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *h, uint32_t t) { 
 static double zero_a; /* current sensor zero error */
 uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *h) { const bool lo = h == &hadc2; if(lo && Flt.adc50) return (uint32_t)Flt.adc50 - 1u; if(!lo && Flt.adc800) return (uint32_t)Flt.adc800 - 1u;
   const double i = -amps - zero_a + (rnd01() - .5) * 2 * Nz.amps;  /* the DHAB is mounted reversed; the driver flips it */ double v = 2.5 + i * (lo ? .04 : .0025); v = v < .28 ? .28 : v > 4.72 ? 4.72 : v; return (uint32_t)lrint(v * .6 / 3.3 * 4095 + (rnd01() - .5) * 2); }
+static unsigned supply_n; void chip_supply_init(void) {} void chip_supply_sample(void) { supply_n++; } chip_supply_t chip_supply_get(void) { return (chip_supply_t){ .valid = supply_n > 0, .supply_mv = 3290, .temp_deci_c = 412, .dips = 2 }; }
 HAL_StatusTypeDef HAL_TIM_Base_Start(TIM_HandleTypeDef *h) { (void)h; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_IC_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 /* IMD PWM: no signal, or imd_hz with 50 % duty (50 Hz = ground fault). */
@@ -221,7 +223,7 @@ static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i 
 static uint32_t zero_auth_ms, blocked, no_limit_ms; static bool after_dropout;
 static uint8_t info[8]; static unsigned info_n;   /* 0x6C1 cell information */
 static uint8_t event[8]; static unsigned event_n; static uint32_t event_at; /* 0x6C2 chip resets */
-static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
+static unsigned supply_page[5], supply_ok[5], supply_bad; static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
@@ -230,6 +232,7 @@ static void on_frame(uint32_t id, const uint8_t d[8])
   static uint32_t any_at, back_at; if(MS - any_at > 100u) back_at = MS; any_at = MS;   /* after a dead bus the queue comes at once */
   if(id == 0x6C3) { static unsigned in_s; if(MS - why_at >= 1000u) { why_at = MS; in_s = 0; } if(MS - back_at > 10u && ++in_s > 11u) rule("0x6C3 more than ten times a second"); why_n++; memcpy(why, d, 8); if(counting) why_seen |= (uint32_t)d[1] << 16 | d[2] << 8 | d[3]; }
   if(id == 0x6C5) last_n++;
+  if(id == 0x6C6) { const int pg = d[0] & 15; supply_page[pg < 5 ? pg : 0]++; if(pg == 4 ? d[1] != 0x31 || (d[2] << 8 | d[3]) != 3290 || d[7] != 2 : (d[1] & 1) && ((d[2] << 8 | d[3]) != 4999 || (d[4] << 8 | d[5]) != 300 || (d[6] << 8 | d[7]) != 3199)) supply_bad++; else if(d[1] & 1) supply_ok[pg]++; }
   if(id == 0x6C4) { noise_n++; for(int i = 1; i <= 4; i++) noise_bad += d[i]; }
   if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
   if(!counting) return; const double i = (int16_t)(d[0] << 8 | d[1]) * .1;
@@ -403,6 +406,7 @@ int main(int argc, char **argv)
   if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[2] != 0) != (n == 8) || info[3] != 0)) rule("0x6C1 cell information missing or wrong");
   if(!xmode && n == 44 && (no_limit_ms || app.power_can_snapshot.discharge_current_a[1] < 69.9f)) rule("the power limit did not reach 70 A");
   if(n == 0 && !xmode && app.imd_valid) rule("no IMD PWM signal, but it reads valid");
+  if(supply_bad) rule("0x6C6 has wrong values"); for(int i = 0; i < 5; i++) if(MS - blocked > 11000u && supply_ok[i] < 5) rule("0x6C6 does not report every chip");;
   if(why_n < 5 || noise_n < 5) rule("0x6C3 or 0x6C4 not sent"); if(last_n != (ams_safety_last_crash() ? 21u : 0u) && MS - blocked > 11000u) rule("0x6C5 not sent three times"); if(!xmode && !rmode && n == 2 && noise_bad < 100) rule("0x6C4 does not count bad replies");
   if(!xmode && bms_drops && MS - blocked > 2000u && !why_seen) rule("BMS_OK dropped and 0x6C3 gave no reason");
   if(event_n < 2) rule("0x6C2 not sent"); const ams_chip_reset_event_t *e = &app.chip_recovery.event;
