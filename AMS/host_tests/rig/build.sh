@@ -19,4 +19,7 @@ I="-I$here -I$here/../include -I$A -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver
 cd "$A"
 src="$(find app drivers logic board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE 'cli_task|app/cli/|ams_spi6_transport|drivers/call_stack')"
 for f in $src "$here/ams_rig.c"; do echo "$f"; done | xargs -P 4 -I{} sh -c 'gcc -std=gnu11 -g -O2 -w -no-pie -fno-pie -include rig_pre.h '"$(printf '%s' "$D" | sed 's/"/\\"/g')"' '"$I"' -c "{}" -o "'"$obj"'/$(echo "{}" | tr / _).o"'
-mkdir -p "$(dirname "$out")"; gcc -no-pie "$obj"/*.o -lm -o "$out"
+# The rig maps fake chip memory at 0x08000000 and 0x40000000-0x60100000. Linked at the
+# usual 0x400000 the heap can start inside one of them, and MAP_FIXED then wipes it
+# (SIGABRT in about 1 of 800 runs). Above 0x60100000 it cannot.
+mkdir -p "$(dirname "$out")"; gcc -no-pie "$obj"/*.o -lm -o "$out" -Wl,-Ttext-segment=0x60200000
