@@ -35,6 +35,17 @@ Import the `AMS/board` directory as an Existing Project. Project name: `DER26-AM
 
 Clean the selected configuration before building; output directories are separate. No ECU is required. The old vehicle configurations are not included in the active CubeIDE project. The headless build defaults to profile 4; select `AMS_BUILD_PROFILE=6` explicitly for the charge build.
 
+## Switch between car and charger over USB
+
+The board needs the bootloader (`AMS-first-install.bin`, once by ST-LINK). Then no ST-LINK is needed:
+
+```sh
+bash ci/stm32/build_release.sh charger-60s out/charger
+python Tools/flash/derflash.py out/charger/AMS-image.bin --port COM3
+```
+
+`charger-lv-60s` is profile 4. Flash the car image the same way to go back. The USB cable goes in the **AMS**: a charger image does not talk to the ECU. It counts as good after 5 healthy seconds with the charger on CAN. Check the running image with `derflash.py --status` before the pack goes back in the car: the bootloader does not refuse a charger image there.
+
 ## Headless profile 4 build
 
 From the repository root with ARM GCC, Python 3, and Bash available:

@@ -126,8 +126,7 @@ esac
 AMS_CAN_BOOT="${AMS_CAN_BOOT:-0}"
 case "$AMS_CAN_BOOT" in
   0) linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH.ld" ;;
-  1) [[ "$AMS_VEHICLE_60S" == 1 ]] || { echo "AMS_CAN_BOOT requires wheels-up-60s or drive-60s" >&2; exit 2; }
-     linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH_CANBOOT.ld" ;;
+  1) linker_script="$AMS_DIR/board/STM32F767ZITX_FLASH_CANBOOT.ld" ;;
   *) echo "AMS_CAN_BOOT must be 0 or 1" >&2; exit 2 ;;
 esac
 
@@ -438,7 +437,7 @@ if [[ "$AMS_CAN_BOOT" == 1 ]]; then
   bash "$ROOT_DIR/ci/stm32/build_ams_bootloader.sh" "$BUILD_DIR"
   python3 "$ROOT_DIR/Tools/flash/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" \
     --boot "$BUILD_DIR/AMS-bootloader.bin" --out "$BUILD_DIR" --cells 60 --profile "$AMS_BUILD_PROFILE" \
-    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) ${AMS_BUILD_PROFILE_NAME%-1m} usb:$AMS_VEHICLE_CLI"
+    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) ${AMS_BUILD_PROFILE_NAME%-1m}$([[ "$AMS_VEHICLE_60S" == 1 ]] && echo " usb:$AMS_VEHICLE_CLI")"
 fi
 arm-none-eabi-objdump -h -S "$BUILD_DIR/DER26-AMS.elf" > "$BUILD_DIR/DER26-AMS.list"
 
