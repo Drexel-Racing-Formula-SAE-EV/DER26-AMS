@@ -25,7 +25,8 @@ typedef enum
 {
     CRASH_NONE = 0,
     CRASH_PANIC,        /* the crash handler ran; reason: the board's own number */
-    CRASH_WATCHDOG      /* reason: why the watchdog was not fed, 0 if not known */
+    CRASH_WATCHDOG,     /* reason: why the watchdog was not fed, 0 if not known */
+    CRASH_CALLS         /* a crash_calls_t, not a crash */
 } crash_kind_t;
 
 typedef struct
@@ -50,6 +51,20 @@ typedef struct
 } crash_record_t;
 _Static_assert(sizeof(crash_record_t) == 64u, "crash record layout");
 
+/* The calls that led to a crash, saved right behind its record. */
+#define CRASH_CALLS_MAX 13u
+typedef struct
+{
+    uint32_t sequence;      /* of the crash; in RAM: number of the run */
+    uint8_t board;
+    uint8_t kind;           /* CRASH_CALLS */
+    uint8_t count;
+    uint8_t version;        /* 1 */
+    uint32_t address[CRASH_CALLS_MAX]; /* return addresses, newest first */
+    uint32_t crc;
+} crash_calls_t;
+_Static_assert(sizeof(crash_calls_t) == sizeof(crash_record_t), "crash calls layout");
+
 typedef struct
 {
     const uint8_t *(*map)(uint32_t address);
@@ -67,6 +82,13 @@ uint32_t crash_image_crc(void);
 bool crash_log_append(const crash_flash_t *flash, crash_record_t *record);
 /* back = 0: the newest intact record. False: there is none. */
 bool crash_log_read(const crash_flash_t *flash, uint32_t back, crash_record_t *out);
+
+/* The board's fields and the CRC. False from the second: damaged or never written. */
+void crash_calls_seal(crash_calls_t *calls, uint8_t board, uint32_t sequence);
+bool crash_calls_valid(const crash_calls_t *calls);
+/* Right after crash_log_append() of the same crash. */
+bool crash_calls_append(const crash_flash_t *flash, const crash_calls_t *calls);
+bool crash_calls_read(const crash_flash_t *flash, uint32_t sequence, crash_calls_t *out);
 
 /* A crash resets the board at once. The third within this time waits for the
  * watchdog, so a crash at start-up cannot restart without a pause. Keep the
@@ -86,4 +108,8 @@ bool crash_may_reset(crash_times_t *times, uint32_t uptime_ms);
 void crash_frame_encode(const crash_record_t *record, uint8_t part, uint8_t copy, uint8_t payload[8]);
 /* Collects the parts of one record. True once all of them are there. */
 bool crash_frame_decode(crash_record_t *record, uint8_t *have, const uint8_t payload[8]);
+/* The calls, on the same ID with the next part numbers. Sent before the record. */
+#define CRASH_CALLS_PARTS 7u
+void crash_calls_encode(const crash_calls_t *calls, uint8_t part, uint8_t copy, uint8_t payload[8]);
+void crash_calls_decode(crash_calls_t *calls, const uint8_t payload[8]);
 #endif

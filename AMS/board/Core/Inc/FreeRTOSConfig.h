@@ -158,6 +158,7 @@ standard names. */
 #define xPortSysTickHandler SysTick_Handler
 
 /* USER CODE BEGIN Defines */
+#define configRECORD_STACK_HIGH_ADDRESS          1  /* drivers/call_stack.c */
 #include "app/diagnostics/ams_perf.h"
 #define traceTASK_SWITCHED_IN() ams_perf_switch_in((const void*)pxCurrentTCB,pxCurrentTCB->pcTaskName)
 #define traceTASK_SWITCHED_OUT() ams_perf_switch_out()

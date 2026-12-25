@@ -41,9 +41,9 @@ AMS_CELL_INFO_FPS = 1
 # 0.2 s, so 5 more frames in the worst second.
 AMS_CHIP_RESET_FPS = 1 + 5
 # 0x6C3 reasons: on a change, at most 10 Hz. 0x6C4 noise counters, 1 Hz. 0x6C5
-# the last crash, 7 frames three times after a start. 0x6C6 supplies, 5 Hz.
+# the last crash, 14 frames three times after a start. 0x6C6 supplies, 5 Hz.
 # 0x6C7 noise spectrum, 4 Hz, with AMS_CURRENT_STREAM. Only in the 60S car images (AMS_VEHICLE_60S).
-AMS_PROBLEM_LOG_FPS = 10 + 1 + 7 + 5 + 4
+AMS_PROBLEM_LOG_FPS = 10 + 1 + 10 + 5 + 4
 AMS_BASE_FPS = (AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS +
                 AMS_CELL_INFO_FPS + AMS_CHIP_RESET_FPS)
 

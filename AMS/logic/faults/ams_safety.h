@@ -183,6 +183,8 @@ void ams_safety_sync_app(app_data_t *data);
 
 /* How the last run ended, or the newest record in flash. NULL: no crash known. */
 const crash_record_t *ams_safety_last_crash(void);
+/* The calls that led to it (drivers/call_stack.h). NULL: not known. */
+const crash_calls_t *ams_safety_last_calls(void);
 void ams_safety_store_last_crash(const crash_flash_t *flash);
 uint32_t ams_safety_reset_flags(void);
 const ams_panic_record_t *ams_safety_panic_record(void);

@@ -250,6 +250,17 @@ int get_faults(int argc, char *argv[])
                          (unsigned long)r.pc, (unsigned long)r.lr, (unsigned long)r.cfsr,
                          (unsigned long)r.firmware_crc);
                 ret |= cli_printline(cli, outline);
+                crash_calls_t calls;
+                if(crash_calls_read(crash_flash(), r.sequence, &calls))
+                {
+                    int used = snprintf(outline, CLI_LINESZ, "   called from");
+                    for(uint32_t i = 0u; (i < calls.count) && (used > 0) && (used < CLI_LINESZ); i++)
+                    {
+                        used += snprintf(&outline[used], CLI_LINESZ - (size_t)used, " %lX",
+                                         (unsigned long)calls.address[i]);
+                    }
+                    ret |= cli_printline(cli, outline);
+                }
             }
             if(shown == 0u)
             {

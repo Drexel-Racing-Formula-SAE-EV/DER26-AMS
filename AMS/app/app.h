@@ -16,6 +16,7 @@
 #include "stm32f7xx_hal.h"
 #include "main.h"
 #include "app/board.h"
+#include "drivers/call_stack.h"
 #include "drivers/late_timer.h"
 #include "logic/current/noise_spectrum.h"
 #include "logic/cells/accumulator.h"

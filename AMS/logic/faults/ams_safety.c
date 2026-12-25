@@ -22,6 +22,8 @@ static uint32_t g_reset_flags;
 /* How the last run ended: the newest record, new or not. */
 static crash_record_t g_crash;
 static bool g_crash_new;
+static crash_calls_t g_last_calls;
+static crash_calls_t g_calls AMS_NOINIT;    /* its sequence is the number of the run */
 static crash_times_t g_crash_times AMS_NOINIT __attribute__((aligned(32)));
 /* Payload CRC of the image that runs, for a watchdog reset. */
 static struct { uint32_t crc, check; } g_run_image AMS_NOINIT;
@@ -247,6 +249,34 @@ static void ams_safety_record_panic(ams_panic_reason_t reason, uintptr_t sp,
                                  g_panic_record.hfsr);
 }
 
+/* Which functions led here. The record is saved already. frame: of the exception, 0:
+ * none, then from the caller. */
+static void save_calls(ams_panic_reason_t reason, uintptr_t frame, uint32_t exception_return)
+{
+#if AMS_HOST_TEST
+    (void)reason;
+    (void)frame;
+    (void)exception_return;
+#else
+    TaskHandle_t const task = (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) ?
+                              xTaskGetCurrentTaskHandle() : NULL;
+    late_place_t place = {0};
+    if(frame != 0u)
+    {
+        (void)late_timer_frame(frame, exception_return, &place);
+    }
+    else if(reason == AMS_PANIC_RTOS_STACK_OVERFLOW)
+    {
+        /* The scheduler finds this after it saved the task. */
+        (void)late_timer_waiting(task, &place);
+    }
+    g_calls.crc = ~g_calls.crc;
+    g_calls.count = call_stack_read(task, place.sp, g_calls.address, CRASH_CALLS_MAX);
+    crash_calls_seal(&g_calls, CRASH_BOARD_AMS, g_fault_log.boot_sequence);
+    __DSB();
+#endif
+}
+
 /* The record is saved and BMS_OK is low. Returns when the watchdog has to do it. */
 static void panic_reset(void)
 {
@@ -265,6 +295,7 @@ static void panic_reset(void)
 void ams_safety_panic_at(ams_panic_reason_t reason, const void *caller, uint32_t detail)
 {
     ams_safety_record_panic(reason, 0u, 0u, caller, detail);
+    save_calls(reason, 0u, 0u);
     panic_reset();
 }
 
@@ -282,6 +313,7 @@ void ams_safety_exception_panic(ams_panic_reason_t reason, uintptr_t sp,
         SCB_CleanDCache_by_Addr((uint32_t *)&g_panic_record,sizeof(g_panic_record));
     __DSB();
 #endif
+    save_calls(reason, sp, exception_return);
     panic_reset();
     for(;;) {}
 }
@@ -333,16 +365,18 @@ TaskHandle_t late_timer_suspect(void)
 
 void late_timer_save(const late_place_t *place, TaskHandle_t task)
 {
-    (void)task;
     if(place == NULL)
     {
         g_late.check = 0u;
+        g_calls.crc = ~g_calls.crc;
         return;
     }
     g_late.boot = g_fault_log.boot_sequence;
     g_late.pc = place->pc;
     g_late.lr = place->lr;
     g_late.check = ~(g_late.boot ^ g_late.pc ^ g_late.lr);
+    g_calls.count = call_stack_read(task, place->sp, g_calls.address, CRASH_CALLS_MAX);
+    crash_calls_seal(&g_calls, CRASH_BOARD_AMS, g_fault_log.boot_sequence);
     __DSB();
 }
 #endif
@@ -384,6 +418,12 @@ static void collect_last_crash(void)
     }
     g_late.check = 0u;
     g_crash_new = g_crash.kind != CRASH_NONE;
+    memset(&g_last_calls, 0, sizeof(g_last_calls));
+    if(g_crash_new && crash_calls_valid(&g_calls) && (g_calls.sequence == last_boot))
+    {
+        g_last_calls = g_calls;
+    }
+    g_calls.crc = ~g_calls.crc;
     g_run_image.crc = crash_image_crc();
     g_run_image.check = ~g_run_image.crc;
 }
@@ -394,10 +434,15 @@ void ams_safety_store_last_crash(const crash_flash_t *flash)
 {
     if(!g_crash_new)
     {
-        (void)crash_log_read(flash, 0u, &g_crash);
+        if(crash_log_read(flash, 0u, &g_crash)) (void)crash_calls_read(flash, g_crash.sequence, &g_last_calls);
         return;
     }
     (void)crash_log_append(flash, &g_crash);
+    if(g_last_calls.count != 0u)
+    {
+        crash_calls_seal(&g_last_calls, CRASH_BOARD_AMS, g_crash.sequence);
+        (void)crash_calls_append(flash, &g_last_calls);
+    }
     g_crash_new = false;
 }
 
@@ -439,6 +484,11 @@ void ams_safety_sync_app(app_data_t *data)
 const crash_record_t *ams_safety_last_crash(void)
 {
     return (g_crash.kind != CRASH_NONE) ? &g_crash : NULL;
+}
+
+const crash_calls_t *ams_safety_last_calls(void)
+{
+    return (g_last_calls.count != 0u) ? &g_last_calls : NULL;
 }
 
 uint32_t ams_safety_reset_flags(void)
@@ -520,6 +570,8 @@ void ams_safety_host_reset_state(void)
     memset(&g_fault_log, 0, sizeof(g_fault_log));
     memset(&g_crash_times, 0, sizeof(g_crash_times));
     memset(&g_crash, 0, sizeof(g_crash));
+    memset(&g_calls, 0, sizeof(g_calls));
+    memset(&g_last_calls, 0, sizeof(g_last_calls));
     g_crash_new = false;
     g_host_reset_count = 0u;
     g_reset_flags = 0u;

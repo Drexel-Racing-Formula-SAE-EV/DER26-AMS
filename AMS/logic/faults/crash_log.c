@@ -8,7 +8,7 @@
 #define CRASH_LOG_RECORDS (CRASH_LOG_SIZE / (uint32_t)sizeof(crash_record_t))
 
 /* Same CRC-32 as dfu_shared.c, which builds without the bootloader do not have. */
-static uint32_t record_crc(const crash_record_t *record)
+static uint32_t record_crc(const void *record)
 {
     const uint8_t *p = (const uint8_t *)record;
     uint32_t crc = UINT32_MAX;
@@ -32,30 +32,75 @@ static bool read_at(const crash_flash_t *flash, uint32_t index, crash_record_t *
     return !*blank && (out->crc == record_crc(out));
 }
 
-bool crash_log_append(const crash_flash_t *flash, crash_record_t *record)
+/* Behind the last used place, also when a power loss damaged that one. */
+static uint32_t next_place(const crash_flash_t *flash, uint32_t *last_sequence)
 {
     crash_record_t old;
     uint32_t next = 0u;
-    uint32_t last = 0u;
     bool blank = false;
-    if(flash == NULL) return false;
-    /* Behind the last used place, also when a power loss damaged that one. */
+    *last_sequence = 0u;
     for(uint32_t i = 0u; i < CRASH_LOG_RECORDS; i++)
     {
-        if(read_at(flash, i, &old, &blank)) last = old.sequence;
+        if(read_at(flash, i, &old, &blank)) *last_sequence = old.sequence;
         if(!blank) next = i + 1u;
     }
+    return next;
+}
+
+static bool program_at(const crash_flash_t *flash, uint32_t index, const void *record)
+{
+    return flash->program(CRASH_LOG_BASE + (index * (uint32_t)sizeof(crash_record_t)),
+                          (const uint32_t *)record, (uint32_t)sizeof(crash_record_t) / 4u);
+}
+
+bool crash_log_append(const crash_flash_t *flash, crash_record_t *record)
+{
+    uint32_t last;
+    if(flash == NULL) return false;
+    uint32_t next = next_place(flash, &last);
     record->sequence = last + 1u;
     record->reserved = 0u;
     record->crc = record_crc(record);
-    if(next >= CRASH_LOG_RECORDS)
+    if(next >= (CRASH_LOG_RECORDS - 1u)) /* the calls must fit too */
     {
         if(!flash->erase(CRASH_LOG_BASE, CRASH_LOG_SIZE)) return false;
         next = 0u;
     }
-    return flash->program(CRASH_LOG_BASE + (next * (uint32_t)sizeof(*record)),
-                          (const uint32_t *)(const void *)record,
-                          (uint32_t)sizeof(*record) / 4u);
+    return program_at(flash, next, record);
+}
+
+void crash_calls_seal(crash_calls_t *calls, uint8_t board, uint32_t sequence)
+{
+    calls->sequence = sequence;
+    calls->board = board;
+    calls->kind = CRASH_CALLS;
+    calls->version = 1u;
+    calls->crc = record_crc(calls);
+}
+
+bool crash_calls_valid(const crash_calls_t *calls)
+{
+    return (calls->kind == (uint8_t)CRASH_CALLS) && (calls->count <= CRASH_CALLS_MAX) &&
+           (calls->crc == record_crc(calls));
+}
+
+bool crash_calls_append(const crash_flash_t *flash, const crash_calls_t *calls)
+{
+    uint32_t last;
+    if(flash == NULL) return false;
+    const uint32_t next = next_place(flash, &last);
+    return (next < CRASH_LOG_RECORDS) && (last == calls->sequence) && program_at(flash, next, calls);
+}
+
+bool crash_calls_read(const crash_flash_t *flash, uint32_t sequence, crash_calls_t *out)
+{
+    for(uint32_t i = CRASH_LOG_RECORDS; (flash != NULL) && (i != 0u); i--)
+    {
+        memcpy(out, flash->map(CRASH_LOG_BASE + ((i - 1u) * (uint32_t)sizeof(*out))), sizeof(*out));
+        if(crash_calls_valid(out) && (out->sequence == sequence)) return true;
+    }
+    memset(out, 0, sizeof(*out));
+    return false;
 }
 
 bool crash_log_read(const crash_flash_t *flash, uint32_t back, crash_record_t *out)
@@ -64,7 +109,8 @@ bool crash_log_read(const crash_flash_t *flash, uint32_t back, crash_record_t *o
     if(flash == NULL) return false;
     for(uint32_t i = CRASH_LOG_RECORDS; i != 0u; i--)
     {
-        if(read_at(flash, i - 1u, out, &blank) && (back-- == 0u)) return true;
+        if(read_at(flash, i - 1u, out, &blank) && (out->kind != (uint8_t)CRASH_CALLS) &&
+           (back-- == 0u)) return true;
     }
     memset(out, 0, sizeof(*out));
     return false;
@@ -146,4 +192,46 @@ bool crash_frame_decode(crash_record_t *r, uint8_t *have, const uint8_t d[8])
     }
     *have |= (uint8_t)(1u << part);
     return *have == ((1u << CRASH_FRAME_PARTS) - 1u);
+}
+
+/* Parts 7 to 13: byte 0 and 1 as above, then two addresses of 24 bits. Bit 23: code in
+ * the fast RAM at 0, else in the flash at 0x08000000. */
+static uint32_t calls_place(const crash_calls_t *calls, uint32_t index)
+{
+    const uint32_t a = (index < CRASH_CALLS_MAX) ? calls->address[index] : 0u;
+    return (a == 0u) ? 0u : ((a & 0x007FFFFFu) | ((a < 0x08000000u) ? 0x00800000u : 0u));
+}
+
+void crash_calls_encode(const crash_calls_t *calls, uint8_t part, uint8_t copy, uint8_t d[8])
+{
+    d[0] = (uint8_t)(((CRASH_FRAME_PARTS + part) & 0x0Fu) | (uint8_t)(copy << 4u));
+    d[1] = (uint8_t)calls->sequence;
+    for(uint32_t i = 0u; i < 2u; i++)
+    {
+        const uint32_t a = calls_place(calls, (2u * (uint32_t)part) + i);
+        d[2u + (3u * i)] = (uint8_t)(a >> 16u);
+        d[3u + (3u * i)] = (uint8_t)(a >> 8u);
+        d[4u + (3u * i)] = (uint8_t)a;
+    }
+}
+
+void crash_calls_decode(crash_calls_t *calls, const uint8_t d[8])
+{
+    const uint8_t part = d[0] & 0x0Fu;
+    if((part < CRASH_FRAME_PARTS) || (part >= (CRASH_FRAME_PARTS + CRASH_CALLS_PARTS))) return;
+    if((calls->kind != (uint8_t)CRASH_CALLS) || ((uint8_t)calls->sequence != d[1]))
+    {
+        memset(calls, 0, sizeof(*calls));
+        calls->kind = CRASH_CALLS;
+        calls->sequence = d[1];
+    }
+    for(uint32_t i = 0u; i < 2u; i++)
+    {
+        const uint32_t index = (2u * (uint32_t)(part - CRASH_FRAME_PARTS)) + i;
+        const uint32_t a = ((uint32_t)d[2u + (3u * i)] << 16u) | ((uint32_t)d[3u + (3u * i)] << 8u) |
+                           d[4u + (3u * i)];
+        if((index >= CRASH_CALLS_MAX) || (a == 0u)) continue;
+        calls->address[index] = (a & 0x007FFFFFu) | (((a & 0x00800000u) != 0u) ? 0u : 0x08000000u);
+        if(calls->count <= index) calls->count = (uint8_t)(index + 1u);
+    }
 }

@@ -136,19 +136,41 @@ static void test_crash_log(void)
     next_start(RCC_CSR_SFTRSTF);
     assert(crash_log_read(&crash_mem, 0u, &r) && r.sequence == 3u && r.reason == AMS_PANIC_HARDFAULT);
 
-    /* 1024 places: full only then, erased once, numbers go on. */
-    for(uint32_t i = 0u; i < 1020u; i++)
+    /* 1024 places, the last one is for calls: full only then, erased once, numbers go on. */
+    for(uint32_t i = 0u; i < 1019u; i++)
     {
         ams_safety_panic(AMS_PANIC_HARDFAULT);
         next_start(RCC_CSR_SFTRSTF);
     }
     assert(crash_flash_erases == 0u);
-    assert(crash_log_read(&crash_mem, 1022u, &r) && r.sequence == 1u);
+    assert(crash_log_read(&crash_mem, 1021u, &r) && r.sequence == 1u);
     ams_safety_panic(AMS_PANIC_HARDFAULT);
     next_start(RCC_CSR_SFTRSTF);
     assert(crash_flash_erases == 1u);
-    assert(crash_log_read(&crash_mem, 0u, &r) && r.sequence == 1024u);
+    assert(crash_log_read(&crash_mem, 0u, &r) && r.sequence == 1023u);
     assert(!crash_log_read(&crash_mem, 1u, &r));
+
+    /* The calls that led to a crash: saved with it, kept through a power-off, sent on CAN. */
+    crash_calls_t calls, got_calls = {0};
+    assert(ams_safety_last_calls() == NULL);
+    ams_safety_panic(AMS_PANIC_BUSFAULT);
+    g_calls = (crash_calls_t){ .count = 3u, .address = { 0x08020204u, 0x00000120u, 0x080FFFFEu } };
+    crash_calls_seal(&g_calls, CRASH_BOARD_AMS, g_fault_log.boot_sequence);
+    next_start(RCC_CSR_SFTRSTF);
+    next_start(RCC_CSR_PORRSTF);
+    assert(ams_safety_last_calls() != NULL && ams_safety_last_calls()->count == 3u);
+    calls = *ams_safety_last_calls();
+    assert(calls.sequence == 1024u && crash_log_read(&crash_mem, 0u, &r) && r.sequence == 1024u);
+    for(uint32_t i = 0u; i < CRASH_CALLS_PARTS; i++)
+    {
+        crash_calls_encode(&calls, (uint8_t)((i * 3u) % CRASH_CALLS_PARTS), 1u, d);
+        crash_calls_decode(&got_calls, d);
+    }
+    assert(got_calls.count == 3u && memcmp(got_calls.address, calls.address, sizeof(calls.address)) == 0);
+    /* The next crash without calls does not show these. */
+    ams_safety_panic(AMS_PANIC_BUSFAULT);
+    next_start(RCC_CSR_SFTRSTF);
+    assert(ams_safety_last_calls() == NULL);
     assert(crash_flash() == NULL);       /* no bootloader in this build */
 }
 
