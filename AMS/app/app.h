@@ -32,6 +32,7 @@
 #include "logic/cells/ams_cell_info.h"
 #include "logic/cells/parallel_connection_observer.h"
 #include "logic/cells/stuck_thermistor.h"
+#include "logic/faults/ams_fault_table.h"
 #include "logic/faults/ams_safety.h"
 #include "logic/faults/ams_problem_log.h"
 #include "app/diagnostics/ams_tuning_telemetry.h"
@@ -1235,8 +1236,8 @@ static inline bool ams_reading_loss_tolerated(const app_data_t *data, uint32_t n
  * balancing write is not a missing reading. */
 static inline bool ams_adbms_fault_tolerated(const app_data_t *data, uint32_t now)
 {
-    return ams_reading_loss_tolerated(data, now) && !data->adbms_open_wire_fault &&
-           !data->adbms_open_wire_restore_fault && !data->adbms_balance_write_fault;
+    return ams_reading_loss_tolerated(data, now) &&
+           ((AMS_FAULT_TRIPS(data) & AMS_BMS_BLOCK_CHIPS) == 0u);
 }
 
 static inline bool ams_temperature_authority_fresh(const app_data_t *data,

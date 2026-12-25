@@ -291,7 +291,7 @@ rules as `0x6C1`: for the log only, neither board may act on it.
 | Byte | Field | Meaning |
 |---:|---|---|
 | 0 | Flags, sequence | bit 0: BMS_OK is on, 1: the current limit is held from an earlier scan, 2: 35 A backup limit, 3: built with `AMS_TEST_RELAXED`, 4-7: sequence |
-| 1-3 | Blockers | `AMS_BMS_BLOCK_*` bits of `error_task.h`, big-endian. Also those that came and went since the last frame. With `AMS_TEST_RELAXED`: as without the switch |
+| 1-3 | Blockers | `AMS_BMS_BLOCK_*` bits of `ams_fault_table.h`, big-endian. Also those that came and went since the last frame. With `AMS_TEST_RELAXED`: as without the switch |
 | 4 | Limit reason | 0: not lowered, 1: BMS_OK is off, `0x40` + number: limited by that `ams_sop_binding_t`, `0x80` + number: no new limit because of that `AMS_SOP_REASON_*` bit |
 | 5 | Place | high four bits 1: cell, 2: thermistor, 3: chip, 0: none. Low four bits: segment from 0 |
 | 6 | Cell or thermistor | from 0 |

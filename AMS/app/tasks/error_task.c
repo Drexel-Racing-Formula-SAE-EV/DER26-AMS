@@ -236,9 +236,9 @@ static bool error_task_can_startup_ready(const app_data_t *data)
 static uint32_t error_task_operating_blockers(const app_data_t *data,
                                              uint32_t now)
 {
-    uint32_t mask = 0u;
+    uint32_t mask = AMS_FAULT_BLOCKS(data);
     const bool chip_recovers = ams_chip_recovery_holds(data, now);
-    if(!data->voltage_valid || data->voltage_fault ||
+    if(!data->voltage_valid ||
        (data->voltage_usable_cell_count != AMS_PACK_SERIES_CELLS &&
         !(chip_recovers && data->voltage_usable_cell_count == AMS_PACK_SERIES_CELLS - NCELLS)))
         mask |= AMS_BMS_BLOCK_VOLTAGE;
@@ -249,24 +249,20 @@ static uint32_t error_task_operating_blockers(const app_data_t *data,
         if(!ams_charge_current_fresh(data, now)) mask |= AMS_BMS_BLOCK_CURRENT_FRESH;
     }
 #endif
-    if((!ams_temperature_authority_fresh(data, now) && !chip_recovers) || data->temp_fault) mask |= AMS_BMS_BLOCK_TEMP;
-    if(!data->current_valid || data->current_fault) mask |= AMS_BMS_BLOCK_CURRENT;
+    if(!ams_temperature_authority_fresh(data, now) && !chip_recovers) mask |= AMS_BMS_BLOCK_TEMP;
+    if(!data->current_valid) mask |= AMS_BMS_BLOCK_CURRENT;
 #if AMS_VEHICLE_60S
     /* Hold START (and BMS_OK) until the DHAB record is applied at zero
      * current; otherwise SoP would publish zero authority indefinitely. */
     if(!data->board.current_sensor.calibration_loaded_from_record)
         mask |= AMS_BMS_BLOCK_CURRENT;
 #endif
-    if(data->adbms_diag_fault) mask |= AMS_BMS_BLOCK_ADBMS;
     /* MUTE is transient. When balancing is inactive, require durable DCC/PWM zero. */
     if(!data->adbms_balance_active && !data->adbms_balance_durable_zero_verified)
         mask |= AMS_BMS_BLOCK_BALANCE;
-    if(data->task_heartbeat_fault) mask |= AMS_BMS_BLOCK_HEARTBEAT;
-    if(data->fuse_fault) mask |= AMS_BMS_BLOCK_FUSE;
-    if(data->charger_fault) mask |= AMS_BMS_BLOCK_CHARGER;
     if(!error_task_air_feedback_ready(data, now)) mask |= AMS_BMS_BLOCK_AIR_FEEDBACK;
 #if !AMS_IMD_PWM_IGNORED
-    if(!data->imd_valid || !data->imd_ok || data->imd_fault) mask |= AMS_BMS_BLOCK_IMD;
+    if(!data->imd_valid || !data->imd_ok) mask |= AMS_BMS_BLOCK_IMD;
 #endif
     if(data->hard_fault) mask |= AMS_BMS_BLOCK_HARD_FAULT;
     return mask;
@@ -319,26 +315,13 @@ static uint32_t error_task_relax_blockers(app_data_t *data, uint32_t mask, uint3
     if(!data->temp_fault && ams_temperature_authority_fresh(data, now))
         mask &= ~(uint32_t)AMS_BMS_BLOCK_TEMP;
 
-    uint32_t lost = 0u;
-    uint32_t since = now;
-    if(((mask & AMS_BMS_BLOCK_VOLTAGE) != 0u) && !data->overvoltage_fault &&
-       !data->undervoltage_fault && !data->voltage_fault_latched)
-    {
-        lost |= AMS_BMS_BLOCK_VOLTAGE;
-        since = data->adbms_c_last_valid_tick;
-    }
-    if(((mask & AMS_BMS_BLOCK_CURRENT) != 0u) && !data->current_overcurrent_fault &&
-       !data->current_fault_latched && data->board.current_sensor.calibration_loaded_from_record)
-    {
-        lost |= AMS_BMS_BLOCK_CURRENT;
-        if((uint32_t)(now - data->current_last_valid_tick) > (uint32_t)(now - since))
-            since = data->current_last_valid_tick;
-    }
-    if(!data->overtemp_fault && !data->temp_fault_latched)
-        lost |= mask & AMS_BMS_BLOCK_TEMP;
-    if(!data->adbms_open_wire_fault && !data->adbms_open_wire_restore_fault &&
-       !data->adbms_balance_write_fault)
-        lost |= mask & (AMS_BMS_BLOCK_ADBMS | AMS_BMS_BLOCK_BALANCE);
+    uint32_t trips = AMS_FAULT_TRIPS(data);
+    if(!data->board.current_sensor.calibration_loaded_from_record) trips |= AMS_BMS_BLOCK_CURRENT;
+    const uint32_t lost = mask & AMS_BMS_BLOCKS_LATER & ~trips;
+    uint32_t since = ((lost & AMS_BMS_BLOCK_VOLTAGE) != 0u) ? data->adbms_c_last_valid_tick : now;
+    if(((lost & AMS_BMS_BLOCK_CURRENT) != 0u) &&
+       ((uint32_t)(now - data->current_last_valid_tick) > (uint32_t)(now - since)))
+        since = data->current_last_valid_tick;
 
     if(!data->bms_state || (lost == 0u))
     {
@@ -349,9 +332,8 @@ static uint32_t error_task_relax_blockers(app_data_t *data, uint32_t mask, uint3
         loss->active = true;
         loss->since = since;
     }
-    /* The ECU cuts torque by itself when it hears nothing. */
     if(data->bms_state && (data->state == STATE_DISCARGE))
-        mask &= ~(uint32_t)AMS_BMS_BLOCK_CAN_RECOVERY;
+        mask &= ~(uint32_t)AMS_BMS_BLOCKS_NEVER;
     return ams_reading_loss_tolerated(data, now) ? (mask & ~lost) : mask;
 }
 #endif
@@ -709,38 +691,9 @@ void error_task_update(app_data_t *data, uint32_t now)
 
     error_task_update_can_policy(data, now);
 
-    data->hard_fault = (data->fuse_fault ||
-                        data->can_busoff_hard_fault_latched ||
-                        error_task_air_feedback_fault(data, now) ||
-                        data->temp_fault ||
-                        data->voltage_fault ||
-                        (data->imd_fault && !AMS_IMD_PWM_IGNORED) ||
-                        data->charger_fault ||
-                        (data->adbms_diag_fault && !ams_adbms_fault_tolerated(data, now)) ||
-                        data->task_heartbeat_fault ||
-                        data->current_overcurrent_fault ||
-                        data->current_fault_latched ||
-                        data->rtos_fault ||
-                        data->rtos_stack_critical);
-
-#if AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE
-    const bool cli_soft_fault = false; /* an unplugged USB cable is not a car fault */
-#else
-    const bool cli_soft_fault = data->cli_fault;
-#endif
-    data->soft_fault = (cli_soft_fault ||
-                        data->canbus_fault ||
-                        data->logger_heartbeat_fault ||
-                        data->current_sensor_fault ||
-                        data->current_overcurrent_warning ||
-                        data->current_overcurrent_pending ||
-                        data->temp_warning ||
-                        data->estimator.segment_soc_spread_warning ||
-                        data->stuck_thermistor.warning ||
-                        data->temp_overtemp_pending ||
-                        data->fan_fault ||
-                        data->rtos_stack_warning ||
-                        data->rtos_heap_warning);
+    data->hard_fault = AMS_ANY_HARD(data) || error_task_air_feedback_fault(data, now) ||
+        (AMS_ANY_LATER(data) && !ams_adbms_fault_tolerated(data, now));
+    data->soft_fault = AMS_ANY_SOFT(data);
 
     /* The present vehicle hardware owns precharge sequencing.  Firmware only
      * supplies the BMS_OK/shutdown-loop permit and has no AIR command or
