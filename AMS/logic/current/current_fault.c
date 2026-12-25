@@ -26,36 +26,7 @@
 #define CURRENT_SENSOR_STARTUP_IGNORE_MS     250u
 #define CURRENT_SENSOR_FAULT_CONFIRM_MS      250u
 
-#define CURRENT_DISCHARGE_WARN_A             70.0f
-#define CURRENT_DISCHARGE_TRIP_A             85.0f
-#define CURRENT_DISCHARGE_FAST_TRIP_A        120.0f
-#define CURRENT_DISCHARGE_EXTREME_A          240.0f
-#define CURRENT_DISCHARGE_TRIP_MS            500u
-#define CURRENT_DISCHARGE_FAST_TRIP_MS       100u
-
-#define CURRENT_CHARGE_WARN_A                10.5f
-#define CURRENT_CHARGE_TRIP_A                12.0f
-#define CURRENT_CHARGE_FAST_TRIP_A           15.0f
-#define CURRENT_CHARGE_EXTREME_A             30.0f
-#define CURRENT_CHARGE_TRIP_MS               500u
-#define CURRENT_CHARGE_FAST_TRIP_MS          100u
-
 #define CURRENT_REGEN_ENABLED_PLACEHOLDER     0u
-/* Driving: two samples, so one bad reading does not latch the AMS. */
-#define CURRENT_EXTREME_TRIP_MS              40u
-#define CURRENT_REGEN_UNEXPECTED_A           5.0f
-#define CURRENT_REGEN_WARN_A                 20.0f
-#define CURRENT_REGEN_TRIP_A                 25.0f
-#define CURRENT_REGEN_FAST_TRIP_A            30.0f
-#define CURRENT_REGEN_EXTREME_A              50.0f
-#define CURRENT_REGEN_TRIP_MS                500u
-#define CURRENT_REGEN_FAST_TRIP_MS           100u
-
-#define CURRENT_PRECHARGE_WARN_A             0.8f
-#define CURRENT_PRECHARGE_TRIP_A             1.2f
-#define CURRENT_PRECHARGE_FAST_TRIP_A        2.0f
-#define CURRENT_PRECHARGE_TRIP_MS            200u
-#define CURRENT_PRECHARGE_FAST_TRIP_MS       40u
 
 typedef struct
 {

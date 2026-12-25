@@ -129,8 +129,8 @@ void ams_power_strategy_default_config(ams_power_strategy_config_t *cfg)
         return;
     }
     memset(cfg, 0, sizeof(*cfg));
-    cfg->limp_trigger_soc = 0.10f;    /* for testing, review before competition */
-    cfg->limp_current_max_a = 35.0f;
+    cfg->limp_trigger_soc = AMS_LIMP_SOC;
+    cfg->limp_current_max_a = AMS_LIMP_CURRENT_A;
     cfg->thermal_ready_target_c = 25.0f;
     cfg->core_capacity_j_per_k_per_cell = 55.0f;
     cfg->surface_capacity_j_per_k_per_cell = 15.0f;
