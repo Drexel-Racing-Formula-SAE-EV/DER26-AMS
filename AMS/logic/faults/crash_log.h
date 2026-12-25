@@ -44,7 +44,8 @@ typedef struct
     uint32_t hfsr;
     uint32_t stuck_tasks;   /* the board's heartbeat bits */
     uint32_t firmware_crc;  /* payload CRC of the image that crashed */
-    uint32_t detail;        /* assert line, task number or fault address */
+    uint32_t detail;        /* assert line, task number or fault address; watchdog: what the
+                             * late task waited for, late_timer_waits_for() */
     char task[12];          /* running task, NUL padded, may be empty */
     uint32_t reserved;
     uint32_t crc;           /* CRC-32 of the 60 bytes above */

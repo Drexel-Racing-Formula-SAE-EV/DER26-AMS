@@ -28,6 +28,9 @@
 #define AMS_TASK_PERIOD_MS           100u    /* one task each time */
 #define AMS_CAN_ERRORS_CAN_ID        0x6C9u
 #define AMS_CAN_ERRORS_PERIOD_MS     1000u
+#define AMS_RTOS_CAN_ID              0x6CAu  /* rtos_page_t of logic/faults/run_stats.h */
+#define AMS_RTOS_PAGE_PERIOD_MS      100u    /* one page each time, all of them in about 1.6 s */
+#define AMS_SHARED_LOG_PERIOD_MS     50u     /* 0x6C8 and 0x6CA only this long after another one */
 #define AMS_SUPPLY_PAGES             (AMS_NOISE_CHIPS + 1u) /* the last is the processor */
 #define AMS_SUPPLY_PAGE_PERIOD_MS    200u
 #define AMS_SUPPLY_OLD_MS            3000u

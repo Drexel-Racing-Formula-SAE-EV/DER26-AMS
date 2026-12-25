@@ -1,4 +1,4 @@
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /*
  * currentt_task.c
  *
@@ -339,11 +339,10 @@ void current_task_fn(void *argument)
     }
 
     current_sensor_t *current_sensor = &app_data->board.current_sensor;
-    uint32_t entry;
 
+    TickType_t last_cycle = xTaskGetTickCount();
     for(;;)
     {
-        entry = osKernelGetTickCount();
 
         /* This task owns normal DHAB sampling. The same bounded mutex is used
          * by bench-only calibration commands and by the ADBMS task when it
@@ -424,6 +423,6 @@ void current_task_fn(void *argument)
         }
 
         ams_heartbeat_kick(app_data, AMS_HEARTBEAT_CURRENT, osKernelGetTickCount());
-        ams_task_delay_until(entry + CURRENT_TASK_PERIOD_MS);
+        (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(CURRENT_TASK_PERIOD_MS));
     }
 }

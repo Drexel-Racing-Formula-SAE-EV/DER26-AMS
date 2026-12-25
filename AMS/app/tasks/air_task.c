@@ -1,4 +1,4 @@
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /*
  * air_task.c
  *
@@ -80,18 +80,17 @@ void air_task_fn(void *argument)
         return;
     }
 
-	uint32_t entry;
-
 #if AMS_ENABLE_AIR_AUX_FEEDBACK
+	uint32_t entry;
     ams_air_monitor_config_t config = {0};
     bool config_available = false;
 #endif
 
+	TickType_t last_cycle = xTaskGetTickCount();
 	for(;;)
 	{
-		entry = osKernelGetTickCount();
-
 #if AMS_ENABLE_AIR_AUX_FEEDBACK
+		entry = osKernelGetTickCount();
         ams_air_monitor_inputs_t inputs = {0};
         ams_air_monitor_t next;
         uint32_t previous_latched_mask;
@@ -150,13 +149,13 @@ void air_task_fn(void *argument)
                                 next.latched_fault_mask);
         }
 
-        ams_task_delay_until(entry + AMS_AIR_MONITOR_PERIOD_MS);
+        (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(AMS_AIR_MONITOR_PERIOD_MS));
 #else
 		/* Legacy command/control sense only. This path is not started by app.c. */
 		data->air_state = (HAL_GPIO_ReadPin(AIR_CTRL_GPIO_Port, AIR_CTRL_Pin) ==
 		                   GPIO_PIN_SET);
 
-		ams_task_delay_until(entry + (1000 / AIR_FREQ));
+		(void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / AIR_FREQ));
 #endif
 	}
 }

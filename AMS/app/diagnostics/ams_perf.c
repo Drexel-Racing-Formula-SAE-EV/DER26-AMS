@@ -3,6 +3,15 @@
 #include "app/diagnostics/ams_perf.h"
 #include "main.h"
 #include <string.h>
+#if !defined(AMS_HOST_TEST) || !AMS_HOST_TEST
+#include "FreeRTOS.h"
+#include "task.h"
+#include "drivers/task_wait.h"
+#include "drivers/timeline.h"
+#else
+#define timeline_irq_enter() ((void)0)
+#define timeline_irq_exit() ((void)0)
+#endif
 #define DWT_UNLOCK_KEY 0xC5ACCE55u
 #ifndef AMS_HOST_TEST
 #define AMS_HOST_TEST 0
@@ -100,13 +109,14 @@ void ams_perf_ready(const void *task, const char *name)
 }
 void ams_perf_irq_enter(void)
 {
+    timeline_irq_enter();
     if(!initialized) return;
     uint32_t s=lock(); checkpoint(CLOCK()); depth++; unlock(s);
 }
 void ams_perf_irq_exit(void)
 {
-    if(!initialized) return;
-    uint32_t s=lock(); checkpoint(CLOCK()); if(depth) depth--; unlock(s);
+    if(initialized) { uint32_t s=lock(); checkpoint(CLOCK()); if(depth) depth--; unlock(s); }
+    timeline_irq_exit();
 }
 bool ams_perf_get(unsigned index, ams_perf_row_t *out)
 {
@@ -120,3 +130,13 @@ uint64_t ams_perf_irq_cycles(void)
     uint64_t total=irq_total; unlock(s); return total;
 }
 uint32_t ams_perf_overflow(void) { return overflow; }
+
+#if !AMS_HOST_TEST
+/* drivers/task_wait.h */
+uint32_t task_wait_job_cycles(void)
+{
+    uint32_t s=lock(), cycles=0u;
+    if(initialized && current>=0) { checkpoint(CLOCK()); cycles=(uint32_t)rows[current].cycles; }
+    unlock(s); return cycles;
+}
+#endif

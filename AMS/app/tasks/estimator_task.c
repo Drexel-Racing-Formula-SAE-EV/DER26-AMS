@@ -1,4 +1,5 @@
 #include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /*
  * estimator_task.c
  * Author: Mahad Faisal* (2026)
@@ -1390,8 +1391,10 @@ void estimator_task_fn(void *argument)
 
     uint32_t last_entry = osKernelGetTickCount();
     uint32_t entry;
+    TickType_t counted = xTaskGetTickCount();
     for (;;)
     {
+        task_wait_count(&counted, pdMS_TO_TICKS(ESTIMATOR_BACKUP_PERIOD_MS));
         entry = osKernelGetTickCount();
         float cc_dt_s = (float)(entry - last_entry) / 1000.0f;
         last_entry = entry;

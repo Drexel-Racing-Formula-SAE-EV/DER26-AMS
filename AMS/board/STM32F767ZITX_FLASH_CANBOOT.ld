@@ -90,6 +90,8 @@ SECTIONS
     *(.text.prvUnlockQueue .text.prvUnlockQueue.*)
     *(.text.vTaskDelayUntil .text.vTaskDelayUntil.*)
     *(.text.xTaskDelayUntil .text.xTaskDelayUntil.*)
+    *(.text.timeline_add .text.timeline_add.*)
+    *(.text.xTaskPeriodicDelay .text.xTaskPeriodicDelay.*)
     *(.text.vTaskDelay .text.vTaskDelay.*)
     *(.text.prvAddCurrentTaskToDelayedList .text.prvAddCurrentTaskToDelayedList.*)
     *(.text.vListInsert .text.vListInsert.*)

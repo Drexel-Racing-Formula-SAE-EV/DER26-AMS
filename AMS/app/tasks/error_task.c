@@ -1,5 +1,5 @@
 #include "app/update/can_dfu_app.h"
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /**
  * @file error_task.c
  * @author Mahad Faisal* (current implementation, 2026)
@@ -831,11 +831,12 @@ void error_task_fn(void *arg)
 #endif
     uint32_t entry;
 
+    TickType_t last_cycle = xTaskGetTickCount();
     for(;;)
     {
         entry = osKernelGetTickCount();
         error_task_update(data, entry);
         can_dfu_app_poll(data);
-        ams_task_delay_until(entry + (1000 / ERR_FREQ));
+        (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / ERR_FREQ));
     }
 }

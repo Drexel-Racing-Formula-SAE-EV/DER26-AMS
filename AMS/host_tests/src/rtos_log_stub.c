@@ -1,0 +1,25 @@
+/* Host tests: no timeline, and the periodic wait as osDelay(). */
+#include "FreeRTOS.h"
+#include "task.h"
+#include "cmsis_os.h"
+
+#include "app/update/timeline_flash.h"
+#include "drivers/lock_wait.h"
+#include "drivers/task_wait.h"
+#include "drivers/timeline.h"
+
+__attribute__((weak)) TickType_t xTaskGetTickCount(void) { return osKernelGetTickCount(); }
+TickType_t task_wait_next(TickType_t *last, TickType_t period)
+{
+    const TickType_t gone = osKernelGetTickCount() - *last, periods = gone / period;
+    *last += periods * period;
+    (void)osDelay(period - (gone - (periods * period)));
+    return periods;
+}
+void task_wait_count(TickType_t *last, TickType_t period) { (void)last; (void)period; }
+bool task_wait_get(TaskHandle_t task, task_wait_t *out) { (void)task; (void)out; return false; }
+lock_wait_t lock_wait_read(const lock_wait_t *lock) { return *lock; }
+void timeline_add(uint32_t what, uint32_t who, uint32_t more) { (void)what; (void)who; (void)more; }
+timeline_irq_t timeline_irq_time(void) { return (timeline_irq_t){0}; }
+bool timeline_freeze(timeline_reason_t reason, uint8_t who) { (void)reason; (void)who; return false; }
+void timeline_flash_poll(bool bms_ok) { (void)bms_ok; }

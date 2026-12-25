@@ -28,7 +28,7 @@ static crash_times_t g_crash_times AMS_NOINIT __attribute__((aligned(32)));
 /* Payload CRC of the image that runs, for a watchdog reset. */
 static struct { uint32_t crc, check; } g_run_image AMS_NOINIT;
 /* Where the program was when the watchdog refreshes stopped. */
-static struct { uint32_t boot, pc, lr, check; } g_late AMS_NOINIT;
+static struct { uint32_t boot, pc, lr, check, waits_for; } g_late AMS_NOINIT;
 bool g_panic_active;
 
 #if AMS_HOST_TEST
@@ -270,6 +270,7 @@ static void save_calls(ams_panic_reason_t reason, uintptr_t frame, uint32_t exce
         /* The scheduler finds this after it saved the task. */
         (void)late_timer_waiting(task, &place);
     }
+    (void)timeline_freeze(TIMELINE_CRASH, (uint8_t)reason);
     g_calls.crc = ~g_calls.crc;
     g_calls.count = call_stack_read(task, place.sp, g_calls.address, CRASH_CALLS_MAX);
     crash_calls_seal(&g_calls, CRASH_BOARD_AMS, g_fault_log.boot_sequence);
@@ -374,9 +375,11 @@ void late_timer_save(const late_place_t *place, TaskHandle_t task)
     g_late.boot = g_fault_log.boot_sequence;
     g_late.pc = place->pc;
     g_late.lr = place->lr;
+    g_late.waits_for = late_timer_waits_for(task);
     g_late.check = ~(g_late.boot ^ g_late.pc ^ g_late.lr);
     g_calls.count = call_stack_read(task, place->sp, g_calls.address, CRASH_CALLS_MAX);
     crash_calls_seal(&g_calls, CRASH_BOARD_AMS, g_fault_log.boot_sequence);
+    (void)timeline_freeze(TIMELINE_WATCHDOG, 0u);
     __DSB();
 }
 #endif
@@ -414,6 +417,7 @@ static void collect_last_crash(void)
         {
             g_crash.pc = g_late.pc;
             g_crash.lr = g_late.lr;
+            g_crash.detail = g_late.waits_for;
         }
     }
     g_late.check = 0u;
@@ -432,6 +436,10 @@ static void collect_last_crash(void)
  * newest record there is the last crash. */
 void ams_safety_store_last_crash(const crash_flash_t *flash)
 {
+#if !AMS_HOST_TEST
+    const bool cold = (g_reset_flags & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) != 0u;
+    timeline_init(CRASH_BOARD_AMS, crash_image_crc(), !cold && ((g_reset_flags & RCC_CSR_IWDGRSTF) != 0u));
+#endif
     if(!g_crash_new)
     {
         if(crash_log_read(flash, 0u, &g_crash)) (void)crash_calls_read(flash, g_crash.sequence, &g_last_calls);

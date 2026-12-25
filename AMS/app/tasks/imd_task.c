@@ -1,4 +1,4 @@
-#include "config/ams_task_schedule.h"
+#include "drivers/task_wait.h"
 /*
 *   imd_task.h
 *   Created: 3/25/2024
@@ -96,11 +96,12 @@ void imd_task_fn(void *argument)
 
     uint32_t entry;
 
+    TickType_t last_cycle = xTaskGetTickCount();
     for(;;)
     {
     	entry = osKernelGetTickCount();
 		(void)imd_task_update(data, entry);
-    	ams_task_delay_until(entry + (1000 / IMD_FREQ));
+    	(void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / IMD_FREQ));
     }
 
 }

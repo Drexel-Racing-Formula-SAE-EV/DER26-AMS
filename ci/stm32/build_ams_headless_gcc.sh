@@ -74,6 +74,9 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
   fi
 done
 
+# Bench only: the longest critical section, drivers/interrupts_off.h.
+target_flags+=("-DAMS_BENCH_INTERRUPTS_OFF=${AMS_BENCH_INTERRUPTS_OFF:-0}")
+
 # Test and data-logging car, docs/TEST_RELAXED.md.
 if [[ -v AMS_TEST_RELAXED ]]; then
   if [[ "$AMS_VEHICLE_60S" != 1 || ! "$AMS_TEST_RELAXED" =~ ^[01]$ ]]; then
@@ -442,6 +445,7 @@ fi
 
 echo "Linking DER26-AMS.elf..."
 
+[[ "${AMS_BENCH_INTERRUPTS_OFF:-0}" != 1 ]] || LDFLAGS+=(-Wl,--wrap=vPortEnterCritical -Wl,--wrap=vPortExitCritical)
 arm-none-eabi-gcc "${OBJECTS[@]}" "${LDFLAGS[@]}" -o "$BUILD_DIR/DER26-AMS.elf"
 
 arm-none-eabi-size "$BUILD_DIR/DER26-AMS.elf"

@@ -225,6 +225,8 @@ static void apply_initial_soc(void)
     }
 }
 
+TickType_t xTaskGetTickCount(void) { return osKernelGetTickCount(); }
+void task_wait_count(TickType_t *last, TickType_t period) { (void)last; (void)period; }
 uint32_t ulTaskGenericNotifyTake(UBaseType_t index, BaseType_t clear, TickType_t ticks)
 { (void)index;
     static char line[2048];

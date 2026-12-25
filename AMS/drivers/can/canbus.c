@@ -1292,6 +1292,11 @@ bool canbus_tx_aux(canbus_device_t *dev, uint32_t id, const uint8_t data[8])
     taskENTER_CRITICAL();
     const bool queued = ams_can_tx_push_aux(&dev->tx_scheduler, id, data);
     taskEXIT_CRITICAL();
+    /* For the log. A frame that leaves in between makes it one too small. */
+    const uint16_t waits = (uint16_t)((dev->tx_scheduler.aux_head + AMS_CAN_TX_AUX_DEPTH -
+                                       dev->tx_scheduler.aux_tail) % AMS_CAN_TX_AUX_DEPTH);
+    if(waits > dev->tx_aux_most) dev->tx_aux_most = waits;
+    if(!queued) dev->tx_aux_full_count++;
     if(queued)
     {
         canbus_tx_kick(dev);

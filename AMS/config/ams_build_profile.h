@@ -44,6 +44,13 @@
 #if (AMS_TEST_RELAXED != 0 && AMS_TEST_RELAXED != 1) || (AMS_TEST_RELAXED && !AMS_VEHICLE_60S)
 #error "AMS_TEST_RELAXED is 0 or 1 and belongs to the 60S car builds"
 #endif
+/* Measures the longest critical section (drivers/interrupts_off.h). Bench only. */
+#ifndef AMS_BENCH_INTERRUPTS_OFF
+#define AMS_BENCH_INTERRUPTS_OFF 0
+#endif
+#if (AMS_BENCH_INTERRUPTS_OFF != 0 && AMS_BENCH_INTERRUPTS_OFF != 1) || (AMS_BENCH_INTERRUPTS_OFF && AMS_DRIVE_60S)
+#error "AMS_BENCH_INTERRUPTS_OFF is 0 or 1 and not for the driving build"
+#endif
 #if AMS_WHEELS_UP_60S == 1
 #include "config/ams_wheels_up_60s_project.h"
 #elif AMS_DRIVE_60S == 1
