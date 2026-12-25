@@ -411,6 +411,9 @@ const char *ams_fault_log_event_str(uint16_t event)
     case AMS_FAULT_LOG_ADBMS_DEVICE_RESET: return "ADBMS_DEVICE_RESET";
     case AMS_FAULT_LOG_ADBMS_FAULT_INJECTION: return "ADBMS_FAULT_INJECTION";
     case AMS_FAULT_LOG_REGISTER_CHANGED: return "REGISTER_CHANGED";
+#if AMS_CURRENT_STREAM
+    case AMS_FAULT_LOG_CURRENT_STREAM: return "CURRENT_STREAM";
+#endif
     default: return "UNKNOWN";
     }
 }

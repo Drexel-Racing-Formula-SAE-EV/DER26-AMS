@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stm32f7xx_hal.h>
+#include "config/ams_build_profile.h"
 
 typedef enum
 {
@@ -128,6 +129,13 @@ typedef struct
     bool count_high_fresh;
     bool count_low_fresh;
     uint32_t rejected_sample_count; /* readings not usable, samples far from the mean */
+#if AMS_CURRENT_STREAM
+    float average_a;                /* the last 20 ms, for the estimator and the log only */
+    float rms_a;
+    bool average_valid;
+    bool stream_used;               /* the last reading came from the ring */
+    uint32_t stream_starts;         /* more than 1: it stopped */
+#endif
 
     bool last_read_ok;
     bool current_valid;
@@ -148,6 +156,10 @@ void current_sensor_init(current_sensor_t *dev,
 float current_sensor_current_read(current_sensor_t *dev);
 float current_sensor_convert(current_sensor_t *dev);
 bool current_sensor_read_adc(current_sensor_t *dev);
+#if AMS_CURRENT_STREAM
+/* After current_sensor_convert(): average_a and rms_a. */
+void current_sensor_average(current_sensor_t *dev);
+#endif
 void current_sensor_set_reference_voltages(current_sensor_t *dev,
                                            float adc_vref_v,
                                            float sensor_supply_v);

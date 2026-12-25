@@ -16,7 +16,7 @@ def code(o): return 'L' if 'LATCH' in o else 'D' if 'ok    drops 0 ' in o else '
 with cf.ThreadPoolExecutor() as ex:
     res = list(ex.map(one, range(n)))
     for i, r in enumerate(res):
-        o = r.stdout.strip().split('\n')[-1]; got = code(o); got = '0' if i == 40 and 'lost 0 ms' not in o else got;   # 40: torque limit must open
+        o = [l for l in r.stdout.strip().split('\n') if not l.startswith('stream')][-1]; got = code(o); got = '0' if i == 40 and 'lost 0 ms' not in o else got;   # 40: torque limit must open
         got = '0' if i == 41 and 'stuck selector 2 soft 1 hard 0' not in o else got   # 41: warns, BMS_OK stays high
         got = 'W' if 'watchdog about to reset' in r.stdout and 'drops 1' in o else got
         ok = got == expect[i:i+1] and (r.returncode == 0 or got == 'W') or expect[i:i+1] == '*'; bad += not ok
@@ -64,4 +64,14 @@ for name, end, env, good in (
     r = run('0', RIG_SOC=.88, RIG_END=end, **env); m = re.search(r'limit ([\d.]+) A at \d+ ms, 0 A for (\d+) ms, limit now ([\d.]+) A, lowest cell (\d+)', r.stdout)
     ok = bool(m) and good(*map(float, m.groups())) and 'drops 0' in r.stdout; bad += not ok
     print(('  ' if ok else '!!') + f' {name}: ' + (m.group(0) if m else r.stdout.strip()[-200:]))
+# AMS_CURRENT_STREAM: four different ways to stop it, at any time in the cycle. Heating by a real ripple and by noise.
+if 'stream starts' in run('0').stdout:
+    with cf.ThreadPoolExecutor() as ex:
+        o = list(ex.map(lambda a: run('0', RIG_STOP=a), range(6000, 6040)))
+    ok = all(r.returncode == 0 and 'drops 0' in r.stdout and 'stream starts 5' in r.stdout for r in o); bad += not ok
+    print(('  ' if ok else '!!') + f' stream stopped four times: {len(o)} runs, started again each time, no reading lost')
+    heat = lambda **e: float(re.search(r'heating ([\d.]+) %', run('0', RIG_SOC=.7, RIG_END=60000, **e).stdout)[1])
+    clean, real, noise = heat(), heat(RIG_RIPPLE=20), heat(RIG_PICKUP=100)
+    ok = 98 < real < 102 and 95 < noise < 105; bad += not ok
+    print(('  ' if ok else '!!') + f' heating against the real one: {clean} %, with a real 20 A ripple at 215 Hz {real} %, with +/-100 A of pickup {noise} %')
 sys.exit('FAIL AMS fault rig' if bad or wrong or n != len(expect) else print('PASS AMS fault rig') or 0)

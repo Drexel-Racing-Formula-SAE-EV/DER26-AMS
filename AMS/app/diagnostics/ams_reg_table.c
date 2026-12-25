@@ -15,6 +15,15 @@
 #define SPI_SETUP1 (~(uint32_t)SPI_CR1_SPE)
 #define SPI_SETUP2 (~(uint32_t)(SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN))
 #define ALL UINT32_MAX
+#if AMS_CURRENT_STREAM
+/* The stream samples channels 3 and 10 for a shorter time than the polled reading,
+ * and checks that itself. */
+#define ADC1_TIMES (~(uint32_t)ADC_SMPR2_SMP3)
+#define ADC2_TIMES (~(uint32_t)ADC_SMPR1_SMP10)
+#else
+#define ADC1_TIMES ALL
+#define ADC2_TIMES ALL
+#endif
 /* CCMR1, CCMR2, CCER and PSC, ARR. The duty cycles change all the time. */
 #define TIMER(n) { "TIM" #n "_MODE", &TIM##n->CCMR1, 3u, ALL }, \
                  { "TIM" #n "_PERIOD", &TIM##n->PSC, 2u, ALL }
@@ -30,9 +39,9 @@ static const reg_entry_t table[] = {
     { "CAN_FILTER_ON", &CAN1->FA1R, 1u, ALL },
     { "CAN_FILTERS", &CAN1->sFilterRegister[0].FR1, 28u, ALL },
     { "ADC1_CR1", &ADC1->CR1, 1u, ADC_SETUP },
-    { "ADC1_SAMPLE_TIME", &ADC1->SMPR1, 2u, ALL },
+    { "ADC1_SAMPLE_TIME", &ADC1->SMPR1, 2u, ADC1_TIMES },
     { "ADC2_CR1", &ADC2->CR1, 1u, ADC_SETUP },
-    { "ADC2_SAMPLE_TIME", &ADC2->SMPR1, 2u, ALL },
+    { "ADC2_SAMPLE_TIME", &ADC2->SMPR1, 2u, ADC2_TIMES },
     { "ADC_CLOCK", &ADC123_COMMON->CCR, 1u, ADC_CCR_ADCPRE },
     { "SPI6_CR1", &SPI6->CR1, 1u, SPI_SETUP1 },
     { "SPI6_CR2", &SPI6->CR2, 1u, SPI_SETUP2 },

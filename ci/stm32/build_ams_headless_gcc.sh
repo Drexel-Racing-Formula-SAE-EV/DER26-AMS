@@ -83,6 +83,15 @@ if [[ -v AMS_TEST_RELAXED ]]; then
   target_flags+=("-DAMS_TEST_RELAXED=$AMS_TEST_RELAXED")
 fi
 
+# Pack current sampled in the background, AMS/drivers/current_stream.h. Bench first.
+if [[ -v AMS_CURRENT_STREAM ]]; then
+  if [[ "$AMS_VEHICLE_60S" != 1 || ! "$AMS_CURRENT_STREAM" =~ ^[01]$ ]]; then
+    echo "AMS_CURRENT_STREAM requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
+    exit 2
+  fi
+  target_flags+=("-DAMS_CURRENT_STREAM=$AMS_CURRENT_STREAM")
+fi
+
 # Measured DHAB calibration record (60S car only). Integers in the units
 # named by each input; compiled in and applied at boot with AIRs open.
 dhab_flags=()

@@ -178,9 +178,18 @@ void HAL_NVIC_SetPriority(IRQn_Type n, uint32_t p, uint32_t s) { (void)n; (void)
 static uint64_t adc_done[2];     /* 492 clocks at 18 MHz, 3 us to switch on */
 HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *h) { adc_done[h == &hadc2] = now + 31u; return Flt.adc_dead ? HAL_ERROR : HAL_OK; } HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *h) { (void)h; return HAL_OK; }
 HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *h, uint32_t t) { (void)t; if(running && adc_done[h == &hadc2] > now) spend(adc_done[h == &hadc2]); return HAL_OK; }
-static double zero_a; /* current sensor zero error */
+static double zero_a; /* current sensor zero error */ static double pickup, ripple; /* noise at the converter, in A of the 800 A channel; amplitude of a real 215 Hz current */
 uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *h) { const bool lo = h == &hadc2; if(lo && Flt.adc50) return (uint32_t)Flt.adc50 - 1u; if(!lo && Flt.adc800) return (uint32_t)Flt.adc800 - 1u;
-  const double i = -amps - zero_a + (rnd01() - .5) * 2 * Nz.amps;  /* the DHAB is mounted reversed; the driver flips it */ double v = 2.5 + i * (lo ? .04 : .0025); v = v < .28 ? .28 : v > 4.72 ? 4.72 : v; return (uint32_t)lrint(v * .6 / 3.3 * 4095 + (rnd01() - .5) * 2); }
+  const double i = -amps - zero_a + (rnd01() - .5) * 2 * Nz.amps;  /* the DHAB is mounted reversed; the driver flips it */ double v = 2.5 + i * (lo ? .04 : .0025); v = v < .28 ? .28 : v > 4.72 ? 4.72 : v; if(pickup > 0) v += (rnd01() - .5) * 2 * pickup * .0025; return (uint32_t)lrint(v * .6 / 3.3 * 4095 + (rnd01() - .5) * 2); }
+static uint32_t channel_bad;    /* last ms with a stuck current channel */
+#if AMS_CURRENT_STREAM
+/* The sample stream: 100 pairs a millisecond where the DMA registers say, until the converter dies. */
+static uint32_t stop_at; static unsigned ring_n;   /* RIG_STOP = when noise stops the DMA, changes a setting and stops the timer */
+static void ring_ms(void) { if(Flt.adc50 || Flt.adc800) channel_bad = MS; if(stop_at) { if(MS == stop_at) DMA2_Stream0->CR &= ~DMA_SxCR_EN; if(MS == stop_at + 1000u) ADC1->SMPR2 ^= 7u << 9; if(MS == stop_at + 2000u) TIM8->CR1 = 0; if(MS == stop_at + 3000u) DMA2_Stream0->NDTR = (DMA2_Stream0->NDTR + 2000u) % 4096u + 1u; } if(!(DMA2_Stream0->CR & DMA_SxCR_EN) || !(TIM8->CR1 & TIM_CR1_CEN) || Flt.adc_dead) return; uint32_t *const to = (uint32_t *)(uintptr_t)DMA2_Stream0->M0AR; const double keep = amps; for(int i = 0; i < 100; i++) { amps = keep + (MS > 7000u ? ripple : 0) * sin(6.283185307 * 215e-5 * ring_n++); const uint32_t hi = HAL_ADC_GetValue(&hadc1), lo = HAL_ADC_GetValue(&hadc2); to[4096u - DMA2_Stream0->NDTR] = (lo << 16) | hi; if(--DMA2_Stream0->NDTR == 0u) DMA2_Stream0->NDTR = 4096u; } amps = keep; }
+void chip_supply_watch(void) {}
+#else
+#define ring_ms() ((void)0)
+#endif
 static unsigned supply_n; void chip_supply_init(void) {} void chip_supply_sample(void) { supply_n++; } chip_supply_t chip_supply_get(void) { return (chip_supply_t){ .valid = supply_n > 0, .supply_mv = 3290, .temp_deci_c = 412, .dips = 2 }; }
 HAL_StatusTypeDef HAL_TIM_Base_Start(TIM_HandleTypeDef *h) { (void)h; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_IC_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
@@ -224,7 +233,12 @@ static void rule(const char *n) { static const char *seen[16]; for(int i = 0; i 
 static uint32_t zero_auth_ms, blocked, no_limit_ms; static bool after_dropout;
 static uint8_t info[8]; static unsigned info_n;   /* 0x6C1 cell information */
 static uint8_t event[8]; static unsigned event_n; static uint32_t event_at; /* 0x6C2 chip resets */
-static unsigned supply_page[5], supply_ok[5], supply_bad; static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
+#if AMS_CURRENT_STREAM
+#define STREAM_STARTS stream_starts
+#else
+#define STREAM_STARTS rejected_sample_count
+#endif
+static unsigned averages; static double mean_square, true_square; static unsigned supply_page[5], supply_ok[5], supply_bad; static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
@@ -233,11 +247,14 @@ static void on_frame(uint32_t id, const uint8_t d[8])
   static uint32_t any_at, back_at; if(MS - any_at > 100u) back_at = MS; any_at = MS;   /* after a dead bus the queue comes at once */
   if(id == 0x6C3) { static unsigned in_s; if(MS - why_at >= 1000u) { why_at = MS; in_s = 0; } if(MS - back_at > 10u && ++in_s > 11u) rule("0x6C3 more than ten times a second"); why_n++; memcpy(why, d, 8); if(counting) why_seen |= (uint32_t)d[1] << 16 | d[2] << 8 | d[3]; }
   if(id == 0x6C5) last_n++;
-  if(id == 0x6C6) { const int pg = d[0] & 15; supply_page[pg < 5 ? pg : 0]++; if(pg == 4 ? d[1] != 0x31 || (d[2] << 8 | d[3]) != 3290 || d[7] != 2 : (d[1] & 1) && ((d[2] << 8 | d[3]) != 4999 || (d[4] << 8 | d[5]) != 300 || (d[6] << 8 | d[7]) != 3199)) supply_bad++; else if(d[1] & 1) supply_ok[pg]++; }
+  if(id == 0x6C6) { const int pg = d[0] & 15; supply_page[pg < 5 ? pg : 0]++; if(pg == 4 ? (d[1] & ~2) != 0x31 || (d[2] << 8 | d[3]) != 3290 || d[7] != 2 : (d[1] & 1) && ((d[2] << 8 | d[3]) != 4999 || (d[4] << 8 | d[5]) != 300 || (d[6] << 8 | d[7]) != 3199)) supply_bad++; else if(d[1] & 1) supply_ok[pg]++; }
   if(id == 0x6C4) { noise_n++; for(int i = 1; i <= 4; i++) noise_bad += d[i]; }
   if(id < 0x680 || id > 0x68F) return; typeof(rxd[0]) *r = &rxd[id - 0x680]; if(counting && r->n && MS - r->at > r->max_gap) r->max_gap = MS - r->at; r->n++; r->at = MS; memcpy(r->d, d, 8);
   if(!counting) return; const double i = (int16_t)(d[0] << 8 | d[1]) * .1;
-  if(id == 0x68C && d[2] && MS - blocked > 40u) { double lo = 1e9, hx = -1e9; for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if((i < lo - 9 - Nz.amps || i > hx + 9 + Nz.amps) && !Flt.adc50 && !Flt.adc800) rule("0x68C current marked valid but wrong"); }
+  if(id == 0x68C && d[2] && MS - blocked > 40u) { double lo = 1e9, hx = -1e9; for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if((i < lo - 9 - Nz.amps - ripple || i > hx + 9 + Nz.amps + ripple) && !Flt.adc50 && !Flt.adc800 && !(AMS_CURRENT_STREAM && MS - channel_bad < 3u)) rule("0x68C current marked valid but wrong"); }  /* the stream's reading covers the last 2 ms */
+#if AMS_CURRENT_STREAM
+  if(id == 0x68C && d[2] & 2) { const double av = (int16_t)(d[4] << 8 | d[5]) / 10., rms = (d[6] << 8 | d[7]) / 10.; double lo = 1e9, hx = -1e9; averages++; if(MS > 7100u) { mean_square += rms * rms; for(int k = 0; k < 20; k++) true_square += pow(ihist[(ihi - 1u - (unsigned)k) & 127u], 2) / 20; true_square += ripple * ripple / 2; } for(int k = 0; k < 60; k++) { const double v = ihist[(ihi - 1u - (unsigned)k) & 127u]; lo = fmin(lo, v); hx = fmax(hx, v); } if(rms < fabs(av) - .2 || (MS - blocked > 40u && !Flt.adc50 && !Flt.adc800 && (av < lo - 9 - Nz.amps / 3 || av > hx + 9 + Nz.amps / 3))) rule("0x68C average or RMS wrong"); }
+#endif
   if(id == 0x681 && MS - blocked > 200u && (rxd[0].d[3] & 0x10) && MS - rxd[0].at < 100) { const double v = (d[0] << 8 | d[1]) * .1; double lo = 1e9, hx = 0; for(int k = 0; k < 64; k++) { double s = 0; for(int c = 0; c < 60; c++) s += hist[c][k]; s /= 1000; if(s > 1) { lo = fmin(lo, s); hx = fmax(hx, s); } } if((v < lo - 2 || v > hx + 2) && !Flt.open_cell && !Flt.spike_cell) rule("0x681 pack voltage marked valid but wrong"); }
   if(id == 0x684) { if((d[0] << 8 | d[1]) == 0) zero_auth_ms += 100; } }
 
@@ -299,7 +316,7 @@ static void plant_ms(void)
   static uint32_t bus_ok; if(Flt.can_dead || Flt.can_short || Flt.can_noack || !bus_ok) bus_ok = t;
   if(t - bus_ok > 2000u && t - rxd[0].at > 1000u && !app.board.canbus.tx_latched_inhibit) rule("no status 2 s after the CAN bus came back"); }
 static uint64_t hw_next(void) { uint64_t n = next_ms; if(on_wire >= 0 && wire_end < n) n = wire_end; if(hcan1.State == HAL_CAN_STATE_LISTENING && now + 20u < n) for(int i = 0; i < 3; i++) if(on_wire < 0 && !boff && (hcan1.Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)) n = now + 20u; return n; }
-static void hw_run(void) { static bool in; if(in) return; in = true; can_step(); while(next_ms <= now) { next_ms += 1000u; plant_ms(); can_step(); } in = false; }
+static void hw_run(void) { static bool in; if(in) return; in = true; can_step(); while(next_ms <= now) { next_ms += 1000u; plant_ms(); ring_ms(); can_step(); } in = false; }
 
 /* ------------------------------------------------------------- scenarios */
 #define S(n) static void n(uint32_t t)
@@ -392,7 +409,11 @@ int main(int argc, char **argv)
 {
   if(argc < 2) { printf("%zu %d\n", sizeof sc / sizeof *sc, AMS_TEST_RELAXED); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const bool rmode = argv[1][0] == 'r'; const int n = rmode ? 2 : atoi(argv[1] + xmode);   /* 2 has no special cases below */ const int rn = rmode ? atoi(argv[1] + 1) : 0; if(rmode && rn < 0) { printf("%zu\n", sizeof rc / sizeof *rc); return 0; } srand(xmode ? (unsigned)n + 1u : getenv("RIG_SEED") ? (unsigned)atoi(getenv("RIG_SEED")) : 5u);
   if(mmap((void *)0x40000000u, 0x20100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED || mmap((void *)0xE0000000u, 0x100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; }
-  after_dropout = !xmode && argv[1][0] != 'r' && atoi(argv[1]) == 13; if(getenv("RIG_NOISE")) Nz.on = true; if(getenv("RIG_NOISE_A")) noise_a = atof(getenv("RIG_NOISE_A")); if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_AMB")) amb = tcore = tsurf = atof(getenv("RIG_AMB")); if(getenv("RIG_R")) rscale = atof(getenv("RIG_R")); if(getenv("RIG_PULL")) sscanf(getenv("RIG_PULL"), "%lf,%lf,%lf,%lf", pull, pull + 1, pull + 2, pull + 3); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
+  after_dropout = !xmode && argv[1][0] != 'r' && atoi(argv[1]) == 13; if(getenv("RIG_NOISE")) Nz.on = true;
+#if AMS_CURRENT_STREAM
+  if(getenv("RIG_RIPPLE")) ripple = atof(getenv("RIG_RIPPLE")); if(getenv("RIG_PICKUP")) pickup = atof(getenv("RIG_PICKUP")); if(getenv("RIG_STOP")) stop_at = (uint32_t)atoi(getenv("RIG_STOP"));
+#endif
+  if(getenv("RIG_NOISE_A")) noise_a = atof(getenv("RIG_NOISE_A")); if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_AMB")) amb = tcore = tsurf = atof(getenv("RIG_AMB")); if(getenv("RIG_R")) rscale = atof(getenv("RIG_R")); if(getenv("RIG_PULL")) sscanf(getenv("RIG_PULL"), "%lf,%lf,%lf,%lf", pull, pull + 1, pull + 2, pull + 3); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   if(!xmode && soc < 0 && (n == 50 || n == 51)) soc = n == 50 ? .13 : .095; if(!xmode && n == 44) { if(!getenv("RIG_IDLE")) IDLE_A = 3; AIR_AT = 25000; T_INJ = 28000; } T_END = T_INJ + 18000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u - SETTLE; } else inject = sc[n].f;
   if(rmode) { inject = rc[rn].f; T_END = T_INJ + rc[rn].len; if(rn == 13) { START_RST = RT("RIG_AT", 900); START_CHIP = (int)RT("RIG_CHIP", 0); } }
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
@@ -407,6 +428,7 @@ int main(int argc, char **argv)
   if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[2] != 0) != (n == 8) || info[3] != 0)) rule("0x6C1 cell information missing or wrong");
   if(!xmode && n == 44 && (no_limit_ms || app.power_can_snapshot.discharge_current_a[1] < 69.9f)) rule("the power limit did not reach 70 A");
   if(n == 0 && !xmode && app.imd_valid) rule("no IMD PWM signal, but it reads valid");
+  if(AMS_CURRENT_STREAM && MS > 8000u && averages < 50u) rule("the sample stream did not run");
   if(supply_bad) rule("0x6C6 has wrong values"); for(int i = 0; i < 5; i++) if(MS - blocked > 11000u && supply_ok[i] < 5) rule("0x6C6 does not report every chip");;
   if(why_n < 5 || noise_n < 5) rule("0x6C3 or 0x6C4 not sent"); if(last_n != (ams_safety_last_crash() ? 21u : 0u) && MS - blocked > 11000u) rule("0x6C5 not sent three times"); if(!xmode && !rmode && n == 2 && noise_bad < 100) rule("0x6C4 does not count bad replies");
   if(!xmode && bms_drops && MS - blocked > 2000u && !why_seen) rule("BMS_OK dropped and 0x6C3 gave no reason");
@@ -416,5 +438,7 @@ int main(int argc, char **argv)
   if(rmode) printf("quiet %u full %u longest %u ms | ", e->quiet_count, e->full_count, max_quiet);
   if(noise_a > 0) printf("average limit %.1f A, learned resistance %.0f %% of the real one | ", limit_sum / limit_n, 100 * app.estimator.inst[0].r0_ohm / ams_p42a_r0_ohm((float)soc, 30));
   if(pull[1] > 0) printf("lowest limit %.1f A at %u ms, 0 A for %u ms, limit now %.1f A, lowest cell %.0f mV, core %.1f surface %.1f C, charge %.2f | ", low_lim, low_at, dead_ms, app.power_can_snapshot.discharge_current_a[1], low_cell, tcore, tsurf, soc);
-  if(!xmode) printf("%-34s ", rmode ? rc[rn].name : sc[n].name); finish(NULL); return bad_rules != 0;
+  if(!xmode) printf("%-34s ", rmode ? rc[rn].name : sc[n].name); finish(NULL);
+  if(AMS_CURRENT_STREAM && averages) printf("stream starts %u, heating %.1f %% of the real one\n", (unsigned)((const uint32_t *)&app.board.current_sensor.STREAM_STARTS)[0], 100 * mean_square / true_square);
+  return bad_rules != 0;
 }
