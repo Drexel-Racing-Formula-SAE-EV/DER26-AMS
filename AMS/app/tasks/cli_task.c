@@ -144,10 +144,11 @@ void cli_task_fn(void *arg)
              AMS_ENABLE_APM_2950,
              data->bms_output_inhibit);
     cli_printline(local_cli, outline);
-#if AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR
-    cli_printline(local_cli,
-        "PASSIVE RING OBSERVER: open-ring zero-current/25C fallback; SoH/SoP authority disabled");
-#endif
+    if(AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR)
+    {
+        cli_printline(local_cli,
+            "PASSIVE RING OBSERVER: open-ring zero-current/25C fallback; SoH/SoP authority disabled");
+    }
     snprintf(outline, CLI_LINESZ, "Topology SMBs:%u physical:%u path:%s scan:%uHz CLI_prio:%u",
              (unsigned)NSMBS, (unsigned)ACCUMULATOR_PHYSICAL_CHAIN_COUNT,
              ACCUMULATOR_SMB_STRING == STRING_A ? "A/J1" : "B/J2",
@@ -173,9 +174,10 @@ void cli_task_fn(void *arg)
              AMS_ESTIMATOR_MODEL_REVISION);
     cli_printline(local_cli, outline);
     cli_printline(local_cli, "ADBMS6822 SPI6 expected: mode3 CPOL HIGH CPHA 2EDGE");
-#if AMS_SPI_LINK_DIAGNOSTIC_ONLY
-    cli_printline(local_cli, "SPI LINK ONLY LV: scan off; BMS_OK inhibited; SMB on CS_B");
-#endif
+    if(AMS_SPI_LINK_DIAGNOSTIC_ONLY)
+    {
+        cli_printline(local_cli, "SPI LINK ONLY LV: scan off; BMS_OK inhibited; SMB on CS_B");
+    }
 	cli_printline(local_cli, "Type 'help' for list of commands");
 
     uint32_t last_transport_failures=0u;
@@ -262,23 +264,26 @@ static int dfu_command(int argc, char *argv[])
  * refuses by itself while the pack carries current. */
 static bool cli_blocked_read_only(int argc, char *argv[])
 {
-#if (AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && !AMS_ENABLE_SERVICE_CLI
-    static const char *const verbs[] = {"inhibit", "disable", "enable", "release", "clear",
-        "recover", "stop", "off", "charge", "discharge", "scan", "trigger-test"};
-    if(!strcmp(argv[0], "tempsns") || !strcmp(argv[0], "cause_fault"))
+    if((AMS_BUILD_PROFILE == AMS_PROFILE_VEHICLE) && !AMS_ENABLE_SERVICE_CLI)
     {
-        return true;
-    }
-    for(size_t i = 0u; (argc >= 2) && (i < (sizeof(verbs) / sizeof(verbs[0]))); i++)
-    {
-        if(!strcmp(argv[1], verbs[i]))
+        static const char *const verbs[] = {"inhibit", "disable", "enable", "release", "clear",
+            "recover", "stop", "off", "charge", "discharge", "scan", "trigger-test"};
+        if(!strcmp(argv[0], "tempsns") || !strcmp(argv[0], "cause_fault"))
         {
             return true;
         }
+        for(size_t i = 0u; (argc >= 2) && (i < (sizeof(verbs) / sizeof(verbs[0]))); i++)
+        {
+            if(!strcmp(argv[1], verbs[i]))
+            {
+                return true;
+            }
+        }
     }
-#else
-    (void)argc; (void)argv;
-#endif
+    else
+    {
+        (void)argc; (void)argv;
+    }
     return false;
 }
 

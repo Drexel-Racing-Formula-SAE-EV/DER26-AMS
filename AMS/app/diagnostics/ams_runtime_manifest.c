@@ -222,25 +222,28 @@ void ams_runtime_identity_refresh(struct app_data_t *data,
     ams_runtime_manifest_build(&data->runtime_manifest,
                                &data->board.current_sensor);
 
-#if AMS_ENABLE_FLIGHT_RECORDER
-    if(!reset_flight_recorder)
+    if(AMS_ENABLE_FLIGHT_RECORDER)
     {
-        return;
-    }
+        if(!reset_flight_recorder)
+        {
+            return;
+        }
 
-    ams_flight_recorder_t *recorder = ams_app_recorder(data);
-    if(recorder->header.boot_sequence != 0u)
+        ams_flight_recorder_t *recorder = ams_app_recorder(data);
+        if(recorder->header.boot_sequence != 0u)
+        {
+            boot_sequence = recorder->header.boot_sequence;
+        }
+
+        /* Identity changes intentionally start a new evidence epoch. Mixing
+         * samples created under different calibration/configuration identities
+         * behind one recorder-header manifest CRC would be ambiguous. */
+        ams_flight_recorder_init(recorder,
+                                 boot_sequence,
+                                 data->runtime_manifest.manifest_crc);
+    }
+    else
     {
-        boot_sequence = recorder->header.boot_sequence;
+        (void)reset_flight_recorder;
     }
-
-    /* Identity changes intentionally start a new evidence epoch. Mixing
-     * samples created under different calibration/configuration identities
-     * behind one recorder-header manifest CRC would be ambiguous. */
-    ams_flight_recorder_init(recorder,
-                             boot_sequence,
-                             data->runtime_manifest.manifest_crc);
-#else
-    (void)reset_flight_recorder;
-#endif
 }

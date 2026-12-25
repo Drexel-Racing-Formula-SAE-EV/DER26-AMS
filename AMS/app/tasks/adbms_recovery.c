@@ -196,13 +196,14 @@ bool adbms_task_chip_recovery_pending(app_data_t *data)
     {
         return true;
     }
-#if AMS_TEST_RELAXED
-    /* Another chip can reset while the settings are written, which hides it. */
-    data->acc.smb.health.suspect_reset_mask |= (uint16_t)(
-        adbms_task_expected_ic_mask(&data->acc.smb) & (uint16_t)~r->chip_mask);
-    adbms_task_check_chip_reset(data);
-    if(!r->active || (data->acc.smb.health.suspect_reset_mask != 0u)) return true;
-#endif
+    if(AMS_TEST_RELAXED)
+    {
+        /* Another chip can reset while the settings are written, which hides it. */
+        data->acc.smb.health.suspect_reset_mask |= (uint16_t)(
+            adbms_task_expected_ic_mask(&data->acc.smb) & (uint16_t)~r->chip_mask);
+        adbms_task_check_chip_reset(data);
+        if(!r->active || (data->acc.smb.health.suspect_reset_mask != 0u)) return true;
+    }
     data->adbms_status_next_due_tick = osKernelGetTickCount();
     reset_event_finish(data, false, osKernelGetTickCount());
     return false;

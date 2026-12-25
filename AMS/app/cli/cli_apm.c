@@ -32,9 +32,7 @@ int get_apm_debug(int argc, char *argv[])
 
 static void cli_apm_resync_smb_tracking(void)
 {
-#if !AMS_APM_STANDALONE_EVAL_BENCH
-    adbms6830_resync_command_counter_tracking(&data->acc.smb);
-#endif
+    if(!AMS_APM_STANDALONE_EVAL_BENCH) adbms6830_resync_command_counter_tracking(&data->acc.smb);
 }
 
 static int get_apm_debug_locked(int argc, char *argv[])
@@ -48,14 +46,15 @@ static int get_apm_debug_locked(int argc, char *argv[])
     HAL_StatusTypeDef action_status = HAL_OK;
     SPI_HandleTypeDef *hspi = apm->hspi;
 
-#if !AMS_ENABLE_SERVICE_CLI
-    if((argc >= 2) && (argv[1] != NULL) &&
-       strcmp(argv[1], "status") && strcmp(argv[1], "health") &&
-       strcmp(argv[1], "help"))
+    if(!AMS_ENABLE_SERVICE_CLI)
     {
-        return cli_service_action_refused("ADBMS2950 service action");
+        if((argc >= 2) && (argv[1] != NULL) &&
+           strcmp(argv[1], "status") && strcmp(argv[1], "health") &&
+           strcmp(argv[1], "help"))
+        {
+            return cli_service_action_refused("ADBMS2950 service action");
+        }
     }
-#endif
 
     if((argc >= 2) && (argv[1] != NULL))
     {

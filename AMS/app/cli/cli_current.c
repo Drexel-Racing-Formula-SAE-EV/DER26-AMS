@@ -92,9 +92,7 @@ int get_current(int argc, char *argv[])
             return ret;
         }
 
-#if !AMS_ENABLE_SERVICE_CLI
-        return cli_service_action_refused("current zero calibration");
-#endif
+        if(!AMS_ENABLE_SERVICE_CLI) return cli_service_action_refused("current zero calibration");
 
         if((!data->bms_output_inhibit) || data->bms_state ||
            (data->state == STATE_CHARGE) || (data->state == STATE_DISCARGE))
@@ -352,13 +350,14 @@ int get_estimator_diag(int argc, char *argv[])
              (double)inst->p_r0);
     ret |= cli_printline(cli, outline);
 
-#if AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR
-    snprintf(outline, CLI_LINESZ,
-             "Passive ring current:%s temperature:%s; advisory SoC only",
-             data->current_valid ? "DHAB" : "assumed_zero",
-             data->temp_valid ? "measured" : "fixed_25C");
-    ret |= cli_printline(cli, outline);
-#endif
+    if(AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR)
+    {
+        snprintf(outline, CLI_LINESZ,
+                 "Passive ring current:%s temperature:%s; advisory SoC only",
+                 data->current_valid ? "DHAB" : "assumed_zero",
+                 data->temp_valid ? "measured" : "fixed_25C");
+        ret |= cli_printline(cli, outline);
+    }
 
     for(uint8_t segment = 0u;
         (segment < data->estimator.instance_count) &&

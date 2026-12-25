@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-app = (ROOT / "app/app.h").read_text()
+app = (ROOT / "config/ams_app_config.h").read_text()
 main = (ROOT / "board/Core/Src/main.c").read_text()
 ioc = (ROOT / "board/DER26-AMS-60S-250.ioc").read_text()
 

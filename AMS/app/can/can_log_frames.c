@@ -517,51 +517,52 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_RTOS_DIAG, payload);
 
 
-#if AMS_ENABLE_APM_2950
+    if(AMS_ENABLE_APM_2950)
     {
-        const adbms2950_health_t *apm = &acc->apm.health;
-        const adbms2950_redundant_sample_t *red = &acc->apm.redundant_sample;
-        uint32_t age_ms = (apm->last_update_ms != 0u) ?
-            (uint32_t)(osKernelGetTickCount() - apm->last_update_ms) : UINT32_MAX;
+        {
+            const adbms2950_health_t *apm = &acc->apm.health;
+            const adbms2950_redundant_sample_t *red = &acc->apm.redundant_sample;
+            uint32_t age_ms = (apm->last_update_ms != 0u) ?
+                (uint32_t)(osKernelGetTickCount() - apm->last_update_ms) : UINT32_MAX;
 
-        memset(payload, 0, sizeof(payload));
-        logger_put_i16(payload, 0u,
-                       apm->current_valid ? sat_i16_scaled(apm->current_a, 100.0f) : INT16_MIN);
-        logger_put_i16(payload, 2u,
-                       red->valid ? sat_i16_scaled(red->current2_a, 100.0f) : INT16_MIN);
-        logger_put_u16(payload, 4u,
-                       apm->pack_voltage_valid ? sat_u16_scaled(apm->pack_voltage_v, 10.0f) : UINT16_MAX);
-        logger_put_u16(payload, 6u,
-                       red->valid ? sat_u16_scaled(red->pack_voltage2_v, 10.0f) : UINT16_MAX);
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_SAMPLE, payload);
+            memset(payload, 0, sizeof(payload));
+            logger_put_i16(payload, 0u,
+                           apm->current_valid ? sat_i16_scaled(apm->current_a, 100.0f) : INT16_MIN);
+            logger_put_i16(payload, 2u,
+                           red->valid ? sat_i16_scaled(red->current2_a, 100.0f) : INT16_MIN);
+            logger_put_u16(payload, 4u,
+                           apm->pack_voltage_valid ? sat_u16_scaled(apm->pack_voltage_v, 10.0f) : UINT16_MAX);
+            logger_put_u16(payload, 6u,
+                           red->valid ? sat_u16_scaled(red->pack_voltage2_v, 10.0f) : UINT16_MAX);
+            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_SAMPLE, payload);
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = logger_bool_bit(apm->initialized, 0u) |
-                     logger_bool_bit(apm->sid_valid, 1u) |
-                     logger_bool_bit(apm->config_valid, 2u) |
-                     logger_bool_bit(apm->sample_valid, 3u) |
-                     logger_bool_bit(apm->current_valid, 4u) |
-                     logger_bool_bit(apm->pack_voltage_valid, 5u) |
-                     logger_bool_bit(apm->refup, 6u) |
-                     logger_bool_bit(apm->snapshot_active, 7u);
-        payload[1] = (uint8_t)apm->last_stage;
-        payload[2] = (uint8_t)apm->last_reason;
-        payload[3] = apm->device_id;
-        logger_put_u16(payload, 4u, apm->i1_conversion_count);
-        logger_put_u16(payload, 6u, sat_u16_scaled((float)age_ms, 1.0f));
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_HEALTH, payload);
+            memset(payload, 0, sizeof(payload));
+            payload[0] = logger_bool_bit(apm->initialized, 0u) |
+                         logger_bool_bit(apm->sid_valid, 1u) |
+                         logger_bool_bit(apm->config_valid, 2u) |
+                         logger_bool_bit(apm->sample_valid, 3u) |
+                         logger_bool_bit(apm->current_valid, 4u) |
+                         logger_bool_bit(apm->pack_voltage_valid, 5u) |
+                         logger_bool_bit(apm->refup, 6u) |
+                         logger_bool_bit(apm->snapshot_active, 7u);
+            payload[1] = (uint8_t)apm->last_stage;
+            payload[2] = (uint8_t)apm->last_reason;
+            payload[3] = apm->device_id;
+            logger_put_u16(payload, 4u, apm->i1_conversion_count);
+            logger_put_u16(payload, 6u, sat_u16_scaled((float)age_ms, 1.0f));
+            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_HEALTH, payload);
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = (uint8_t)((uint32_t)apm->i1_raw >> 24u);
-        payload[1] = (uint8_t)((uint32_t)apm->i1_raw >> 16u);
-        payload[2] = (uint8_t)((uint32_t)apm->i1_raw >> 8u);
-        payload[3] = (uint8_t)((uint32_t)apm->i1_raw);
-        logger_put_i16(payload, 4u, apm->vb1_raw);
-        payload[6] = apm->i1_conversion_phase;
-        payload[7] = (uint8_t)acc->apm.calibration.profile;
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_RAW, payload);
+            memset(payload, 0, sizeof(payload));
+            payload[0] = (uint8_t)((uint32_t)apm->i1_raw >> 24u);
+            payload[1] = (uint8_t)((uint32_t)apm->i1_raw >> 16u);
+            payload[2] = (uint8_t)((uint32_t)apm->i1_raw >> 8u);
+            payload[3] = (uint8_t)((uint32_t)apm->i1_raw);
+            logger_put_i16(payload, 4u, apm->vb1_raw);
+            payload[6] = apm->i1_conversion_phase;
+            payload[7] = (uint8_t)acc->apm.calibration.profile;
+            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_RAW, payload);
+        }
     }
-#endif
 
     return ret;
 }
@@ -1511,9 +1512,7 @@ HAL_StatusTypeDef canbus_publish_detail_snapshot(
         status |= send_tuning_ekf_slow(canbus, tuning);
     }
 #endif
-#if AMS_ENABLE_LEGACY_CAN_TELEMETRY
-    status |= send_ecu_ams_phase(canbus, data, view, 0u);
-#endif
+    if(AMS_ENABLE_LEGACY_CAN_TELEMETRY) status |= send_ecu_ams_phase(canbus, data, view, 0u);
 
     if(status == HAL_OK)
     {
@@ -1914,15 +1913,18 @@ static bool rtos_page(const canbus_device_t *canbus, const app_data_t *data, uin
         rtos_page_encode(RTOS_QUEUE, page, q.most, q.size, q.lost, payload);
         return true;
     }
-#if AMS_BENCH_INTERRUPTS_OFF
-    uint32_t where;
-    const uint32_t longest = interrupts_off_longest(&where);
-    rtos_page_encode(RTOS_INTERRUPTS_OFF, 0u, longest / (SystemCoreClock / 1000000u),
-                     where >> 16u, where & 0xFFFFu, payload);
-    return true;
-#else
-    return false;
-#endif
+    if(AMS_BENCH_INTERRUPTS_OFF)
+    {
+        uint32_t where;
+        const uint32_t longest = interrupts_off_longest(&where);
+        rtos_page_encode(RTOS_INTERRUPTS_OFF, 0u, longest / (SystemCoreClock / 1000000u),
+                         where >> 16u, where & 0xFFFFu, payload);
+        return true;
+    }
+    else
+    {
+        return false;
+    }
 }
 
 /* 0x6CA, same rules: late cycles, interrupts, mutexes and queues. */

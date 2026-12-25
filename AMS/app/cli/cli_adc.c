@@ -628,103 +628,106 @@ int cli_handle_mapcheck(adbms6830_driver_t *smb, int argc, char *argv[])
 
 int cli_run_cadc_stream(int argc, char *argv[])
 {
-#if AMS_ENABLE_SERVICE_CLI
-    adbms6830_driver_t *smb;
-    int samples = 60;
-    int interval_ms = 1000;
-    int ret = 0;
-
-    if((argc >= 3) && !cli_parse_int_range(argv[2], 1, 3600, &samples))
+    if(AMS_ENABLE_SERVICE_CLI)
     {
-        return cli_printline(cli, "Usage: spi cstream [samples 1-3600] [interval_ms 10-60000]");
-    }
-    if((argc >= 4) && !cli_parse_int_range(argv[3], 10, 60000, &interval_ms))
-    {
-        return cli_printline(cli, "Usage: spi cstream [samples 1-3600] [interval_ms 10-60000]");
-    }
-    if(data == NULL)
-    {
-        return cli_printline(cli, "C stream unavailable");
-    }
+        adbms6830_driver_t *smb;
+        int samples = 60;
+        int interval_ms = 1000;
+        int ret = 0;
 
-    smb = &data->acc.smb;
-    if(smb_ic_count(smb) != 1u)
-    {
-        return cli_result(CLI_RESULT_UNAVAILABLE, "C stream currently requires one logical SMB");
-    }
-
-    snprintf(outline, CLI_LINESZ,
-             "CSTREAM_BEGIN,samples,%d,interval_ms,%d,cells,%u,mode,%s",
-             samples, interval_ms,
-             (unsigned)smb->monitored_cell_count,
-             cli_voltage_mode_str());
-    ret |= cli_printline(cli, outline);
-
-    for(int sample = 0; sample < samples; sample++)
-    {
-        if(cli->report_cancel)return HAL_BUSY;
-        HAL_StatusTypeDef status;
-        uint32_t tick;
-        uint32_t conversion_us;
-        uint16_t valid_mask;
-        uint16_t pec_mask;
-        uint16_t counter_mask = 0u;
-        int32_t cell_uv[CELL] = {0};
-        uint8_t cell_count;
-
-        if(!adbms_spi_cli_try_lock())
+        if((argc >= 3) && !cli_parse_int_range(argv[2], 1, 3600, &samples))
         {
-            return cli_result(CLI_RESULT_BUSY, "CSTREAM_ABORT,SPI_BUSY");
+            return cli_printline(cli, "Usage: spi cstream [samples 1-3600] [interval_ms 10-60000]");
         }
-        status = adbms6830_capture_c_adc(smb);
-        tick = osKernelGetTickCount();
-        conversion_us = smb->cadc_debug.conversion_time_us;
-        cell_count = smb->monitored_cell_count;
-        valid_mask = smb->last_cell_updated_mask[0];
-        pec_mask = smb->last_cell_pec_mask[0];
-        for(uint8_t group = 0u; group < smb->cadc_debug.group_count; group++)
+        if((argc >= 4) && !cli_parse_int_range(argv[3], 10, 60000, &interval_ms))
         {
-            counter_mask |= smb->cadc_debug.counter_mismatch_mask[group];
+            return cli_printline(cli, "Usage: spi cstream [samples 1-3600] [interval_ms 10-60000]");
         }
-        for(uint8_t cell = 0u; cell < cell_count; cell++)
+        if(data == NULL)
         {
-            cell_uv[cell] =
-                ((int32_t)smb->ics[0].cell.c_codes[cell] + 10000) * 150;
+            return cli_printline(cli, "C stream unavailable");
         }
-        adbms_spi_unlock();
+
+        smb = &data->acc.smb;
+        if(smb_ic_count(smb) != 1u)
+        {
+            return cli_result(CLI_RESULT_UNAVAILABLE, "C stream currently requires one logical SMB");
+        }
 
         snprintf(outline, CLI_LINESZ,
-                 "CSTREAM_META,%d,%lu,%s,%lu,0x%04X,0x%04X,0x%04X",
-                 sample,
-                 (unsigned long)tick,
-                 cli_hal_status_str(status),
-                 (unsigned long)conversion_us,
-                 valid_mask,
-                 pec_mask,
-                 counter_mask);
+                 "CSTREAM_BEGIN,samples,%d,interval_ms,%d,cells,%u,mode,%s",
+                 samples, interval_ms,
+                 (unsigned)smb->monitored_cell_count,
+                 cli_voltage_mode_str());
         ret |= cli_printline(cli, outline);
 
-        for(uint8_t cell = 0u; cell < cell_count; cell++)
+        for(int sample = 0; sample < samples; sample++)
         {
+            if(cli->report_cancel)return HAL_BUSY;
+            HAL_StatusTypeDef status;
+            uint32_t tick;
+            uint32_t conversion_us;
+            uint16_t valid_mask;
+            uint16_t pec_mask;
+            uint16_t counter_mask = 0u;
+            int32_t cell_uv[CELL] = {0};
+            uint8_t cell_count;
+
+            if(!adbms_spi_cli_try_lock())
+            {
+                return cli_result(CLI_RESULT_BUSY, "CSTREAM_ABORT,SPI_BUSY");
+            }
+            status = adbms6830_capture_c_adc(smb);
+            tick = osKernelGetTickCount();
+            conversion_us = smb->cadc_debug.conversion_time_us;
+            cell_count = smb->monitored_cell_count;
+            valid_mask = smb->last_cell_updated_mask[0];
+            pec_mask = smb->last_cell_pec_mask[0];
+            for(uint8_t group = 0u; group < smb->cadc_debug.group_count; group++)
+            {
+                counter_mask |= smb->cadc_debug.counter_mismatch_mask[group];
+            }
+            for(uint8_t cell = 0u; cell < cell_count; cell++)
+            {
+                cell_uv[cell] =
+                    ((int32_t)smb->ics[0].cell.c_codes[cell] + 10000) * 150;
+            }
+            adbms_spi_unlock();
+
             snprintf(outline, CLI_LINESZ,
-                     "CSTREAM_C,%d,C%u,%ld",
+                     "CSTREAM_META,%d,%lu,%s,%lu,0x%04X,0x%04X,0x%04X",
                      sample,
-                     (unsigned)(cell + 1u),
-                     (long)cell_uv[cell]);
+                     (unsigned long)tick,
+                     cli_hal_status_str(status),
+                     (unsigned long)conversion_us,
+                     valid_mask,
+                     pec_mask,
+                     counter_mask);
             ret |= cli_printline(cli, outline);
+
+            for(uint8_t cell = 0u; cell < cell_count; cell++)
+            {
+                snprintf(outline, CLI_LINESZ,
+                         "CSTREAM_C,%d,C%u,%ld",
+                         sample,
+                         (unsigned)(cell + 1u),
+                         (long)cell_uv[cell]);
+                ret |= cli_printline(cli, outline);
+            }
+
+            if(sample + 1 < samples)
+            {
+                osDelay((uint32_t)interval_ms);
+            }
         }
 
-        if(sample + 1 < samples)
-        {
-            osDelay((uint32_t)interval_ms);
-        }
+        ret |= cli_printline(cli, "CSTREAM_END,safety_state_unchanged,1");
+        return ret;
     }
-
-    ret |= cli_printline(cli, "CSTREAM_END,safety_state_unchanged,1");
-    return ret;
-#else
-    (void)argc;
-    (void)argv;
-    return cli_service_action_refused("C-ADC stream");
-#endif
+    else
+    {
+        (void)argc;
+        (void)argv;
+        return cli_service_action_refused("C-ADC stream");
+    }
 }

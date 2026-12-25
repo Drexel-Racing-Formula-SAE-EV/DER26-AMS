@@ -582,18 +582,19 @@ static HAL_StatusTypeDef send_ecu_current_diag(canbus_device_t *canbus,
     uint8_t source = valid ? 1u : 0u;   /* 1 = DHAB, 2 = ADBMS2950 */
     uint8_t quality = valid ? (calibrated ? 2u : 1u) : 0u;
 
-#if AMS_APM_STANDALONE_EVAL_BENCH && AMS_ENABLE_APM_2950
-    if(data->acc.apm.health.sample_valid &&
-       data->acc.apm.health.current_valid)
+    if(AMS_APM_STANDALONE_EVAL_BENCH && AMS_ENABLE_APM_2950)
     {
-        source = 2u;
-        sample_tick = data->acc.apm.health.last_update_ms;
-        sample_sequence = data->acc.apm.health.sample_count;
-        quality = data->acc.apm.redundant_sample.valid ? 3u : 2u;
-        valid = ((uint32_t)(now - sample_tick) <=
-                 ACCUMULATOR_APM_SAMPLE_STALE_TIMEOUT_MS);
+        if(data->acc.apm.health.sample_valid &&
+           data->acc.apm.health.current_valid)
+        {
+            source = 2u;
+            sample_tick = data->acc.apm.health.last_update_ms;
+            sample_sequence = data->acc.apm.health.sample_count;
+            quality = data->acc.apm.redundant_sample.valid ? 3u : 2u;
+            valid = ((uint32_t)(now - sample_tick) <=
+                     ACCUMULATOR_APM_SAMPLE_STALE_TIMEOUT_MS);
+        }
     }
-#endif
 
     if(!valid)
     {

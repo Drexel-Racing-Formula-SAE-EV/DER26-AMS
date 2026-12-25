@@ -339,11 +339,14 @@ bool cli_parse_u16_range(const char *arg, uint16_t minimum,
 
 const char *cli_voltage_mode_str(void)
 {
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-    return "C_ONLY_MVP";
-#else
-    return "REDUNDANT_CS";
-#endif
+    if(AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP)
+    {
+        return "C_ONLY_MVP";
+    }
+    else
+    {
+        return "REDUNDANT_CS";
+    }
 }
 
 bool cli_service_inhibited(void)

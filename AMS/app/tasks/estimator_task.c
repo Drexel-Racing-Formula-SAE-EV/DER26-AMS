@@ -1129,17 +1129,18 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
         bool temp_ok = collect_group_temp(&measurement,
                                           &inst->cfg,
                                           &t_surf_C);
-#if AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR
-        if(!temp_ok)
+        if(AMS_ENABLE_BENCH_PASSIVE_RING_ESTIMATOR)
         {
-            /* Automatic validated temperature scans remain enabled. If this
-             * epoch lacks usable temperatures, the passive OCV observer may
-             * use its room-temperature fallback. This fallback is never
-             * published as a valid measurement or consumed by SoH/SoP. */
-            t_surf_C = AMS_BENCH_PASSIVE_RING_TEMP_C;
-            temp_ok = true;
+            if(!temp_ok)
+            {
+                /* Automatic validated temperature scans remain enabled. If this
+                 * epoch lacks usable temperatures, the passive OCV observer may
+                 * use its room-temperature fallback. This fallback is never
+                 * published as a valid measurement or consumed by SoH/SoP. */
+                t_surf_C = AMS_BENCH_PASSIVE_RING_TEMP_C;
+                temp_ok = true;
+            }
         }
-#endif
 
         if(hardware_inputs_ready && isfinite(voltage_sample_current_A) &&
            voltage_ok && temp_ok)

@@ -281,12 +281,8 @@ static uint16_t adbms_task_fault_active_mask(const app_data_t *data)
         }
     }
 
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-    mask |= AMS_ADBMS_FAULT_VOLTAGE_DEGRADED;
-#endif
-#if AMS_ENABLE_ADBMS_FAULT_INJECTION
-    mask |= data->adbms_fault_injection_mask;
-#endif
+    if(AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP) mask |= AMS_ADBMS_FAULT_VOLTAGE_DEGRADED;
+    if(AMS_ENABLE_ADBMS_FAULT_INJECTION) mask |= data->adbms_fault_injection_mask;
     return mask;
 }
 
@@ -356,10 +352,11 @@ void adbms_task_update_fault_classification(app_data_t *data)
     cleared_bits = (uint16_t)(previous_active & (uint16_t)~active);
 
     data->adbms_fault_active_mask = active;
-#if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
-    if((active & ADBMS_LIFECYCLE_BLOCKERS) != 0u || reset_delta != 0u)
-        data->charge_open_wire_passed = false;
-#endif
+    if(AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW)
+    {
+        if((active & ADBMS_LIFECYCLE_BLOCKERS) != 0u || reset_delta != 0u)
+            data->charge_open_wire_passed = false;
+    }
     data->adbms_fault_latched_mask |= active;
     latched_after = data->adbms_fault_latched_mask;
     data->adbms_c_authority_mask = c_authority;
@@ -412,11 +409,14 @@ void adbms_task_update_fault_classification(app_data_t *data)
     }
     data->chip_recovery.unclassified = false;
 
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-    data->adbms_voltage_redundancy_degraded = true;
-#else
-    data->adbms_voltage_redundancy_degraded = false;
-#endif
+    if(AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP)
+    {
+        data->adbms_voltage_redundancy_degraded = true;
+    }
+    else
+    {
+        data->adbms_voltage_redundancy_degraded = false;
+    }
 
 #if AMS_ENABLE_ADBMS_FAULT_INJECTION
     if(data->adbms_fault_injection_mask != 0u)
@@ -438,13 +438,16 @@ void adbms_task_update_fault_classification(app_data_t *data)
     }
     else if(data->adbms_c_authority_valid)
     {
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-        next_state = AMS_ADBMS_STATE_READY_C_ONLY_DEGRADED;
-#else
-        next_state = (data->voltage_valid && !data->voltage_read_fault) ?
-                     AMS_ADBMS_STATE_READY_REDUNDANT :
-                     AMS_ADBMS_STATE_MEASURING;
-#endif
+        if(AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP)
+        {
+            next_state = AMS_ADBMS_STATE_READY_C_ONLY_DEGRADED;
+        }
+        else
+        {
+            next_state = (data->voltage_valid && !data->voltage_read_fault) ?
+                         AMS_ADBMS_STATE_READY_REDUNDANT :
+                         AMS_ADBMS_STATE_MEASURING;
+        }
         state_reason = AMS_ADBMS_STATE_REASON_MEASUREMENT_OK;
     }
     else
