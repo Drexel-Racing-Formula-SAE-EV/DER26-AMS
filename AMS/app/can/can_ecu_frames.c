@@ -12,6 +12,7 @@
 
 #include "app/can/can_frames_internal.h"
 #include "logic/power_limit/ams_power_can.h"
+#include "shared/can/ams_ecu_messages.h"
 
 #include <math.h>
 #include <string.h>
@@ -319,22 +320,6 @@ static uint16_t fan_percent_for_ecu(const app_data_t *data, uint8_t fan)
     return sat_u16_scaled(data->board.fans[fan].duty_cycle, 10.0f);
 }
 
-static uint8_t ecu_bool_bit(bool value, uint8_t bit)
-{
-    return value ? (uint8_t)(1u << bit) : 0u;
-}
-
-static void ecu_put_u16(uint8_t payload[8], uint8_t offset, uint16_t value)
-{
-    payload[offset] = TO_MSB16(value);
-    payload[(uint8_t)(offset + 1u)] = TO_LSB16(value);
-}
-
-static void ecu_put_i16(uint8_t payload[8], uint8_t offset, int16_t value)
-{
-    ecu_put_u16(payload, offset, (uint16_t)value);
-}
-
 static uint16_t ecu_pack_voltage_deci_v(const app_data_t *data)
 {
     float pack_v = 0.0f;
@@ -434,37 +419,33 @@ static HAL_StatusTypeDef send_ecu_compact_status(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
-    uint8_t payload[8] = {0};
-    payload[0] = CAN_ECU_COMPACT_PROTOCOL_VERSION;
-    payload[1] = sequence;
-    payload[2] = (uint8_t)state->state;
-    payload[3] = ecu_bool_bit(state->bms_state, 0u) |
-                 ecu_bool_bit(state->bms_output_inhibit, 1u) |
-                 ecu_bool_bit(state->hard_fault, 2u) |
-                 ecu_bool_bit(state->soft_fault, 3u) |
-                 ecu_bool_bit((view != NULL) ? view->voltage_valid : state->voltage_valid, 4u) |
-                 ecu_bool_bit((view != NULL) ? view->current_valid : state->current_valid, 5u) |
-                 ecu_bool_bit((view != NULL) ? view->temperature_valid : state->temperature_valid, 6u) |
-                 ecu_bool_bit(state->canbus_fault, 7u);
-    payload[4] = ecu_bool_bit(state->voltage_fault, 0u) |
-                 ecu_bool_bit(state->temp_fault, 1u) |
-                 ecu_bool_bit(state->current_fault, 2u) |
-                 /*
-                  * Bit 3 is reserved until AMS firmware actually decodes the
-                  * IMD input. During staged bench testing, IMD supervision is
-                  * offloaded to the hardwired shutdown path, so do not report
-                  * a firmware-validated IMD_OK bit to the ECU.
-                  */
-                 0u |
-                 ecu_bool_bit(state->charger_fault, 4u) |
-                 ecu_bool_bit(state->adbms_diag_fault, 5u) |
-                 ecu_bool_bit(state->task_heartbeat_fault, 6u) |
-                 ecu_bool_bit(state->logger_heartbeat_fault, 7u);
-    payload[5] = state->voltage_fault_reason;
-    payload[6] = state->temp_fault_reason;
-    payload[7] = state->current_fault_reason;
-
-    return canbus_send(canbus, CAN_ID_STD, AMS_ECU_CAN_ID_STATUS, payload);
+    const can_status_t message = {
+        .version = CAN_ECU_COMPACT_PROTOCOL_VERSION,
+        .sequence = sequence,
+        .state = (uint8_t)state->state,
+        .bms_ok = state->bms_state,
+        .bms_inhibited = state->bms_output_inhibit,
+        .hard_fault = state->hard_fault,
+        .soft_fault = state->soft_fault,
+        .voltage_valid = (view != NULL) ? view->voltage_valid : state->voltage_valid,
+        .current_valid = (view != NULL) ? view->current_valid : state->current_valid,
+        .temp_valid = (view != NULL) ? view->temperature_valid : state->temperature_valid,
+        .can_fault = state->canbus_fault,
+        /* No IMD bit: the IMD acts on the shutdown circuit, not through the firmware. */
+        .voltage_fault = state->voltage_fault,
+        .temp_fault = state->temp_fault,
+        .current_fault = state->current_fault,
+        .charger_fault = state->charger_fault,
+        .adbms_diag_fault = state->adbms_diag_fault,
+        .task_heartbeat_fault = state->task_heartbeat_fault,
+        .log_heartbeat_fault = state->logger_heartbeat_fault,
+        .voltage_reason = state->voltage_fault_reason,
+        .temp_reason = state->temp_fault_reason,
+        .current_reason = state->current_fault_reason,
+    };
+    uint8_t payload[8];
+    can_status_pack(&message, payload);
+    return canbus_send(canbus, CAN_ID_STD, CAN_ID_STATUS, payload);
 }
 
 static HAL_StatusTypeDef send_ecu_compact_electrical(canbus_device_t *canbus,
@@ -476,19 +457,15 @@ static HAL_StatusTypeDef send_ecu_compact_electrical(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
-    uint8_t payload[8] = {0};
-    ecu_put_u16(payload, 0u,
-                (view != NULL) ? sat_u16_scaled(view->pack_voltage_V, 10.0f) :
-                                 ecu_pack_voltage_deci_v(data));
-    ecu_put_i16(payload, 2u,
-                sat_i16_scaled((view != NULL) ? view->current_A : data->current,
-                               10.0f));
-    ecu_put_u16(payload, 4u,
-                (view != NULL) ? view->min_cell_mv : data->acc.min_voltage_mv);
-    ecu_put_u16(payload, 6u,
-                (view != NULL) ? view->max_cell_mv : data->acc.max_voltage_mv);
-
-    return canbus_send(canbus, CAN_ID_STD, AMS_ECU_CAN_ID_ELECTRICAL, payload);
+    const can_electrical_t message = {
+        .pack_voltage = (view != NULL) ? sat_u16_scaled(view->pack_voltage_V, 10.0f) : ecu_pack_voltage_deci_v(data),
+        .pack_current = sat_i16_scaled((view != NULL) ? view->current_A : data->current, 10.0f),
+        .min_cell = (view != NULL) ? view->min_cell_mv : data->acc.min_voltage_mv,
+        .max_cell = (view != NULL) ? view->max_cell_mv : data->acc.max_voltage_mv,
+    };
+    uint8_t payload[8];
+    can_electrical_pack(&message, payload);
+    return canbus_send(canbus, CAN_ID_STD, CAN_ID_ELECTRICAL, payload);
 }
 
 static HAL_StatusTypeDef send_ecu_compact_thermal(canbus_device_t *canbus,
@@ -500,28 +477,24 @@ static HAL_StatusTypeDef send_ecu_compact_thermal(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
-    uint8_t payload[8] = {0};
-    bool temperature_valid = (view != NULL) ? view->temperature_valid : state->temperature_valid;
-    ecu_put_i16(payload, 0u, temperature_valid ?
-                ((view != NULL) ? view->max_temp_deci_c : state->max_temp_deci_c) :
-                (int16_t)ECU_TEMP_INVALID_DECI_C);
-    ecu_put_i16(payload, 2u, temperature_valid ?
-                ((view != NULL) ? view->min_temp_deci_c : state->min_temp_deci_c) :
-                (int16_t)ECU_TEMP_INVALID_DECI_C);
-    ecu_put_i16(payload, 4u, temperature_valid ?
-                ((view != NULL) ? view->avg_temp_deci_c : state->avg_temp_deci_c) :
-                (int16_t)ECU_TEMP_INVALID_DECI_C);
-    payload[6] = state->max_fan_percent;
-    payload[7] = ecu_bool_bit(state->temp_warning, 0u) |
-                 ecu_bool_bit(state->temp_fan_max, 1u) |
-                 ecu_bool_bit(state->temp_charge_stop, 2u) |
-                 ecu_bool_bit(state->temp_overtemp_pending, 3u) |
-                 ecu_bool_bit(state->overtemp_fault, 4u) |
-                 ecu_bool_bit(state->severe_overtemp_fault, 5u) |
-                 ecu_bool_bit(state->fan_fault, 6u) |
-                 ecu_bool_bit(!temperature_valid || state->temp_read_fault, 7u);
-
-    return canbus_send(canbus, CAN_ID_STD, AMS_ECU_CAN_ID_THERMAL, payload);
+    const bool valid = (view != NULL) ? view->temperature_valid : state->temperature_valid;
+    const can_thermal_t message = {
+        .max_temp = !valid ? INT16_MIN : (view != NULL) ? view->max_temp_deci_c : state->max_temp_deci_c,
+        .min_temp = !valid ? INT16_MIN : (view != NULL) ? view->min_temp_deci_c : state->min_temp_deci_c,
+        .avg_temp = !valid ? INT16_MIN : (view != NULL) ? view->avg_temp_deci_c : state->avg_temp_deci_c,
+        .max_fan = state->max_fan_percent,
+        .temp_warning = state->temp_warning,
+        .fan_max = state->temp_fan_max,
+        .charge_stop = state->temp_charge_stop,
+        .overtemp_pending = state->temp_overtemp_pending,
+        .overtemp = state->overtemp_fault,
+        .severe_overtemp = state->severe_overtemp_fault,
+        .fan_fault = state->fan_fault,
+        .temp_read_fault = !valid || state->temp_read_fault,
+    };
+    uint8_t payload[8];
+    can_thermal_pack(&message, payload);
+    return canbus_send(canbus, CAN_ID_STD, CAN_ID_THERMAL, payload);
 }
 
 static HAL_StatusTypeDef send_ecu_compact_health(canbus_device_t *canbus,
@@ -533,19 +506,19 @@ static HAL_StatusTypeDef send_ecu_compact_health(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
-    uint8_t payload[8] = {0};
-    payload[0] = (view != NULL) ? view->max_cell_seg : data->max_voltage_seg;
-    payload[1] = (view != NULL) ? view->max_cell_index : data->max_voltage_cell;
-    payload[2] = (view != NULL) ? view->min_cell_seg : data->min_voltage_seg;
-    payload[3] = (view != NULL) ? view->min_cell_index : data->min_voltage_cell;
-    payload[4] = (view != NULL) ? view->max_temp_seg : data->max_temp_seg;
-    payload[5] = (view != NULL) ? view->max_temp_index : data->max_temp_sensor;
-    payload[6] = sat_u8_u32((view != NULL) ? view->usable_cell_count :
-                                             data->voltage_usable_cell_count);
-    payload[7] = sat_u8_u32((view != NULL) ? view->usable_temp_count :
-                                             data->temp_usable_sensor_count);
-
-    return canbus_send(canbus, CAN_ID_STD, AMS_ECU_CAN_ID_HEALTH, payload);
+    const can_health_t message = {
+        .max_cell_segment = (view != NULL) ? view->max_cell_seg : data->max_voltage_seg,
+        .max_cell_index = (view != NULL) ? view->max_cell_index : data->max_voltage_cell,
+        .min_cell_segment = (view != NULL) ? view->min_cell_seg : data->min_voltage_seg,
+        .min_cell_index = (view != NULL) ? view->min_cell_index : data->min_voltage_cell,
+        .max_temp_segment = (view != NULL) ? view->max_temp_seg : data->max_temp_seg,
+        .max_temp_index = (view != NULL) ? view->max_temp_index : data->max_temp_sensor,
+        .usable_cells = sat_u8_u32((view != NULL) ? view->usable_cell_count : data->voltage_usable_cell_count),
+        .usable_temps = sat_u8_u32((view != NULL) ? view->usable_temp_count : data->temp_usable_sensor_count),
+    };
+    uint8_t payload[8];
+    can_health_pack(&message, payload);
+    return canbus_send(canbus, CAN_ID_STD, CAN_ID_HEALTH, payload);
 }
 
 static HAL_StatusTypeDef send_ecu_current_diag(canbus_device_t *canbus,
@@ -557,7 +530,6 @@ static HAL_StatusTypeDef send_ecu_current_diag(canbus_device_t *canbus,
         return HAL_ERROR;
     }
 
-    uint8_t payload[8] = {0};
     const uint32_t now = osKernelGetTickCount();
     taskENTER_CRITICAL();
     uint32_t sample_tick = data->current_sample_tick;
@@ -604,15 +576,17 @@ static HAL_StatusTypeDef send_ecu_current_diag(canbus_device_t *canbus,
         sample_sequence = 0u;
     }
 
-    payload[0] = source;
-    payload[1] = quality;
-    payload[2] = valid ? 1u : 0u; /* physical/canonical boundary */
-    payload[3] = 1u;              /* boot source epoch */
-    ecu_put_u16(payload, 4u, (uint16_t)sample_sequence);
-    ecu_put_u16(payload, 6u,
-                sat_u16_scaled((float)(now - sample_tick),
-                               1.0f));
-    return canbus_send(canbus, CAN_ID_STD, AMS_ECU_CAN_ID_CURRENT_DIAG, payload);
+    const can_current_source_t message = {
+        .source = source,
+        .quality = quality,
+        .boundary = valid ? 1u : 0u,
+        .epoch = 1u,
+        .sequence = (uint16_t)sample_sequence,
+        .sample_age = sat_u16_scaled((float)(now - sample_tick), 1.0f),
+    };
+    uint8_t payload[8];
+    can_current_source_pack(&message, payload);
+    return canbus_send(canbus, CAN_ID_STD, CAN_ID_CURRENT_SOURCE, payload);
 }
 
 HAL_StatusTypeDef send_ecu_compact_telemetry(canbus_device_t *canbus,

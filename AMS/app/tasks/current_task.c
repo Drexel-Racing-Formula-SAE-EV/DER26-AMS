@@ -10,6 +10,7 @@
 #include "app/tasks/current_task.h"
 #include "drivers/chip_supply.h"
 #include "drivers/current_stream.h"
+#include "shared/can/ams_ecu_messages.h"
 
 #include <math.h>
 
@@ -300,8 +301,7 @@ static uint16_t current_task_deci(float a, float most)
 }
 #endif
 
-/* 0x68C: i16 current 0.1 A, valid flag, sequence, four reserved zeros. With the
- * sample stream: flag bit 1, i16 average and u16 RMS of the last 20 ms, 0.1 A. */
+/* 0x68C. Average and RMS only with the sample stream. */
 static void current_task_send_fast(app_data_t *app_data, float current_a, bool valid)
 {
     static uint8_t sequence;
@@ -312,20 +312,19 @@ static void current_task_send_fast(app_data_t *app_data, float current_a, bool v
         valid = false;
     }
     const int16_t deci_a = (int16_t)(scaled + ((scaled < 0.0f) ? -0.5f : 0.5f));
+    can_fast_current_t message = { .current = deci_a, .valid = valid, .sequence = sequence++ };
 #if AMS_CURRENT_STREAM
     const current_sensor_t *const s = &app_data->board.current_sensor;
-    const uint16_t average = s->average_valid ? current_task_deci(s->average_a, 32767.0f) : 0u;
-    const uint16_t rms = s->average_valid ? current_task_deci(s->rms_a, 65535.0f) : 0u;
-    const uint8_t payload[8] = {
-        (uint8_t)((uint16_t)deci_a >> 8), (uint8_t)deci_a,
-        (uint8_t)((valid ? 1u : 0u) | (s->average_valid ? 2u : 0u)), sequence++,
-        (uint8_t)(average >> 8u), (uint8_t)average, (uint8_t)(rms >> 8u), (uint8_t)rms };
-#else
-    const uint8_t payload[8] = {
-        (uint8_t)((uint16_t)deci_a >> 8), (uint8_t)deci_a,
-        valid ? 1u : 0u, sequence++, 0u, 0u, 0u, 0u };
+    if(s->average_valid)
+    {
+        message.average_valid = true;
+        message.average = (int16_t)current_task_deci(s->average_a, 32767.0f);
+        message.rms = current_task_deci(s->rms_a, 65535.0f);
+    }
 #endif
-    (void)canbus_tx_fast(&app_data->board.canbus, AMS_ECU_CAN_ID_FAST_CURRENT, payload);
+    uint8_t payload[8];
+    can_fast_current_pack(&message, payload);
+    (void)canbus_tx_fast(&app_data->board.canbus, CAN_ID_FAST_CURRENT, payload);
 }
 #endif
 
