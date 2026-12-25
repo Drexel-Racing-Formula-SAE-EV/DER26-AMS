@@ -66,7 +66,7 @@ jobs:
         working-directory: AMS/host_tests
         run: |
           make clean
-          make CC=gcc charge-only-ci
+          make CC=gcc charge-only-ci cell-recordings
 
   memory-checkers:
     name: Memory checkers

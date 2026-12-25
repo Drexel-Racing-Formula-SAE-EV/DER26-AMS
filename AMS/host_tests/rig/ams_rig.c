@@ -107,20 +107,21 @@ void rig_reset(void) { finish("RESET (panic)"); exit(1); }
 
 /* ------------------------------------------------------------ cell chips */
 typedef struct { uint8_t cfga[6], cfgb[6], pwm[2][6], comm[6], mux[3]; uint8_t ctr; bool muted, snapped, conv; uint64_t conv_at, aux_at; uint8_t aux_ch; int16_t cell[16], snap_cell[16], aux[4]; uint8_t c4, c5; uint8_t ovuv[4]; } chip_t;
-static chip_t ch[N]; static uint64_t link_at; static unsigned wake_pulses; static GPIO_PinState cs_now = GPIO_PIN_SET; static unsigned lost_cmds, bad_pec;
+static chip_t ch[N]; static bool wire_tests; static uint8_t cell_pull[N], aux_pull[N];     /* cell_monitor/record.c: the currents of the open wire tests */
+static uint64_t link_at; static unsigned wake_pulses; static GPIO_PinState cs_now = GPIO_PIN_SET; static unsigned lost_cmds, bad_pec;
 static int16_t mvcode(double mv) { double c = (mv / 1000.0 - 1.5) / 150e-6; return (int16_t)lrint(c < -10000 ? -10000 : c > 32700 ? 32700 : c); }
 static void chip_reset(int i) { chip_t *c = &ch[i]; memset(c, 0, sizeof *c); c->cfga[0] = 1; c->cfga[3] = 0xFF; c->cfga[4] = 3; c->c4 = 0xFF; c->c5 = 0x9F; memset(c->ovuv, 0xFF, 4); for(int k = 0; k < 16; k++) c->cell[k] = c->snap_cell[k] = INT16_MIN; for(int k = 0; k < 4; k++) c->aux[k] = INT16_MIN; }
 static void inc(chip_t *c) { c->ctr = (uint8_t)(c->ctr % 63u + 1u); }
 static void chip_convert(int i)     /* continuous C conversion: always the latest cell voltages */
 { chip_t *c = &ch[i]; if(!c->conv || now < c->conv_at + 1000u) return;
-  for(int k = 0; k < 15; k++) { double v = cell_mv_now[i * 15 + k]; const int g = i * 15 + k; if(Flt.open_cell == g + 1) v = 200; if(Flt.open_cell == g + 2) v *= 1.5; if(Flt.spike_cell == g + 1) v = 4450; c->cell[k] = mvcode(v + (rnd01() - .5) * (.6 + 2 * Nz.mv)); }
+  for(int k = 0; k < 15; k++) { double v = cell_mv_now[i * 15 + k]; const int g = i * 15 + k; if(Flt.open_cell == g + 1) v = 200; if(Flt.open_cell == g + 2) v *= 1.5; if(Flt.spike_cell == g + 1) v = 4450; if(wire_tests && cell_pull[i] == 1 + !(k & 1)) v *= .9; c->cell[k] = mvcode(v + (rnd01() - .5) * (.6 + 2 * Nz.mv)); }
   c->cell[15] = mvcode(0); const int vuv = (int16_t)((c->cfgb[0] | (c->cfgb[1] & 15) << 8) << 4) >> 4, vov = (int16_t)((c->cfgb[1] >> 4 | c->cfgb[2] << 4) << 4) >> 4;
   for(int k = 0; k < 15; k++) { if(c->cell[k] < vuv * 16) c->ovuv[k / 4] |= (uint8_t)(1u << (k % 4 * 2)); if(c->cell[k] > vov * 16) c->ovuv[k / 4] |= (uint8_t)(2u << (k % 4 * 2)); } }
 static void chip_flags(chip_t *c) { const uint8_t f = c->cfga[1]; if(f & 3) c->c5 |= 1; if((f & 0x0C) == 4) c->c4 |= 0x40; if((f & 0x0C) == 0x0C) c->c4 |= 0x80; if(f & 0x10) c->c5 |= 4; if(f & 0x20) c->c4 |= 0x0A; if(f & 0x40) c->c4 |= 5; if(f & 0x80) c->c5 |= 2; }
 static void chip_aux(int i)
 { chip_t *c = &ch[i]; if(!c->aux_at || now < c->aux_at) return; c->aux_at = 0;
   for(int m = 0; m < 3; m++) if(c->aux_ch == 0x10 || c->aux_ch == 0x11 + m) { int s = -1; for(int b = 0; b < 8; b++) if(c->mux[m] == (1u << b)) s = m * 8 + b; if(s >= 0 && Flt.mux_stuck == i * 3 + m + 1) s = m * 8 + 3; int16_t code = mvcode(5000);
-      if(s >= 0) { const int g = i * 24 + s; if(Flt.therm_open && g + 1 >= Flt.therm_open && g + 1 <= Flt.therm_open + Flt.therm_open_extra) code = mvcode(5); else { (void)thermistor_adbms_raw_from_temperature_c((float)temp_now[g], 5.0f, &code); code = (int16_t)(code + g * 53 % 161 - 80); /* 1 % part tolerance */ } } c->aux[m] = code; } }
+      if(s >= 0) { const int g = i * 24 + s; if(Flt.therm_open && g + 1 >= Flt.therm_open && g + 1 <= Flt.therm_open + Flt.therm_open_extra) code = mvcode(5); else { (void)thermistor_adbms_raw_from_temperature_c((float)temp_now[g], 5.0f, &code); code = (int16_t)(code + g * 53 % 161 - 80); /* 1 % part tolerance */ } } if(wire_tests && aux_pull[i]) code = (int16_t)(code + (aux_pull[i] == 1 ? -700 : 700)); c->aux[m] = code; } }
 static bool chain_ok(int i) { return !Flt.chain_dead && !(Flt.cut_at && i >= Flt.cut_at - 1); }
 static void put16(uint8_t *p, int v) { p[0] = (uint8_t)v; p[1] = (uint8_t)((unsigned)v >> 8); }
 static void chip_read(int i, uint16_t cmd, uint8_t *p)
@@ -151,14 +152,19 @@ static void chip_cmd(int i, uint16_t cmd, const uint8_t *w)     /* w = this chip
       case 0x0717: c->c4 &= (uint8_t)~w[4]; c->c5 &= (uint8_t)~w[5]; break; case 0x0715: for(int k = 0; k < 4; k++) c->ovuv[k] &= (uint8_t)~w[k]; break; default: if(trace) printf("%u unknown write %04x\n", MS, cmd); } inc(c); return; }
   if(cmd == 0x002D) { c->snapped = true; memcpy(c->snap_cell, c->cell, sizeof c->cell); inc(c); return; } if(cmd == 0x002F) { c->snapped = false; inc(c); return; }
   if(cmd == 0x0028) { c->muted = true; inc(c); return; } if(cmd == 0x0029) { c->muted = false; inc(c); return; }
-  if((hi & 0xFE) == 2 && (lo & 0x60) == 0x60) { c->conv = true; c->conv_at = now; chip_flags(c); inc(c); return; }         /* ADCV */
-  if((hi & 0xFE) == 4) { c->aux_ch = (lo & 0x10) ? (uint8_t)(lo & 0x1F) : (uint8_t)(0x10 | (lo & 0xF) | ((lo & 0xF) ? 0 : 0)); if(!(lo & 0x10)) c->aux_ch = (uint8_t)(0x11 + (lo & 3) - 1); c->aux_at = now + (c->aux_ch == 0x10 ? 15000u : 1112u); inc(c); return; }
+  if((hi & 0xFE) == 2 && (lo & 0x60) == 0x60) { cell_pull[i] = lo & 3; c->conv = true; c->conv_at = now; chip_flags(c); inc(c); return; }         /* ADCV */
+  if((hi & 0xFE) == 4) { aux_pull[i] = (hi & 1) ? ((lo & 0x80) ? 2 : 1) : 0; c->aux_ch = (lo & 0x10) ? (uint8_t)(lo & 0x1F) : (uint8_t)(0x10 | (lo & 0xF) | ((lo & 0xF) ? 0 : 0)); if(!(lo & 0x10)) c->aux_ch = (uint8_t)(0x11 + (lo & 3) - 1); c->aux_at = now + (c->aux_ch == 0x10 ? 15000u : 1112u); inc(c); return; }
   if(hi >= 1 && hi <= 6) { inc(c); return; } if(hi == 7) { if(lo == 0x11) for(int k = 0; k < 16; k++) c->cell[k] = INT16_MIN; inc(c); return; }
   if(trace) printf("%u unknown command %04x\n", MS, cmd); }
 
+/* For cell_monitor/record.c: every frame and every edge of a chip select. */
+static void (*on_wire_frame)(const uint8_t *tx, bool reads, uint16_t n, uint32_t div, uint64_t start); static void (*on_wire_select)(char chain, bool low);
+static bool (*frame_fails)(void);     /* cut this frame off in the middle */
 static HAL_StatusTypeDef spi(SPI_HandleTypeDef *h, const uint8_t *tx, uint8_t *rx, uint16_t n)
 {
   const uint32_t div = 1u << (((h->Init.BaudRatePrescaler & SPI_CR1_BR) >> 3u) + 1u); const uint64_t end = now + ((uint64_t)n * 8u * div + 107u) / 108u;
+  if(on_wire_frame) on_wire_frame(tx, rx != NULL, n, div, now);
+  if(frame_fails && frame_fails()) { if(rx) memset(rx, 0xFF, n); return HAL_TIMEOUT; }
   const bool dma = running && n >= 16; if(dma && cur >= 0) block(end); else spend(end);
   if(Flt.spi_timeout || chance(Flt.spi_err)) return HAL_TIMEOUT;
   if(now - link_at > 6500u) wake_pulses = 0; if(wake_pulses < N) { lost_cmds++; if(rx) memset(rx, 0xFF, n); return HAL_OK; }
@@ -182,7 +188,7 @@ __attribute__((noinline)) void rig_drop(void) { __asm__ volatile(""); }
 static bool bms; static uint64_t bms_rise, bms_fall; static unsigned bms_drops; static bool counting; static uint32_t first_drop;
 void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState s)
 { if(p == BMS_OK_GPIO_Port && pin == BMS_OK_Pin) { if((bool)s != bms) { bms = s; if(s) bms_rise = now; else { bms_fall = now; if(counting) { rig_drop(); if(!bms_drops) first_drop = MS; bms_drops++; } } if(trace) printf("%u BMS_OK %d blockers %x state %d\n", MS, s, app.bms_supervisor_blockers, app.state); } }
-  if((p == CS_A_GPIO_Port && pin == CS_A_Pin) || (p == CS_B_GPIO_Port && pin == CS_B_Pin)) { if(cs_now != s && s == GPIO_PIN_SET) { if(now - link_at > 6500u) wake_pulses = 0; wake_pulses++; link_at = now; } cs_now = s; } }
+  if((p == CS_A_GPIO_Port && pin == CS_A_Pin) || (p == CS_B_GPIO_Port && pin == CS_B_Pin)) { if(on_wire_select) on_wire_select(p == CS_A_GPIO_Port && pin == CS_A_Pin ? 'A' : 'B', s == GPIO_PIN_RESET); if(cs_now != s && s == GPIO_PIN_SET) { if(now - link_at > 6500u) wake_pulses = 0; wake_pulses++; link_at = now; } cs_now = s; } }
 GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *p, uint16_t pin) { if((p == CS_A_GPIO_Port && pin == CS_A_Pin) || (p == CS_B_GPIO_Port && pin == CS_B_Pin)) return cs_now; if(p == BMS_OK_GPIO_Port && pin == BMS_OK_Pin) return bms ? GPIO_PIN_SET : GPIO_PIN_RESET; return GPIO_PIN_SET; }
 void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *i) { (void)p; (void)i; }
 HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *h, ADC_ChannelConfTypeDef *c) { (void)h; (void)c; return HAL_OK; }
@@ -418,6 +424,9 @@ static void finish(const char *why)
     app.current_fault_latched ? "current " : "", app.voltage_fault_latched ? "voltage " : "", app.temp_fault_latched ? "temp " : "", app.can_busoff_hard_fault_latched ? "can " : "", app.bms_supervisor_blockers, app.voltage_fault, app.temp_fault, app.current_fault, app.adbms_diag_fault, app.adbms_fault_active_mask, app.heartbeat_stale_mask, app.can_authority_ready, rxd[0].max_gap, rxd[1].max_gap, rxd[12].max_gap, zero_auth_ms, app.stuck_thermistor.warning ? app.stuck_thermistor.stuck_groups[2] : 0, app.soft_fault, app.hard_fault, limit_at, no_limit_ms, lost_cmds);
   for(int i = 0; i < nev; i++) printf("| %s @%u %ums %.2f/%d ", xn[ev[i].e], ev[i].at, ev[i].len, ev[i].v, ev[i].w); printf("\n"); }
 
+#ifdef RIG_PART
+#define main rig_main
+#endif
 int main(int argc, char **argv)
 {
   if(argc < 2) { printf("%zu %d\n", sizeof sc / sizeof *sc, AMS_TEST_RELAXED); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const bool rmode = argv[1][0] == 'r'; const int n = rmode ? 2 : atoi(argv[1] + xmode);   /* 2 has no special cases below */ const int rn = rmode ? atoi(argv[1] + 1) : 0; if(rmode && rn < 0) { printf("%zu\n", sizeof rc / sizeof *rc); return 0; } srand(xmode ? (unsigned)n + 1u : getenv("RIG_SEED") ? (unsigned)atoi(getenv("RIG_SEED")) : 5u);

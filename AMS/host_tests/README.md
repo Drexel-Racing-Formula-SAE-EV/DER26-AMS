@@ -10,6 +10,13 @@ From `AMS/host_tests`, run `make -j4 charge-only-ci` on a supported host toolcha
 
 The full repository and vehicle targets may assume older configurations or tools missing from this source archive. The inherited `flight-recorder-decode-test` and `incident-pack-test` recipes reference Python tools absent from this ZIP.
 
+## What the cell chips are sent
+
+`make cell-recordings` runs the real cell chip driver on simulated chips, in the car and
+charger builds, and compares every byte, the order and the timing with
+[`cell_monitor/recordings`](cell_monitor/recordings). A change there is a change of what the
+chips see. If it is wanted: `bash cell_monitor/run.sh write`, and look at the diff.
+
 ## SSA diagnostics on a host that blocks local executables
 
 Run `make ssa-diagnostics-test` with a native host toolchain, or use the

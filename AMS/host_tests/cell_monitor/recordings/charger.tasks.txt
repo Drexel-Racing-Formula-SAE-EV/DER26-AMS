@@ -1,0 +1,908 @@
+
+## start-up
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B /256 0027A7FA
+    300 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 002C5990 read 32 x FF
+      0    0    0 | B 00013D6E810000FF03030358810000FF03030358810000FF03030358810000FF03030358
+      0    0    0 | B 0024B19E7152460000000343715246000000034371524600000003437152460000000343
+      0    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00262CC8 read 32 x FF
+      0    0    0 | B 0717E508FFFF0000FFDF0063FFFF0000FFDF0063FFFF0000FFDF0063FFFF0000FFDF0063
+      0    0    0 | B 0715785EFFFFFFFF000001DBFFFFFFFF000001DBFFFFFFFF000001DBFFFFFFFF000001DB
+      0    0    0 | B 036445F2
+  17000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 04105114
+  20000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 00305B2E read 32 x FF
+      0    0    0 | B 0031D01C read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0034EAB0 read 32 x FF
+      0    0    0 | B 0028E80E
+      0    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 0024B19E7152460000000343715246000000034371524600000003437152460000000343
+      0    0    0 | B 0020000000000000000003E300000000000003E300000000000003E300000000000003E3
+      0    0    0 | B 00218B320000FFFFFFFF012D0000FFFFFFFF012D0000FFFFFFFF012D0000FFFFFFFF012D
+      0    0    0 | B 00262CC8 read 32 x FF
+      0    0    0 | B 00229D56 read 32 x FF
+      0    0    0 | B 00231664 read 32 x FF
+
+## scans, 1 s
+     62 1000    0 | B wake
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 0028E80E
+      0    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 0024B19E7152460000000343715246000000034371524600000003437152460000000343
+      0    0    0 | B 0020000000000000000003E300000000000003E300000000000003E300000000000003E3
+      0    0    0 | B 00218B320000FFFFFFFF012D0000FFFFFFFF012D0000FFFFFFFF012D0000FFFFFFFF012D
+      0    0    0 | B 00262CC8 read 32 x FF
+      0    0    0 | B 00229D56 read 32 x FF
+      0    0    0 | B 00231664 read 32 x FF
+      0    0    0 | B 072124B26898080119FF013E6898080119FF013E6898080119FF013E6898080119FF013E
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080119FF00EA689A080119FF00EA689A080119FF00EA689A080119FF00EA
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080119FF0296689C080119FF0296689C080119FF0296689C080119FF0296
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0044E048 read 32 x FF
+      0    0    0 | B 00467D1E read 32 x FF
+      0    0    0 | B 0048B9D8 read 32 x FF
+      0    0    0 | B 004A248E read 32 x FF
+      0    0    0 | B 004932EA read 32 x FF
+      0    0    0 | B 004BAFBC read 32 x FF
+      0    0    0 | B 00127024 read 32 x FF
+      0    0    0 | B 0013FB16 read 32 x FF
+      0    0    0 | B 00145CEC read 32 x FF
+      0    0    0 | B 0015D7DE read 32 x FF
+      0    0    0 | B 0016C1BA read 32 x FF
+      0    0    0 | B 00174A88 read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  51598   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080219FF01916898080219FF01916898080219FF01916898080219FF0191
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080219FF0045689A080219FF0045689A080219FF0045689A080219FF0045
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080219FF0239689C080219FF0239689C080219FF0239689C080219FF0239
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080419FF011B689A080419FF011B689A080419FF011B689A080419FF011B
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080419FF0367689C080419FF0367689C080419FF0367689C080419FF0367
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080819FF02736898080819FF02736898080819FF02736898080819FF0273
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080819FF03A7689A080819FF03A7689A080819FF03A7689A080819FF03A7
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080819FF01DB689C080819FF01DB689C080819FF01DB689C080819FF01DB
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898081019FF03846898081019FF03846898081019FF03846898081019FF0384
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A081019FF0250689A081019FF0250689A081019FF0250689A081019FF0250
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C081019FF002C689C081019FF002C689C081019FF002C689C081019FF002C
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898082019FF006A6898082019FF006A6898082019FF006A6898082019FF006A
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A082019FF01BE689A082019FF01BE689A082019FF01BE689A082019FF01BE
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C082019FF03C2689C082019FF03C2689C082019FF03C2689C082019FF03C2
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0044E048 read 32 x FF
+      0    0    0 | B 00467D1E read 32 x FF
+      0    0    0 | B 0048B9D8 read 32 x FF
+      0    0    0 | B 004A248E read 32 x FF
+      0    0    0 | B 004932EA read 32 x FF
+      0    0    0 | B 004BAFBC read 32 x FF
+      0    0    0 | B 00127024 read 32 x FF
+      0    0    0 | B 0013FB16 read 32 x FF
+      0    0    0 | B 00145CEC read 32 x FF
+      0    0    0 | B 0015D7DE read 32 x FF
+      0    0    0 | B 0016C1BA read 32 x FF
+      0    0    0 | B 00174A88 read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  65436   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898084019FF03396898084019FF03396898084019FF03396898084019FF0339
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A084019FF02ED689A084019FF02ED689A084019FF02ED689A084019FF02ED
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C084019FF0091689C084019FF0091689C084019FF0091689C084019FF0091
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898088019FF01106898088019FF01106898088019FF01106898088019FF0110
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A088019FF00C4689A088019FF00C4689A088019FF00C4689A088019FF00C4
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C088019FF02B8689C088019FF02B8689C088019FF02B8689C088019FF02B8
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080119FF013E6898080119FF013E6898080119FF013E6898080119FF013E
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080119FF00EA689A080119FF00EA689A080119FF00EA689A080119FF00EA
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080119FF0296689C080119FF0296689C080119FF0296689C080119FF0296
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080219FF01916898080219FF01916898080219FF01916898080219FF0191
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080219FF0045689A080219FF0045689A080219FF0045689A080219FF0045
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080219FF0239689C080219FF0239689C080219FF0239689C080219FF0239
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+
+## scans with no answer from the chain for 0.3 s, then 0.4 s
+      0    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+  and 2 times the same
+   3000 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+  and 2 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 04105114
+  64517 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00305B2E read 32 x FF
+      0    0    0 | B 00305B2E read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 0031D01C read 32 x FF
+      0    0    0 | B 0031D01C read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 0034EAB0 read 32 x FF
+      0    0    0 | B 0034EAB0 read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+  and 2 times the same
+   3000 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+  and 2 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+    588 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+  and 2 times the same
+   3000 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+  and 2 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+  54944 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+   3000 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080419FF011B689A080419FF011B689A080419FF011B689A080419FF011B
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080419FF0367689C080419FF0367689C080419FF0367689C080419FF0367
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+   4500   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0044E048 read 32 x FF
+      0    0    0 | B 00467D1E read 32 x FF
+      0    0    0 | B 0048B9D8 read 32 x FF
+      0    0    0 | B 004A248E read 32 x FF
+      0    0    0 | B 004932EA read 32 x FF
+      0    0    0 | B 004BAFBC read 32 x FF
+      0    0    0 | B 00127024 read 32 x FF
+      0    0    0 | B 0013FB16 read 32 x FF
+      0    0    0 | B 00145CEC read 32 x FF
+      0    0    0 | B 0015D7DE read 32 x FF
+      0    0    0 | B 0016C1BA read 32 x FF
+      0    0    0 | B 00174A88 read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00262CC8 read 32 x FF
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04105114
+  38198   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 00305B2E read 32 x FF
+      0    0    0 | B 0031D01C read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0034EAB0 read 32 x FF
+      0    0    0 | B 072124B26898080819FF02736898080819FF02736898080819FF02736898080819FF0273
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080819FF03A7689A080819FF03A7689A080819FF03A7689A080819FF03A7
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080819FF01DB689C080819FF01DB689C080819FF01DB689C080819FF01DB
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  70217   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898081019FF03846898081019FF03846898081019FF03846898081019FF0384
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A081019FF0250689A081019FF0250689A081019FF0250689A081019FF0250
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C081019FF002C689C081019FF002C689C081019FF002C689C081019FF002C
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898082019FF006A6898082019FF006A6898082019FF006A6898082019FF006A
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A082019FF01BE689A082019FF01BE689A082019FF01BE689A082019FF01BE
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C082019FF03C2689C082019FF03C2689C082019FF03C2689C082019FF03C2
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+
+## scans after a reset of chip 2, 0.6 s
+   5000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898084019FF03396898084019FF03396898084019FF03396898084019FF0339
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+   3000 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 072124B26898084019FF03396898084019FF03396898084019FF03396898084019FF0339
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A084019FF02ED689A084019FF02ED689A084019FF02ED689A084019FF02ED
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C084019FF0091689C084019FF0091689C084019FF0091689C084019FF0091
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+  and 1 times the same
+      0    0    0 | B 00262CC8 read 32 x FF
+    951    0    0 | B 00022B0A read 32 x FF
+   3000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 00022B0A read 32 x FF
+  74382 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 0027A7FA
+    300 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 002C5990 read 32 x FF
+      0    0    0 | B 00013D6E810000FF03030358810000FF03030358810000FF03030358810000FF03030358
+      0    0    0 | B 0024B19E7152460000000343715246000000034371524600000003437152460000000343
+      0 1000    0 | B wake
+   1000 1000    0 | B wake
+  and 2 times the same
+   1000    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00262CC8 read 32 x FF
+      0    0    0 | B 0717E508FFFF0000FFDF0063FFFF0000FFDF0063FFFF0000FFDF0063FFFF0000FFDF0063
+      0    0    0 | B 0715785EFFFFFFFF000001DBFFFFFFFF000001DBFFFFFFFF000001DBFFFFFFFF000001DB
+      0    0    0 | B 036445F2
+  17000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 04105114
+  20000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 00305B2E read 32 x FF
+      0    0    0 | B 0031D01C read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0034EAB0 read 32 x FF
+      0    0    0 | B 0028E80E
+      0    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 0024B19E7152460000000343715246000000034371524600000003437152460000000343
+      0    0    0 | B 0020000000000000000003E300000000000003E300000000000003E300000000000003E3
+      0    0    0 | B 00218B320000FFFFFFFF012D0000FFFFFFFF012D0000FFFFFFFF012D0000FFFFFFFF012D
+      0    0   47 | B 00262CC8 read 32 x FF
+      0    0    0 | B 00229D56 read 32 x FF
+      0    0    0 | B 00231664 read 32 x FF
+      0    0    0 | B 072124B26898088019FF01106898088019FF01106898088019FF01106898088019FF0110
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A088019FF00C4689A088019FF00C4689A088019FF00C4689A088019FF00C4
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C088019FF02B8689C088019FF02B8689C088019FF02B8689C088019FF02B8
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0044E048 read 32 x FF
+      0    0    0 | B 00467D1E read 32 x FF
+      0    0    0 | B 0048B9D8 read 32 x FF
+      0    0    0 | B 004A248E read 32 x FF
+      0    0    0 | B 004932EA read 32 x FF
+      0    0    0 | B 004BAFBC read 32 x FF
+      0    0    0 | B 00127024 read 32 x FF
+      0    0    0 | B 0013FB16 read 32 x FF
+      0    0    0 | B 00145CEC read 32 x FF
+      0    0    0 | B 0015D7DE read 32 x FF
+      0    0    0 | B 0016C1BA read 32 x FF
+      0    0    0 | B 00174A88 read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04105114
+    332    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00262CC8 read 32 x FF
+      0    0    0 | B 072124B26898088019FF01106898088019FF01106898088019FF01106898088019FF0110
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A088019FF00C4689A088019FF00C4689A088019FF00C4689A088019FF00C4
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C088019FF02B8689C088019FF02B8689C088019FF02B8689C088019FF02B8
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 00022B0A read 32 x FF
+      0    0    0 | B 00262CC8 read 32 x FF
+RULE BROKEN at 2277 ms: no status 2 s after the CAN bus came back
+  71300   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080119FF013E6898080119FF013E6898080119FF013E6898080119FF013E
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080119FF00EA689A080119FF00EA689A080119FF00EA689A080119FF00EA
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080119FF0296689C080119FF0296689C080119FF0296689C080119FF0296
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+  73632   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 072124B26898080219FF01916898080219FF01916898080219FF01916898080219FF0191
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080219FF0045689A080219FF0045689A080219FF0045689A080219FF0045
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080219FF0239689C080219FF0239689C080219FF0239689C080219FF0239
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04105114
+  73556   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 00305B2E read 32 x FF
+      0    0    0 | B 0031D01C read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 0034EAB0 read 32 x FF
+      0    0    0 | B 072124B26898080419FF00CF6898080419FF00CF6898080419FF00CF6898080419FF00CF
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689A080419FF011B689A080419FF011B689A080419FF011B689A080419FF011B
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 072124B2689C080419FF0367689C080419FF0367689C080419FF0367689C080419FF0367
+      0    0    0 | B 0723B9E4000000000000000000
+      0    0    0 | B 072232D6 read 32 x FF
+      0    0    0 | B 02E03806
+   9000   50    0 | B wake
+     50   50    0 | B wake
+  and 2 times the same
+     50    0    0 | B 002DD2A2
+     10    0    0 | B 000407C2 read 32 x FF
+      0    0    0 | B 00069A94 read 32 x FF
+      0    0    0 | B 00085E52 read 32 x FF
+      0    0    0 | B 000AC304 read 32 x FF
+      0    0    0 | B 0009D560 read 32 x FF
+      0    0    0 | B 000B4836 read 32 x FF
+      0    0    0 | B 0032C678 read 32 x FF
+      0    0    0 | B 00334D4A read 32 x FF
+      0    0    0 | B 002F4FF4
+      0    0    0 | B 0411DA26
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 0412CC42
+   1250    0    0 | B 00198E4E read 32 x FF
+      0    0    0 | B 04134770
+   1250    0    0 | B 00198E4E read 32 x FF
