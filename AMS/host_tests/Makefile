@@ -804,6 +804,21 @@ noise-spectrum-test: check-core-root make-build-dir
 		$(wildcard $(CMSIS_DSP)/Source/*.c) -Wl,--gc-sections -o "$(BUILD_DIR)/noise_spectrum_test" $(LDLIBS)
 	"$(BUILD_DIR)/noise_spectrum_test"
 
+# Random CAN frames into the message readers, with both checkers: the messages of
+# the car and of the charger. About 20 s in all.
+charge-only-ci: can-fuzz-test
+.PHONY: can-fuzz-test
+CAN_FUZZ_SECONDS ?= 9
+CAN_FUZZ = $(CC) $(CFLAGS_COMMON) -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+	-ffunction-sections -fdata-sections -DAMS_CAN_BOOT=1 -DAMS_ENABLE_CLI=1 -I$(AMS_ROOT)/shared/boot \
+	unit/can_fuzz_test.c \
+	$(CAN_TX_SCHED_SRC) $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
+	$(AMS_ROOT)/logic/power_limit/ams_power_can.c -Wl,--gc-sections
+can-fuzz-test: check-core-root make-build-dir
+	$(CAN_FUZZ) -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 -DAMS_HOST_VEHICLE_VARIANT_TEST=1 -o "$(BUILD_DIR)/can_fuzz_car" $(LDLIBS)
+	$(CAN_FUZZ) -DAMS_BUILD_PROFILE=4 -o "$(BUILD_DIR)/can_fuzz_charger" $(LDLIBS)
+	for t in car charger; do ASAN_OPTIONS=detect_leaks=0 "$(BUILD_DIR)/can_fuzz_$$t" 1 $(CAN_FUZZ_SECONDS) || exit 1; done
+
 charge-only-ci: current-window-test
 current-window-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections \
