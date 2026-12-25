@@ -122,3 +122,7 @@ make measurement-integrity-test
 
 This target is included in `firmware-ci`. It covers ordering, carry-over,
 range mixing, stale/gapped samples, tick wrap, and CAN quality/age/sequence.
+
+## Kernel tests
+
+`make kernel-test` runs the real FreeRTOS kernel of this repository, with its `FreeRTOSConfig.h`, on an emulated Cortex-M7 (`qemu-system-arm`, machine `mps2-an500`). It needs `qemu-system-arm` and `gcc-arm-none-eabi`. A new test is a `.c` file with `run_tests()` in `kernel/` and two lines in `kernel/run.sh`.

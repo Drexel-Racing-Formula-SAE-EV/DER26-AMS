@@ -40,8 +40,17 @@ bool late_timer_waiting(TaskHandle_t task, late_place_t *out)
     {
         return false;
     }
+#if defined(portUSING_MPU_WRAPPERS) && (portUSING_MPU_WRAPPERS == 1)
+    /* That port keeps them in the task's own block; the last words are PSP and the frame. */
+    const uint32_t *const saved = (const uint32_t *)top;
+    out->lr = saved[-3];
+    out->pc = saved[-2];
+    out->sp = saved[-9] + (((saved[-10] & NO_FPU) != 0u) ? 32u : 104u) + (((saved[-1] >> 9u) & 1u) * 4u);
+    return true;
+#else
     const uint32_t exc_return = ((const uint32_t *)top)[8];
     return late_timer_frame(top + 36u + (((exc_return & NO_FPU) != 0u) ? 0u : 64u), exc_return, out);
+#endif
 }
 
 uint32_t late_timer_waits_for(TaskHandle_t task)

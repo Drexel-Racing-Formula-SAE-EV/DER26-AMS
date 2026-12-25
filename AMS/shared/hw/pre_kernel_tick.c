@@ -52,6 +52,10 @@ void pre_kernel_mask_irqs(void)
 
 uint32_t HAL_GetTick(void)
 {
+#if defined(ECU_LOGGER_CONTAINED) && ECU_LOGGER_CONTAINED
+    /* The SD logger without privileges may not ask the kernel, which is running then. */
+    if((__get_CONTROL() & 1u) != 0u) return uwTick;
+#endif
     if((xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) ||
        !pre_kernel_tick_irq_masked())
     {
