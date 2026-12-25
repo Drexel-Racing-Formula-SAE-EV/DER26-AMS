@@ -80,6 +80,9 @@ extern "C" {
 #define AMS_SOH_MAX_INNOVATION_PER_CELL_V       0.10f
 #define AMS_EKF_BOOTSTRAP_MAX_INNOVATION_PER_CELL_V 0.75f
 #define AMS_EKF_ACQUISITION_STEPS                  8u
+/* So many voltage readings rejected in a row at rest, 2 s, restart the fit. The
+ * limit is 0 A after the first second, as for any run of rejected readings. */
+#define AMS_EKF_REACQUIRE_REJECTS                 20u
 
 /* Startup acquisition policy.
  *
@@ -355,6 +358,7 @@ typedef struct
     uint32_t last_voltage_tick;
     uint8_t model_domain_flags;
     uint8_t valid;
+    uint8_t rest_reject_count;  /* rejected in a row with the pack at rest */
 
     ams_ekf_acquisition_t acquisition;
 } ams_ekf_instance_t;

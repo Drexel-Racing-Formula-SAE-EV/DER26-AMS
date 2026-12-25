@@ -8,6 +8,9 @@
  * RIG_END = run length in ms
  * RIG_SOC = start the pack at this state of charge, rest it 12 s, then
  * discharge it along the P42A tables (default: fixed voltage)
+ * with RIG_SOC: RIG_AMB = air temperature, the cells then warm up with the
+ * current; RIG_R = resistance against the table; RIG_PULL="A,s,A,s" = current
+ * and seconds of the pull and of the pause, never above the limit
  * RIG_TRUTH=file: its true state of charge */
 #include <math.h>
 #include <stdio.h>
@@ -245,11 +248,13 @@ static void reset_rules(uint32_t t)     /* only readings newer than the reset ma
   if(r->event.quiet_count == quiet) return; quiet = r->event.quiet_count; if(r->event.duration_ms > max_quiet) max_quiet = r->event.duration_ms; if(!bms && !r->event.bms_dropped) rule("quiet recovery with BMS_OK low");
   for(int i = 0; i < N; i++) if(memcmp(ch[i].cfga, app.acc.smb.ics[i].configa.tx_data, 5) || memcmp(ch[i].cfgb, app.acc.smb.ics[i].configb.tx_data, 6) || ch[i].pwm[0][0] || ch[i].c5 || !ch[i].muted) rule("wrong chip settings after a quiet recovery"); }
 static uint32_t limit_at; static double IDLE_A = .3; static uint32_t AIR_AT; /* contactors held open until this time */ static double HOLD_A; /* exact pack current */
-static double soc = -1, vrc1, vrc2; static FILE *truth;
+static double soc = -1, vrc1, vrc2, amb = -99, tcore = 30, tsurf = 30, rscale = 1, pull[4]; static FILE *truth;
+static double low_cell = 9e9, low_lim = 9e9; static uint32_t dead_ms, low_at, back_at;     /* while driving with RIG_PULL */
 static void discharge_ms(void)     /* 6 cells in parallel, two RC pairs; cancels the fixed 2 mV/A of plant_ms */
-{ const double i = amps / 6, inv_c1 = ams_p42a_inv_c1((float)soc, 30), inv_tau1 = -fabs(ams_p42a_neg_inv_tau1((float)soc, 30));
+{ const double i = amps / 6, inv_c1 = ams_p42a_inv_c1((float)soc, (float)tcore), inv_tau1 = -fabs(ams_p42a_neg_inv_tau1((float)soc, (float)tcore)), r0 = rscale * ams_p42a_r0_ohm((float)soc, (float)tcore);
+  if(amb > -99) { const double cs = (tcore - tsurf) / 1.5; tcore += .001 / 55 * (i * i * r0 + vrc1 * vrc1 * fabs(inv_tau1) / inv_c1 + vrc2 * vrc2 * 250 - cs); tsurf += .001 / 4.5 * (cs - (tsurf - amb) / 3.2); }
   soc -= i * .001 / (4.2 * 3600); vrc1 += .001 * (i * inv_c1 + vrc1 * inv_tau1); vrc2 += .001 * (i / 12000 - vrc2 / 48);
-  pack_ocv = 1000 * (ams_p42a_ocv_v((float)soc, 30) - vrc1 - vrc2 - i * ams_p42a_r0_ohm((float)soc, 30)) + amps * 2 - 5;
+  pack_ocv = 1000 * (ams_p42a_ocv_v((float)soc, (float)tcore) - vrc1 - vrc2 - i * r0) + amps * 2 - 5;
   if(truth && MS % 100u == 0) fprintf(truth, "%u,%.6f\n", MS, soc); }
 static uint32_t prev_t = UINT32_MAX;     /* time can skip a few ms, so look for a crossing */
 static uint32_t START_RST, START_AT; static int START_CHIP;     /* reset during start-up */
@@ -258,8 +263,8 @@ static void plant_ms(void)
   if(bms && !air && now - bms_rise > 1500000u && t >= AIR_AT) air = true; if(!bms) air = false;
   if(START_RST && t >= START_RST) { Flt.reset_chip[START_CHIP] = true; START_AT = t; START_RST = 0; }
   /* The ECU draws current only once the AMS power limit allows it. */
-  static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed || (soc >= 0 && t < T_INJ)) drive = air ? IDLE_A : 0; if(HOLD_A != 0) drive = HOLD_A; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
-  double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } for(int i = 0; i < 96; i++) { temp_now[i] = 28 + i % 5 + Flt.temp_dc[i]; th = fmax(th, temp_now[i]); }
+  static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed || (soc >= 0 && t < T_INJ)) drive = air ? IDLE_A : 0; if(pull[1] > 0 && air && t >= T_INJ) { const double lim = app.power_can_snapshot.discharge_current_a[1], at = fmod((t - T_INJ) / 1000., pull[1] + pull[3]); drive = fmin(at < pull[1] ? pull[0] : pull[2], lim); if(lim < low_lim) { low_lim = lim; low_at = t; } if(lim < 1) { dead_ms++; back_at = 0; } else if(!back_at) back_at = t; } if(HOLD_A != 0) drive = HOLD_A; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
+  double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } if(t >= T_INJ) low_cell = fmin(low_cell, lo); for(int i = 0; i < 96; i++) { temp_now[i] = (amb > -99 ? tsurf - 2 : 28) + i % 5 + Flt.temp_dc[i]; th = fmax(th, temp_now[i]); }
   if(t % 5u == 0) { for(int i = 0; i < 60; i++) hist[i][hi & 63u] = cell_mv_now[i]; hi++; }
   for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { const uint8_t ctr = ch[i].ctr; chip_reset(i); reset_at[i] = t; if(Flt.keep_ctr) ch[i].ctr = ctr; Flt.reset_chip[i] = false; }
   const bool nz = Nz.on && t >= T_INJ && fabs(amps) > 2; Nz.pec = nz ? .1 : 0; Nz.amps = nz ? 40 : 0; Nz.mv = nz ? 60 : 0; Nz.can_short = nz && t % 1000u < 5u; if(noise_a > 0) { memset(&Nz, 0, sizeof Nz); Nz.amps = t >= T_INJ ? noise_a : 0; } if(t >= T_INJ + 10000u) { limit_sum += app.power_can_snapshot.discharge_current_a[1]; limit_n++; }
@@ -383,7 +388,7 @@ int main(int argc, char **argv)
 {
   if(argc < 2) { printf("%zu %d\n", sizeof sc / sizeof *sc, AMS_TEST_RELAXED); return 0; } setvbuf(stdout, NULL, _IOLBF, 0); trace = argc > 2 && argv[2][0] == 't'; xmode = argv[1][0] == 'x'; const bool rmode = argv[1][0] == 'r'; const int n = rmode ? 2 : atoi(argv[1] + xmode);   /* 2 has no special cases below */ const int rn = rmode ? atoi(argv[1] + 1) : 0; if(rmode && rn < 0) { printf("%zu\n", sizeof rc / sizeof *rc); return 0; } srand(xmode ? (unsigned)n + 1u : getenv("RIG_SEED") ? (unsigned)atoi(getenv("RIG_SEED")) : 5u);
   if(mmap((void *)0x40000000u, 0x20100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED || mmap((void *)0xE0000000u, 0x100000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; }
-  after_dropout = !xmode && argv[1][0] != 'r' && atoi(argv[1]) == 13; if(getenv("RIG_NOISE")) Nz.on = true; if(getenv("RIG_NOISE_A")) noise_a = atof(getenv("RIG_NOISE_A")); if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
+  after_dropout = !xmode && argv[1][0] != 'r' && atoi(argv[1]) == 13; if(getenv("RIG_NOISE")) Nz.on = true; if(getenv("RIG_NOISE_A")) noise_a = atof(getenv("RIG_NOISE_A")); if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_AMB")) amb = tcore = tsurf = atof(getenv("RIG_AMB")); if(getenv("RIG_R")) rscale = atof(getenv("RIG_R")); if(getenv("RIG_PULL")) sscanf(getenv("RIG_PULL"), "%lf,%lf,%lf,%lf", pull, pull + 1, pull + 2, pull + 3); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   if(!xmode && soc < 0 && (n == 50 || n == 51)) soc = n == 50 ? .13 : .095; if(!xmode && n == 44) { if(!getenv("RIG_IDLE")) IDLE_A = 3; AIR_AT = 25000; T_INJ = 28000; } T_END = T_INJ + 18000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u - SETTLE; } else inject = sc[n].f;
   if(rmode) { inject = rc[rn].f; T_END = T_INJ + rc[rn].len; if(rn == 13) { START_RST = RT("RIG_AT", 900); START_CHIP = (int)RT("RIG_CHIP", 0); } }
   hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
@@ -405,5 +410,6 @@ int main(int argc, char **argv)
   if(rmode && rn == 13 && (!e->full_count || e->quiet_count || e->bms_dropped || bms_rise < (START_AT + 300u) * 1000ull)) rule("reset during start-up: no full start-up");
   if(rmode) printf("quiet %u full %u longest %u ms | ", e->quiet_count, e->full_count, max_quiet);
   if(noise_a > 0) printf("average limit %.1f A, learned resistance %.0f %% of the real one | ", limit_sum / limit_n, 100 * app.estimator.inst[0].r0_ohm / ams_p42a_r0_ohm((float)soc, 30));
+  if(pull[1] > 0) printf("lowest limit %.1f A at %u ms, 0 A for %u ms, limit now %.1f A, lowest cell %.0f mV, core %.1f surface %.1f C, charge %.2f | ", low_lim, low_at, dead_ms, app.power_can_snapshot.discharge_current_a[1], low_cell, tcore, tsurf, soc);
   if(!xmode) printf("%-34s ", rmode ? rc[rn].name : sc[n].name); finish(NULL); return bad_rules != 0;
 }

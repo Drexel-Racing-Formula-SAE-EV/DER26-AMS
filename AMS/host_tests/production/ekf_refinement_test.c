@@ -11,8 +11,10 @@ static unsigned failures;
 static void check_process_noise(void)
 {
     const float dt_values[]={0.01f,0.05f,0.1f,0.2f,1.0f};
-    for(unsigned i=0;i<5;i++)
+    for(unsigned k=0;k<10;k++)
     {
+        const unsigned i=k/2u;
+        const bool learn=(k%2u)!=0u; /* p_r0 grows only while the resistance is learned */
         ams_ekf_config_t cfg;ams_ekf_make_segment_config(&cfg,0);
         cfg.soc_init=0.6f;
         ams_ekf_instance_t inst;ams_ekf_init(&inst,&cfg);
@@ -23,10 +25,10 @@ static void check_process_noise(void)
         float dt=dt_values[i];
         float f=1.0f+ams_p42a_neg_inv_tau1(inst.soc,25.0f)*dt;
         CHECK(ams_ekf_step_gated(&inst,0.0f,cfg.series_group_count*2.1f,
-              25.0f,dt,false,NULL));
+              25.0f,dt,learn,NULL));
         CHECK(inst.fault_flags & AMS_EKF_FAULT_INNOVATION_REJECT);
         CHECK(fabsf(inst.p_soc-(before+AMS_EKF_Q_SOC*dt/0.1f))<2.0e-9f);
-        CHECK(fabsf(inst.p_r0-(before_r0+AMS_EKF_Q_R0*dt/0.1f))<2.0e-11f);
+        CHECK(fabsf(inst.p_r0-(before_r0+(learn?AMS_EKF_Q_R0*dt/0.1f:0.0f)))<2.0e-11f);
         CHECK(fabsf(inst.p_vp1-(f*f*before_vp+AMS_EKF_Q_VP1*dt/0.1f))<2.0e-9f);
         CHECK(inst.innov_idx==0u); /* rejected samples cannot adapt R */
     }
