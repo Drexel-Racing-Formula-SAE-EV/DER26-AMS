@@ -83,6 +83,8 @@ static uint32_t adbms_task_time_us(void *ctx)
         uint32_t cycles_per_us = SystemCoreClock / 1000000u;
         if(cycles_per_us != 0u)
         {
+            /* The command line calls this too: read, compare and store as one. */
+            taskENTER_CRITICAL();
             uint32_t now_cycles = DWT->CYCCNT;
             /* CYCCNT wraps in about 20 s at 216 MHz. Extend it before
              * converting to microseconds; dividing the raw 32-bit counter
@@ -94,8 +96,9 @@ static uint32_t adbms_task_time_us(void *ctx)
                 adbms_task_dwt_epoch_cycles += (UINT64_C(1) << 32u);
             }
             adbms_task_dwt_last_cycles = now_cycles;
-            return (uint32_t)((adbms_task_dwt_epoch_cycles + now_cycles) /
-                              cycles_per_us);
+            const uint64_t total_cycles = adbms_task_dwt_epoch_cycles + now_cycles;
+            taskEXIT_CRITICAL();
+            return (uint32_t)(total_cycles / cycles_per_us);
         }
     }
 #endif
