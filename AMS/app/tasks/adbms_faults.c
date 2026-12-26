@@ -405,7 +405,7 @@ void adbms_task_update_fault_classification(app_data_t *data)
         /* That chip lost its configuration. */
         if(!AMS_ENABLE_APM_2950 && !AMS_HIL_REPLACE_ADBMS) data->adbms_chain_restart_needed = true;
         data->adbms_diag_fault = true;
-        data->adbms_last_diag_status = HAL_ERROR;
+        data->adbms_last_diag_status = CELL_ERROR;
     }
     data->chip_recovery.unclassified = false;
 
@@ -422,7 +422,7 @@ void adbms_task_update_fault_classification(app_data_t *data)
     if(data->adbms_fault_injection_mask != 0u)
     {
         data->adbms_diag_fault = true;
-        data->adbms_last_diag_status = HAL_ERROR;
+        data->adbms_last_diag_status = CELL_ERROR;
     }
 #endif
 

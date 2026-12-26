@@ -120,7 +120,7 @@ static void adbms_phase_end(app_data_t *data, unsigned phase, uint32_t *start_us
     *start_us = now;
 }
 
-static HAL_StatusTypeDef adbms_task_cooperative_wait(void *ctx, uint32_t wait_us)
+static cell_result_t adbms_task_cooperative_wait(void *ctx, uint32_t wait_us)
 {
     app_data_t *data = (app_data_t *)ctx;
     uint32_t start_us = adbms_task_time_us(ctx);
@@ -128,7 +128,7 @@ static HAL_StatusTypeDef adbms_task_cooperative_wait(void *ctx, uint32_t wait_us
 
     if(data == NULL)
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     while(remaining >= 1000u)
@@ -136,7 +136,7 @@ static HAL_StatusTypeDef adbms_task_cooperative_wait(void *ctx, uint32_t wait_us
         if(!AMS_SPI_LINK_DIAGNOSTIC_ONLY && data->adbms_urgent_mute_edge &&
            !data->acc.smb.balance_inhibit_in_progress)
         {
-            return HAL_BUSY;
+            return CELL_BUSY;
         }
         uint32_t yield_start = adbms_task_time_us(ctx);
         osDelay(1u);
@@ -149,13 +149,13 @@ static HAL_StatusTypeDef adbms_task_cooperative_wait(void *ctx, uint32_t wait_us
     if(!AMS_SPI_LINK_DIAGNOSTIC_ONLY && data->adbms_urgent_mute_edge &&
        !data->acc.smb.balance_inhibit_in_progress)
     {
-        return HAL_BUSY;
+        return CELL_BUSY;
     }
     if(remaining != 0u)
     {
         return adbms6830_us_delay(&data->acc.smb, (uint16_t)remaining);
     }
-    return HAL_OK;
+    return CELL_OK;
 }
 
 
@@ -361,7 +361,7 @@ bool adbms_record_balance_write_result(app_data_t *data, int result)
     {
         data->adbms_balance_write_fail_count++;
     }
-    data->adbms_last_diag_status = HAL_ERROR;
+    data->adbms_last_diag_status = CELL_ERROR;
     data->adbms_diag_fault = true;
     reason_bits = adbms_task_diag_reason_bits(data);
     fail_count = data->adbms_balance_write_fail_count;
@@ -370,7 +370,7 @@ bool adbms_record_balance_write_result(app_data_t *data, int result)
     {
         ams_fault_log_event(AMS_FAULT_LOG_ADBMS_DIAG_FAIL,
                             reason_bits,
-                            (uint32_t)HAL_ERROR,
+                            (uint32_t)CELL_ERROR,
                             fail_count);
     }
     set_bms(false);

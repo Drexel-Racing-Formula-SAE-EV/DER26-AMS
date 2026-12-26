@@ -268,7 +268,7 @@ typedef struct
 	 * transport-clean.  It never authorizes balancing or BMS_OK. */
 	bool smb_transport_ready;
 	bool smb_ready;
-	HAL_StatusTypeDef smb_init_status;
+	cell_result_t smb_init_status;
 	bool apm_ready;
 	HAL_StatusTypeDef apm_init_status;
 	/* One-shot proof that the immediately preceding SMB scan completed while

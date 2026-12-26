@@ -455,7 +455,7 @@ int cli_print_adbms_events(void)
                      (unsigned long)event->sequence,
                      (unsigned long)event->tick_ms,
                      adbms6830_cfgb_write_reason_str(event->reason),
-                     cli_hal_status_str(event->status),
+                     cli_cell_result_str(event->status),
                      (unsigned)event->string,
                      event->timer_nonzero_mask,
                      event->balance_shadow_mask,
@@ -603,7 +603,7 @@ int cli_handle_adbms_injection(int argc, char *argv[])
     data->adbms_fault_injection_mask = mask;
     data->adbms_fault_injection_cell = cell;
     data->adbms_diag_fault = true;
-    data->adbms_last_diag_status = HAL_ERROR;
+    data->adbms_last_diag_status = CELL_ERROR;
     taskEXIT_CRITICAL();
     set_bms(false);
     ams_fault_log_event(AMS_FAULT_LOG_ADBMS_FAULT_INJECTION,
@@ -640,10 +640,10 @@ int cli_scope_bounded(int argc, char *argv[])
         if(cli->report_cancel)return CLI_RESULT_BUSY;
         if(!cli_service_inhibited())return cli_result(CLI_RESULT_REFUSED, "Scope cancelled: START/inhibit ended");
         if(!adbms_spi_cli_try_lock())return cli_result(CLI_RESULT_BUSY, "SPI busy; scope cancelled");
-        HAL_StatusTypeDef result=adbms6830_scope_activity(&data->acc.smb,string,mode,1u);
+        cell_result_t result=adbms6830_scope_activity(&data->acc.smb,string,mode,1u);
         adbms6830_resync_command_counter_tracking(&data->acc.smb);
         adbms_spi_unlock();
-        if(result!=HAL_OK)return cli_result(cli_hardware_outcome(result), "Scope transaction failed; stopped");
+        if(result!=CELL_OK)return cli_result(cli_hardware_outcome(cli_from_cell(result)), "Scope transaction failed; stopped");
         osDelay(1u);
     }
     return cli_printline(cli,"Scope complete; SPI released between repetitions");

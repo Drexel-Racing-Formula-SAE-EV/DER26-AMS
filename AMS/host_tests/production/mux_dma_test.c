@@ -51,7 +51,7 @@ int main(void) {
         read_clean();
         ams_spi6_dma_stats_t before=ams_spi6_dma_stats();
         CHECK(before.completed>0);
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_OK);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_OK);
         adbms6830_note_counter_increment(&dev); /* production mux caller owns this */
         ams_spi6_dma_stats_t after=ams_spi6_dma_stats();
         CHECK(after.started==before.started && after.polling==before.polling+1);
@@ -59,7 +59,7 @@ int main(void) {
         CHECK((spi_regs.CR1 & SPI_CR1_BR)==rates[i]);
         read_clean();
         fail_spi=true;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_TIMEOUT);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_TIMEOUT);
         CHECK(spi.Init.BaudRatePrescaler==rates[i] && spi.State==HAL_SPI_STATE_READY);
         fail_spi=false;
         read_clean();

@@ -92,15 +92,15 @@ static void accumulator_invalidate_apm_sample(accumulator_t *dev)
  * diagnostic baseline and run the start-up self-test. */
 static void accumulator_smb_bring_up(accumulator_t *dev)
 {
-	if((dev->smb_init_status == HAL_OK) &&
+	if((dev->smb_init_status == CELL_OK) &&
 	   !adbms6830_set_monitored_cell_count(&dev->smb, NCELLS))
 	{
-		dev->smb_init_status = HAL_ERROR;
+		dev->smb_init_status = CELL_ERROR;
 	}
-	if(dev->smb_init_status == HAL_OK)
+	if(dev->smb_init_status == CELL_OK)
 	{
 		const adbms6830_diag_health_t *health;
-		HAL_StatusTypeDef baseline_status;
+		cell_result_t baseline_status;
 
 		/* A successful write only proves that the MCU completed the SPI
 		 * transfer. Read both configuration groups back, clear power-on flags,
@@ -109,17 +109,17 @@ static void accumulator_smb_bring_up(accumulator_t *dev)
 		adbms_spi_lock();
 		dev->smb_init_status = adbms6830_verify_config_readback(&dev->smb);
 		health = adbms6830_diag_health_get(&dev->smb);
-		if((dev->smb_init_status == HAL_OK) &&
+		if((dev->smb_init_status == CELL_OK) &&
 		   ((health == NULL) || (health->config_mismatch_mask != 0u)))
 		{
-			dev->smb_init_status = HAL_ERROR;
+			dev->smb_init_status = CELL_ERROR;
 		}
-		if(dev->smb_init_status == HAL_OK)
+		if(dev->smb_init_status == CELL_OK)
 		{
 			baseline_status = adbms6830_establish_diagnostic_baseline(&dev->smb);
             if(AMS_ENABLE_ADBMS_STARTUP_POST)
             {
-                if(baseline_status == HAL_OK)
+                if(baseline_status == CELL_OK)
                 {
                     baseline_status = adbms6830_run_startup_post(&dev->smb);
                 }
@@ -140,7 +140,7 @@ static void accumulator_smb_bring_up(accumulator_t *dev)
 		}
 		adbms_spi_unlock();
 	}
-	dev->smb_ready = (dev->smb_init_status == HAL_OK);
+	dev->smb_ready = (dev->smb_init_status == CELL_OK);
 	if(dev->smb_ready)
 	{
 		dev->smb_transport_ready = true;
@@ -178,7 +178,7 @@ bool accumulator_restart_smb(accumulator_t *dev,
     {
         dev->smb_transport_ready = false;
         dev->smb_ready = false;
-        dev->smb_init_status = HAL_ERROR;
+        dev->smb_init_status = CELL_ERROR;
     }
     adbms_spi_unlock();
     return dev->smb_transport_ready;
@@ -192,10 +192,10 @@ bool accumulator_rewrite_chip_settings(accumulator_t *dev, uint8_t ic)
     adbms6830_link_forget(smb);     /* its reference is off */
     smb->filtered_voltage_ready = false;
     smb->filtered_successful_epoch_count = 0u;
-    const bool ok = (adbms6830_wrcfga_checked(smb) == HAL_OK) &&
+    const bool ok = (adbms6830_wrcfga_checked(smb) == CELL_OK) &&
         (accumulator_emergency_balance_inhibit(dev, ACCUMULATOR_BALANCE_INHIBIT_CONFIG) == 0) &&
-        (adbms6830_clear_chip_flags(smb, ic) == HAL_OK) &&
-        (adbms6830_verify_config_readback(smb) == HAL_OK);
+        (adbms6830_clear_chip_flags(smb, ic) == CELL_OK) &&
+        (adbms6830_verify_config_readback(smb) == CELL_OK);
     adbms_spi_unlock();
     return ok;
 }
@@ -302,7 +302,7 @@ void accumulator_init(accumulator_t *dev,
 	dev->delay_timer_status = HAL_ERROR;
 	dev->smb_transport_ready = false;
 	dev->smb_ready = false;
-	dev->smb_init_status = HAL_ERROR;
+	dev->smb_init_status = CELL_ERROR;
 	dev->apm_ready = false;
 	dev->apm_init_status = HAL_ERROR;
 	dev->apm_full_ring_awake_token = false;
@@ -346,7 +346,7 @@ void accumulator_init(accumulator_t *dev,
 	 * a device that is deliberately absent. */
 	memset(&dev->smb, 0, sizeof(dev->smb));
 	memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
-	dev->smb_init_status = HAL_ERROR;
+	dev->smb_init_status = CELL_ERROR;
 	dev->smb_transport_ready = false;
 	dev->smb_ready = false;
 #else
@@ -431,7 +431,7 @@ void accumulator_init(accumulator_t *dev,
                dev, ACCUMULATOR_BALANCE_INHIBIT_CONFIG) != 0)
         {
             dev->smb_ready = false;
-            dev->smb_init_status = HAL_ERROR;
+            dev->smb_init_status = CELL_ERROR;
         }
     }
 }
@@ -572,11 +572,11 @@ static int smb_read_voltage_checked(adbms6830_driver_t *dev,
     {
         /* REFON maturity is verified once, then retained only with fresh,
          * integrity-checked chain traffic. No per-scan reference/wake delay. */
-        if(adbms6830_prepare_reference(dev) != HAL_OK) return -1;
+        if(adbms6830_prepare_reference(dev) != CELL_OK) return -1;
     }
 
 	// 2. START ADC CONVERSION
-	if(adbms6830_start_adc_cell_voltage_measurement(dev) != HAL_OK)
+	if(adbms6830_start_adc_cell_voltage_measurement(dev) != CELL_OK)
 	{
 		return -1;
 	}
@@ -592,7 +592,7 @@ static int smb_read_voltage_checked(adbms6830_driver_t *dev,
 	 * redundant C/S command takes 8 ms to 16 ms, depending on the C-ADC. */
 	const bool c_only = continuous_c || (AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP);
 	if(!continuous_c_was_running &&
-	   (adbms6830_wait_cooperative(dev, c_only ? 9000u : ADBMS6830_REDUNDANT_CONVERSION_WAIT_US) != HAL_OK))
+	   (adbms6830_wait_cooperative(dev, c_only ? 9000u : ADBMS6830_REDUNDANT_CONVERSION_WAIT_US) != CELL_OK))
 	{
 		return -1;
 	}
@@ -602,7 +602,7 @@ static int smb_read_voltage_checked(adbms6830_driver_t *dev,
 	if(adbms6830_read_cell_voltage_products(
            dev,
            optional_due && (AMS_ENABLE_ADBMS_AVG8_VOLTAGE != 0),
-           optional_due && (AMS_ENABLE_ADBMS_FILTERED_VOLTAGE != 0)) != HAL_OK)
+           optional_due && (AMS_ENABLE_ADBMS_FILTERED_VOLTAGE != 0)) != CELL_OK)
 	{
 		return -1;
 	}
@@ -620,8 +620,8 @@ int accumulator_run_c_open_wire_diagnostic(
     int restore_result;
 
     local.path = ADBMS6830_OPEN_WIRE_PATH_C;
-    local.diagnostic_status = HAL_ERROR;
-    local.restore_status = HAL_ERROR;
+    local.diagnostic_status = CELL_ERROR;
+    local.restore_status = CELL_ERROR;
 
     if((dev == NULL) || !dev->smb_transport_ready ||
        !accumulator_final_ring_topology_valid(dev) ||
@@ -657,7 +657,7 @@ int accumulator_run_c_open_wire_diagnostic(
      * open or a failed diagnostic transaction. */
     restore_result = smb_read_voltage_checked(&dev->smb,
                                                &compatible_adi1_sent);
-    local.restore_status = (restore_result == 0) ? HAL_OK : HAL_ERROR;
+    local.restore_status = (restore_result == 0) ? CELL_OK : CELL_ERROR;
     local.restored_normal_c_image = (restore_result == 0);
     dev->smb.health.open_wire_last_restore_status = local.restore_status;
     if(dev->smb.health.open_wire_restore_count != UINT32_MAX)
@@ -692,7 +692,7 @@ int accumulator_run_c_open_wire_diagnostic(
         *result = local;
     }
 
-    return ((local.diagnostic_status == HAL_OK) &&
+    return ((local.diagnostic_status == CELL_OK) &&
             local.complete &&
             (local.fault_ic_mask == 0u) &&
             local.restored_normal_c_image) ? 0 : -1;
@@ -719,7 +719,7 @@ static int accumulator_temp_select_checked(adbms6830_driver_t *dev,
         if((attempt + 1u) < ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS)
         {
             if(adbms6830_wait_cooperative(dev,
-                                   ACCUMULATOR_TEMP_MUX_SETTLE_US) != HAL_OK)
+                                   ACCUMULATOR_TEMP_MUX_SETTLE_US) != CELL_OK)
             {
                 return -1;
             }
@@ -744,7 +744,7 @@ static int accumulator_temp_capture_checked(adbms6830_driver_t *dev,
         if((attempt + 1u) < ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS)
         {
             if(adbms6830_wait_cooperative(dev,
-                                   ACCUMULATOR_TEMP_MUX_SETTLE_US) != HAL_OK)
+                                   ACCUMULATOR_TEMP_MUX_SETTLE_US) != CELL_OK)
             {
                 return -1;
             }
@@ -783,7 +783,7 @@ int smb_prepare_temp(adbms6830_driver_t* dev)
         return -1;
     }
 
-    if(adbms6830_wakeup_checked(dev) != HAL_OK)
+    if(adbms6830_wakeup_checked(dev) != CELL_OK)
     {
         return -1;
     }
@@ -857,9 +857,9 @@ int smb_read_temp(adbms6830_driver_t *dev)
     uint32_t remaining=elapsed<settle_required ? settle_required-elapsed : 0u;
     dev->temp_settle_saved_us=elapsed<ACCUMULATOR_TEMP_MUX_SETTLE_US ? elapsed : ACCUMULATOR_TEMP_MUX_SETTLE_US;
     uint32_t settle_start = osKernelGetTickCount();
-    HAL_StatusTypeDef settle_status = remaining ? adbms6830_wait_cooperative(dev, remaining) : HAL_OK;
+    cell_result_t settle_status = remaining ? adbms6830_wait_cooperative(dev, remaining) : CELL_OK;
     dev->temp_settle_last_ms = osKernelGetTickCount() - settle_start;
-    if(settle_status != HAL_OK)
+    if(settle_status != CELL_OK)
     {
         return -1;
     }

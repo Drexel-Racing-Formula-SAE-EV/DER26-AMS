@@ -106,20 +106,20 @@ static void test_accumulator_stats_and_balance(void){
     CHECK(sil_balance_pwm_duty(&app, hot_seg, 5u) == 0u);
     CHECK(sil_balance_pwm_duty(&app, hot_seg, 6u) == 0u);
     CHECK(sil_balance_pwm_duty(&app, cold_seg, 14u) == 0u);
-    fake_adbms_balance_verify_status = HAL_ERROR;
+    fake_adbms_balance_verify_status = CELL_ERROR;
     CHECK(accumulator_set_balance(&app.acc) == -1);
     sil_expect_balancing_clear(&app);
-    fake_adbms_balance_verify_status = HAL_OK;
-    fake_adbms_wrpwm_status = HAL_ERROR;
+    fake_adbms_balance_verify_status = CELL_OK;
+    fake_adbms_wrpwm_status = CELL_ERROR;
     CHECK(accumulator_set_balance(&app.acc) == -1);
     sil_expect_balancing_clear(&app);
-    fake_adbms_wrpwm_status = HAL_OK;
-    fake_adbms_wrcfgb_status = HAL_ERROR;
+    fake_adbms_wrpwm_status = CELL_OK;
+    fake_adbms_wrcfgb_status = CELL_ERROR;
     CHECK(accumulator_clear_balance(&app.acc) == -1);
-    fake_adbms_wrcfgb_status = HAL_OK;
-    fake_adbms_balance_verify_status = HAL_ERROR;
+    fake_adbms_wrcfgb_status = CELL_OK;
+    fake_adbms_balance_verify_status = CELL_ERROR;
     CHECK(accumulator_clear_balance(&app.acc) == -1);
-    fake_adbms_balance_verify_status = HAL_OK;
+    fake_adbms_balance_verify_status = CELL_OK;
     CHECK(accumulator_clear_balance(&app.acc) == 0);
     sil_expect_balancing_clear(&app);
 
@@ -181,11 +181,11 @@ static void test_inhibit_wait_cannot_cancel_itself(void)
     CHECK(app.acc.last_balance_durable_zero_verified);
     CHECK(!app.acc.smb.balance_inhibit_in_progress);
     CHECK(fake_adbms_lock_depth == 0u);
-    CHECK(adbms_task_cooperative_wait(&app, 3000u) == HAL_BUSY);
+    CHECK(adbms_task_cooperative_wait(&app, 3000u) == CELL_BUSY);
     CHECK(fake_tick == 3u);
 
     /* A real readback failure still fails closed and releases the scope. */
-    fake_adbms_balance_verify_status = HAL_ERROR;
+    fake_adbms_balance_verify_status = CELL_ERROR;
     CHECK(accumulator_emergency_balance_inhibit(&app.acc,
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
     CHECK(!app.acc.last_balance_durable_zero_verified);
@@ -194,7 +194,7 @@ static void test_inhibit_wait_cannot_cancel_itself(void)
     CHECK(fake_adbms_lock_depth == 0u);
     delay_test_hook = NULL;
     fake_balance_verify_cooperative_wait = false;
-    fake_adbms_balance_verify_status = HAL_OK;
+    fake_adbms_balance_verify_status = CELL_OK;
 }
 
 static void rearm_maintenance_inhibit(void)
@@ -214,7 +214,7 @@ static void test_inhibit_retry_cadence_and_recovery(void)
     app.adbms_mute_asserted = false;
     app.adbms_balance_durable_zero_verified = false;
     app.adbms_urgent_mute_requested = true;
-    fake_adbms_wrcfgb_status = HAL_ERROR;
+    fake_adbms_wrcfgb_status = CELL_ERROR;
     uint32_t before = app.acc.smb.health.mute_count;
     for(uint32_t i = 0u; i < 40u; i++)
     {
@@ -234,9 +234,9 @@ static void test_inhibit_retry_cadence_and_recovery(void)
                      fake_tick / AMS_ADBMS_MUTE_BACKOFF_MS + 1u);
     CHECK(app.adbms_urgent_mute_fail_count == attempts);
     CHECK(app.adbms_balance_write_fault);
-    CHECK(adbms_task_cooperative_wait(&app, 3000u) == HAL_OK);
+    CHECK(adbms_task_cooperative_wait(&app, 3000u) == CELL_OK);
 
-    fake_adbms_wrcfgb_status = HAL_OK;
+    fake_adbms_wrcfgb_status = CELL_OK;
     fake_tick = app.adbms_urgent_mute_retry_tick;
     CHECK(adbms_task_service_urgent_mute_at(&app,
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN, true));
@@ -263,7 +263,7 @@ static void test_inhibit_new_edge_and_cli_busy(void)
     app.adbms_urgent_mute_edge = true;
     app.adbms_urgent_mute_fail_streak = 50u;
     app.adbms_urgent_mute_retry_tick = fake_tick + 100000u;
-    CHECK(adbms_task_cooperative_wait(&app, 3000u) == HAL_BUSY);
+    CHECK(adbms_task_cooperative_wait(&app, 3000u) == CELL_BUSY);
     fake_balance_verify_cooperative_wait = true;
     delay_test_hook = queue_inhibit_during_delay;
     CHECK(adbms_task_service_urgent_mute(&app,
@@ -441,7 +441,7 @@ static void test_adbms_voltage_scan_timing_contract(void)
      * failure must not burn the whole scan period while owning the SPI bus. */
     init_fake_app();
     app.acc.smb_transport_ready = false;
-    fake_adbms_wrcfgb_status = HAL_ERROR;
+    fake_adbms_wrcfgb_status = CELL_ERROR;
     app.adbms_balance_write_fault = true;
     fake_tick = 3000u;
     run_one_adbms_task_iteration(&app);

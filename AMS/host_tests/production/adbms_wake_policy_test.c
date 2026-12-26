@@ -107,7 +107,7 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *p,uint16_t pin,GPIO_PinState value)
     last_cs=value;
 }
 static uint32_t clock_us(void *p){return (uint32_t)sim_us;}
-static HAL_StatusTypeDef wait_us(void *p,uint32_t us){sim_us+=us;return HAL_OK;}
+static cell_result_t wait_us(void *p,uint32_t us){sim_us+=us;return CELL_OK;}
 static void wire_time(SPI_HandleTypeDef *h,uint16_t n,uint32_t timeout)
 {
     uint32_t div=1u<<(((h->Init.BaudRatePrescaler & SPI_CR1_BR)>>3u)+1u);
@@ -236,7 +236,7 @@ static void reset_dev(unsigned count)
 static void read_clean(void)
 {
     uint8_t response[40];
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK);
     CHECK(adbms6830_last_read_integrity_ok(&dev));
     CHECK(dev.wake.verified);
 }
@@ -245,14 +245,23 @@ static void read_clean(void)
 #define WAKE_AUDIT(label, operation) do { \
     reset_dev(5);read_clean();sim_us+=100000u; \
     uint32_t cold0=dev.session.cold_wake_count,warm0=dev.session.warm_wake_count; \
-    uint64_t t0=sim_us;HAL_StatusTypeDef result=(operation); \
+    uint64_t t0=sim_us;cell_result_t result=(operation); \
     printf("WAKE_AUDIT %s status:%d cold:%lu warm:%lu time_us:%llu\n",label,(int)result, \
       (unsigned long)(dev.session.cold_wake_count-cold0), \
       (unsigned long)(dev.session.warm_wake_count-warm0),(unsigned long long)(sim_us-t0)); \
     CHECK(dev.session.cold_wake_count==cold0); \
 }while(0)
+/* Whatever the bus reports, only its OK becomes the library's OK. */
+static void bus_errors_stay_errors(void)
+{
+    for(int s=AMS_SPI_OK;s<=AMS_SPI_QUARANTINED+1;s++)
+        CHECK((cell_from_spi((ams_spi_status_t)s)==CELL_OK)==(s==AMS_SPI_OK));
+    for(int r=CELL_OK;r<=CELL_TIMEOUT+1;r++)
+        CHECK((cell_to_spi((cell_result_t)r)==AMS_SPI_OK)==(r==CELL_OK));
+}
 int main(void)
 {
+    bus_errors_stay_errors();
     const uint32_t rates[]={SPI_BAUDRATEPRESCALER_64,SPI_BAUDRATEPRESCALER_128,SPI_BAUDRATEPRESCALER_256};
     for(unsigned rate=0;rate<3;rate++) {
         reset_dev(5);
@@ -260,32 +269,32 @@ int main(void)
         spi_regs.CR1=rates[rate]|SPI_CR1_SPE|SPI_CR1_CPOL|SPI_CR1_CPHA;
         uint32_t original=spi_regs.CR1;
         uint64_t start=sim_us;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_OK);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_OK);
         CHECK(sim_us-start==247u); /* 13 bytes at /256, not the fast default */
         CHECK(spi.Init.BaudRatePrescaler==rates[rate] && spi_regs.CR1==original);
         CHECK(last_cs==GPIO_PIN_SET && test_lock_depth==0);
         CHECK(dev.session.warm_wake_count==0 && dev.session.cold_wake_count==0);
         fail_spi=true;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_TIMEOUT);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_TIMEOUT);
         CHECK(spi.Init.BaudRatePrescaler==rates[rate] && spi_regs.CR1==original);
         CHECK(spi.State==HAL_SPI_STATE_READY && !(spi_regs.SR & SPI_SR_BSY));
         CHECK(last_cs==GPIO_PIN_SET && test_lock_depth==0 && !dev.wake.verified);
         fail_spi=false;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_OK);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_OK);
         uint8_t comm_reply[40];
-        CHECK(adbms6830_spi_write_read(&dev,STCOMM,4,comm_reply,sizeof(comm_reply),1)==HAL_OK);
+        CHECK(adbms6830_spi_write_read(&dev,STCOMM,4,comm_reply,sizeof(comm_reply),1)==CELL_OK);
         CHECK(spi_regs.CR1==original && spi.Init.BaudRatePrescaler==rates[rate]);
         fail_spi=true;
-        CHECK(adbms6830_spi_write_read(&dev,STCOMM,4,comm_reply,sizeof(comm_reply),1)==HAL_TIMEOUT);
+        CHECK(adbms6830_spi_write_read(&dev,STCOMM,4,comm_reply,sizeof(comm_reply),1)==CELL_TIMEOUT);
         CHECK(spi_regs.CR1==original && spi.Init.BaudRatePrescaler==rates[rate]);
         fail_spi=false;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),0)==HAL_ERROR);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),0)==CELL_ERROR);
         last_cs=GPIO_PIN_RESET;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_BUSY);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_BUSY);
         CHECK(spi_regs.CR1==original && spi.Init.BaudRatePrescaler==rates[rate]);
         last_cs=GPIO_PIN_SET;
         spi_regs.SR=SPI_SR_BSY;
-        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==HAL_BUSY);
+        CHECK(adbms6830_spi_write(&dev,STCOMM,sizeof(STCOMM),1)==CELL_BUSY);
         CHECK(spi_regs.CR1==original && test_lock_depth==0);
     }
     puts("PASS mux /256 wire rate, success/timeout restoration, CS-high/idle guards and no added wakes");
@@ -296,24 +305,24 @@ int main(void)
     bool observed_busy = false, complete = false;
     unsigned initial_edges = edge_count;
     CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 400u, &elapsed_us,
-                                            &clock_bytes, &observed_busy, &complete) == HAL_OK);
+                                            &clock_bytes, &observed_busy, &complete) == CELL_OK);
     CHECK(observed_busy && complete && clock_bytes > 2u);
     CHECK(edge_count == initial_edges + 2u && last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
     held_poll_ready_us = sim_us + 1000u;
     initial_edges = edge_count;
     CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 100u, &elapsed_us,
-                                            &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
+                                            &clock_bytes, &observed_busy, &complete) == CELL_TIMEOUT);
     CHECK(observed_busy && !complete && edge_count == initial_edges + 2u);
     CHECK(last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
     /* This byte straddles the conversion window at /256 and reads ready. */
     held_poll_ready_us = sim_us + 181u;
     CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 100u, &elapsed_us,
-                                            &clock_bytes, NULL, &complete) == HAL_TIMEOUT);
+                                            &clock_bytes, NULL, &complete) == CELL_TIMEOUT);
     CHECK(!complete && last_cs == GPIO_PIN_SET && test_lock_depth == 0u);
     initial_edges = edge_count;
     test_lock_delay_us = 8000u;
     CHECK(adbms6830_poll_conversion_checked(&dev, adbms6830_PLCADC, 400u, &elapsed_us,
-                                            &clock_bytes, &observed_busy, &complete) == HAL_TIMEOUT);
+                                            &clock_bytes, &observed_busy, &complete) == CELL_TIMEOUT);
     test_lock_delay_us = 0u;
     CHECK(test_lock_budget_ms == 5u && edge_count == initial_edges &&
           clock_bytes == 0u && test_lock_depth == 0u);
@@ -322,33 +331,33 @@ int main(void)
     /* No startup delay is skipped without a whole-chain REFON reply. */
     reset_dev(5); read_clean();
     uint64_t ref_start=sim_us;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_OK);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_OK);
     CHECK(sim_us-ref_start>=4500u);
     uint32_t ref_transfers=transfers;
     ref_start=sim_us;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_OK);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_OK);
     CHECK(sim_us==ref_start && transfers==ref_transfers);
     /* Valid traffic renews watchdog evidence, not reference maturity. */
     for(unsigned i=0;i<20;i++) { sim_us+=100000u; read_clean(); }
     ref_start=sim_us;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_OK && sim_us==ref_start);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_OK && sim_us==ref_start);
     /* An unrelated reply after the evidence expires must not revive it. */
     sim_us+=1000001u;
     uint8_t ref_reply[40];
-    CHECK(adbms6830_rd48_checked(&dev,RDSID,ref_reply)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,RDSID,ref_reply)==CELL_OK);
     CHECK(!dev.wake.reference_known);
     ref_start=sim_us;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_OK && sim_us-ref_start>=4500u);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_OK && sim_us-ref_start>=4500u);
     uint8_t ref_cfg[30]={0};
-    CHECK(adbms6830_wr48_checked(&dev,adbms6830_WRCFGA,ref_cfg)==HAL_OK);
+    CHECK(adbms6830_wr48_checked(&dev,adbms6830_WRCFGA,ref_cfg)==CELL_OK);
     CHECK(!dev.wake.reference_known);
     reply_ref_off=true;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_ERROR);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_ERROR);
     reply_ref_off=false; bad_pec=true;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_ERROR);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_ERROR);
     bad_pec=false;
-    CHECK(adbms6830_prepare_reference(&dev)==HAL_OK);
-    CHECK(adbms6830_cmd_checked(&dev,adbms6830_SRST)==HAL_OK);
+    CHECK(adbms6830_prepare_reference(&dev)==CELL_OK);
+    CHECK(adbms6830_cmd_checked(&dev,adbms6830_SRST)==CELL_OK);
     CHECK(!dev.wake.reference_known);
     reset_dev(5); reply_soak=true; read_clean(); sim_us+=10000u;
     CHECK(smb_read_temp(&dev)!=0); /* no short wait under unmodelled soak */
@@ -357,8 +366,8 @@ int main(void)
     reset_dev(5); read_clean();
     poison_tx_on_acquire=true;
     uint8_t cfg_payload[30]={0};
-    CHECK(adbms6830_cmd_checked(&dev,adbms6830_MUTE)==HAL_OK);
-    CHECK(adbms6830_wr48_checked(&dev,adbms6830_WRCFGA,cfg_payload)==HAL_OK);
+    CHECK(adbms6830_cmd_checked(&dev,adbms6830_MUTE)==CELL_OK);
+    CHECK(adbms6830_wr48_checked(&dev,adbms6830_WRCFGA,cfg_payload)==CELL_OK);
     CHECK(test_lock_depth==0u);
     poison_tx_on_acquire=false;
     puts("PASS command/write preparation protected against competing scratch owner");
@@ -374,7 +383,7 @@ int main(void)
         adbms6830_session_open(&dev);
         dev.session.coherent_snapshot_active=true;
         uint32_t n=edge_count;
-        CHECK(adbms6830_session_require_awake(&dev)==HAL_OK);
+        CHECK(adbms6830_session_require_awake(&dev)==CELL_OK);
         CHECK(edge_count==n);
         CHECK(dev.session.last_gap_us==2999u);
         adbms6830_session_note_activity(&dev,(uint32_t)sim_us,HAL_GetTick());
@@ -382,7 +391,7 @@ int main(void)
         /* Restore the physical proof for the exact-expiry assertion. */
         adbms6830_session_note_activity(&dev,proof,start/1000u);
         sim_us++;
-        CHECK(adbms6830_session_require_awake(&dev)==HAL_BUSY);
+        CHECK(adbms6830_session_require_awake(&dev)==CELL_BUSY);
         CHECK(edge_count==n); /* no wake spliced into SNAP */
     }
     /* A full microsecond wrap must not resurrect the cached awake proof. */
@@ -390,35 +399,35 @@ int main(void)
     adbms6830_session_note_activity(&dev,(uint32_t)sim_us,HAL_GetTick());
     adbms6830_session_open(&dev); dev.session.coherent_snapshot_active=true;
     sim_us += (1ULL<<32)+100u;
-    CHECK(adbms6830_session_require_awake(&dev)==HAL_BUSY);
+    CHECK(adbms6830_session_require_awake(&dev)==CELL_BUSY);
     CHECK(edge_count==0);
     /* Short intervals across both clocks' rollover remain legitimate. */
     reset_dev(5); sim_us=((uint64_t)UINT32_MAX)*1000u+500u;
     adbms6830_session_note_activity(&dev,(uint32_t)sim_us,HAL_GetTick());
     adbms6830_session_open(&dev); dev.session.coherent_snapshot_active=true;
     sim_us+=2500u;
-    CHECK(adbms6830_session_require_awake(&dev)==HAL_OK);
+    CHECK(adbms6830_session_require_awake(&dev)==CELL_OK);
     CHECK(edge_count==0);
     /* Opening a logical session cannot renew an expired physical proof. */
     reset_dev(5); sim_us=100000u;
     adbms6830_session_note_activity(&dev,(uint32_t)sim_us,HAL_GetTick());
     sim_us+=8000u;
     adbms6830_session_open(&dev); dev.session.coherent_snapshot_active=true;
-    CHECK(adbms6830_session_require_awake(&dev)==HAL_BUSY);
+    CHECK(adbms6830_session_require_awake(&dev)==CELL_BUSY);
     CHECK(edge_count==0);
     puts("PASS 1000 tick phases, exact idle boundary, clock wraps, session reopen");
     reset_dev(5);
-    CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK);
+    CHECK(adbms6830_wakeup_checked(&dev)==CELL_OK);
     CHECK(dev.session.cold_wake_count==1 && dev.session.warm_wake_count==0);
     CHECK(sim_us>=10000 && sim_us<10100 && edge_count==10);
     uint8_t command[4] = {0, 0x2c, 0x59, 0x90};
     uint8_t reply[40];
-    CHECK(adbms6830_spi_write_read(&dev, command, 4, reply, 40, 1)==HAL_OK);
+    CHECK(adbms6830_spi_write_read(&dev, command, 4, reply, 40, 1)==CELL_OK);
     CHECK(dev.session.frame_trace_sequence == 1u);
     CHECK(dev.session.frame_trace[0].bytes == 44u);
     CHECK(dev.session.frame_trace[0].end_us - dev.session.frame_trace[0].start_us >= 834u);
     for(unsigned j=0; j<40; j++)
-        CHECK(adbms6830_spi_write_read(&dev, command, 4, reply, 40, 1)==HAL_OK);
+        CHECK(adbms6830_spi_write_read(&dev, command, 4, reply, 40, 1)==CELL_OK);
     CHECK(dev.session.frame_trace_sequence == 41u);
     CHECK(dev.session.frame_trace[8].status == HAL_OK);
     uint32_t frame_start=(uint32_t)sim_us;
@@ -428,32 +437,32 @@ int main(void)
     CHECK(adbms6830_frame_activity_lower_bound(&dev, frame_start, 44)==frame_start+834u);
     sim_us=50000u;
     poison_on_unlock = true;
-    CHECK(adbms6830_spi_write_read(&dev, command, 4, reply, 40, 1)==HAL_OK);
+    CHECK(adbms6830_spi_write_read(&dev, command, 4, reply, 40, 1)==CELL_OK);
     CHECK(reply[0] != 0xcd); /* RX must be copied before ownership release. */
     CHECK(test_lock_depth == 0u);
     poison_on_unlock = false;
     uint32_t edges=edge_count;
-    CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK && edge_count==edges);
+    CHECK(adbms6830_wakeup_checked(&dev)==CELL_OK && edge_count==edges);
     read_clean(); sim_us+=100000;
     uint64_t before=sim_us;
-    CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK);
+    CHECK(adbms6830_wakeup_checked(&dev)==CELL_OK);
     CHECK(dev.session.warm_wake_count==1 && sim_us-before>=500 && sim_us-before<600);
     read_clean();sim_us+=1000000;
-    CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK && dev.session.cold_wake_count==2);
+    CHECK(adbms6830_wakeup_checked(&dev)==CELL_OK && dev.session.cold_wake_count==2);
     read_clean();dev.string=STRING_A;
-    CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK && dev.session.cold_wake_count==3);
+    CHECK(adbms6830_wakeup_checked(&dev)==CELL_OK && dev.session.cold_wake_count==3);
     dev.write_string=STRING_A;read_clean();
     bad_pec=true;uint8_t response[40];
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && !dev.wake.verified);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK && !dev.wake.verified);
     bad_pec=false;before=dev.session.cold_wake_count;read_clean();
     CHECK(dev.session.cold_wake_count==before+1);
-    bad_counter=true;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && !dev.wake.verified);
+    bad_counter=true;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK && !dev.wake.verified);
     bad_counter=false;adbms6830_resync_command_counter_tracking(&dev);read_clean();
     /* Noise on a different chip each time: every chip answered well once in
      * three reads, so the result is complete. No single read was clean. */
     noisy_chips[0]=0x05;noisy_chips[1]=0x02;noisy_chips[2]=0x08;noisy_read=0;
     memset(response,0,sizeof(response));
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK);
     CHECK(noisy_read==2u && adbms6830_last_read_integrity_ok(&dev));
     for(unsigned ic=0;ic<5;ic++) {
         const uint8_t *r=&response[ic*8u];
@@ -461,31 +470,31 @@ int main(void)
     }
     /* All chips silent once, then clean. */
     noisy_chips[0]=0x1f;noisy_chips[1]=0;noisy_read=0;
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && adbms6830_last_read_integrity_ok(&dev));
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK && adbms6830_last_read_integrity_ok(&dev));
     /* One chip bad on all three reads stays bad. */
     noisy_chips[0]=noisy_chips[1]=noisy_chips[2]=0x04;noisy_read=0;
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK && !adbms6830_last_read_integrity_ok(&dev));
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK && !adbms6830_last_read_integrity_ok(&dev));
     CHECK(noisy_read==3u && dev.health.last_pec_fail_mask==0x04u);
     read_clean();
     puts("PASS noisy replies are retried and combined per chip");
-    bool owned=false;CHECK(adbms6830_transaction_session_begin(&dev,&owned)==HAL_OK);
+    bool owned=false;CHECK(adbms6830_transaction_session_begin(&dev,&owned)==CELL_OK);
     dev.session.coherent_snapshot_active=true;sim_us+=4300;
-    edges=edge_count;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_BUSY);
+    edges=edge_count;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_BUSY);
     CHECK(edge_count==edges);dev.session.coherent_snapshot_active=false;
     adbms6830_transaction_session_end(&dev,owned);
     sim_us+=5000;extra_delay_once=5000;
-    CHECK(adbms6830_wakeup_checked(&dev)==HAL_BUSY && !dev.wake.activity_valid);
+    CHECK(adbms6830_wakeup_checked(&dev)==CELL_BUSY && !dev.wake.activity_valid);
     CHECK(last_cs==GPIO_PIN_SET && dev.session.wake_gap_abort_count==1);
-    timer_stopped=true;CHECK(adbms6830_wakeup_checked(&dev)==HAL_TIMEOUT);
+    timer_stopped=true;CHECK(adbms6830_wakeup_checked(&dev)==CELL_TIMEOUT);
     timer_stopped=false;CHECK(last_cs==GPIO_PIN_SET);read_clean();
-    fail_spi=true;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_TIMEOUT && !dev.wake.verified);
+    fail_spi=true;CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_TIMEOUT && !dev.wake.verified);
     fail_spi=false;read_clean();
     /* Explicit reset and clock-epoch replacement cannot retain warm proof. */
-    CHECK(adbms6830_cmd_checked(&dev,adbms6830_SRST)==HAL_OK && !dev.wake.verified);
+    CHECK(adbms6830_cmd_checked(&dev,adbms6830_SRST)==CELL_OK && !dev.wake.verified);
     read_clean();adbms6830_bind_runtime_hooks(&dev,wait_us,clock_us,NULL);CHECK(!dev.wake.verified);
     /* Timestamp zero and the 32-bit microsecond wrap are valid. */
     reset_dev(5);sim_us=UINT32_MAX-20000u;read_clean();sim_us+=30000u;
-    before=dev.session.cold_wake_count;CHECK(adbms6830_wakeup_checked(&dev)==HAL_OK);
+    before=dev.session.cold_wake_count;CHECK(adbms6830_wakeup_checked(&dev)==CELL_OK);
     CHECK(dev.session.cold_wake_count==before && dev.session.warm_wake_count==1);
     for(unsigned n=1;n<=5;n+=4)
     {
@@ -520,22 +529,22 @@ int main(void)
     /* Status AUX conversion spans the scheduler gap, not a blocking 20 ms
      * extension of the measurement scan. Reference values in this wire model
      * are intentionally generic: test sequencing/transport, not thresholds. */
-    CHECK(adbms6830_start_status_conversion(&dev)==HAL_OK);
+    CHECK(adbms6830_start_status_conversion(&dev)==CELL_OK);
     CHECK(dev.status_conversion_pending);
-    CHECK(adbms6830_complete_status_conversion(&dev)==HAL_BUSY);
-    CHECK(adbms6830_start_status_conversion(&dev)==HAL_OK);
+    CHECK(adbms6830_complete_status_conversion(&dev)==CELL_BUSY);
+    CHECK(adbms6830_start_status_conversion(&dev)==CELL_OK);
     sim_us+=25000; before=sim_us;
     (void)adbms6830_complete_status_conversion(&dev);
     CHECK(!dev.status_conversion_pending && sim_us-before<6000u);
     printf("STATUS completion nominal wire model: %llu us\n",(unsigned long long)(sim_us-before));
-    CHECK(adbms6830_start_status_conversion(&dev)==HAL_OK);
+    CHECK(adbms6830_start_status_conversion(&dev)==CELL_OK);
     uint8_t different_aux[2]={0x04,0x11};
-    CHECK(adbms6830_cmd_checked(&dev,different_aux)==HAL_OK);
+    CHECK(adbms6830_cmd_checked(&dev,different_aux)==CELL_OK);
     sim_us+=25000;
-    CHECK(adbms6830_complete_status_conversion(&dev)==HAL_BUSY);
-    CHECK(adbms6830_start_status_conversion(&dev)==HAL_OK);
+    CHECK(adbms6830_complete_status_conversion(&dev)==CELL_BUSY);
+    CHECK(adbms6830_start_status_conversion(&dev)==CELL_OK);
     sim_us+=1501000;
-    CHECK(adbms6830_complete_status_conversion(&dev)==HAL_BUSY);
+    CHECK(adbms6830_complete_status_conversion(&dev)==CELL_BUSY);
     /* Publication must not make an old physical sample appear new. */
     static accumulator_t acc;
     reset_dev(NSMBS);read_clean();sim_us+=100000;

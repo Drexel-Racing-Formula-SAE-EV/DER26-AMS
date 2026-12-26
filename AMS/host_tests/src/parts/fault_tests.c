@@ -17,10 +17,10 @@ static void test_fault_matrix_extra(void){
     // 1b) Failure to clear an actually-active balance plan before voltage
     // measurement must fail closed. A durable-zero idle state intentionally
     // performs no redundant clear on every scan in v0.5.0.
-    init_fake_app(); fill_nominal_pack(&app, 3.700f); app.state=STATE_CHARGE; app.current_valid=true; app.bms_state=true; bms_pin_state=GPIO_PIN_SET; app.adbms_balance_active=true; app.acc.smb_ics[0].tx_cfgb.dcc=0x0001u; app.acc.last_balance_durable_zero_verified=false; app.adbms_balance_durable_zero_verified=false; fake_adbms_wrcfgb_status = HAL_ERROR;
+    init_fake_app(); fill_nominal_pack(&app, 3.700f); app.state=STATE_CHARGE; app.current_valid=true; app.bms_state=true; bms_pin_state=GPIO_PIN_SET; app.adbms_balance_active=true; app.acc.smb_ics[0].tx_cfgb.dcc=0x0001u; app.acc.last_balance_durable_zero_verified=false; app.adbms_balance_durable_zero_verified=false; fake_adbms_wrcfgb_status = CELL_ERROR;
     run_one_adbms_task_iteration(&app);
     CHECK(app.adbms_diag_fault == true); CHECK(app.bms_state == false); CHECK(bms_pin_state == GPIO_PIN_RESET);
-    fake_adbms_wrcfgb_status = HAL_OK;
+    fake_adbms_wrcfgb_status = CELL_OK;
 
     // 2) All invalid cell readings must fail safe. A pack with no valid cell data cannot be considered safe.
     init_fake_app(); app.acc.smb.num_ics=NSMBS; app.acc.smb.ics=app.acc.smb_ics; app.state=STATE_CHARGE; app.current_valid=true; app.bms_state=true; bms_pin_state=GPIO_PIN_SET;

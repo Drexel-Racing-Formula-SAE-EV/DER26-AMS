@@ -35,7 +35,7 @@ void adbms_sim_diagnostics(app_data_t *data)
      * clear a CAN bus-off/recovery-pending condition inside the ADBMS task
      * just because the last injected image has not aged out yet. */
     data->adbms_diag_fault = (data->can_busoff_fault || data->can_recover_pending);
-    data->adbms_last_diag_status = data->adbms_diag_fault ? HAL_ERROR : HAL_OK;
+    data->adbms_last_diag_status = data->adbms_diag_fault ? CELL_ERROR : CELL_OK;
     taskEXIT_CRITICAL();
 }
 

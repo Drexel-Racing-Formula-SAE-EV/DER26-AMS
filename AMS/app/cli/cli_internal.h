@@ -23,6 +23,15 @@ int cli_scaled_int(float value, int scale);
 void cli_fixed1(float value, int *whole, int *decimal);
 void cli_fixed3(float value, int *whole, int *decimal);
 const char *cli_hal_status_str(HAL_StatusTypeDef status);
+/* The results of the cell monitor library have the same names and numbers. */
+_Static_assert((int)CELL_OK == (int)HAL_OK && (int)CELL_ERROR == (int)HAL_ERROR &&
+               (int)CELL_BUSY == (int)HAL_BUSY && (int)CELL_TIMEOUT == (int)HAL_TIMEOUT,
+               "cell_result_t and HAL_StatusTypeDef");
+static inline HAL_StatusTypeDef cli_from_cell(cell_result_t result)
+{
+    return (HAL_StatusTypeDef)result;
+}
+#define cli_cell_result_str(result) cli_hal_status_str(cli_from_cell(result))
 const char *cli_spi_polarity_str(uint32_t polarity);
 const char *cli_spi_phase_str(uint32_t phase);
 int cli_print_hex_preview(const char *label, const uint8_t *buf, uint16_t len);
@@ -90,9 +99,9 @@ int cli_scope_bounded(int argc, char *argv[]);
 
 /* cli_adc.c */
 int cli_print_sadc_dump(adbms6830_driver_t *smb,
-                         HAL_StatusTypeDef capture_status);
+                         cell_result_t capture_status);
 int cli_print_cadc_dump(adbms6830_driver_t *smb,
-                         HAL_StatusTypeDef capture_status);
+                         cell_result_t capture_status);
 int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count);
 int cli_handle_mapcheck(adbms6830_driver_t *smb, int argc, char *argv[]);
 int cli_run_cadc_stream(int argc, char *argv[]);

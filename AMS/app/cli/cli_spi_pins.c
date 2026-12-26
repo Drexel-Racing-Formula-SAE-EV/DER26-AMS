@@ -144,12 +144,12 @@ static int cli_pulse_one_cs(adbms6830_driver_t *smb, adbms_string string, uint16
         ams_spi_status_t status = ams_spi6_chip_select(smb->hspi, port, pin, GPIO_PIN_RESET);
         if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
 
-        HAL_StatusTypeDef low_delay = adbms6830_us_delay(smb, 100u);
+        cell_result_t low_delay = adbms6830_us_delay(smb, 100u);
         status = ams_spi6_chip_select(smb->hspi, port, pin, GPIO_PIN_SET);
         if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
-        if(low_delay != HAL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(low_delay));
-        HAL_StatusTypeDef high_delay = adbms6830_us_delay(smb, 100u);
-        if(high_delay != HAL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(high_delay));
+        if(low_delay != CELL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(cli_from_cell(low_delay)));
+        cell_result_t high_delay = adbms6830_us_delay(smb, 100u);
+        if(high_delay != CELL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(cli_from_cell(high_delay)));
     }
 
     snprintf(outline, CLI_LINESZ,

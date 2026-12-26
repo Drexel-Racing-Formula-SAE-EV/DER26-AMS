@@ -105,7 +105,7 @@ assert "avg8_read_fail_count" in adbms_c and "adbms6830_invalidate_avg8_product"
     "AVG8 failure must withdraw only the optional product")
 assert "filtered_read_fail_count" in adbms_c and "adbms6830_invalidate_filtered_product" in adbms_c, (
     "filtered failure must withdraw only the optional product")
-assert "product_status == HAL_BUSY" in adbms_c, (
+assert "product_status == CELL_BUSY" in adbms_c, (
     "only session-coherency expiry from optional products may escalate to raw-epoch restart")
 
 # New diagnostic products and safety separation.

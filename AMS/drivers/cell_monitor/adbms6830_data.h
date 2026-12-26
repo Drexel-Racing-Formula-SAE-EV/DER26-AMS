@@ -10,6 +10,7 @@
 #define INC_EXT_DRIVERS_ADBMS6830_DATA_H_
 
 #include "drivers/cell_monitor/adbms_shared.h"
+#include "drivers/cell_monitor/cell_result.h"
 #include <stdint.h>
 #include <stdbool.h>
 #include "stm32f7xx_hal.h"
@@ -111,10 +112,10 @@ typedef struct
   uint32_t error_count;
   adbms6830_spi_op_t last_op;
   adbms_string last_string;
-  HAL_StatusTypeDef last_status;
-  HAL_StatusTypeDef last_tx_status;
-  HAL_StatusTypeDef last_rx_status;
-  HAL_StatusTypeDef last_xfer_status;
+  cell_result_t last_status;
+  cell_result_t last_tx_status;
+  cell_result_t last_rx_status;
+  cell_result_t last_xfer_status;
   uint8_t last_cmd[2];
   uint16_t last_tx_len;
   uint16_t last_rx_len;
@@ -161,15 +162,15 @@ typedef struct
 
   uint16_t expected_ic_mask;
 
-  HAL_StatusTypeDef select_status;
-  HAL_StatusTypeDef wrc_status;
-  HAL_StatusTypeDef pre_rdcomm_status;
-  HAL_StatusTypeDef stcomm_status;
-  HAL_StatusTypeDef rdcomm_status;
-  HAL_StatusTypeDef wake_status;
-  HAL_StatusTypeDef adax_status;
-  HAL_StatusTypeDef rdaux_status;
-  HAL_StatusTypeDef overall_status;
+  cell_result_t select_status;
+  cell_result_t wrc_status;
+  cell_result_t pre_rdcomm_status;
+  cell_result_t stcomm_status;
+  cell_result_t rdcomm_status;
+  cell_result_t wake_status;
+  cell_result_t adax_status;
+  cell_result_t rdaux_status;
+  cell_result_t overall_status;
 
   /* WRCOMM verification is intentionally captured before STCOMM so a bad
    * register write cannot drive the external GPIO/I2C bus. */
@@ -205,10 +206,10 @@ typedef struct
 typedef struct
 {
   bool valid;
-  HAL_StatusTypeDef wake_status;
-  HAL_StatusTypeDef adax_status;
-  HAL_StatusTypeDef rdauxb_status;
-  HAL_StatusTypeDef overall_status;
+  cell_result_t wake_status;
+  cell_result_t adax_status;
+  cell_result_t rdauxb_status;
+  cell_result_t overall_status;
 
   uint16_t expected_ic_mask;
   uint16_t pec_pass_mask;
@@ -237,13 +238,13 @@ typedef struct
   uint8_t full_ack_address_bitmap;
 
   uint16_t expected_ic_mask;
-  HAL_StatusTypeDef overall_status;
-  HAL_StatusTypeDef probe_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
-  HAL_StatusTypeDef transport_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
-  HAL_StatusTypeDef wrc_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
-  HAL_StatusTypeDef pre_rdcomm_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
-  HAL_StatusTypeDef stcomm_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
-  HAL_StatusTypeDef rdcomm_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
+  cell_result_t overall_status;
+  cell_result_t probe_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
+  cell_result_t transport_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
+  cell_result_t wrc_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
+  cell_result_t pre_rdcomm_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
+  cell_result_t stcomm_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
+  cell_result_t rdcomm_status[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
 
   uint16_t pre_comm_match_mask[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
   uint16_t comm_pec_pass_mask[ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT];
@@ -268,11 +269,11 @@ typedef struct
   uint8_t group_count;
   uint16_t expected_ic_mask;
 
-  HAL_StatusTypeDef wake_status;
-  HAL_StatusTypeDef command_status;
-  HAL_StatusTypeDef delay_status;
-  HAL_StatusTypeDef group_read_status[ADBMS6830_SADC_GROUP_COUNT];
-  HAL_StatusTypeDef overall_status;
+  cell_result_t wake_status;
+  cell_result_t command_status;
+  cell_result_t delay_status;
+  cell_result_t group_read_status[ADBMS6830_SADC_GROUP_COUNT];
+  cell_result_t overall_status;
 
   uint16_t pec_pass_mask[ADBMS6830_SADC_GROUP_COUNT];
   uint16_t pec_fail_mask[ADBMS6830_SADC_GROUP_COUNT];
@@ -293,11 +294,11 @@ typedef struct
   uint8_t group_count;
   uint16_t expected_ic_mask;
 
-  HAL_StatusTypeDef wake_status;
-  HAL_StatusTypeDef command_status;
-  HAL_StatusTypeDef poll_status;
-  HAL_StatusTypeDef group_read_status[ADBMS6830_CADC_GROUP_COUNT];
-  HAL_StatusTypeDef overall_status;
+  cell_result_t wake_status;
+  cell_result_t command_status;
+  cell_result_t poll_status;
+  cell_result_t group_read_status[ADBMS6830_CADC_GROUP_COUNT];
+  cell_result_t overall_status;
 
   uint32_t conversion_time_us;
   uint32_t poll_clock_bytes;
@@ -340,7 +341,7 @@ typedef struct
   uint32_t sequence;
   uint32_t tick_ms;
   adbms6830_cfgb_write_reason_t reason;
-  HAL_StatusTypeDef status;
+  cell_result_t status;
   adbms_string string;
   uint8_t ic_count;
   uint16_t timer_nonzero_mask;
@@ -352,10 +353,10 @@ typedef struct
 typedef struct
 {
   adbms6830_timing_kind_t kind;
-  HAL_StatusTypeDef wake_status;
-  HAL_StatusTypeDef command_status;
-  HAL_StatusTypeDef poll_status;
-  HAL_StatusTypeDef overall_status;
+  cell_result_t wake_status;
+  cell_result_t command_status;
+  cell_result_t poll_status;
+  cell_result_t overall_status;
   uint32_t elapsed_us;
   uint32_t poll_clock_bytes;
   bool observed_busy;
@@ -364,10 +365,10 @@ typedef struct
 
 typedef struct
 {
-  HAL_StatusTypeDef write_cfga_status;
-  HAL_StatusTypeDef write_cfgb_status;
-  HAL_StatusTypeDef readback_status;
-  HAL_StatusTypeDef overall_status;
+  cell_result_t write_cfga_status;
+  cell_result_t write_cfgb_status;
+  cell_result_t readback_status;
+  cell_result_t overall_status;
   uint16_t cfga_mismatch_mask;
   uint16_t cfgb_mismatch_mask;
   uint16_t discharge_nonzero_mask;
@@ -375,14 +376,14 @@ typedef struct
 
 typedef struct
 {
-  HAL_StatusTypeDef wake_status;
-  HAL_StatusTypeDef sid_status;
-  HAL_StatusTypeDef write_cfga_status;
-  HAL_StatusTypeDef write_cfgb_status;
-  HAL_StatusTypeDef config_status;
-  HAL_StatusTypeDef diagnostic_status;
-  HAL_StatusTypeDef cadc_status;
-  HAL_StatusTypeDef overall_status;
+  cell_result_t wake_status;
+  cell_result_t sid_status;
+  cell_result_t write_cfga_status;
+  cell_result_t write_cfgb_status;
+  cell_result_t config_status;
+  cell_result_t diagnostic_status;
+  cell_result_t cadc_status;
+  cell_result_t overall_status;
   uint16_t sid_valid_mask;
   uint16_t config_mismatch_mask;
   uint16_t reference_fault_mask;
@@ -423,7 +424,7 @@ typedef enum
 typedef struct
 {
   adbms6830_raw_register_t reg;
-  HAL_StatusTypeDef status;
+  cell_result_t status;
   uint16_t pec_pass_mask;
   uint16_t pec_fail_mask;
   uint16_t counter_mismatch_mask;
@@ -498,7 +499,7 @@ typedef struct
 typedef struct
 {
   adbms6830_spi_op_t last_op;
-  HAL_StatusTypeDef last_status;
+  cell_result_t last_status;
 
   uint16_t last_pec_pass_mask;
   uint16_t last_pec_fail_mask;
@@ -549,7 +550,7 @@ typedef struct
   uint32_t open_wire_s_full_count;
   uint32_t open_wire_restore_count;
   uint32_t open_wire_restore_fail_count;
-  HAL_StatusTypeDef open_wire_last_restore_status;
+  cell_result_t open_wire_last_restore_status;
   uint32_t open_wire_baseline_count;
   uint32_t open_wire_even_count;
   uint32_t open_wire_odd_count;
@@ -609,7 +610,7 @@ typedef struct
 } adbms6830_diag_health_t;
 
 
-typedef HAL_StatusTypeDef (*adbms6830_cooperative_wait_fn_t)(void *ctx, uint32_t wait_us);
+typedef cell_result_t (*adbms6830_cooperative_wait_fn_t)(void *ctx, uint32_t wait_us);
 typedef uint32_t (*adbms6830_time_us_fn_t)(void *ctx);
 
 typedef struct {
@@ -702,8 +703,8 @@ typedef struct
 {
   adbms6830_post_stage_t stage;
   adbms6830_post_stage_t failed_stage; /* Last attempt, before cleanup overwrites stage. */
-  HAL_StatusTypeDef restore_status;
-  HAL_StatusTypeDef last_status;
+  cell_result_t restore_status;
+  cell_result_t last_status;
   bool passed;
   uint8_t attempts;
   uint8_t expected_flag_d;
@@ -754,8 +755,8 @@ typedef struct {
 typedef struct
 {
   adbms6830_open_wire_path_t path;
-  HAL_StatusTypeDef diagnostic_status;
-  HAL_StatusTypeDef restore_status;
+  cell_result_t diagnostic_status;
+  cell_result_t restore_status;
   uint16_t incomplete_ic_mask;
   uint16_t fault_ic_mask;
   uint16_t cell_fault_mask[ADBMS6830_MAX_TRACKED_ICS];
@@ -823,7 +824,7 @@ typedef struct
 
   TIM_HandleTypeDef *htim;
 
-  HAL_StatusTypeDef delay_last_status;
+  cell_result_t delay_last_status;
   uint32_t delay_timeout_count;
 
   /* Last cell-voltage read status. One bit per cell index for each IC.

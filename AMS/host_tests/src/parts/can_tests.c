@@ -439,8 +439,8 @@ static void test_logger_can_contract_packets(void){
     app.temp_authority_oldest_tick = fake_tick;
 
     app.acc.smb.spi_debug.enabled = true;
-    app.acc.smb.spi_debug.last_status = HAL_TIMEOUT;
-    app.acc.smb.spi_debug.last_xfer_status = HAL_BUSY;
+    app.acc.smb.spi_debug.last_status = CELL_TIMEOUT;
+    app.acc.smb.spi_debug.last_xfer_status = CELL_BUSY;
     app.acc.smb.spi_debug.last_op = ADBMS6830_SPI_OP_READ_STATUS;
     app.acc.smb.spi_debug.error_count = 7u;
     app.acc.smb.spi_debug.cmd_counter_error_count = 3u;
@@ -471,7 +471,7 @@ static void test_logger_can_contract_packets(void){
     app.adbms_status_diag_count = 4u;
     app.adbms_config_diag_count = 5u;
     app.adbms_open_wire_diag_count = 6u;
-    app.adbms_last_diag_status = HAL_BUSY;
+    app.adbms_last_diag_status = CELL_BUSY;
     app.adbms_diag_fault = true;
     app.adbms_config_fault = true;
     app.adbms_balance_write_fault = true;

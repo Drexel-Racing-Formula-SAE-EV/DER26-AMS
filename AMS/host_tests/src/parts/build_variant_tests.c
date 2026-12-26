@@ -105,10 +105,10 @@ static void test_charger_cli_dispatch_outcomes(void)
     CHECK(fake_adbms_lock_entries == locks);
     fake_spi_cli_lock_available = true;
     app.adbms_scan_active = false;
-    fake_adbms_balance_verify_status = HAL_ERROR;
+    fake_adbms_balance_verify_status = CELL_ERROR;
     CHECK(cli_handle_cmd(2, (char *[]){"balance", "clear"}) == CLI_RESULT_HW_ERROR);
     CHECK(!app.adbms_balance_durable_zero_verified);
-    fake_adbms_balance_verify_status = HAL_OK;
+    fake_adbms_balance_verify_status = CELL_OK;
     CHECK(cli_handle_cmd(2, (char *[]){"balance", "clear"}) == HAL_OK);
     CHECK(app.adbms_balance_durable_zero_verified);
     CHECK(app.balance_inhibit);
@@ -117,19 +117,19 @@ static void test_charger_cli_dispatch_outcomes(void)
     app.adbms_scan_active = true;
     CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == CLI_RESULT_BUSY);
     app.adbms_scan_active = false;
-    fake_adbms_diag_status = HAL_ERROR;
+    fake_adbms_diag_status = CELL_ERROR;
     fake_adbms_config_mismatch_mask = 1u;
     CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == CLI_RESULT_HW_ERROR);
     fake_adbms_config_mismatch_mask = 0u;
-    fake_adbms_diag_status = HAL_OK;
+    fake_adbms_diag_status = CELL_OK;
     CHECK(cli_handle_cmd(2, (char *[]){"spi", "cfgchk"}) == HAL_OK);
     CHECK(fake_adbms_lock_depth == 0u);
 
     cli_capture_clear();
     app.acc.smb.session.frame_trace_count = 2u;
     app.acc.smb.session.frame_trace_sequence = 33u;
-    app.acc.smb.session.frame_trace[31] = (adbms6830_frame_trace_t){100u, 930u, 36u, HAL_OK, 1u};
-    app.acc.smb.session.frame_trace[0] = (adbms6830_frame_trace_t){950u, 999u, 4u, HAL_ERROR, 0u};
+    app.acc.smb.session.frame_trace[31] = (adbms6830_frame_trace_t){100u, 930u, 36u, CELL_OK, 1u};
+    app.acc.smb.session.frame_trace[0] = (adbms6830_frame_trace_t){950u, 999u, 4u, CELL_ERROR, 0u};
     app.acc.smb.session.frame_trace_wire[31] = AMS_SPI_WIRE_COMPLETE;
     app.acc.smb.session.frame_trace_wire[0] = AMS_SPI_WIRE_UNKNOWN;
     fake_uart_tx_while_spi_lock = 0u;
@@ -593,10 +593,10 @@ static void test_charge_review_project(void)
     CHECK(!app.charge_open_wire_passed);
     CHECK(set_state(2,(char *[]) {"state","charge"})==CLI_RESULT_REFUSED);
     app.bms_output_inhibit=true;
-    fake_adbms_diag_status=HAL_ERROR;
+    fake_adbms_diag_status=CELL_ERROR;
     CHECK(get_spi_debug(2,(char *[]) {"spi","owc"})!=0);
     CHECK(!app.charge_open_wire_passed && app.adbms_open_wire_fault);
-    fake_adbms_diag_status=HAL_OK;
+    fake_adbms_diag_status=CELL_OK;
     puts("PASS manual OW evidence, fresh scan, expiry, single session and failed diagnostic rejection");
 
     /* Bit 3 stays fail-safe; bit 4 is a separate remote timeout. */

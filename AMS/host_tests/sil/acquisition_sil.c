@@ -77,9 +77,9 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *p,uint16_t pin,GPIO_PinState value)
     last_cs=value;
 }
 static uint32_t clock_us(void *p){return (uint32_t)sim_us;}
-static HAL_StatusTypeDef wait_us(void *p,uint32_t us){
+static cell_result_t wait_us(void *p,uint32_t us){
     sim_us += rounded_wait ? ((us+999u)/1000u)*1000u : us;
-    return HAL_OK;
+    return CELL_OK;
 }
 static void wire_time(SPI_HandleTypeDef *h,uint16_t n,uint32_t timeout)
 {
@@ -183,7 +183,7 @@ static void reset_dev(unsigned count)
 static void read_clean(void)
 {
     uint8_t response[40];
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK);
     CHECK(adbms6830_last_read_integrity_ok(&dev));
     CHECK(dev.wake.verified);
 }
@@ -192,7 +192,7 @@ static void read_clean(void)
 #define WAKE_AUDIT(label, operation) do { \
     reset_dev(5);read_clean();sim_us+=100000u; \
     uint32_t cold0=dev.session.cold_wake_count,warm0=dev.session.warm_wake_count; \
-    uint64_t t0=sim_us;HAL_StatusTypeDef result=(operation); \
+    uint64_t t0=sim_us;cell_result_t result=(operation); \
     printf("WAKE_AUDIT %s status:%d cold:%lu warm:%lu time_us:%llu\n",label,(int)result, \
       (unsigned long)(dev.session.cold_wake_count-cold0), \
       (unsigned long)(dev.session.warm_wake_count-warm0),(unsigned long long)(sim_us-t0)); \
@@ -208,12 +208,12 @@ int main(void)
     pause_every=1; pause_us=2500u;
     uint8_t response[40];
     uint8_t frame[4]={0,0x2c,0x59,0x90};
-    CHECK(adbms6830_spi_write_read(&dev,frame,4,response,40,1)==HAL_OK);
+    CHECK(adbms6830_spi_write_read(&dev,frame,4,response,40,1)==CELL_OK);
     CHECK((uint32_t)(sim_us-dev.wake.activity_us)<3000u);
 #if AMS_ADBMS_SPI_PRESCALER_DIV == 256
     CHECK((uint32_t)(HAL_GetTick()-dev.wake.activity_ms)>=3u);
 #endif
-    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==HAL_OK);
+    CHECK(adbms6830_rd48_checked(&dev,adbms6830_RDCFGA,response)==CELL_OK);
     pause_every=0;
 #endif
     puts("scenario,scans,accepted,rejected,temp_rejected,mean_us,max_us,over_100ms,transfers,restarts,warm_wakes");

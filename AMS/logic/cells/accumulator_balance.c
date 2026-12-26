@@ -243,11 +243,11 @@ int accumulator_set_balance(accumulator_t *dev)
     adbms6830_driver_t *smb = &dev->smb;
     adbms6830_asic *smb_ics = (smb->ics != NULL) ? smb->ics : dev->smb_ics;
     uint8_t ic_count = accumulator_configured_smb_count(dev);
-    HAL_StatusTypeDef mute_status = HAL_ERROR;
-    HAL_StatusTypeDef cfg_status = HAL_ERROR;
-    HAL_StatusTypeDef pwm_status = HAL_ERROR;
-    HAL_StatusTypeDef verify_status = HAL_ERROR;
-    HAL_StatusTypeDef unmute_status = HAL_ERROR;
+    cell_result_t mute_status = CELL_ERROR;
+    cell_result_t cfg_status = CELL_ERROR;
+    cell_result_t pwm_status = CELL_ERROR;
+    cell_result_t verify_status = CELL_ERROR;
+    cell_result_t unmute_status = CELL_ERROR;
     int result = -1;
 
     dev->last_balance_mute_ok = false;
@@ -260,8 +260,8 @@ int accumulator_set_balance(accumulator_t *dev)
     /* Program a new balance plan only while discharge is muted.  This avoids
      * exposing a partially written CFGB/PWM image on the physical switches. */
     mute_status = adbms6830_mute_checked(smb);
-    dev->last_balance_mute_ok = (mute_status == HAL_OK);
-    if(mute_status == HAL_OK)
+    dev->last_balance_mute_ok = (mute_status == CELL_OK);
+    if(mute_status == CELL_OK)
     {
         /* Applying balance owns only DCC/PWM.  It must not silently rewrite
          * the separate discharge-timer policy. */
@@ -281,23 +281,23 @@ int accumulator_set_balance(accumulator_t *dev)
 
         cfg_status = adbms6830_wrcfgb_checked_reason(
             smb, ADBMS6830_CFGB_WRITE_BALANCE_APPLY);
-        if(cfg_status == HAL_OK)
+        if(cfg_status == CELL_OK)
         {
             pwm_status = adbms6830_write_pwm_checked(smb);
         }
-        if((cfg_status == HAL_OK) && (pwm_status == HAL_OK))
+        if((cfg_status == CELL_OK) && (pwm_status == CELL_OK))
         {
             verify_status = adbms6830_verify_balance_readback(smb);
         }
 
-        if((cfg_status == HAL_OK) && (pwm_status == HAL_OK) &&
-           (verify_status == HAL_OK))
+        if((cfg_status == CELL_OK) && (pwm_status == CELL_OK) &&
+           (verify_status == CELL_OK))
         {
             /* Only a completely written/read-back plan is eligible to become
              * physically active.  UNMUTE is deliberately the final bus action. */
             unmute_status = adbms6830_unmute_checked(smb);
-            dev->last_balance_unmute_ok = (unmute_status == HAL_OK);
-            if(unmute_status == HAL_OK)
+            dev->last_balance_unmute_ok = (unmute_status == CELL_OK);
+            if(unmute_status == CELL_OK)
             {
                 result = 0;
             }
@@ -344,10 +344,10 @@ int accumulator_emergency_balance_inhibit(
     adbms6830_driver_t *smb = &dev->smb;
     adbms6830_asic *smb_ics = (smb->ics != NULL) ? smb->ics : dev->smb_ics;
     uint8_t ic_count = accumulator_configured_smb_count(dev);
-    HAL_StatusTypeDef mute_status;
-    HAL_StatusTypeDef cfg_status;
-    HAL_StatusTypeDef pwm_status;
-    HAL_StatusTypeDef verify_status = HAL_ERROR;
+    cell_result_t mute_status;
+    cell_result_t cfg_status;
+    cell_result_t pwm_status;
+    cell_result_t verify_status = CELL_ERROR;
     bool session_owned = false;
 
     adbms_spi_lock();
@@ -360,7 +360,7 @@ int accumulator_emergency_balance_inhibit(
     (void)adbms6830_transaction_session_begin(smb, &session_owned);
     /* Stage 1: fastest ASIC-native discharge inhibit. */
     mute_status = adbms6830_mute_checked(smb);
-    dev->last_balance_mute_ok = (mute_status == HAL_OK);
+    dev->last_balance_mute_ok = (mute_status == CELL_OK);
 
     /* Stage 2: make the safe state durable even if the ADBMS watchdog later
      * clears MUTE.  Clear every static/PWM request and disable the discharge
@@ -374,14 +374,14 @@ int accumulator_emergency_balance_inhibit(
     cfg_status = adbms6830_wrcfgb_checked_reason(
         smb, ADBMS6830_CFGB_WRITE_BALANCE_CLEAR);
     pwm_status = adbms6830_write_pwm_checked(smb);
-    if((cfg_status == HAL_OK) && (pwm_status == HAL_OK))
+    if((cfg_status == CELL_OK) && (pwm_status == CELL_OK))
     {
         verify_status = adbms6830_verify_balance_readback(smb);
     }
 
     dev->last_balance_durable_zero_verified =
-        (cfg_status == HAL_OK) && (pwm_status == HAL_OK) &&
-        (verify_status == HAL_OK);
+        (cfg_status == CELL_OK) && (pwm_status == CELL_OK) &&
+        (verify_status == CELL_OK);
 
     if(!dev->last_balance_durable_zero_verified)
     {
@@ -415,9 +415,9 @@ int accumulator_balance_requalify_and_unmute(accumulator_t *dev)
     /* The caller owns policy qualification; this function owns the final
      * hardware proof.  Never UNMUTE until the exact programmed DCC/PWM image
      * has been read back successfully. */
-    if(adbms6830_verify_balance_readback(smb) == HAL_OK)
+    if(adbms6830_verify_balance_readback(smb) == CELL_OK)
     {
-        if(adbms6830_unmute_checked(smb) == HAL_OK)
+        if(adbms6830_unmute_checked(smb) == CELL_OK)
         {
             dev->last_balance_unmute_ok = true;
             result = 0;

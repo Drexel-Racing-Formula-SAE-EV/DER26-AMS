@@ -58,9 +58,9 @@ static uint32_t fake_adc_read_index = 0u;
 static bool fake_adbms_use_custom_voltage_masks = false;
 static uint16_t fake_adbms_updated_masks[ADBMS6830_MAX_TRACKED_ICS];
 static uint16_t fake_adbms_pec_masks[ADBMS6830_MAX_TRACKED_ICS];
-static HAL_StatusTypeDef fake_adbms_diag_status = HAL_OK;
-static HAL_StatusTypeDef fake_adbms_start_conversion_status = HAL_OK;
-static HAL_StatusTypeDef fake_adbms_read_cell_status = HAL_OK;
+static cell_result_t fake_adbms_diag_status = CELL_OK;
+static cell_result_t fake_adbms_start_conversion_status = CELL_OK;
+static cell_result_t fake_adbms_read_cell_status = CELL_OK;
 static HAL_StatusTypeDef fake_apm_init_status = HAL_OK;
 static HAL_StatusTypeDef fake_apm_sample_status = HAL_OK;
 static HAL_StatusTypeDef fake_apm_probe_status = HAL_OK;
@@ -454,8 +454,8 @@ uint16_t ams_heartbeat_update(app_data_t *d, uint32_t now)
 }
 
 // External driver stubs used by accumulator/CLI paths
-static HAL_StatusTypeDef fake_adbms_init_status = HAL_OK;
-static HAL_StatusTypeDef fake_adbms_wrcfgb_status = HAL_OK;
-static HAL_StatusTypeDef fake_adbms_wrpwm_status = HAL_OK;
-static HAL_StatusTypeDef fake_adbms_balance_verify_status = HAL_OK;
+static cell_result_t fake_adbms_init_status = CELL_OK;
+static cell_result_t fake_adbms_wrcfgb_status = CELL_OK;
+static cell_result_t fake_adbms_wrpwm_status = CELL_OK;
+static cell_result_t fake_adbms_balance_verify_status = CELL_OK;
 static bool fake_balance_verify_cooperative_wait;

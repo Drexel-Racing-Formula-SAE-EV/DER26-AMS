@@ -5,7 +5,7 @@
  */
 
 static int fake_adbms_wrpwm_fail_after_ok = -1;
-HAL_StatusTypeDef adBms6830_init(adbms6830_driver_t* dev, uint8_t num_ics, uint8_t physical_chain_count, adbms6830_asic* ics, uint8_t ics_capacity, SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port_a, GPIO_TypeDef* cs_port_b, uint16_t cs_pin_a, uint16_t cs_pin_b, adbms_string selected_string, TIM_HandleTypeDef *htim){ if((dev == NULL) || (num_ics == 0u) || (num_ics > ics_capacity) || (num_ics > ADBMS6830_MAX_TRACKED_ICS) || (physical_chain_count < num_ics) || (physical_chain_count > ADBMS6830_MAX_PHYSICAL_DEVICES) || (ics == NULL)){ return HAL_ERROR; } dev->num_ics=num_ics; dev->physical_chain_count=physical_chain_count; dev->ics_capacity=ics_capacity; dev->ics=ics; dev->hspi=hspi; dev->cs_port[0]=cs_port_a; dev->cs_port[1]=cs_port_b; dev->cs_pin[0]=cs_pin_a; dev->cs_pin[1]=cs_pin_b; dev->htim=htim; dev->string=selected_string; dev->write_string=selected_string; dev->monitored_cell_count=0u; memset(&dev->spi_debug, 0, sizeof(dev->spi_debug)); memset(&dev->health, 0, sizeof(dev->health)); memset(&dev->diag, 0, sizeof(dev->diag)); dev->spi_debug.last_status=HAL_OK; dev->spi_debug.last_tx_status=HAL_OK; dev->spi_debug.last_rx_status=HAL_OK; dev->spi_debug.last_xfer_status=HAL_OK; dev->health.last_status=HAL_OK; dev->health.sid_valid_ic_mask=(uint16_t)((1u << num_ics) - 1u); for(uint8_t ic=0; ic<ADBMS6830_MAX_TRACKED_ICS; ic++){ dev->last_cell_updated_mask[ic]=0u; dev->last_cell_pec_mask[ic]=0u; dev->last_temp_updated_mask[ic]=0u; if(ic<num_ics){ dev->diag[ic].sid_valid=true; dev->diag[ic].device_id=ADBMS6830B_DEVICE_ID; dev->diag[ic].sid[1]=(uint8_t)(ADBMS6830B_DEVICE_ID<<1u); } } return fake_adbms_init_status; }
+cell_result_t adBms6830_init(adbms6830_driver_t* dev, uint8_t num_ics, uint8_t physical_chain_count, adbms6830_asic* ics, uint8_t ics_capacity, SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port_a, GPIO_TypeDef* cs_port_b, uint16_t cs_pin_a, uint16_t cs_pin_b, adbms_string selected_string, TIM_HandleTypeDef *htim){ if((dev == NULL) || (num_ics == 0u) || (num_ics > ics_capacity) || (num_ics > ADBMS6830_MAX_TRACKED_ICS) || (physical_chain_count < num_ics) || (physical_chain_count > ADBMS6830_MAX_PHYSICAL_DEVICES) || (ics == NULL)){ return CELL_ERROR; } dev->num_ics=num_ics; dev->physical_chain_count=physical_chain_count; dev->ics_capacity=ics_capacity; dev->ics=ics; dev->hspi=hspi; dev->cs_port[0]=cs_port_a; dev->cs_port[1]=cs_port_b; dev->cs_pin[0]=cs_pin_a; dev->cs_pin[1]=cs_pin_b; dev->htim=htim; dev->string=selected_string; dev->write_string=selected_string; dev->monitored_cell_count=0u; memset(&dev->spi_debug, 0, sizeof(dev->spi_debug)); memset(&dev->health, 0, sizeof(dev->health)); memset(&dev->diag, 0, sizeof(dev->diag)); dev->spi_debug.last_status=CELL_OK; dev->spi_debug.last_tx_status=CELL_OK; dev->spi_debug.last_rx_status=CELL_OK; dev->spi_debug.last_xfer_status=CELL_OK; dev->health.last_status=CELL_OK; dev->health.sid_valid_ic_mask=(uint16_t)((1u << num_ics) - 1u); for(uint8_t ic=0; ic<ADBMS6830_MAX_TRACKED_ICS; ic++){ dev->last_cell_updated_mask[ic]=0u; dev->last_cell_pec_mask[ic]=0u; dev->last_temp_updated_mask[ic]=0u; if(ic<num_ics){ dev->diag[ic].sid_valid=true; dev->diag[ic].device_id=ADBMS6830B_DEVICE_ID; dev->diag[ic].sid[1]=(uint8_t)(ADBMS6830B_DEVICE_ID<<1u); } } return fake_adbms_init_status; }
 bool adbms6830_set_monitored_cell_count(adbms6830_driver_t *dev, uint8_t cell_count)
 {
     if((dev == NULL) || (dev->ics == NULL) || (dev->num_ics == 0u) ||
@@ -16,11 +16,11 @@ bool adbms6830_set_monitored_cell_count(adbms6830_driver_t *dev, uint8_t cell_co
     dev->monitored_cell_count = cell_count;
     return true;
 }
-static HAL_StatusTypeDef fake_adbms_wrpwm_next_status(void)
+static cell_result_t fake_adbms_wrpwm_next_status(void)
 {
     if(fake_adbms_wrpwm_fail_after_ok == 0)
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
     if(fake_adbms_wrpwm_fail_after_ok > 0)
     {
@@ -32,12 +32,12 @@ void adbms6830_reset_cfg(adbms6830_driver_t *dev){(void)dev;}
 void adbms6830_srst(adbms6830_driver_t *dev){(void)dev;}
 void adbms6830_wrcfga(adbms6830_driver_t *dev){(void)dev;}
 void adbms6830_wrcfgb(adbms6830_driver_t *dev){(void)adbms6830_wrcfgb_checked(dev);}
-HAL_StatusTypeDef adbms6830_wrcfgb_checked(adbms6830_driver_t *dev)
+cell_result_t adbms6830_wrcfgb_checked(adbms6830_driver_t *dev)
 {
     (void)dev;
     return fake_adbms_wrcfgb_status;
 }
-HAL_StatusTypeDef adbms6830_wrcfgb_checked_reason(
+cell_result_t adbms6830_wrcfgb_checked_reason(
     adbms6830_driver_t *dev,
     adbms6830_cfgb_write_reason_t reason)
 {
@@ -71,59 +71,59 @@ const char *adbms6830_cfgb_write_reason_str(adbms6830_cfgb_write_reason_t reason
     default: return "unknown";
     }
 }
-HAL_StatusTypeDef adbms6830_wrpwma_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
-HAL_StatusTypeDef adbms6830_wrpwmb_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
-HAL_StatusTypeDef adbms6830_write_pwm_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
+cell_result_t adbms6830_wrpwma_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
+cell_result_t adbms6830_wrpwmb_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
+cell_result_t adbms6830_write_pwm_checked(adbms6830_driver_t *dev){(void)dev; return fake_adbms_wrpwm_next_status();}
 void adbms6830_rdcfga(adbms6830_driver_t *dev){(void)dev;}
 void adbms6830_rdcfgb(adbms6830_driver_t *dev){(void)dev;}
-HAL_StatusTypeDef adbms6830_verify_balance_readback(adbms6830_driver_t *dev){
+cell_result_t adbms6830_verify_balance_readback(adbms6830_driver_t *dev){
     if(fake_balance_verify_cooperative_wait){
-        HAL_StatusTypeDef status = dev->cooperative_wait_fn(dev->runtime_hook_ctx, 3000u);
-        if(status != HAL_OK) return status;
+        cell_result_t status = dev->cooperative_wait_fn(dev->runtime_hook_ctx, 3000u);
+        if(status != CELL_OK) return status;
     }
     return fake_adbms_balance_verify_status;
 }
 void adbms6830_adcv(adbms6830_driver_t *dev, RD rd, CONT cont, DCP dcp, RSTF rstf, OW_C_S owcs){(void)dev;(void)rd;(void)cont;(void)dcp;(void)rstf;(void)owcs;}
 void adbms6830_wakeup(adbms6830_driver_t* dev){(void)dev;}
-HAL_StatusTypeDef adbms6830_wakeup_checked(adbms6830_driver_t* dev){return (dev != NULL) ? HAL_OK : HAL_ERROR;}
+cell_result_t adbms6830_wakeup_checked(adbms6830_driver_t* dev){return (dev != NULL) ? CELL_OK : CELL_ERROR;}
 /* System fixtures stub silicon; real reference logic is covered by the production driver SIL. */
-HAL_StatusTypeDef adbms6830_prepare_reference(adbms6830_driver_t* dev){return (dev != NULL) ? HAL_OK : HAL_ERROR;}
-HAL_StatusTypeDef adbms6830_mute_checked(adbms6830_driver_t *dev){ if(dev){ dev->health.mute_count++; return HAL_OK; } return HAL_ERROR; }
-HAL_StatusTypeDef adbms6830_transaction_session_begin(adbms6830_driver_t *dev, bool *owned){ if(!dev || !owned) return HAL_ERROR; *owned = !dev->session.active; dev->session.active = true; return HAL_OK; }
+cell_result_t adbms6830_prepare_reference(adbms6830_driver_t* dev){return (dev != NULL) ? CELL_OK : CELL_ERROR;}
+cell_result_t adbms6830_mute_checked(adbms6830_driver_t *dev){ if(dev){ dev->health.mute_count++; return CELL_OK; } return CELL_ERROR; }
+cell_result_t adbms6830_transaction_session_begin(adbms6830_driver_t *dev, bool *owned){ if(!dev || !owned) return CELL_ERROR; *owned = !dev->session.active; dev->session.active = true; return CELL_OK; }
 void adbms6830_transaction_session_end(adbms6830_driver_t *dev, bool owned){ if(dev && owned) dev->session.active = false; }
-HAL_StatusTypeDef adbms6830_unmute_checked(adbms6830_driver_t *dev){ if(dev){ dev->health.unmute_count++; return HAL_OK; } return HAL_ERROR; }
-HAL_StatusTypeDef adbms6830_run_startup_post(adbms6830_driver_t *dev){ if(dev){ dev->post.passed = true; dev->post.stage = ADBMS6830_POST_PASS; return HAL_OK; } return HAL_ERROR; }
-HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev, uint8_t sensor_num){ if(fake_phased_diag_timing) fake_tick+=20; if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return HAL_ERROR; dev->aux2_health.sensor=sensor_num; dev->aux2_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->aux2_health.disagree_mask=0u; dev->aux2_health.count++; return HAL_OK; }
-HAL_StatusTypeDef adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev, uint8_t sensor, bool *complete) {
- if(!complete || !dev) return HAL_ERROR;
+cell_result_t adbms6830_unmute_checked(adbms6830_driver_t *dev){ if(dev){ dev->health.unmute_count++; return CELL_OK; } return CELL_ERROR; }
+cell_result_t adbms6830_run_startup_post(adbms6830_driver_t *dev){ if(dev){ dev->post.passed = true; dev->post.stage = ADBMS6830_POST_PASS; return CELL_OK; } return CELL_ERROR; }
+cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev, uint8_t sensor_num){ if(fake_phased_diag_timing) fake_tick+=20; if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return CELL_ERROR; dev->aux2_health.sensor=sensor_num; dev->aux2_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->aux2_health.disagree_mask=0u; dev->aux2_health.count++; return CELL_OK; }
+cell_result_t adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev, uint8_t sensor, bool *complete) {
+ if(!complete || !dev) return CELL_ERROR;
  if(fake_phased_diag_timing) {
    fake_tick+=25;
-   if(!dev->therm_phase.pending) { dev->therm_phase.pending=true; dev->therm_phase.started_ms=fake_tick; dev->therm_ow_health.valid_mask=0; *complete=false; return HAL_OK; }
+   if(!dev->therm_phase.pending) { dev->therm_phase.pending=true; dev->therm_phase.started_ms=fake_tick; dev->therm_ow_health.valid_mask=0; *complete=false; return CELL_OK; }
    dev->therm_phase.pending=false;
  }
  *complete=true; fake_completing_diag_step=true;
- HAL_StatusTypeDef result=adbms6830_run_thermistor_open_wire(dev,sensor);
+ cell_result_t result=adbms6830_run_thermistor_open_wire(dev,sensor);
  fake_completing_diag_step=false; return result;
 }
-HAL_StatusTypeDef adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev, uint8_t sensor_num){ if(fake_phased_diag_timing && !fake_completing_diag_step) { fake_tick+=32; fake_compact_diag_calls++; } if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return HAL_ERROR; dev->therm_ow_health.sensor=sensor_num; dev->therm_ow_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->therm_ow_health.suspect_mask=0u; dev->therm_ow_health.count++; return HAL_OK; }
-HAL_StatusTypeDef adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev){ return dev ? HAL_OK : HAL_ERROR; }
-HAL_StatusTypeDef adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t microseconds){ return (dev != NULL && microseconds <= UINT16_MAX) ? adbms6830_us_delay(dev, (uint16_t)microseconds) : HAL_ERROR; }
+cell_result_t adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev, uint8_t sensor_num){ if(fake_phased_diag_timing && !fake_completing_diag_step) { fake_tick+=32; fake_compact_diag_calls++; } if(!dev || sensor_num>=ADBMS6830_TEMP_SENSOR_COUNT) return CELL_ERROR; dev->therm_ow_health.sensor=sensor_num; dev->therm_ow_health.valid_mask=(dev->num_ics>=16)?UINT16_MAX:(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u); dev->therm_ow_health.suspect_mask=0u; dev->therm_ow_health.count++; return CELL_OK; }
+cell_result_t adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev){ return dev ? CELL_OK : CELL_ERROR; }
+cell_result_t adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t microseconds){ return (dev != NULL && microseconds <= UINT16_MAX) ? adbms6830_us_delay(dev, (uint16_t)microseconds) : CELL_ERROR; }
 void adbms6830_bind_runtime_hooks(adbms6830_driver_t *dev, adbms6830_cooperative_wait_fn_t wait_fn, adbms6830_time_us_fn_t time_fn, void *ctx){ if(dev){ dev->cooperative_wait_fn=wait_fn; dev->time_us_fn=time_fn; dev->runtime_hook_ctx=ctx; } }
 void adbms6830_session_begin_scan(adbms6830_driver_t *dev){ if(dev){ dev->session.wake_count_scan_start=dev->session.full_wake_count; } }
 void adbms6830_session_end_scan(adbms6830_driver_t *dev){ if(dev){ dev->session.wake_count_last_scan=dev->session.full_wake_count-dev->session.wake_count_scan_start; } }
 const adbms6830_session_health_t *adbms6830_session_health_get(const adbms6830_driver_t *dev){ return dev ? &dev->session : NULL; }
-HAL_StatusTypeDef adbms6830_session_inject_gap_once(adbms6830_driver_t *dev, uint32_t gap_us, bool bypass_guard)
+cell_result_t adbms6830_session_inject_gap_once(adbms6830_driver_t *dev, uint32_t gap_us, bool bypass_guard)
 {
-    if((dev == NULL) || (gap_us == 0u) || (gap_us > 100000u)) return HAL_ERROR;
+    if((dev == NULL) || (gap_us == 0u) || (gap_us > 100000u)) return CELL_ERROR;
     dev->session.inject_gap_us_once = gap_us;
     dev->session.inject_bypass_guard_once = bypass_guard;
-    return HAL_OK;
+    return CELL_OK;
 }
-HAL_StatusTypeDef adbms6830_us_delay(adbms6830_driver_t* dev, uint16_t microseconds)
+cell_result_t adbms6830_us_delay(adbms6830_driver_t* dev, uint16_t microseconds)
 {
     if(dev == NULL)
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
     if(fake_adbms_delay_calls < (sizeof(fake_adbms_delay_values_us) /
                                   sizeof(fake_adbms_delay_values_us[0])))
@@ -135,18 +135,18 @@ HAL_StatusTypeDef adbms6830_us_delay(adbms6830_driver_t* dev, uint16_t microseco
     {
         fake_tick += ((uint32_t)microseconds + 999u) / 1000u;
     }
-    return HAL_OK;
+    return CELL_OK;
 }
-HAL_StatusTypeDef adbms6830_start_adc_cell_voltage_measurement(adbms6830_driver_t *dev){return (dev != NULL) ? fake_adbms_start_conversion_status : HAL_ERROR;}
+cell_result_t adbms6830_start_adc_cell_voltage_measurement(adbms6830_driver_t *dev){return (dev != NULL) ? fake_adbms_start_conversion_status : CELL_ERROR;}
 void adbms6830_parse_cell(adbms6830_driver_t *dev, uint8_t *data, GRP grp){(void)dev;(void)data;(void)grp;}
 void adbms6830_wakeup_cold(adbms6830_driver_t* dev){ if(dev){ dev->spi_debug.last_op = ADBMS6830_SPI_OP_COLD_WAKE; } }
-HAL_StatusTypeDef adbms6830_read_cell_voltages(adbms6830_driver_t *dev){
+cell_result_t adbms6830_read_cell_voltages(adbms6830_driver_t *dev){
     if(dev){
         for(uint8_t ic=0; ic<ADBMS6830_MAX_TRACKED_ICS; ic++){
             dev->last_cell_updated_mask[ic]=0u;
             dev->last_cell_pec_mask[ic]=0u;
         }
-        if(fake_adbms_read_cell_status != HAL_OK){
+        if(fake_adbms_read_cell_status != CELL_OK){
             return fake_adbms_read_cell_status;
         }
         for(uint8_t ic=0; (dev->ics != NULL) && (ic < (uint8_t)dev->num_ics) && (ic < ADBMS6830_MAX_TRACKED_ICS); ic++){
@@ -159,16 +159,16 @@ HAL_StatusTypeDef adbms6830_read_cell_voltages(adbms6830_driver_t *dev){
                 dev->last_cell_pec_mask[ic]=0u;
             }
         }
-        return HAL_OK;
+        return CELL_OK;
     }
-    return HAL_ERROR;
+    return CELL_ERROR;
 }
-HAL_StatusTypeDef adbms6830_read_cell_voltage_products(adbms6830_driver_t *dev,
+cell_result_t adbms6830_read_cell_voltage_products(adbms6830_driver_t *dev,
                                                        bool read_avg8,
                                                        bool read_filtered)
 {
-    HAL_StatusTypeDef status = adbms6830_read_cell_voltages(dev);
-    if((status != HAL_OK) || (dev == NULL) || (dev->ics == NULL))
+    cell_result_t status = adbms6830_read_cell_voltages(dev);
+    if((status != CELL_OK) || (dev == NULL) || (dev->ics == NULL))
     {
         return status;
     }
@@ -192,7 +192,7 @@ HAL_StatusTypeDef adbms6830_read_cell_voltage_products(adbms6830_driver_t *dev,
         }
         dev->filtered_voltage_ready = (dev->filtered_successful_epoch_count >= 2u);
     }
-    return HAL_OK;
+    return CELL_OK;
 }
 static uint16_t fake_adbms_expected_ic_mask(const adbms6830_driver_t *dev)
 {
@@ -201,28 +201,28 @@ static uint16_t fake_adbms_expected_ic_mask(const adbms6830_driver_t *dev)
     return (uint16_t)((1u << (uint8_t)dev->num_ics) - 1u);
 }
 
-HAL_StatusTypeDef adbms6830_capture_cs_comparison(adbms6830_driver_t *dev)
+cell_result_t adbms6830_capture_cs_comparison(adbms6830_driver_t *dev)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_CS_COMPARE;
-    dev->spi_debug.last_status = HAL_OK;
-    return HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
+    return CELL_OK;
 }
 
-HAL_StatusTypeDef adbms6830_capture_s_adc(adbms6830_driver_t *dev)
+cell_result_t adbms6830_capture_s_adc(adbms6830_driver_t *dev)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     memset(&dev->sadc_debug, 0, sizeof(dev->sadc_debug));
     dev->sadc_debug.valid = true;
     dev->sadc_debug.group_count = ADBMS6830_SADC_GROUP_COUNT;
     dev->sadc_debug.expected_ic_mask = fake_adbms_expected_ic_mask(dev);
-    dev->sadc_debug.wake_status = HAL_OK;
-    dev->sadc_debug.command_status = HAL_OK;
-    dev->sadc_debug.delay_status = HAL_OK;
-    dev->sadc_debug.overall_status = HAL_OK;
+    dev->sadc_debug.wake_status = CELL_OK;
+    dev->sadc_debug.command_status = CELL_OK;
+    dev->sadc_debug.delay_status = CELL_OK;
+    dev->sadc_debug.overall_status = CELL_OK;
     for(uint8_t group = 0u; group < ADBMS6830_SADC_GROUP_COUNT; group++)
     {
-        dev->sadc_debug.group_read_status[group] = HAL_OK;
+        dev->sadc_debug.group_read_status[group] = CELL_OK;
         dev->sadc_debug.pec_pass_mask[group] = dev->sadc_debug.expected_ic_mask;
         dev->sadc_debug.transport_valid_mask[group] = dev->sadc_debug.expected_ic_mask;
     }
@@ -232,27 +232,27 @@ HAL_StatusTypeDef adbms6830_capture_s_adc(adbms6830_driver_t *dev)
         dev->last_scell_pec_mask[ic] = 0u;
     }
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_S_ADC_DUMP;
-    dev->spi_debug.last_status = HAL_OK;
-    return HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
+    return CELL_OK;
 }
 
-HAL_StatusTypeDef adbms6830_capture_c_adc(adbms6830_driver_t *dev)
+cell_result_t adbms6830_capture_c_adc(adbms6830_driver_t *dev)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     memset(&dev->cadc_debug, 0, sizeof(dev->cadc_debug));
     dev->cadc_debug.valid = true;
     dev->cadc_debug.group_count = ADBMS6830_CADC_GROUP_COUNT;
     dev->cadc_debug.expected_ic_mask = fake_adbms_expected_ic_mask(dev);
-    dev->cadc_debug.wake_status = HAL_OK;
-    dev->cadc_debug.command_status = HAL_OK;
-    dev->cadc_debug.poll_status = HAL_OK;
+    dev->cadc_debug.wake_status = CELL_OK;
+    dev->cadc_debug.command_status = CELL_OK;
+    dev->cadc_debug.poll_status = CELL_OK;
     dev->cadc_debug.poll_complete = true;
     dev->cadc_debug.conversion_time_us = 1000u;
     dev->cadc_debug.poll_clock_bytes = 4u;
-    dev->cadc_debug.overall_status = HAL_OK;
+    dev->cadc_debug.overall_status = CELL_OK;
     for(uint8_t group = 0u; group < ADBMS6830_CADC_GROUP_COUNT; group++)
     {
-        dev->cadc_debug.group_read_status[group] = HAL_OK;
+        dev->cadc_debug.group_read_status[group] = CELL_OK;
         dev->cadc_debug.pec_pass_mask[group] = dev->cadc_debug.expected_ic_mask;
         dev->cadc_debug.transport_valid_mask[group] = dev->cadc_debug.expected_ic_mask;
     }
@@ -262,31 +262,31 @@ HAL_StatusTypeDef adbms6830_capture_c_adc(adbms6830_driver_t *dev)
         dev->last_cell_pec_mask[ic] = 0u;
     }
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_C_ADC_DUMP;
-    dev->spi_debug.last_status = HAL_OK;
-    return HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
+    return CELL_OK;
 }
 
-HAL_StatusTypeDef adbms6830_profile_conversion_timing(
+cell_result_t adbms6830_profile_conversion_timing(
     adbms6830_driver_t *dev,
     adbms6830_timing_kind_t kind,
     adbms6830_timing_result_t *result)
 {
     if((dev == NULL) || (result == NULL) || (kind > ADBMS6830_TIMING_AUX_ADC))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
     memset(result, 0, sizeof(*result));
     result->kind = kind;
-    result->wake_status = HAL_OK;
-    result->command_status = HAL_OK;
-    result->poll_status = HAL_OK;
-    result->overall_status = HAL_OK;
+    result->wake_status = CELL_OK;
+    result->command_status = CELL_OK;
+    result->poll_status = CELL_OK;
+    result->overall_status = CELL_OK;
     result->elapsed_us = 1000u + ((uint32_t)kind * 100u);
     result->poll_clock_bytes = 4u;
     result->complete = true;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_CONVERSION_TIMING;
-    dev->spi_debug.last_status = HAL_OK;
-    return HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
+    return CELL_OK;
 }
 
 const char *adbms6830_timing_kind_name(adbms6830_timing_kind_t kind)
@@ -300,14 +300,14 @@ const char *adbms6830_timing_kind_name(adbms6830_timing_kind_t kind)
     }
 }
 
-HAL_StatusTypeDef adbms6830_config_write_readback_cycle(
+cell_result_t adbms6830_config_write_readback_cycle(
     adbms6830_driver_t *dev,
     adbms6830_config_cycle_result_t *result)
 {
-    if((dev == NULL) || (result == NULL)) return HAL_ERROR;
+    if((dev == NULL) || (result == NULL)) return CELL_ERROR;
     memset(result, 0, sizeof(*result));
-    result->write_cfga_status = HAL_OK;
-    result->write_cfgb_status = HAL_OK;
+    result->write_cfga_status = CELL_OK;
+    result->write_cfgb_status = CELL_OK;
     result->readback_status = fake_adbms_diag_status;
     result->overall_status = fake_adbms_diag_status;
     result->cfga_mismatch_mask = 0u;
@@ -317,17 +317,17 @@ HAL_StatusTypeDef adbms6830_config_write_readback_cycle(
     return result->overall_status;
 }
 
-HAL_StatusTypeDef adbms6830_recovery_check(adbms6830_driver_t *dev)
+cell_result_t adbms6830_recovery_check(adbms6830_driver_t *dev)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     memset(&dev->recovery_debug, 0, sizeof(dev->recovery_debug));
-    dev->recovery_debug.wake_status = HAL_OK;
-    dev->recovery_debug.sid_status = HAL_OK;
-    dev->recovery_debug.write_cfga_status = HAL_OK;
-    dev->recovery_debug.write_cfgb_status = HAL_OK;
+    dev->recovery_debug.wake_status = CELL_OK;
+    dev->recovery_debug.sid_status = CELL_OK;
+    dev->recovery_debug.write_cfga_status = CELL_OK;
+    dev->recovery_debug.write_cfgb_status = CELL_OK;
     dev->recovery_debug.config_status = fake_adbms_diag_status;
     dev->recovery_debug.diagnostic_status = fake_adbms_diag_status;
-    dev->recovery_debug.cadc_status = HAL_OK;
+    dev->recovery_debug.cadc_status = CELL_OK;
     dev->recovery_debug.sid_valid_mask = fake_adbms_expected_ic_mask(dev);
     dev->recovery_debug.config_mismatch_mask = fake_adbms_config_mismatch_mask;
     dev->recovery_debug.reference_fault_mask = dev->health.reference_fault_ic_mask;
@@ -339,21 +339,21 @@ HAL_StatusTypeDef adbms6830_recovery_check(adbms6830_driver_t *dev)
     return dev->recovery_debug.overall_status;
 }
 
-HAL_StatusTypeDef adbms6830_read_raw_register(adbms6830_driver_t *dev,
+cell_result_t adbms6830_read_raw_register(adbms6830_driver_t *dev,
                                               adbms6830_raw_register_t reg,
                                               adbms6830_raw_read_t *result)
 {
     if((dev == NULL) || (result == NULL) || (reg > ADBMS6830_RAW_PWMB))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
     memset(result, 0, sizeof(*result));
     result->reg = reg;
-    result->status = HAL_OK;
+    result->status = CELL_OK;
     result->pec_pass_mask = fake_adbms_expected_ic_mask(dev);
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_RAW_DUMP;
-    dev->spi_debug.last_status = HAL_OK;
-    return HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
+    return CELL_OK;
 }
 
 const char *adbms6830_raw_register_name(adbms6830_raw_register_t reg)
@@ -367,37 +367,37 @@ const char *adbms6830_raw_register_name(adbms6830_raw_register_t reg)
     return ((unsigned)reg < (sizeof(names) / sizeof(names[0]))) ? names[reg] : "UNKNOWN";
 }
 
-HAL_StatusTypeDef adbms6830_temp_debug_capture(adbms6830_driver_t *dev,
+cell_result_t adbms6830_temp_debug_capture(adbms6830_driver_t *dev,
                                                 uint8_t sensor_num,
                                                 bool force_aux_capture)
 {
-    if((dev == NULL) || (sensor_num >= 24u)) return HAL_ERROR;
+    if((dev == NULL) || (sensor_num >= 24u)) return CELL_ERROR;
     memset(&dev->temp_debug, 0, sizeof(dev->temp_debug));
     dev->temp_debug.valid = true;
     dev->temp_debug.sensor_num = sensor_num;
     dev->temp_debug.forced_aux_capture = force_aux_capture;
     dev->temp_debug.expected_ic_mask = fake_adbms_expected_ic_mask(dev);
-    dev->temp_debug.select_status = HAL_OK;
-    dev->temp_debug.wrc_status = HAL_OK;
-    dev->temp_debug.pre_rdcomm_status = HAL_OK;
-    dev->temp_debug.stcomm_status = HAL_OK;
-    dev->temp_debug.rdcomm_status = HAL_OK;
-    dev->temp_debug.wake_status = HAL_OK;
-    dev->temp_debug.adax_status = HAL_OK;
-    dev->temp_debug.rdaux_status = HAL_OK;
-    dev->temp_debug.overall_status = HAL_OK;
-    return HAL_OK;
+    dev->temp_debug.select_status = CELL_OK;
+    dev->temp_debug.wrc_status = CELL_OK;
+    dev->temp_debug.pre_rdcomm_status = CELL_OK;
+    dev->temp_debug.stcomm_status = CELL_OK;
+    dev->temp_debug.rdcomm_status = CELL_OK;
+    dev->temp_debug.wake_status = CELL_OK;
+    dev->temp_debug.adax_status = CELL_OK;
+    dev->temp_debug.rdaux_status = CELL_OK;
+    dev->temp_debug.overall_status = CELL_OK;
+    return CELL_OK;
 }
 
-HAL_StatusTypeDef adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
+cell_result_t adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     memset(&dev->temp_bus_debug, 0, sizeof(dev->temp_bus_debug));
     dev->temp_bus_debug.valid = true;
-    dev->temp_bus_debug.wake_status = HAL_OK;
-    dev->temp_bus_debug.adax_status = HAL_OK;
-    dev->temp_bus_debug.rdauxb_status = HAL_OK;
-    dev->temp_bus_debug.overall_status = HAL_OK;
+    dev->temp_bus_debug.wake_status = CELL_OK;
+    dev->temp_bus_debug.adax_status = CELL_OK;
+    dev->temp_bus_debug.rdauxb_status = CELL_OK;
+    dev->temp_bus_debug.overall_status = CELL_OK;
     dev->temp_bus_debug.expected_ic_mask = fake_adbms_expected_ic_mask(dev);
     dev->temp_bus_debug.pec_pass_mask = dev->temp_bus_debug.expected_ic_mask;
     dev->temp_bus_debug.transport_valid_mask = dev->temp_bus_debug.expected_ic_mask;
@@ -408,16 +408,16 @@ HAL_StatusTypeDef adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
         dev->temp_bus_debug.gpio4_raw[ic] = 23333;
         dev->temp_bus_debug.gpio5_raw[ic] = 23333;
     }
-    return HAL_OK;
+    return CELL_OK;
 }
 
 
-HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
+cell_result_t adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
 {
     adbms6830_temp_bus_scan_t *scan;
     uint16_t expected;
 
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
 
     scan = &dev->temp_bus_scan;
     memset(scan, 0, sizeof(*scan));
@@ -428,7 +428,7 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
     scan->address_count = ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT;
     scan->data_byte = ADBMS6830_TEMP_BUS_SCAN_DATA_BYTE;
     scan->expected_ic_mask = expected;
-    scan->overall_status = HAL_OK;
+    scan->overall_status = CELL_OK;
     scan->any_ack_address_bitmap = 0x07u;
     scan->full_ack_address_bitmap = 0x07u;
 
@@ -438,12 +438,12 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
     {
         bool ack = index < 3u;
 
-        scan->probe_status[index] = ack ? HAL_OK : HAL_ERROR;
-        scan->transport_status[index] = HAL_OK;
-        scan->wrc_status[index] = HAL_OK;
-        scan->pre_rdcomm_status[index] = HAL_OK;
-        scan->stcomm_status[index] = HAL_OK;
-        scan->rdcomm_status[index] = HAL_OK;
+        scan->probe_status[index] = ack ? CELL_OK : CELL_ERROR;
+        scan->transport_status[index] = CELL_OK;
+        scan->wrc_status[index] = CELL_OK;
+        scan->pre_rdcomm_status[index] = CELL_OK;
+        scan->stcomm_status[index] = CELL_OK;
+        scan->rdcomm_status[index] = CELL_OK;
         scan->pre_comm_match_mask[index] = expected;
         scan->comm_pec_pass_mask[index] = expected;
         scan->comm_transport_valid_mask[index] = expected;
@@ -458,7 +458,7 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
         }
     }
 
-    return HAL_OK;
+    return CELL_OK;
 }
 
 void adbms6830_spi_debug_enable(adbms6830_driver_t *dev, bool enable){ if(dev) dev->spi_debug.enabled = enable; }
@@ -491,31 +491,31 @@ const char *adbms6830_spi_op_str(adbms6830_spi_op_t op){
         default: return "unknown";
     }
 }
-HAL_StatusTypeDef adbms6830_spi_probe_rdcfga(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_spi_probe_rdcfga(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_PROBE;
-    dev->spi_debug.last_status = HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
     dev->spi_debug.rx_count++;
-    return HAL_OK;
+    return CELL_OK;
 }
-HAL_StatusTypeDef adbms6830_spi_probe_rdcfga_on_string(adbms6830_driver_t *dev, adbms_string string){
-    if((dev == NULL) || (string > STRING_B)) return HAL_ERROR;
+cell_result_t adbms6830_spi_probe_rdcfga_on_string(adbms6830_driver_t *dev, adbms_string string){
+    if((dev == NULL) || (string > STRING_B)) return CELL_ERROR;
     adbms_string previous = dev->string;
     dev->string = string;
-    HAL_StatusTypeDef status = adbms6830_spi_probe_rdcfga(dev);
+    cell_result_t status = adbms6830_spi_probe_rdcfga(dev);
     dev->spi_debug.last_string = string;
     dev->string = previous;
     return status;
 }
-HAL_StatusTypeDef adbms6830_scope_activity(adbms6830_driver_t *dev, adbms_string string, adbms6830_scope_mode_t mode, uint16_t repeat_count){
-    if((dev == NULL) || (string > STRING_B) || (repeat_count == 0u)) return HAL_ERROR;
+cell_result_t adbms6830_scope_activity(adbms6830_driver_t *dev, adbms_string string, adbms6830_scope_mode_t mode, uint16_t repeat_count){
+    if((dev == NULL) || (string > STRING_B) || (repeat_count == 0u)) return CELL_ERROR;
     adbms_string previous = dev->string;
     uint16_t repeat = (repeat_count > 100u) ? 100u : repeat_count;
     dev->string = string;
     dev->spi_debug.enabled = true;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_SCOPE;
     dev->spi_debug.last_string = string;
-    dev->spi_debug.last_status = HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
     dev->spi_debug.last_cmd[0] = 0x00u;
     dev->spi_debug.last_cmd[1] = 0x02u;
     if(mode == ADBMS6830_SCOPE_READ){
@@ -525,10 +525,10 @@ HAL_StatusTypeDef adbms6830_scope_activity(adbms6830_driver_t *dev, adbms_string
         dev->spi_debug.tx_count += repeat;
     }
     dev->string = previous;
-    return HAL_OK;
+    return CELL_OK;
 }
-HAL_StatusTypeDef adbms6830_read_sid(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_read_sid(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     dev->health.sid_valid_ic_mask = 0u;
     dev->health.sid_identity_mismatch_ic_mask = 0u;
     for(uint8_t ic = 0u; (dev->ics != NULL) && (ic < (uint8_t)dev->num_ics) && (ic < ADBMS6830_MAX_TRACKED_ICS); ic++){
@@ -543,12 +543,12 @@ HAL_StatusTypeDef adbms6830_read_sid(adbms6830_driver_t *dev){
         dev->health.sid_valid_ic_mask |= (uint16_t)(1u << ic);
     }
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_READ_SID;
-    dev->spi_debug.last_status = HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
     dev->spi_debug.rx_count++;
-    return HAL_OK;
+    return CELL_OK;
 }
-HAL_StatusTypeDef adbms6830_read_status(adbms6830_driver_t *dev, bool inject_spiflt){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_read_status(adbms6830_driver_t *dev, bool inject_spiflt){
+    if(dev == NULL) return CELL_ERROR;
     for(uint8_t ic = 0u; (ic < (uint8_t)dev->num_ics) && (ic < ADBMS6830_MAX_TRACKED_ICS); ic++){
         dev->diag[ic].statc_valid = true;
         dev->diag[ic].statd_valid = true;
@@ -560,18 +560,18 @@ HAL_StatusTypeDef adbms6830_read_status(adbms6830_driver_t *dev, bool inject_spi
         dev->diag[ic].revision = 1u;
     }
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_READ_STATUS;
-    dev->spi_debug.last_status = HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
     dev->spi_debug.rx_count += 3u;
-    return HAL_OK;
+    return CELL_OK;
 }
-HAL_StatusTypeDef adbms6830_start_status_conversion(adbms6830_driver_t *dev){
-    return dev != NULL ? HAL_OK : HAL_ERROR;
+cell_result_t adbms6830_start_status_conversion(adbms6830_driver_t *dev){
+    return dev != NULL ? CELL_OK : CELL_ERROR;
 }
-HAL_StatusTypeDef adbms6830_complete_status_conversion(adbms6830_driver_t *dev){
+cell_result_t adbms6830_complete_status_conversion(adbms6830_driver_t *dev){
     return adbms6830_refresh_diagnostics(dev);
 }
-HAL_StatusTypeDef adbms6830_refresh_diagnostics(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_refresh_diagnostics(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     for(uint8_t ic = 0u; (ic < (uint8_t)dev->num_ics) && (ic < ADBMS6830_MAX_TRACKED_ICS); ic++){
         dev->diag[ic].stata_valid = true;
         dev->diag[ic].statb_valid = true;
@@ -592,12 +592,12 @@ HAL_StatusTypeDef adbms6830_refresh_diagnostics(adbms6830_driver_t *dev){
     dev->health.last_status = fake_adbms_diag_status;
     return fake_adbms_diag_status;
 }
-HAL_StatusTypeDef adbms6830_establish_diagnostic_baseline(adbms6830_driver_t *dev){
-    HAL_StatusTypeDef status;
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_establish_diagnostic_baseline(adbms6830_driver_t *dev){
+    cell_result_t status;
+    if(dev == NULL) return CELL_ERROR;
     dev->health.startup_baseline_count++;
     status = adbms6830_refresh_diagnostics(dev);
-    dev->health.startup_baseline_passed = (status == HAL_OK);
+    dev->health.startup_baseline_passed = (status == CELL_OK);
     dev->health.last_op = ADBMS6830_SPI_OP_STARTUP_BASELINE;
     dev->health.last_status = status;
     return status;
@@ -666,22 +666,22 @@ void adbms6830_resync_command_counter_tracking(adbms6830_driver_t *dev){
     memset(dev->spi_debug.expected_cmd_counter, 0,
            sizeof(dev->spi_debug.expected_cmd_counter));
 }
-HAL_StatusTypeDef adbms6830_clear_all_flags(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_clear_all_flags(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_CLEAR_FLAGS;
-    dev->spi_debug.last_status = HAL_OK;
+    dev->spi_debug.last_status = CELL_OK;
     dev->spi_debug.tx_count++;
-    return HAL_OK;
+    return CELL_OK;
 }
 const adbms6830_diag_health_t *adbms6830_diag_health_get(const adbms6830_driver_t *dev){ return dev ? &dev->health : NULL; }
-void adbms6830_diag_health_clear(adbms6830_driver_t *dev){ if(dev){ bool startup_ok = dev->health.startup_baseline_passed; uint16_t sid_valid = dev->health.sid_valid_ic_mask; uint16_t sid_mismatch = dev->health.sid_identity_mismatch_ic_mask; memset(&dev->health, 0, sizeof(dev->health)); dev->health.last_status = HAL_OK; dev->health.startup_baseline_passed = startup_ok; dev->health.sid_valid_ic_mask = sid_valid; dev->health.sid_identity_mismatch_ic_mask = sid_mismatch; } }
-HAL_StatusTypeDef adbms6830_wrcfga_checked(adbms6830_driver_t *dev){ return dev ? HAL_OK : HAL_ERROR; }
+void adbms6830_diag_health_clear(adbms6830_driver_t *dev){ if(dev){ bool startup_ok = dev->health.startup_baseline_passed; uint16_t sid_valid = dev->health.sid_valid_ic_mask; uint16_t sid_mismatch = dev->health.sid_identity_mismatch_ic_mask; memset(&dev->health, 0, sizeof(dev->health)); dev->health.last_status = CELL_OK; dev->health.startup_baseline_passed = startup_ok; dev->health.sid_valid_ic_mask = sid_valid; dev->health.sid_identity_mismatch_ic_mask = sid_mismatch; } }
+cell_result_t adbms6830_wrcfga_checked(adbms6830_driver_t *dev){ return dev ? CELL_OK : CELL_ERROR; }
 /* A chip reset by itself is tested on the rig (host_tests/rig, r0 to r13). */
 void adbms6830_link_forget(adbms6830_driver_t *dev) { (void)dev; }
-HAL_StatusTypeDef adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic) { (void)dev; (void)ic; return HAL_OK; }
+cell_result_t adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic) { (void)dev; (void)ic; return CELL_OK; }
 uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev) { dev->health.suspect_reset_mask = 0u; return 0u; }
-HAL_StatusTypeDef adbms6830_verify_config_readback(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_verify_config_readback(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     dev->health.config_readback_count++;
     dev->health.last_op = ADBMS6830_SPI_OP_CONFIG_CHECK;
     dev->health.last_status = fake_adbms_diag_status;
@@ -732,8 +732,8 @@ uint32_t adbms6830_config_readback_fingerprint(const adbms6830_driver_t *dev)
     return host_adbms_config_fingerprint(dev, true);
 }
 
-HAL_StatusTypeDef adbms6830_run_cell_adc_self_test(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_run_cell_adc_self_test(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     dev->health.cell_adc_self_test_count++;
     dev->health.last_op = ADBMS6830_SPI_OP_CELL_ADC_SELF_TEST;
     dev->health.last_status = fake_adbms_diag_status;
@@ -742,14 +742,14 @@ HAL_StatusTypeDef adbms6830_run_cell_adc_self_test(adbms6830_driver_t *dev){
     return fake_adbms_diag_status;
 }
 
-static HAL_StatusTypeDef fake_adbms6830_open_wire_baseline(adbms6830_driver_t *dev)
+static cell_result_t fake_adbms6830_open_wire_baseline(adbms6830_driver_t *dev)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     dev->health.open_wire_baseline_count++;
     dev->health.open_wire_baseline_valid_ic_mask = 0u;
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics && ic < ADBMS6830_MAX_TRACKED_ICS; ic++){
         uint16_t bit = (uint16_t)(1u << ic);
-        dev->diag[ic].open_wire_baseline_valid = (fake_adbms_diag_status == HAL_OK);
+        dev->diag[ic].open_wire_baseline_valid = (fake_adbms_diag_status == CELL_OK);
         dev->diag[ic].open_wire_even_valid = false;
         dev->diag[ic].open_wire_odd_valid = false;
         dev->diag[ic].open_wire_even_fault_mask = 0u;
@@ -766,8 +766,8 @@ static HAL_StatusTypeDef fake_adbms6830_open_wire_baseline(adbms6830_driver_t *d
     return fake_adbms_diag_status;
 }
 
-static HAL_StatusTypeDef fake_adbms6830_open_wire_phase(adbms6830_driver_t *dev, bool odd_channels){
-    if(dev == NULL) return HAL_ERROR;
+static cell_result_t fake_adbms6830_open_wire_phase(adbms6830_driver_t *dev, bool odd_channels){
+    if(dev == NULL) return CELL_ERROR;
     dev->health.last_op = odd_channels ? ADBMS6830_SPI_OP_OPEN_WIRE_ODD : ADBMS6830_SPI_OP_OPEN_WIRE_EVEN;
     dev->health.last_status = fake_adbms_diag_status;
     dev->spi_debug.last_op = dev->health.last_op;
@@ -780,11 +780,11 @@ static HAL_StatusTypeDef fake_adbms6830_open_wire_phase(adbms6830_driver_t *dev,
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics && ic < ADBMS6830_MAX_TRACKED_ICS; ic++){
         uint16_t bit = (uint16_t)(1u << ic);
         if(odd_channels){
-            dev->diag[ic].open_wire_odd_valid = (fake_adbms_diag_status == HAL_OK);
+            dev->diag[ic].open_wire_odd_valid = (fake_adbms_diag_status == CELL_OK);
             dev->diag[ic].open_wire_odd_fault_mask = 0u;
         }
         else{
-            dev->diag[ic].open_wire_even_valid = (fake_adbms_diag_status == HAL_OK);
+            dev->diag[ic].open_wire_even_valid = (fake_adbms_diag_status == CELL_OK);
             dev->diag[ic].open_wire_even_fault_mask = 0u;
         }
         dev->diag[ic].open_wire_fault_mask =
@@ -802,19 +802,19 @@ static HAL_StatusTypeDef fake_adbms6830_open_wire_phase(adbms6830_driver_t *dev,
     return fake_adbms_diag_status;
 }
 
-HAL_StatusTypeDef adbms6830_run_open_wire_check(adbms6830_driver_t *dev, bool odd_channels)
+cell_result_t adbms6830_run_open_wire_check(adbms6830_driver_t *dev, bool odd_channels)
 {
-    HAL_StatusTypeDef status = fake_adbms6830_open_wire_baseline(dev);
-    if(status != HAL_OK) return status;
+    cell_result_t status = fake_adbms6830_open_wire_baseline(dev);
+    if(status != CELL_OK) return status;
     return fake_adbms6830_open_wire_phase(dev, odd_channels);
 }
 
-HAL_StatusTypeDef adbms6830_run_open_wire_check_path(
+cell_result_t adbms6830_run_open_wire_check_path(
     adbms6830_driver_t *dev,
     adbms6830_open_wire_path_t path,
     bool odd_channels)
 {
-    if(dev == NULL) return HAL_ERROR;
+    if(dev == NULL) return CELL_ERROR;
     dev->health.open_wire_last_path = path;
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics && ic < ADBMS6830_MAX_TRACKED_ICS; ic++){
         dev->diag[ic].open_wire_path = path;
@@ -822,15 +822,15 @@ HAL_StatusTypeDef adbms6830_run_open_wire_check_path(
     return adbms6830_run_open_wire_check(dev, odd_channels);
 }
 
-HAL_StatusTypeDef adbms6830_run_open_wire_diagnostic_path(
+cell_result_t adbms6830_run_open_wire_diagnostic_path(
     adbms6830_driver_t *dev,
     adbms6830_open_wire_path_t path)
 {
-    HAL_StatusTypeDef baseline_status;
-    HAL_StatusTypeDef even_status;
-    HAL_StatusTypeDef odd_status;
-    HAL_StatusTypeDef result;
-    if(dev == NULL) return HAL_ERROR;
+    cell_result_t baseline_status;
+    cell_result_t even_status;
+    cell_result_t odd_status;
+    cell_result_t result;
+    if(dev == NULL) return CELL_ERROR;
     dev->health.open_wire_last_path = path;
     dev->health.open_wire_full_count++;
     if(path == ADBMS6830_OPEN_WIRE_PATH_C) dev->health.open_wire_c_full_count++;
@@ -839,14 +839,14 @@ HAL_StatusTypeDef adbms6830_run_open_wire_diagnostic_path(
         dev->diag[ic].open_wire_path = path;
     }
     baseline_status = fake_adbms6830_open_wire_baseline(dev);
-    even_status = (baseline_status == HAL_OK) ?
+    even_status = (baseline_status == CELL_OK) ?
                   fake_adbms6830_open_wire_phase(dev, false) : baseline_status;
-    odd_status = (baseline_status == HAL_OK) ?
+    odd_status = (baseline_status == CELL_OK) ?
                  fake_adbms6830_open_wire_phase(dev, true) : baseline_status;
-    result = ((baseline_status == HAL_OK) &&
-              (even_status == HAL_OK) && (odd_status == HAL_OK) &&
+    result = ((baseline_status == CELL_OK) &&
+              (even_status == CELL_OK) && (odd_status == CELL_OK) &&
               (dev->health.open_wire_incomplete_ic_mask == 0u) &&
-              (dev->health.open_wire_fault_ic_mask == 0u)) ? HAL_OK : HAL_ERROR;
+              (dev->health.open_wire_fault_ic_mask == 0u)) ? CELL_OK : CELL_ERROR;
     dev->health.last_op = ADBMS6830_SPI_OP_OPEN_WIRE_FULL;
     dev->health.last_status = result;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_OPEN_WIRE_FULL;
@@ -854,31 +854,31 @@ HAL_StatusTypeDef adbms6830_run_open_wire_diagnostic_path(
     return result;
 }
 
-HAL_StatusTypeDef adbms6830_run_open_wire_diagnostic(adbms6830_driver_t *dev)
+cell_result_t adbms6830_run_open_wire_diagnostic(adbms6830_driver_t *dev)
 {
-    HAL_StatusTypeDef baseline_status;
-    HAL_StatusTypeDef even_status;
-    HAL_StatusTypeDef odd_status;
-    HAL_StatusTypeDef result;
-    if(dev == NULL) return HAL_ERROR;
+    cell_result_t baseline_status;
+    cell_result_t even_status;
+    cell_result_t odd_status;
+    cell_result_t result;
+    if(dev == NULL) return CELL_ERROR;
     dev->health.open_wire_full_count++;
     baseline_status = fake_adbms6830_open_wire_baseline(dev);
-    even_status = (baseline_status == HAL_OK) ?
+    even_status = (baseline_status == CELL_OK) ?
                   fake_adbms6830_open_wire_phase(dev, false) : baseline_status;
-    odd_status = (baseline_status == HAL_OK) ?
+    odd_status = (baseline_status == CELL_OK) ?
                  fake_adbms6830_open_wire_phase(dev, true) : baseline_status;
-    result = ((baseline_status == HAL_OK) &&
-              (even_status == HAL_OK) && (odd_status == HAL_OK) &&
+    result = ((baseline_status == CELL_OK) &&
+              (even_status == CELL_OK) && (odd_status == CELL_OK) &&
               (dev->health.open_wire_incomplete_ic_mask == 0u) &&
-              (dev->health.open_wire_fault_ic_mask == 0u)) ? HAL_OK : HAL_ERROR;
+              (dev->health.open_wire_fault_ic_mask == 0u)) ? CELL_OK : CELL_ERROR;
     dev->health.last_op = ADBMS6830_SPI_OP_OPEN_WIRE_FULL;
     dev->health.last_status = result;
     dev->spi_debug.last_op = ADBMS6830_SPI_OP_OPEN_WIRE_FULL;
     dev->spi_debug.last_status = result;
     return result;
 }
-HAL_StatusTypeDef adbms6830_run_aux_gpio_diagnostic(adbms6830_driver_t *dev){
-    if(dev == NULL) return HAL_ERROR;
+cell_result_t adbms6830_run_aux_gpio_diagnostic(adbms6830_driver_t *dev){
+    if(dev == NULL) return CELL_ERROR;
     dev->health.aux_gpio_diag_count++;
     dev->health.last_op = ADBMS6830_SPI_OP_AUX_GPIO_DIAG;
     dev->health.last_status = fake_adbms_diag_status;
@@ -902,6 +902,4 @@ int mux_read_gpio_voltage(adbms6830_driver_t *dev, uint8_t sensor_num){
     return (sensor_num < 24) ? 0 : -1;
 }
 int adbms6830_read_temp_raw(adbms6830_driver_t *dev, uint8_t ic_idx, uint8_t sensor_num, int16_t *out_raw){ (void)dev;(void)ic_idx;(void)sensor_num; if(out_raw) *out_raw=0; return 0; }
-float adbms6830_convert_temp(adbms6830_driver_t *dev, uint8_t ic_idx, uint8_t sensor_num, float vref){ (void)dev;(void)ic_idx;(void)sensor_num;(void)vref; return 25.0f; }
-float voltage_to_temp(float raw){ if(!isfinite(raw) || raw < (float)INT16_MIN || raw > (float)INT16_MAX) return NAN; thermistor_result_t result = thermistor_from_adbms_raw((int16_t)lroundf(raw), THERMISTOR_NOMINAL_VREG_V); return result.valid ? result.temperature_c : NAN; }
 int mux_set_channel(adbms6830_driver_t *dev, uint8_t sensor_num){ (void)dev; return sensor_num < 24 ? 0 : -1; }
