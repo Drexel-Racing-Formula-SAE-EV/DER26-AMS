@@ -280,9 +280,7 @@ typedef struct
      * durable_zero_verified is the persistent safe state after DCC/PWM zero
      * has been written and read back.  Keep these separate because the
      * ADBMS watchdog can clear MUTE while zeroed PWM/DCC remains safe. */
-    bool last_balance_mute_ok;
-    bool last_balance_durable_zero_verified;
-    bool last_balance_unmute_ok;
+    cell_balance_t balance;     /* what the chips confirmed last */
     uint8_t last_balance_inhibit_reason;
 
 	/* Chips read again after a reset: their missing readings are expected. */
@@ -351,9 +349,7 @@ int accumulator_read_apm(accumulator_t *dev, uint32_t now_ms);
 int accumulator_read_temp(accumulator_t *dev);
 int accumulator_prepare_temp(accumulator_t *dev);
 int smb_prepare_temp(adbms6830_driver_t *dev);
-int accumulator_set_temp_ch(accumulator_t *dev, uint8_t channel);
 int accumulator_stat_temp(accumulator_t *dev);
-int accumulator_set_mux_ch(accumulator_t *dev, uint8_t channel, uint8_t addr7);
 void accumulator_update_voltage_stats(accumulator_t *dev);
 void accumulator_update_voltage_stats_at(accumulator_t *dev, uint32_t now_ms);
 bool accumulator_cell_voltage_usable(const accumulator_t *dev, uint8_t seg, uint8_t cell);

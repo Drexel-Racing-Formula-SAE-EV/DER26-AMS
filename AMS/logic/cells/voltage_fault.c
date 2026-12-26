@@ -391,7 +391,7 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
      * monitor. C16 and every other unpopulated channel are masked. */
     {
         const adbms6830_diag_health_t *health =
-            adbms6830_diag_health_get(&acc->smb);
+            cell_health(&acc->smb);
         uint8_t ic_count = 0u;
         uint16_t cell_mask = (acc->smb.monitored_cell_count >= 16u) ?
                              UINT16_MAX :

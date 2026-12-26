@@ -127,7 +127,7 @@ void adbms_task_check_chip_reset(app_data_t *data)
     if(!data->chip_recovery.no_answer ||
        (data->chip_recovery.no_answer_scan != data->adbms_scan_count))
     {
-        mask = adbms6830_confirm_resets(smb);
+        mask = cell_find_resets(smb);
         data->chip_recovery.no_answer = smb->health.suspect_reset_mask != 0u;
         data->chip_recovery.no_answer_scan = data->adbms_scan_count;
     }

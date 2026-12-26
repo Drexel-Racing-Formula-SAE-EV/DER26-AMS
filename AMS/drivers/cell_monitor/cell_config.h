@@ -28,6 +28,11 @@ typedef struct {
     adbms_string end;             /* the end of the chain that writes go in at */
     uint8_t filter;               /* corner of the built-in filter, 0 to 7: 3 is 21 Hz, 0 is off */
 
+    bool read_average;            /* also read the average of 8 conversions */
+    bool read_filtered;           /* and the filtered value */
+    uint8_t averages_every;       /* both only in every so many readings; 0 and 1: always */
+
+    uint8_t mux_tries;            /* how often a mux is set and a thermistor read */
     uint8_t read_tries;           /* how often a register is read until every chip answered well */
     bool use_part_of_chain;       /* still an error, but the chips that did answer can be used */
 

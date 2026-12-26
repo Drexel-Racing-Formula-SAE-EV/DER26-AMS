@@ -153,7 +153,7 @@ static cell_result_t adbms_task_cooperative_wait(void *ctx, uint32_t wait_us)
     }
     if(remaining != 0u)
     {
-        return adbms6830_us_delay(&data->acc.smb, (uint16_t)remaining);
+        return cell_wait_us(&data->acc.smb, (uint16_t)remaining);
     }
     return CELL_OK;
 }
@@ -217,9 +217,9 @@ static bool adbms_task_service_urgent_mute_at(app_data_t *data,
     {
         data->adbms_urgent_mute_service_count++;
     }
-    data->adbms_mute_asserted = data->acc.last_balance_mute_ok;
+    data->adbms_mute_asserted = data->acc.balance.muted;
     data->adbms_balance_durable_zero_verified =
-        data->acc.last_balance_durable_zero_verified;
+        data->acc.balance.off_checked;
     data->adbms_balance_inhibit_reason = reason;
     if(data->adbms_balance_active && (result == 0))
     {
@@ -579,12 +579,12 @@ static void adbms_task_restart_chain(app_data_t *data)
     restart_tick = last_try;
 
     taskENTER_CRITICAL();
-    data->adbms_mute_asserted = acc->last_balance_mute_ok;
-    data->adbms_balance_durable_zero_verified = acc->last_balance_durable_zero_verified;
+    data->adbms_mute_asserted = acc->balance.muted;
+    data->adbms_balance_durable_zero_verified = acc->balance.off_checked;
     data->adbms_balance_inhibit_reason =
         (accumulator_balance_inhibit_reason_t)acc->last_balance_inhibit_reason;
     data->adbms_post_fail_count = acc->smb.post.fail_count;
-    if(acc->last_balance_mute_ok && acc->last_balance_durable_zero_verified)
+    if(acc->balance.muted && acc->balance.off_checked)
     {
         data->adbms_balance_write_fault = false;
     }
@@ -627,10 +627,8 @@ void adbms_task_fn(void *argument)
 	uint32_t entry;
 
     adbms_task_timing_init();
-    adbms6830_bind_runtime_hooks(&acc->smb,
-                                 adbms_task_cooperative_wait,
-                                 adbms_task_time_us,
-                                 data);
+    const cell_waits_t waits = {adbms_task_cooperative_wait, adbms_task_time_us, data};
+    cell_set_waits(&acc->smb, &waits);
 
     /* The CLI owns all post-startup SPI traffic in this diagnostic image.
      * Leave the measurement heartbeat stale and BMS_OK low intentionally.
@@ -670,7 +668,7 @@ void adbms_task_fn(void *argument)
 	     * excludes injected cell/temperature writes until the immutable
 	     * snapshot has been published. */
 	    adbms_spi_lock();
-        adbms6830_session_begin_scan(&acc->smb);
+        cell_scan_begin(&acc->smb);
 	    adbms_phase_end(data, 0u, &phase_start_us, phase_elapsed_us);
 	    if(!AMS_HIL_REPLACE_ADBMS) adbms_task_restart_chain(data);
 	    adbms_task_run_periodic_diagnostics(data, false);
@@ -740,16 +738,16 @@ void adbms_task_fn(void *argument)
 	    {
 	        /* The scan-boundary edge service already performed the physical
              * clear. Preserve its off/settle epoch without a duplicate write. */
-	        balance_recovery_verified = acc->last_balance_mute_ok &&
-                                        acc->last_balance_durable_zero_verified;
+	        balance_recovery_verified = acc->balance.muted &&
+                                        acc->balance.off_checked;
         /* accumulator_clear_balance() completed the MUTE -> durable zero
          * transaction. Copy that verified hardware state immediately. A
          * successful clear also clears adbms_balance_write_fault, so waiting
          * for the later balance scheduler branch can otherwise leave this
          * application-level qualification bit stale-low indefinitely. */
-        data->adbms_mute_asserted = acc->last_balance_mute_ok;
+        data->adbms_mute_asserted = acc->balance.muted;
         data->adbms_balance_durable_zero_verified =
-            acc->last_balance_durable_zero_verified;
+            acc->balance.off_checked;
         data->adbms_balance_inhibit_reason =
             (accumulator_balance_inhibit_reason_t)acc->last_balance_inhibit_reason;
 	        if(!balance_recovery_verified)
@@ -1076,7 +1074,7 @@ void adbms_task_fn(void *argument)
                 data, accumulator_set_balance(acc));
             bool balance_shadow_active = accumulator_balance_shadow_active(acc);
             balance_applied_active = balance_write_ok &&
-                                     acc->last_balance_unmute_ok &&
+                                     acc->balance.on &&
                                      balance_shadow_active;
             if(balance_applied_active)
             {
@@ -1090,9 +1088,9 @@ void adbms_task_fn(void *argument)
                 /* A valid zero-cell balance plan remains MUTE + durable zero.
                  * Synchronize the verified state instead of treating every
                  * successful accumulator_set_balance() call as an UNMUTE. */
-                data->adbms_mute_asserted = acc->last_balance_mute_ok;
+                data->adbms_mute_asserted = acc->balance.muted;
                 data->adbms_balance_durable_zero_verified =
-                    acc->last_balance_durable_zero_verified;
+                    acc->balance.off_checked;
                 data->adbms_balance_inhibit_reason =
                     (accumulator_balance_inhibit_reason_t)
                         acc->last_balance_inhibit_reason;
@@ -1103,9 +1101,9 @@ void adbms_task_fn(void *argument)
         {
 	        (void)adbms_record_balance_write_result(data,
                                                    accumulator_clear_balance(acc));
-            data->adbms_mute_asserted = acc->last_balance_mute_ok;
+            data->adbms_mute_asserted = acc->balance.muted;
             data->adbms_balance_durable_zero_verified =
-                acc->last_balance_durable_zero_verified;
+                acc->balance.off_checked;
             data->adbms_balance_inhibit_reason =
                 (accumulator_balance_inhibit_reason_t)acc->last_balance_inhibit_reason;
 	    }
@@ -1161,7 +1159,7 @@ void adbms_task_fn(void *argument)
 #endif
 
 	        data->adbms_scan_active = false;
-        adbms6830_session_end_scan(&acc->smb);
+        cell_scan_end(&acc->smb);
             if(AMS_VEHICLE_60S) ams_reg_check_poll(data, osKernelGetTickCount());
 	        adbms_spi_unlock();
             adbms_phase_end(data, 7u, &phase_start_us, phase_elapsed_us);

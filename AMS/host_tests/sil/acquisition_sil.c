@@ -59,6 +59,7 @@ static void test_spi_unlock(void);
 #include "drivers/cell_monitor/adbms6830_cells.c"
 #include "drivers/cell_monitor/adbms6830_temps.c"
 #include "drivers/cell_monitor/adbms6830_diag.c"
+#include "drivers/cell_monitor/cell_monitor.c"
 #include "logic/cells/accumulator.c"
 #include "logic/cells/accumulator_stats.c"
 #include "logic/cells/accumulator_balance.c"

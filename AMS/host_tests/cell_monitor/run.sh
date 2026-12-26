@@ -7,8 +7,11 @@ here="$(cd "$(dirname "$0")" && pwd)"; out="$here/../build/cell_monitor"; mkdir 
 # The library alone, without a header of ST, the RTOS or the AMS settings: 1, 4 and 5 chips.
 (cd "$here/../.." && "${CC:-gcc}" -std=gnu11 -Wall -Wextra -Wno-unused -Wno-parentheses -Wno-sign-compare \
   -Wno-misleading-indentation -I. -o "$out/library_test" \
-  host_tests/cell_monitor/library_test.c drivers/cell_monitor/adbms*.c -lm)
+  host_tests/cell_monitor/library_test.c drivers/cell_monitor/{adbms*,cell_monitor}.c -lm)
 "$out/library_test"
+# Outside the library the AMS uses cell_monitor.h, and only the command line cell_debug.h.
+if (cd "$here/../.." && grep -rnE 'cell_monitor/(cell_debug|adbms6830_(functions|internal))\.h' app logic board/Core drivers config \
+  | grep -vE '^(drivers/cell_monitor|app/cli)/'); then echo "FAIL: use cell_monitor.h"; exit 1; fi
 export RIG_MAIN="$here/record.c"; failed=0
 for build in wheels drive charger charger_lv; do
   board="${build%_lv}"; [[ $board == charger ]] || board=car     # both cars and both chargers send the same

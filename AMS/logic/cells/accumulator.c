@@ -66,8 +66,6 @@ bool accumulator_final_ring_topology_valid(const accumulator_t *dev)
 }
 
 int smb_read_voltage(adbms6830_driver_t* dev);
-static int smb_read_voltage_checked(adbms6830_driver_t *dev,
-                                    bool *compatible_adi1_sent);
 int smb_prepare_temp(adbms6830_driver_t* dev);
 
 static void accumulator_invalidate_apm_sample(accumulator_t *dev)
@@ -91,53 +89,16 @@ static cell_config_t smb_settings(void)
 	                           ACCUMULATOR_SMB_STRING);
 }
 
-/* After adBms6830_init(): read back the configuration, require a clean
- * diagnostic baseline and run the start-up self-test. */
-static void accumulator_smb_bring_up(accumulator_t *dev)
+/* cell_start() and what the AMS makes of it. */
+static void smb_start(accumulator_t *dev, const cell_waits_t *waits)
 {
-	if(dev->smb_init_status == CELL_OK)
-	{
-		const adbms6830_diag_health_t *health;
-		cell_result_t baseline_status;
+	const cell_config_t settings = smb_settings();
+	bool usable;
 
-		/* A successful write only proves that the MCU completed the SPI
-		 * transfer. Read both configuration groups back, clear power-on flags,
-		 * then require a fresh clean Status A-E image before declaring the
-		 * monitor chain ready for safety use. */
-		adbms_spi_lock();
-		dev->smb_init_status = adbms6830_verify_config_readback(&dev->smb);
-		health = adbms6830_diag_health_get(&dev->smb);
-		if((dev->smb_init_status == CELL_OK) &&
-		   ((health == NULL) || (health->config_mismatch_mask != 0u)))
-		{
-			dev->smb_init_status = CELL_ERROR;
-		}
-		if(dev->smb_init_status == CELL_OK)
-		{
-			baseline_status = adbms6830_establish_diagnostic_baseline(&dev->smb);
-            if(AMS_ENABLE_ADBMS_STARTUP_POST)
-            {
-                if(baseline_status == CELL_OK)
-                {
-                    baseline_status = adbms6830_run_startup_post(&dev->smb);
-                }
-            }
-			health = adbms6830_diag_health_get(&dev->smb);
-
-			/* Keep the legacy safety-ready result strict, but preserve a separate
-			 * read-only transport capability when the only blocking class is the
-			 * reported C-vs-S comparison.  Identity/configuration integrity and all
-			 * non-CS status/reference classes must still be clean. */
-			dev->smb_transport_ready = dev->delay_timer_ready &&
-                (!AMS_ENABLE_ADBMS_STARTUP_POST || dev->smb.post.passed) &&
-				adbms6830_diagnostic_transport_ok(&dev->smb) &&
-				adbms6830_non_cs_diagnostics_ok(&dev->smb) &&
-				(health != NULL) &&
-				(health->config_mismatch_mask == 0u);
-			dev->smb_init_status = baseline_status;
-		}
-		adbms_spi_unlock();
-	}
+	memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
+	dev->smb_init_status = cell_start(&dev->smb, &settings, dev->smb_ics, NSMBS,
+	                                  &cell_board_port, &dev->smb_board, waits, &usable);
+	dev->smb_transport_ready = usable && dev->delay_timer_ready;
 	dev->smb_ready = (dev->smb_init_status == CELL_OK);
 	if(dev->smb_ready)
 	{
@@ -158,13 +119,9 @@ bool accumulator_restart_smb(accumulator_t *dev,
     adbms_spi_lock();
     dev->smb_transport_ready = false;
     dev->smb_ready = false;
-    dev->last_balance_durable_zero_verified = false;
-    memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
-    const cell_config_t settings = smb_settings();
-    dev->smb_init_status = adBms6830_init(&dev->smb, &settings, dev->smb_ics, NSMBS,
-        &cell_board_port, &dev->smb_board);
-    adbms6830_bind_runtime_hooks(&dev->smb, wait_fn, time_fn, ctx);
-    accumulator_smb_bring_up(dev);
+    dev->balance.off_checked = false;
+    const cell_waits_t waits = {wait_fn, time_fn, ctx};
+    smb_start(dev, &waits);
     if(dev->smb_transport_ready &&
        (!accumulator_final_ring_topology_valid(dev) ||
         (accumulator_emergency_balance_inhibit(dev, ACCUMULATOR_BALANCE_INHIBIT_CONFIG) != 0)))
@@ -179,17 +136,16 @@ bool accumulator_restart_smb(accumulator_t *dev,
 
 bool accumulator_rewrite_chip_settings(accumulator_t *dev, uint8_t ic)
 {
-    adbms6830_driver_t *const smb = &dev->smb;
-
-    adbms_spi_lock();
-    adbms6830_link_forget(smb);     /* its reference is off */
-    smb->filtered_voltage_ready = false;
-    smb->filtered_successful_epoch_count = 0u;
-    const bool ok = (adbms6830_wrcfga_checked(smb) == CELL_OK) &&
-        (accumulator_emergency_balance_inhibit(dev, ACCUMULATOR_BALANCE_INHIBIT_CONFIG) == 0) &&
-        (adbms6830_clear_chip_flags(smb, ic) == CELL_OK) &&
-        (adbms6830_verify_config_readback(smb) == CELL_OK);
-    adbms_spi_unlock();
+    if(!dev->delay_timer_ready || !accumulator_final_ring_topology_valid(dev))
+    {
+        return false;
+    }
+    /* If the first write fails, what is known about balancing stays as it was. */
+    const bool ok = cell_restore_chip(&dev->smb, ic, &dev->balance) == CELL_OK;
+    if(ok || !dev->balance.off_checked)
+    {
+        dev->last_balance_inhibit_reason = (uint8_t)ACCUMULATOR_BALANCE_INHIBIT_CONFIG;
+    }
     return ok;
 }
 
@@ -299,9 +255,9 @@ void accumulator_init(accumulator_t *dev,
 	dev->apm_ready = false;
 	dev->apm_init_status = HAL_ERROR;
 	dev->apm_full_ring_awake_token = false;
-    dev->last_balance_mute_ok = false;
-    dev->last_balance_durable_zero_verified = false;
-    dev->last_balance_unmute_ok = false;
+    dev->balance.muted = false;
+    dev->balance.off_checked = false;
+    dev->balance.on = false;
     dev->last_balance_inhibit_reason = (uint8_t)ACCUMULATOR_BALANCE_INHIBIT_NONE;
 	memset(dev->cell_voltage_mv, 0, sizeof(dev->cell_voltage_mv));
     memset(dev->cell_voltage_avg8_mv, 0, sizeof(dev->cell_voltage_avg8_mv));
@@ -345,12 +301,8 @@ void accumulator_init(accumulator_t *dev,
 #else
 	/* Temporary low-voltage chain: one SMB reached through the ADBMS6822
 	 * evaluation board on String B / CS_B.  No APM is present. */
-	memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
 	cell_board_set(&dev->smb_board, hspi, cs_port_a, cs_pin_a, cs_port_b, cs_pin_b, ready_timer);
-	const cell_config_t settings = smb_settings();
-	dev->smb_init_status = adBms6830_init(&dev->smb, &settings, dev->smb_ics, NSMBS,
-	                                      &cell_board_port, &dev->smb_board);
-	accumulator_smb_bring_up(dev);
+	smb_start(dev, NULL);
 
 
 #endif
@@ -400,7 +352,7 @@ void accumulator_init(accumulator_t *dev,
 		                                                   AMS_APM_ENABLE_HV_DIVIDERS != 0);
 		/* The mixed commands can affect the shared ADBMS6830 command counters.
 		 * Seed each SMB prediction from its next valid packet. */
-		adbms6830_resync_command_counter_tracking(&dev->smb);
+		cell_forget_counters(&dev->smb);
 	}
 #endif
 #endif
@@ -441,7 +393,7 @@ int accumulator_read_volt(accumulator_t *dev)
 	 * driver uses shared scratch buffers, so locking only the final HAL
 	 * transfer is not sufficient. */
 	adbms_spi_lock();
-	status = smb_read_voltage_checked(&dev->smb, &compatible_adi1_sent);
+	status = cell_read_cells(&dev->smb, &compatible_adi1_sent) == CELL_OK ? 0 : -1;
 	if(compatible_adi1_sent && dev->apm_ready)
 	{
 		/* The ADBMS6830 ADCV encoding is a compatible ADI1 command on the
@@ -510,13 +462,13 @@ int accumulator_read_apm(accumulator_t *dev, uint32_t now_ms)
 		/* This production path follows a successful SMB scan, so the complete
 		 * ring is awake. UNSNAP + SNAP + UNSNAP are compatible broadcast
 		 * commands and advance all five SMB command-counter predictions. */
-		adbms6830_note_external_counter_increments(
+		cell_note_commands(
 			&dev->smb,
 			ADBMS2950_SHARED_COUNTER_INCREMENTS_PER_SAMPLE);
 	}
 	else
 	{
-		adbms6830_resync_command_counter_tracking(&dev->smb);
+		cell_forget_counters(&dev->smb);
 	}
 	adbms_spi_unlock();
 #endif
@@ -525,74 +477,7 @@ int accumulator_read_apm(accumulator_t *dev, uint32_t now_ms)
 
 int smb_read_voltage(adbms6830_driver_t* dev)
 {
-	return smb_read_voltage_checked(dev, NULL);
-}
-
-static int smb_read_voltage_checked(adbms6830_driver_t *dev,
-                                    bool *compatible_adi1_sent)
-{
-    if(compatible_adi1_sent != NULL)
-    {
-        *compatible_adi1_sent = false;
-    }
-
-    if(dev == NULL)
-    {
-        return -1;
-    }
-
-    memset(dev->last_cell_updated_mask, 0, sizeof(dev->last_cell_updated_mask));
-    memset(dev->last_cell_pec_mask, 0, sizeof(dev->last_cell_pec_mask));
-
-    if((dev->ics == NULL) || (dev->num_ics <= 0) ||
-       (dev->num_ics > (int)dev->ics_capacity) ||
-       (dev->num_ics > (int)ADBMS6830_MAX_TRACKED_ICS))
-    {
-        return -1;
-    }
-
-    const bool continuous_c = AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED;
-    const bool continuous_c_was_running = continuous_c && dev->continuous_c_running;
-    if(!continuous_c_was_running)
-    {
-        /* REFON maturity is verified once, then retained only with fresh,
-         * integrity-checked chain traffic. No per-scan reference/wake delay. */
-        if(adbms6830_prepare_reference(dev) != CELL_OK) return -1;
-    }
-
-	// 2. START ADC CONVERSION
-	if(adbms6830_start_adc_cell_voltage_measurement(dev) != CELL_OK)
-	{
-		return -1;
-	}
-	if(compatible_adi1_sent != NULL)
-	{
-		/* Only the first/recovery ADCV is physically emitted once continuous C
-		 * is established. This also stops resetting an already-continuous
-		 * ADBMS2950 current-conversion epoch on every cell read. */
-		*compatible_adi1_sent = !continuous_c_was_running;
-	}
-
-	/* C provides 1 ms results and AVG8 needs one complete 8 ms window: 9 ms. The
-	 * redundant C/S command takes 8 ms to 16 ms, depending on the C-ADC. */
-	const bool c_only = continuous_c || (AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP);
-	if(!continuous_c_was_running &&
-	   (adbms6830_wait_cooperative(dev, c_only ? 9000u : ADBMS6830_REDUNDANT_CONVERSION_WAIT_US) != CELL_OK))
-	{
-		return -1;
-	}
-	// 4. SNAP, READ, AND PARSE
-    const bool optional_due = (AMS_ESTIMATOR_VOLTAGE_SOURCE != AMS_ESTIMATOR_VOLTAGE_SOURCE_RAW) ||
-        ((dev->session.optional_voltage_epoch++ % AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR) == 0u);
-	if(adbms6830_read_cell_voltage_products(
-           dev,
-           optional_due && (AMS_ENABLE_ADBMS_AVG8_VOLTAGE != 0),
-           optional_due && (AMS_ENABLE_ADBMS_FILTERED_VOLTAGE != 0)) != CELL_OK)
-	{
-		return -1;
-	}
-//	adbms6830_wakeup(dev);
-	return 0;
+	return cell_read_cells(dev, NULL) == CELL_OK ? 0 : -1;
 }
 
 int accumulator_run_c_open_wire_diagnostic(
@@ -621,11 +506,9 @@ int accumulator_run_c_open_wire_diagnostic(
 
     adbms_spi_lock();
     dev->apm_full_ring_awake_token = false;
-    local.diagnostic_status = adbms6830_run_open_wire_diagnostic_path(
-        &dev->smb,
-        ADBMS6830_OPEN_WIRE_PATH_C);
+    local.diagnostic_status = cell_self_test(&dev->smb, CELL_TEST_CELL_WIRES, 0u);
 
-    health = adbms6830_diag_health_get(&dev->smb);
+    health = cell_health(&dev->smb);
     if(health != NULL)
     {
         local.incomplete_ic_mask = health->open_wire_incomplete_ic_mask;
@@ -640,8 +523,7 @@ int accumulator_run_c_open_wire_diagnostic(
     /* The diagnostic C conversions are never allowed to become the published
      * voltage image. Restore a normal checked conversion even after a detected
      * open or a failed diagnostic transaction. */
-    restore_result = smb_read_voltage_checked(&dev->smb,
-                                               &compatible_adi1_sent);
+    restore_result = cell_read_cells(&dev->smb, &compatible_adi1_sent) == CELL_OK ? 0 : -1;
     local.restore_status = (restore_result == 0) ? CELL_OK : CELL_ERROR;
     local.restored_normal_c_image = (restore_result == 0);
     dev->smb.health.open_wire_last_restore_status = local.restore_status;
@@ -683,184 +565,34 @@ int accumulator_run_c_open_wire_diagnostic(
             local.restored_normal_c_image) ? 0 : -1;
 }
 
-#define ACCUMULATOR_TEMP_MUX_SETTLE_US 3000u
-/* One attempt while the Rev5 100-ohm pull-ups are not electrically validated.
- * Automatic scanning is build-gated then. */
-#define ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS (AMS_TEMP_PULLUPS_TARGET_VALIDATED ? 2u : 1u)
-
-static int accumulator_temp_select_checked(adbms6830_driver_t *dev,
-                                           uint8_t sensor)
-{
-    for(uint8_t attempt = 0u;
-        attempt < ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS;
-        attempt++)
-    {
-        if(mux_set_channel(dev, sensor) == 0)
-        {
-            /* The caller waits once after the final mux selection. Every
-             * selected analog node then gets at least the original 3 ms. */
-            return 0;
-        }
-        if((attempt + 1u) < ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS)
-        {
-            if(adbms6830_wait_cooperative(dev,
-                                   ACCUMULATOR_TEMP_MUX_SETTLE_US) != CELL_OK)
-            {
-                return -1;
-            }
-        }
-    }
-    return -1;
-}
-
-static int accumulator_temp_capture_checked(adbms6830_driver_t *dev,
-                                            uint8_t sensor)
-{
-    for(uint8_t attempt = 0u;
-        attempt < ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS;
-        attempt++)
-    {
-        if(mux_read_gpio_voltage(dev, sensor) == 0)
-        {
-            /* Conversion is complete before the checked read. There is no
-             * silicon requirement for an extra millisecond after readback. */
-            return 0;
-        }
-        if((attempt + 1u) < ACCUMULATOR_TEMP_TRANSACTION_ATTEMPTS)
-        {
-            if(adbms6830_wait_cooperative(dev,
-                                   ACCUMULATOR_TEMP_MUX_SETTLE_US) != CELL_OK)
-            {
-                return -1;
-            }
-        }
-    }
-    return -1;
-}
-
+/* The next of the 8 mux positions: three thermistors of each chip. */
 int smb_prepare_temp(adbms6830_driver_t* dev)
 {
-    uint8_t selected[ADBMS6830_MUX_COUNT];
-
     if(dev == NULL)
     {
         return -1;
     }
 
-    dev->temp_prepare_attempted=true;
-    dev->temp_prepare_ok=false;
-    dev->temp_visit_generation++;
-    memset(dev->temp_select_last_ms, 0, sizeof(dev->temp_select_last_ms));
-    memset(dev->temp_capture_last_ms, 0, sizeof(dev->temp_capture_last_ms));
-    dev->temp_settle_last_ms = 0u;
-
-    for(uint8_t ic = 0u; ic < ADBMS6830_MAX_TRACKED_ICS; ic++)
-    {
-        dev->last_temp_updated_mask[ic] = 0u;
-        dev->temp_scheduled_mask[ic] = 0u;
-        dev->temp_attempted_mask[ic] = 0u;
-    }
-
-    if((dev->ics == NULL) || (dev->num_ics <= 0) ||
-       (dev->num_ics > (int)dev->ics_capacity) ||
-       (dev->num_ics > (int)ADBMS6830_MAX_TRACKED_ICS))
-    {
-        return -1;
-    }
-
-    if(adbms6830_wakeup_checked(dev) != CELL_OK)
-    {
-        return -1;
-    }
-
-    /* All three muxes select the same local channel first, settle, and are
-     * then captured one at a time. This avoids publishing a sample whose mux
-     * address/ACK did not belong to that exact sensor. */
+    uint8_t next = sensor_num;
     if(!dev->temp_repeat_visit || (sensor_num == 0u))
     {
-        sensor_num = (sensor_num % (NTEMPS / ADBMS6830_MUX_COUNT)) + 1u;
+        next = (sensor_num % (NTEMPS / ADBMS6830_MUX_COUNT)) + 1u;
     }
-    dev->temp_repeat_visit = false;
-    selected[0] = (uint8_t)(sensor_num - 1u);
-    selected[1] = (uint8_t)(sensor_num + 7u);
-    selected[2] = (uint8_t)(sensor_num + 15u);
-
-    for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
+    const cell_result_t result = cell_select_thermistors(dev, (uint8_t)(next - 1u));
+    if(dev->temp_scheduled_mask[0] != 0u)
     {
-        for(uint8_t mux = 0u; mux < ADBMS6830_MUX_COUNT; mux++)
-        {
-            dev->temp_scheduled_mask[ic] |= 1UL << selected[mux];
-        }
+        /* The chain was awake: the visit counts, good or bad. */
+        sensor_num = next;
+        dev->temp_repeat_visit = false;
     }
-
-    for(uint8_t mux = 0u; mux < ADBMS6830_MUX_COUNT; mux++)
-    {
-        for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
-        {
-            dev->temp_attempted_mask[ic] |= 1UL << selected[mux];
-        }
-        uint32_t phase_start = osKernelGetTickCount();
-        int phase_status = accumulator_temp_select_checked(dev, selected[mux]);
-        dev->temp_select_last_ms[mux] = osKernelGetTickCount() - phase_start;
-        if(phase_status != 0)
-        {
-            return -1;
-        }
-    }
-
-    memcpy(dev->temp_prepared_sensors,selected,sizeof(selected));
-    dev->temp_prepared_integrity_epoch=dev->diagnostic_integrity_epoch;
-    dev->temp_prepared_tick=HAL_GetTick();
-    dev->temp_prepared_us=dev->time_us_fn ? dev->time_us_fn(dev->runtime_hook_ctx) : HAL_GetTick()*1000u;
-    dev->temp_prepare_ok=true;
-    return 0;
+    return result == CELL_OK ? 0 : -1;
 }
 
 int smb_read_temp(adbms6830_driver_t *dev)
 {
     if(!dev) return -1;
     if(!dev->temp_prepare_attempted) (void)smb_prepare_temp(dev);
-    dev->temp_prepare_attempted=false; /* consume once, including failures */
-    bool prepared_ok=dev->temp_prepare_ok;
-    dev->temp_prepare_ok=false;
-    if(!prepared_ok || (uint32_t)(HAL_GetTick()-dev->temp_prepared_tick)>200u ||
-       dev->diagnostic_integrity_epoch!=dev->temp_prepared_integrity_epoch ||
-       !dev->ics || dev->num_ics<=0 || dev->num_ics>(int)ADBMS6830_MAX_TRACKED_ICS ||
-       dev->num_ics>dev->ics_capacity) return -1;
-    uint8_t selected[ADBMS6830_MUX_COUNT];
-    memcpy(selected,dev->temp_prepared_sensors,sizeof(selected));
-    uint16_t expected=(uint16_t)((1u<<(uint8_t)dev->num_ics)-1u);
-    for(uint8_t mux=0;mux<ADBMS6830_MUX_COUNT;mux++) {
-        if((dev->mux_selection_valid_mask[mux] & expected)!=expected) return -1;
-        for(uint8_t ic=0;ic<(uint8_t)dev->num_ics;ic++)
-            if(dev->mux_selected_channel[ic][mux] != selected[mux]%(NTEMPS / ADBMS6830_MUX_COUNT)) return -1;
-    }
-    uint32_t now_us=dev->time_us_fn ? dev->time_us_fn(dev->runtime_hook_ctx) : HAL_GetTick()*1000u;
-    uint32_t elapsed=now_us-dev->temp_prepared_us;
-    /* A coarse-only clock may overstate elapsed by almost one millisecond. */
-    uint32_t settle_required=ACCUMULATOR_TEMP_MUX_SETTLE_US+(dev->time_us_fn ? 0u : 1000u);
-    uint32_t remaining=elapsed<settle_required ? settle_required-elapsed : 0u;
-    dev->temp_settle_saved_us=elapsed<ACCUMULATOR_TEMP_MUX_SETTLE_US ? elapsed : ACCUMULATOR_TEMP_MUX_SETTLE_US;
-    uint32_t settle_start = osKernelGetTickCount();
-    cell_result_t settle_status = remaining ? adbms6830_wait_cooperative(dev, remaining) : CELL_OK;
-    dev->temp_settle_last_ms = osKernelGetTickCount() - settle_start;
-    if(settle_status != CELL_OK)
-    {
-        return -1;
-    }
-
-    for(uint8_t mux = 0u; mux < ADBMS6830_MUX_COUNT; mux++)
-    {
-        uint32_t phase_start = osKernelGetTickCount();
-        int phase_status = accumulator_temp_capture_checked(dev, selected[mux]);
-        dev->temp_capture_last_ms[mux] = osKernelGetTickCount() - phase_start;
-        if(phase_status != 0)
-        {
-            return -1;
-        }
-    }
-
-    return 0;
+    return cell_read_thermistors(dev) == CELL_OK ? 0 : -1;
 }
 
 int accumulator_prepare_temp(accumulator_t *dev)
@@ -919,35 +651,6 @@ int accumulator_stat_temp(accumulator_t *dev)
 
     accumulator_update_temp_stats(dev);
     return 0;
-}
-
-int accumulator_set_temp_ch(accumulator_t *dev, uint8_t channel)
-{
-    if(dev == NULL)
-    {
-        return -1;
-    }
-
-    return accumulator_set_mux_ch(dev, channel, 0u);
-}
-
-int accumulator_set_mux_ch(accumulator_t *dev, uint8_t channel, uint8_t addr7)
-{
-	int status;
-
-	(void)addr7;
-
-	if((dev == NULL) || !dev->smb_transport_ready ||
-	   !accumulator_final_ring_topology_valid(dev) ||
-	   (channel >= NTEMPS))
-	{
-		return -1;
-	}
-
-	adbms_spi_lock();
-	status = mux_set_channel(&dev->smb, channel);
-	adbms_spi_unlock();
-	return status;
 }
 
 static int16_t accumulator_mv_to_code(uint16_t mv)

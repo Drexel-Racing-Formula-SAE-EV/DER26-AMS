@@ -5,8 +5,18 @@
  */
 
 static int fake_adbms_wrpwm_fail_after_ok = -1;
-/* The driver is a fake here, so its board side is never called. */
-const cell_port_t cell_board_port = {0};
+/* The commands to the chips are fakes here; cell_monitor.c above them is the real one. */
+static bool fake_port_lock(void *board, uint32_t wait_ms) { (void)board; (void)wait_ms; adbms_spi_lock(); return true; }
+static void fake_port_unlock(void *board) { (void)board; adbms_spi_unlock(); }
+static uint32_t fake_port_now_ms(void *board) { (void)board; return HAL_GetTick(); }
+static uint32_t fake_port_stamp_ms(void *board) { (void)board; return osKernelGetTickCount(); }
+const cell_port_t cell_board_port = {
+    .lock = fake_port_lock, .unlock = fake_port_unlock,
+    .now_ms = fake_port_now_ms, .stamp_ms = fake_port_stamp_ms
+};
+#include "drivers/cell_monitor/cell_monitor.c"
+bool adbms6830_topology_valid(const adbms6830_driver_t *dev) { return (dev != NULL) && (dev->port != NULL) && (dev->ics != NULL) && (dev->num_ics > 0); }
+uint32_t adbms6830_runtime_time_us(const adbms6830_driver_t *dev) { return (dev->time_us_fn != NULL) ? dev->time_us_fn(dev->runtime_hook_ctx) : HAL_GetTick() * 1000u; }
 cell_result_t adBms6830_init(adbms6830_driver_t* dev, const cell_config_t *config, adbms6830_asic* ics, uint8_t ics_capacity, const cell_port_t *port, void *board){ const uint8_t num_ics = config->chips, physical_chain_count = config->chain_length; const adbms_string selected_string = config->end; if((dev == NULL) || (num_ics == 0u) || (num_ics > ics_capacity) || (num_ics > ADBMS6830_MAX_TRACKED_ICS) || (physical_chain_count < num_ics) || (physical_chain_count > ADBMS6830_MAX_PHYSICAL_DEVICES) || (ics == NULL)){ return CELL_ERROR; } dev->num_ics=num_ics; dev->physical_chain_count=physical_chain_count; dev->ics_capacity=ics_capacity; dev->ics=ics; dev->port=port; dev->board=board; dev->config=*config; dev->string=selected_string; dev->write_string=selected_string; dev->monitored_cell_count=config->cells_per_chip; memset(&dev->spi_debug, 0, sizeof(dev->spi_debug)); memset(&dev->health, 0, sizeof(dev->health)); memset(&dev->diag, 0, sizeof(dev->diag)); dev->spi_debug.last_status=CELL_OK; dev->spi_debug.last_tx_status=CELL_OK; dev->spi_debug.last_rx_status=CELL_OK; dev->spi_debug.last_xfer_status=CELL_OK; dev->health.last_status=CELL_OK; dev->health.sid_valid_ic_mask=(uint16_t)((1u << num_ics) - 1u); for(uint8_t ic=0; ic<ADBMS6830_MAX_TRACKED_ICS; ic++){ dev->last_cell_updated_mask[ic]=0u; dev->last_cell_pec_mask[ic]=0u; dev->last_temp_updated_mask[ic]=0u; if(ic<num_ics){ dev->diag[ic].sid_valid=true; dev->diag[ic].device_id=ADBMS6830B_DEVICE_ID; dev->diag[ic].sid[1]=(uint8_t)(ADBMS6830B_DEVICE_ID<<1u); } } return fake_adbms_init_status; }
 bool adbms6830_set_monitored_cell_count(adbms6830_driver_t *dev, uint8_t cell_count)
 {

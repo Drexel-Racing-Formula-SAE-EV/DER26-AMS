@@ -207,7 +207,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     const charger_t *ccs = &data->board.charger;
     const bool charger_hw_fault = logger_charger_hw_fault(ccs);
     const bool disable_charge = logger_disable_charge(data, charger_hw_fault);
-    const adbms6830_spi_debug_t *smb_dbg = adbms6830_spi_debug_get(&acc->smb);
+    const adbms6830_spi_debug_t *smb_dbg = &acc->smb.spi_debug;
     const adbms2950_spi_debug_t *apm_dbg = adbms2950_spi_debug_get(&acc->apm);
 
     uint8_t payload[8] = {0};

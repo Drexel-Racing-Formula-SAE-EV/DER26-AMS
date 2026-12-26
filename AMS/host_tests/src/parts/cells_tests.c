@@ -138,8 +138,8 @@ static void test_emergency_mute_before_readiness(void)
     app.acc.smb.post.passed = false;
     CHECK(accumulator_emergency_balance_inhibit(&app.acc,
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == 0);
-    CHECK(app.acc.last_balance_mute_ok);
-    CHECK(app.acc.last_balance_durable_zero_verified);
+    CHECK(app.acc.balance.muted);
+    CHECK(app.acc.balance.off_checked);
     CHECK(!app.acc.smb_transport_ready);
     CHECK(!app.acc.smb_ready);
     CHECK(!app.acc.smb.post.passed);
@@ -151,8 +151,8 @@ static void test_emergency_mute_before_readiness(void)
     app.acc.delay_timer_ready = false;
     CHECK(accumulator_emergency_balance_inhibit(&app.acc,
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
-    CHECK(!app.acc.last_balance_mute_ok);
-    CHECK(!app.acc.last_balance_durable_zero_verified);
+    CHECK(!app.acc.balance.muted);
+    CHECK(!app.acc.balance.off_checked);
     app.acc.delay_timer_ready = true;
     app.acc.smb_board.end[STRING_A].handle = NULL;
     CHECK(accumulator_emergency_balance_inhibit(&app.acc,
@@ -177,8 +177,8 @@ static void test_inhibit_wait_cannot_cancel_itself(void)
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == 0);
     CHECK(fake_tick == 3u);
     CHECK(app.adbms_urgent_mute_requested);
-    CHECK(app.acc.last_balance_mute_ok);
-    CHECK(app.acc.last_balance_durable_zero_verified);
+    CHECK(app.acc.balance.muted);
+    CHECK(app.acc.balance.off_checked);
     CHECK(!app.acc.smb.balance_inhibit_in_progress);
     CHECK(fake_adbms_lock_depth == 0u);
     CHECK(adbms_task_cooperative_wait(&app, 3000u) == CELL_BUSY);
@@ -188,7 +188,7 @@ static void test_inhibit_wait_cannot_cancel_itself(void)
     fake_adbms_balance_verify_status = CELL_ERROR;
     CHECK(accumulator_emergency_balance_inhibit(&app.acc,
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
-    CHECK(!app.acc.last_balance_durable_zero_verified);
+    CHECK(!app.acc.balance.off_checked);
     CHECK(!app.acc.smb.balance_inhibit_in_progress);
     CHECK(app.adbms_urgent_mute_requested);
     CHECK(fake_adbms_lock_depth == 0u);

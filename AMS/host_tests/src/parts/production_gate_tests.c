@@ -56,8 +56,8 @@ static void test_testday_source_owned_inhibits(void)
     /* Balancing release/enable must restore inhibit and issue a durable clear,
      * not merely refuse the CLI text while leaving a stale PWM/DCC image. */
     app.balance_inhibit = false;
-    app.acc.last_balance_mute_ok = false;
-    app.acc.last_balance_durable_zero_verified = false;
+    app.acc.balance.muted = false;
+    app.acc.balance.off_checked = false;
     char *balance_release[] = {"balance", "release", NULL};
     sil_prepare_cli_capture();
     CHECK(balance_control(2, balance_release) == CLI_RESULT_REFUSED);
