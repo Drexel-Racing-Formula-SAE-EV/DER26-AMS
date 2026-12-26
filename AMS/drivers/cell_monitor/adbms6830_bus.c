@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
-#include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 unsigned char shared_buf[BUFSZ] = {0};
@@ -146,7 +145,7 @@ bool adbms6830_link_recent(const adbms6830_driver_t *dev,
 {
     return dev->wake.activity_valid && adbms6830_link_matches(dev) &&
            ((uint32_t)(now_ms - dev->wake.activity_ms) < 1000u) &&
-           ((uint32_t)(now_us - dev->wake.activity_us) < AMS_ADBMS_SESSION_GUARD_US);
+           ((uint32_t)(now_us - dev->wake.activity_us) < CELL_LINK_GUARD_US);
 }
 
 static void adbms6830_session_note_activity(adbms6830_driver_t *dev, uint32_t now, uint32_t now_ms)
@@ -219,7 +218,6 @@ void adbms6830_session_close(adbms6830_driver_t *dev)
 
 cell_result_t adbms6830_session_require_awake(adbms6830_driver_t *dev)
 {
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     uint32_t now;
     uint32_t gap;
 
@@ -295,9 +293,6 @@ cell_result_t adbms6830_session_require_awake(adbms6830_driver_t *dev)
     }
     /* wake_train records conservative physical activity; never refresh it
      * from a potentially delayed software completion timestamp. */
-#else
-    (void)dev;
-#endif
     return CELL_OK;
 }
 
@@ -311,7 +306,6 @@ cell_result_t adbms6830_read_session_begin(
         return CELL_ERROR;
     }
     *owned = false;
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     if(dev->session.active)
     {
         return adbms6830_session_require_awake(dev);
@@ -324,24 +318,14 @@ cell_result_t adbms6830_read_session_begin(
         *owned = true;
     }
     return status;
-#else
-    (void)status;
-    /* Legacy/diagnostic build: rd48_checked retains its per-read wake. */
-    return CELL_OK;
-#endif
 }
 
 void adbms6830_read_session_end(adbms6830_driver_t *dev, bool owned)
 {
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     if(owned)
     {
         adbms6830_session_close(dev);
     }
-#else
-    (void)dev;
-    (void)owned;
-#endif
 }
 
 cell_result_t adbms6830_transaction_session_begin(adbms6830_driver_t *dev,
@@ -895,7 +879,7 @@ cell_result_t adbms6830_scope_activity(adbms6830_driver_t *dev,
 static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
                                                bool cold)
 {
-    const uint16_t edge_us = cold ? WAKEUP_US_DELAY : AMS_ADBMS_WARM_WAKE_EDGE_US;
+    const uint16_t edge_us = cold ? WAKEUP_US_DELAY : CELL_WARM_WAKE_EDGE_US;
     cell_result_t status = CELL_OK;
     uint32_t edge_start_us = 0u, edge_start_ms = 0u;
     cell_lock(dev);
@@ -919,7 +903,7 @@ static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
              * Fail this attempt; never mask safety interrupts or loop forever. */
             if((status == CELL_OK) &&
                ((uint32_t)(adbms6830_runtime_time_us(dev) - edge_start_us) >=
-                AMS_ADBMS_WAKE_EDGE_MAX_US))
+                CELL_WAKE_EDGE_MAX_US))
             {
                 adbms6830_increment_u32_sat(&dev->session.wake_gap_abort_count);
                 status = CELL_BUSY;
@@ -948,7 +932,6 @@ cell_result_t adbms6830_wakeup_checked(adbms6830_driver_t* dev)
 {
     if((dev == NULL) || !adbms6830_topology_valid(dev)) return CELL_ERROR;
     if(!adbms6830_link_matches(dev)) adbms6830_link_forget(dev);
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     uint32_t now_us = adbms6830_runtime_time_us(dev);
     uint32_t now_ms = cell_now_ms(dev);
     /* Zero is a valid timestamp, not a sentinel. */
@@ -961,12 +944,9 @@ cell_result_t adbms6830_wakeup_checked(adbms6830_driver_t* dev)
     bool warm = dev->wake.verified &&
                 (dev->physical_chain_count == (uint8_t)dev->num_ics) &&
                 ((uint32_t)(now_ms - dev->wake.verified_ms) <
-                 AMS_ADBMS_CORE_PROOF_MAX_AGE_MS);
+                 CELL_WARM_WAKE_MAX_AGE_MS);
     if(!warm) adbms6830_link_forget(dev);
     return adbms6830_wake_train(dev, !warm);
-#else
-    return adbms6830_wake_train(dev, true);
-#endif
 }
 
 void adbms6830_wakeup(adbms6830_driver_t* dev)
@@ -1203,12 +1183,8 @@ static cell_result_t adbms6830_wr48_checked_owned(adbms6830_driver_t* dev,
     }
 
     /* Writes may reuse a guarded transaction session, never a SNAP epoch. */
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     status = (dev->session.active && !dev->session.coherent_snapshot_active) ?
              adbms6830_session_require_awake(dev) : adbms6830_wakeup_checked(dev);
-#else
-    status = adbms6830_wakeup_checked(dev);
-#endif
     if(status != CELL_OK)
     {
         return status;
@@ -1265,9 +1241,6 @@ void adbms6830_rd48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* rx_dat
 static cell_result_t adbms6830_rd48_checked_owned(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data);
 /* Guarded by the SPI lock. */
 static bool rd48_first_try;
-#ifndef RD48_ATTEMPTS
-#define RD48_ATTEMPTS (AMS_TEST_RELAXED ? 5u : 3u)
-#endif
 
 cell_result_t adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data)
 {
@@ -1276,12 +1249,13 @@ cell_result_t adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ]
     uint8_t kept[RX_DATA * ADBMS6830_MAX_TRACKED_ICS];
     uint16_t good = 0u;
     const uint16_t all = (dev != NULL) ? (uint16_t)((1u << dev->num_ics) - 1u) : 0u;
+    const uint8_t tries = (dev != NULL) ? dev->config.read_tries : 0u;
     /* Registers do not change by being read. Keep each chip's first good reply
      * and read again for the chips that are still missing. A missed command is
      * never retried away. The error counters keep every attempt. */
-    for(uint8_t attempt = 0u; attempt < RD48_ATTEMPTS; attempt++)
+    for(uint8_t attempt = 0u; attempt < tries; attempt++)
     {
-        rd48_first_try = (attempt + 1u) < RD48_ATTEMPTS;
+        rd48_first_try = (attempt + 1u) < tries;
         result = adbms6830_rd48_checked_owned(dev, cmd, rx_data);
         rd48_first_try = false;
         if((result != CELL_OK) || (dev == NULL)) break;
@@ -1303,8 +1277,7 @@ cell_result_t adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ]
         dev->health.last_pec_pass_mask = all;
         dev->health.last_pec_fail_mask = 0u;
     }
-#if AMS_TEST_RELAXED
-    else if((result == CELL_OK) && (dev != NULL) &&
+    else if((result == CELL_OK) && (dev != NULL) && dev->config.use_part_of_chain &&
             (dev->health.last_cmd_counter_mismatch_mask == 0u))
     {
         /* Still an error, but the chips that did answer can be used. */
@@ -1316,7 +1289,6 @@ cell_result_t adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ]
         dev->health.last_pec_pass_mask = good;
         dev->health.last_pec_fail_mask = (uint16_t)(all & (uint16_t)~good);
     }
-#endif
     cell_unlock(dev);
     return result;
 }
@@ -1357,13 +1329,9 @@ static cell_result_t adbms6830_rd48_checked_owned(adbms6830_driver_t* dev,
 
     /* 2. Standalone reads retain the conservative checked wake.  A bounded
      * awake session may skip it only while the session-age guard is valid. */
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     status = dev->session.active ?
              adbms6830_session_require_awake(dev) :
              adbms6830_wakeup_checked(dev);
-#else
-    status = adbms6830_wakeup_checked(dev);
-#endif
     if(status != CELL_OK)
     {
         return status;
@@ -1446,7 +1414,7 @@ static cell_result_t adbms6830_rd48_checked_owned(adbms6830_driver_t* dev,
         dev->wake.verified_ms = dev->wake.activity_ms;
     }
     else if((!rd48_first_try && /* a part of the chain answers: the link is awake */
-             !(AMS_TEST_RELAXED && (dev->health.last_pec_pass_mask != 0u))) ||
+             !(dev->config.use_part_of_chain && (dev->health.last_pec_pass_mask != 0u))) ||
             (dev->health.last_cmd_counter_mismatch_mask != 0u))
     {
         adbms6830_link_forget(dev);
@@ -1472,7 +1440,7 @@ void adbms6830_set_cs(adbms6830_driver_t* dev, uint8_t state)
 cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
 {
     cell_result_t status = CELL_OK;
-    uint8_t config[RX_DATA * ADBMS6830_MAX_TRACKED_ICS];
+    uint8_t config[RX_DATA * ADBMS6830_MAX_TRACKED_ICS] = {0};
     if(!adbms6830_topology_valid(dev)) return CELL_ERROR;
     cell_lock(dev);
     if(!adbms6830_reference_live(dev))
@@ -1482,8 +1450,7 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
         status = adbms6830_rd48_checked(dev, adbms6830_RDCFGA, config);
         if(status == CELL_OK && (!adbms6830_last_read_integrity_ok(dev) ||
                                !adbms6830_reference_live(dev))) status = CELL_ERROR;
-#if AMS_TEST_RELAXED
-        if((status == CELL_ERROR) && (dev->health.last_pec_pass_mask != 0u) &&
+        if(dev->config.use_part_of_chain && (status == CELL_ERROR) && (dev->health.last_pec_pass_mask != 0u) &&
            (dev->health.last_pec_fail_mask != 0u) &&
            (dev->health.last_cmd_counter_mismatch_mask == 0u))
         {
@@ -1499,7 +1466,6 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
             cell_unlock(dev);
             return status;
         }
-#endif
     }
     if(status == CELL_OK)
     {
@@ -1630,7 +1596,6 @@ cell_result_t adbms6830_session_inject_gap_once(adbms6830_driver_t *dev,
                                                        uint32_t gap_us,
                                                        bool bypass_guard)
 {
-#if AMS_ENABLE_SERVICE_CLI
     if((dev == NULL) || (gap_us == 0u) || (gap_us > 100000u))
     {
         return CELL_ERROR;
@@ -1638,12 +1603,6 @@ cell_result_t adbms6830_session_inject_gap_once(adbms6830_driver_t *dev,
     dev->session.inject_gap_us_once = gap_us;
     dev->session.inject_bypass_guard_once = bypass_guard;
     return CELL_OK;
-#else
-    (void)dev;
-    (void)gap_us;
-    (void)bypass_guard;
-    return CELL_ERROR;
-#endif
 }
 
 void adbms6830_session_begin_scan(adbms6830_driver_t *dev)
@@ -1674,7 +1633,7 @@ cell_result_t adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t micro
         return CELL_OK;
     }
 
-    if((microseconds >= AMS_ADBMS_COOPERATIVE_WAIT_MIN_US) &&
+    if((microseconds >= CELL_LONG_WAIT_MIN_US) &&
        (dev->cooperative_wait_fn != NULL))
     {
         cell_result_t status;
@@ -1702,7 +1661,7 @@ cell_result_t adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t micro
     /* Before the scheduler starts, TIM1 can complete this delay while the
      * interrupt-driven HAL tick does not advance. A conversion-length wait
      * expires the isoSPI link even when the cached timestamps look recent. */
-    if(microseconds >= AMS_ADBMS_SESSION_GUARD_US)
+    if(microseconds >= CELL_LINK_GUARD_US)
     {
         dev->wake.activity_valid = false;
     }

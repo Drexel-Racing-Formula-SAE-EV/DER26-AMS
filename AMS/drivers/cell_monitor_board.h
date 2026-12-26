@@ -2,12 +2,14 @@
  * cell_monitor_board.h
  * Author: Mahad Faisal* (2026)
  *
- * The board side of the cell monitor library: SPI6, two chip selects and the microsecond timer.
+ * The AMS side of the cell monitor library: its settings, SPI6, two chip selects and the
+ * microsecond timer.
  */
 #ifndef CELL_MONITOR_BOARD_H
 #define CELL_MONITOR_BOARD_H
 
 #include "stm32f7xx_hal.h"
+#include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "drivers/cell_monitor/ams_spi6_board.h"
 
@@ -17,6 +19,32 @@ typedef struct {
 } cell_board_t;
 
 extern const cell_port_t cell_board_port;
+
+/* The settings of this build. The AMS switches end here; the library has none. */
+static inline cell_config_t cell_board_settings(uint8_t chips, uint8_t chain_length,
+                                                uint8_t cells_per_chip, adbms_string end)
+{
+    return (cell_config_t){
+        .chips = chips,
+        .chain_length = chain_length,
+        .cells_per_chip = cells_per_chip,
+        .end = end,
+        .filter = AMS_ADBMS_IIR_FC,
+        .read_tries = AMS_TEST_RELAXED ? 5u : 3u,
+        .use_part_of_chain = AMS_TEST_RELAXED,
+        .compare_converters = AMS_VOLTAGE_MODE != AMS_VOLTAGE_MODE_C_ONLY_MVP,
+        .measure_all_the_time = AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED,
+        .poll_aux = AMS_ADBMS_READY_POLL,
+        .allow_discharge_timer = AMS_ENABLE_ADBMS_DISCHARGE_TIMER,
+        .check_mux_write = AMS_HW_BRINGUP,
+        .power_on_test = AMS_ENABLE_ADBMS_STARTUP_POST,
+        .aux_test = AMS_ENABLE_ADBMS_AUX2_REDUNDANCY,
+        .thermistor_wire_test = AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG,
+        .aux_max_difference_mv = AMS_ADBMS_AUX2_COMPARE_THRESHOLD_MV,
+        .thermistor_wire_min_mv = AMS_ADBMS_THERM_OW_MIN_DELTA_MV,
+        .thermistor_wire_return_mv = AMS_ADBMS_THERM_OW_RECOVERY_TOL_MV
+    };
+}
 
 static inline void cell_board_set(cell_board_t *board, SPI_HandleTypeDef *spi,
                                   GPIO_TypeDef *cs_port_a, uint16_t cs_pin_a,

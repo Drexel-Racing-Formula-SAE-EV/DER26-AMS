@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
-#include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 /* Read cell voltage result registers commands */
@@ -88,16 +87,26 @@ cell_result_t adbms6830_adcv_checked(adbms6830_driver_t *dev,
 
 cell_result_t adbms6830_start_adc_cell_voltage_measurement(adbms6830_driver_t *dev)
 {
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
-    /* Post-ECO production architecture: keep the primary C converters
-     * continuous and uninterrupted so raw C remains authoritative and the
-     * AVG8/IIR products retain continuous history. The independent S path is
-     * brought up only by adbms6830_run_s_periodic_diagnostic(). */
     cell_result_t status;
     if(dev == NULL)
     {
         return CELL_ERROR;
     }
+    if(!dev->config.measure_all_the_time)
+    {
+        /* With the second converter off the redundant C/S conversion is not started. The
+         * published voltage always comes from C; there is no automatic S fallback. */
+        return adbms6830_adcv_checked(dev,
+                                      dev->config.compare_converters ? RD_ON : RD_OFF,
+                                      CONTINUOUS,
+                                      DCP_OFF,
+                                      RSTF_OFF,
+                                      OW_OFF_ALL_CH);
+    }
+
+    /* Keep the primary C converters continuous and uninterrupted so raw C remains
+     * authoritative and the AVG8/IIR products retain continuous history. The independent S
+     * path is brought up only by adbms6830_run_s_periodic_diagnostic(). */
     if(dev->continuous_c_running)
     {
         return CELL_OK;
@@ -113,23 +122,6 @@ cell_result_t adbms6830_start_adc_cell_voltage_measurement(adbms6830_driver_t *d
         dev->continuous_c_running = true;
     }
     return status;
-#else
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-    /* Current hardware has no qualified S input network. Explicit C-only
-     * acquisition must not trigger the redundant C/S conversion sequence. */
-    return adbms6830_adcv_checked(dev,RD_OFF,CONTINUOUS,DCP_OFF,RSTF_OFF,OW_OFF_ALL_CH);
-#else
-    /* Current Rev5 hardware intentionally keeps S observable because the
-     * S2N-S15N routing defect is still under qualification. Published voltage
-     * remains C-authoritative; there is no automatic S fallback. */
-    return adbms6830_adcv_checked(dev,
-                                 RD_ON,
-                                 CONTINUOUS,
-                                 DCP_OFF,
-                                 RSTF_OFF,
-                                 OW_OFF_ALL_CH);
-#endif
-#endif
 }
 
 //void adbms6830_parse_cell(adbms6830_driver_t *dev, uint8_t *data, GRP grp)
@@ -408,12 +400,12 @@ static cell_result_t adbms6830_capture_coherent_cadc_counter(
         dev->health.cadc_ccts_last[ic] = ccts;
         valid_mask |= bit;
 
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
-        /* In the post-ECO architecture C conversion is intentionally left
+        /* With measure_all_the_time the C conversion is intentionally left
          * running between scans.  Equal coherent counters on consecutive
          * epochs are therefore a real stale-conversion indication.  Modular
          * wrap (including a value of zero) is valid as long as it advanced. */
-        if((dev->health.cadc_ccts_initialized_mask & bit) != 0u)
+        if(dev->config.measure_all_the_time &&
+           ((dev->health.cadc_ccts_initialized_mask & bit) != 0u))
         {
             uint16_t previous = dev->health.cadc_ccts_previous[ic];
             uint16_t delta = (uint16_t)((ccts - previous) & 0x1FFFu);
@@ -422,16 +414,14 @@ static cell_result_t adbms6830_capture_coherent_cadc_counter(
                 fault_mask |= bit;
             }
         }
-#else
-        /* Current Rev5 restarts ADCV for each scan. After the bounded
+        /* Otherwise ADCV restarts for each scan. After the bounded
          * conversion wait the coherent counter must have left reset zero.
          * This catches a plausible-but-stale C register image without adding
          * a guessed minimum conversion-count threshold. */
-        if(ccts == 0u)
+        if(!dev->config.measure_all_the_time && (ccts == 0u))
         {
             fault_mask |= bit;
         }
-#endif
 
         dev->health.cadc_ccts_previous[ic] = ccts;
         dev->health.cadc_ccts_initialized_mask |= bit;
@@ -506,9 +496,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         return status;
     }
 
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     adbms6830_session_open(dev);
-#endif
     status = adbms6830_cmd_checked(dev, adbms6830_SNAP);
     if(status == CELL_OK)
     {
@@ -536,16 +524,14 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
             if(!adbms6830_last_read_integrity_ok(dev))
             {
                 status = CELL_ERROR;
-#if AMS_TEST_RELAXED
                 /* BMS_OK can stay on, so the cells of the other chips must
                  * still be read and judged. */
-                if((dev->health.last_pec_pass_mask != 0u) &&
+                if(dev->config.use_part_of_chain && (dev->health.last_pec_pass_mask != 0u) &&
                    (dev->health.last_cmd_counter_mismatch_mask == 0u))
                 {
                     missing_reply = CELL_ERROR;
                     status = CELL_OK;
                 }
-#endif
             }
         }
         if(status != CELL_OK)
@@ -685,7 +671,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
             /* Require two complete coherent filtered epochs after reset. At
              * the 10 Hz vehicle cadence this is >=100 ms, conservatively past
              * the 21 Hz filter's ~52 ms 0.1% settling time. */
-            if((AMS_ADBMS_IIR_FC != 0u) &&
+            if((dev->config.filter != 0u) &&
                (dev->filtered_successful_epoch_count >= 2u))
             {
                 dev->filtered_voltage_ready = true;
@@ -719,9 +705,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         }
     }
 
-#if AMS_ENABLE_ADBMS_AWAKE_SESSION
     adbms6830_session_close(dev);
-#endif
     return critical_error;
 }
 

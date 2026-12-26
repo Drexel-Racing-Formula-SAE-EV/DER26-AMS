@@ -85,15 +85,16 @@ static void accumulator_invalidate_apm_sample(accumulator_t *dev)
 	dev->apm.health.counter_advanced = false;
 }
 
+static cell_config_t smb_settings(void)
+{
+	return cell_board_settings(NSMBS, (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT, NCELLS,
+	                           ACCUMULATOR_SMB_STRING);
+}
+
 /* After adBms6830_init(): read back the configuration, require a clean
  * diagnostic baseline and run the start-up self-test. */
 static void accumulator_smb_bring_up(accumulator_t *dev)
 {
-	if((dev->smb_init_status == CELL_OK) &&
-	   !adbms6830_set_monitored_cell_count(&dev->smb, NCELLS))
-	{
-		dev->smb_init_status = CELL_ERROR;
-	}
 	if(dev->smb_init_status == CELL_OK)
 	{
 		const adbms6830_diag_health_t *health;
@@ -159,9 +160,9 @@ bool accumulator_restart_smb(accumulator_t *dev,
     dev->smb_ready = false;
     dev->last_balance_durable_zero_verified = false;
     memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
-    dev->smb_init_status = adBms6830_init(&dev->smb, NSMBS,
-        (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT, dev->smb_ics, NSMBS,
-        &cell_board_port, &dev->smb_board, ACCUMULATOR_SMB_STRING);
+    const cell_config_t settings = smb_settings();
+    dev->smb_init_status = adBms6830_init(&dev->smb, &settings, dev->smb_ics, NSMBS,
+        &cell_board_port, &dev->smb_board);
     adbms6830_bind_runtime_hooks(&dev->smb, wait_fn, time_fn, ctx);
     accumulator_smb_bring_up(dev);
     if(dev->smb_transport_ready &&
@@ -346,14 +347,9 @@ void accumulator_init(accumulator_t *dev,
 	 * evaluation board on String B / CS_B.  No APM is present. */
 	memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
 	cell_board_set(&dev->smb_board, hspi, cs_port_a, cs_pin_a, cs_port_b, cs_pin_b, ready_timer);
-	dev->smb_init_status = adBms6830_init(&dev->smb,
-	                                      NSMBS,
-	                                      (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT,
-	                                      dev->smb_ics,
-	                                      NSMBS,
-	                                      &cell_board_port,
-	                                      &dev->smb_board,
-	                                      ACCUMULATOR_SMB_STRING);
+	const cell_config_t settings = smb_settings();
+	dev->smb_init_status = adBms6830_init(&dev->smb, &settings, dev->smb_ics, NSMBS,
+	                                      &cell_board_port, &dev->smb_board);
 	accumulator_smb_bring_up(dev);
 
 

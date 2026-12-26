@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
-#include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 /* configuration registers commands */
@@ -396,22 +395,26 @@ cell_result_t adbms6830_verify_balance_readback(adbms6830_driver_t *dev)
 }
 
 cell_result_t adBms6830_init(adbms6830_driver_t* dev,
-						   uint8_t num_ics,
-						   uint8_t physical_chain_count,
-						   adbms6830_asic* ics,
+					   const cell_config_t *config,
+					   adbms6830_asic* ics,
 					   uint8_t ics_capacity,
 					   const cell_port_t *port,
-					   void *board,
-					   adbms_string selected_string)
+					   void *board)
 {
 	cell_result_t status;
 
-	if(dev == NULL)
+	if((dev == NULL) || (config == NULL))
 	{
 		return CELL_ERROR;
 	}
 
+	/* config may be the one that dev already holds. */
+	const cell_config_t settings = *config;
+	const uint8_t num_ics = settings.chips;
+	const uint8_t physical_chain_count = settings.chain_length;
+	const adbms_string selected_string = settings.end;
 	memset(dev, 0, sizeof(*dev));
+	dev->config = settings;
 	dev->ics = ics;
 	dev->ics_capacity = ics_capacity;
 	dev->port = port;
@@ -430,6 +433,7 @@ cell_result_t adBms6830_init(adbms6830_driver_t* dev,
 	   (physical_chain_count > ADBMS6830_MAX_PHYSICAL_DEVICES) ||
 	   (ics == NULL) ||
 	   (ics_capacity < num_ics) ||
+	   (settings.read_tries == 0u) ||
 	   (port == NULL) ||
 	   (port->end(board, STRING_A) == NULL) ||
 	   (port->end(board, STRING_B) == NULL) ||
@@ -521,7 +525,7 @@ cell_result_t adBms6830_init(adbms6830_driver_t* dev,
 		return status;
 	}
 
-	return CELL_OK;
+	return adbms6830_set_monitored_cell_count(dev, settings.cells_per_chip) ? CELL_OK : CELL_ERROR;
 }
 
 void adbms6830_reset_cfg(adbms6830_driver_t *dev)
@@ -574,7 +578,7 @@ void adbms6830_reset_cfg(adbms6830_driver_t *dev)
 		dev->ics[i].tx_cfga.refon = PWR_UP;
 		dev->ics[i].tx_cfga.cth   = 1u;      /* 001: 8.1 mV datasheet default */
         dev->ics[i].tx_cfga.flag_d = 0u;
-        dev->ics[i].tx_cfga.fc = (uint8_t)(AMS_ADBMS_IIR_FC & 0x07u);
+        dev->ics[i].tx_cfga.fc = (uint8_t)(dev->config.filter & 0x07u);
 		dev->ics[i].tx_cfga.gpo   = 0x3FFu;
 
 		/* Init config B */
@@ -644,14 +648,10 @@ const char *adbms6830_cfgb_write_reason_str(adbms6830_cfgb_write_reason_t reason
 }
 
 static bool adbms6830_cfgb_timer_write_allowed(
-    adbms6830_cfgb_write_reason_t reason)
+    const adbms6830_driver_t *dev, adbms6830_cfgb_write_reason_t reason)
 {
-#if AMS_ENABLE_ADBMS_DISCHARGE_TIMER
-    return reason == ADBMS6830_CFGB_WRITE_DISCHARGE_TIMER_CONFIG;
-#else
-    (void)reason;
-    return false;
-#endif
+    return dev->config.allow_discharge_timer &&
+           (reason == ADBMS6830_CFGB_WRITE_DISCHARGE_TIMER_CONFIG);
 }
 
 static bool adbms6830_cfgb_balance_shadow_active(const adbms6830_asic *ic)
@@ -709,11 +709,7 @@ static adbms6830_cfgb_write_event_t *adbms6830_cfgb_history_begin(
 
     adbms6830_increment_u32_sat(&dev->cfgb_write_total_count);
     event->sequence = dev->cfgb_write_total_count;
-#if AMS_HOST_TEST
-    event->tick_ms = dev->cfgb_write_total_count;
-#else
     event->tick_ms = cell_now_ms(dev);
-#endif
     event->reason = reason;
     /* CELL_BUSY means "attempt recorded, transfer result not committed yet".
      * The result is updated before the owner lock is released. */
@@ -818,7 +814,7 @@ cell_result_t adbms6830_wrcfgb_checked_reason(
     }
 
     if((timer_nonzero_mask != 0u) &&
-       !adbms6830_cfgb_timer_write_allowed(reason))
+       !adbms6830_cfgb_timer_write_allowed(dev, reason))
     {
         rejected_mask = timer_nonzero_mask;
         dev->health.config_write_guard_fault_mask |= rejected_mask;

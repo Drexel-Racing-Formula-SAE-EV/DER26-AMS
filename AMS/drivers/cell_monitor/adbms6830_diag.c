@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
-#include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 static uint8_t RDAUXC[2]        = { 0x00, 0x1B };
@@ -538,17 +537,10 @@ static bool adbms6830_current_diagnostic_image_ok(const adbms6830_driver_t *dev)
     health = &dev->health;
     expected_mask = adbms6830_expected_ic_mask(dev);
 
-#if AMS_VOLTAGE_MODE == AMS_VOLTAGE_MODE_C_ONLY_MVP
-    /* The known SMB routing defect leaves S2N-S15N without their required
-     * lower-cell references. In the explicit MVP build only, preserve and
-     * report CSxFLT but do not let that one fault class prevent C-ADC bring-up.
-     * Every other status/reference/identity fault remains blocking. */
-    (void)health;
-    (void)expected_mask;
-    return true;
-#else
-    return (health->cs_fault_ic_mask & expected_mask) == 0u;
-#endif
+    /* Without the comparison CSxFLT is still kept and reported, but it alone does not
+     * stop the C converter. Every other status/reference/identity fault does. */
+    return !dev->config.compare_converters ||
+           ((health->cs_fault_ic_mask & expected_mask) == 0u);
 }
 
 cell_result_t adbms6830_read_sid(adbms6830_driver_t *dev)
@@ -1970,7 +1962,8 @@ static cell_result_t adbms6830_run_startup_post_once(
 
 cell_result_t adbms6830_run_startup_post(adbms6830_driver_t *dev)
 {
-#if AMS_ENABLE_ADBMS_STARTUP_POST
+    if(dev == NULL) return CELL_ERROR;
+    if(!dev->config.power_on_test) return CELL_OK;
     cell_result_t status = CELL_ERROR;
     cfa6830_ production_cfga[ADBMS6830_MAX_TRACKED_ICS];
     uint32_t prior_run_count;
@@ -2039,10 +2032,6 @@ cell_result_t adbms6830_run_startup_post(adbms6830_driver_t *dev)
         adbms6830_increment_u32_sat(&dev->post.fail_count);
     }
     return status;
-#else
-    (void)dev;
-    return CELL_OK;
-#endif
 }
 
 void adbms6830_pack_clr_flag_data(adbms6830_driver_t* dev)
@@ -2193,7 +2182,8 @@ cell_result_t adbms6830_read_raw_register(adbms6830_driver_t *dev,
 
 cell_result_t adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev)
 {
-#if AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED
+    if(dev == NULL) return CELL_ERROR;
+    if(!dev->config.measure_all_the_time) return CELL_OK;
     cell_result_t status;
     cell_result_t ow_status;
     uint8_t adsv_sync_cmd[2] = { 0x01u, 0xE8u }; /* CONT=1,DCP=0,OW=0 */
@@ -2258,8 +2248,4 @@ cell_result_t adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev)
         adbms6830_increment_u32_sat(&dev->health.s_periodic_diag_fail_count);
     }
     return status;
-#else
-    (void)dev;
-    return CELL_OK;
-#endif
 }
