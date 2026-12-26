@@ -12,8 +12,8 @@ board/Core/Src/stm32f7xx_it.c -> drivers/cell_monitor/ams_spi6_transport.h
 board/Core/Src/stm32f7xx_it.c -> logic/faults/ams_safety.h
 board/Core/Src/syscalls.c -> logic/faults/ams_safety.h
 config/ams_task_schedule.h -> cmsis_os2.h
-drivers/can/canbus.c -> app/app.h
-drivers/can/canbus.c -> app/update/can_dfu_app.h
+drivers/can/canbus_internal.h -> app/app.h
+drivers/can/canbus_internal.h -> app/update/can_dfu_app.h
 drivers/cell_monitor/adbms6830_temps.c -> logic/cells/thermistor_model.h
 logic/cells/accumulator.c -> cmsis_os2.h
 logic/cells/accumulator.h -> drivers/cell_monitor/adbms6830_functions.h

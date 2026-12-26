@@ -36,7 +36,7 @@ This first pass inventories the current source and deliberately does **not** sho
 | ADBMS2950 µs wait | `adbms2950_us_delay()` | APM path | timer target + spin budget | operation dependent | timer non-progress becomes `HAL_TIMEOUT` | Preserve |
 | CLI UART TX | `cli.c` | low-priority CLI task | 20 ms per line/newline call | diagnostic only | error returned/counted by CLI path | Never allow CLI completion to own safety progress |
 | CAN TX | callback-driven scheduler | CAN task/ISR | nonblocking mailbox model + scheduler deadlines | protected frames 100 ms | mailbox abort/recovery; authority revoked by policy | Preserve scheduler/event-time model, do not convert to blocking send |
-| CAN bus-off recovery | `canbus.c` | ISR + CAN task | 300 ms ECU stale / 500 ms AMS discharge policy | state dependent | immediate or bounded fail-low | Preserve exact event-time policy |
+| CAN bus-off recovery | `canbus_errors.c` | ISR + CAN task | 300 ms ECU stale / 500 ms AMS discharge policy | state dependent | immediate or bounded fail-low | Preserve exact event-time policy |
 | IWDG register update | `ams_watchdog.c` | startup | explicit 100000-spin bound | boot/startup | failed start keeps BMS_OK inhibited | Keep; target reset/start evidence still required |
 | ADBMS SPI mutex | `app.c` | ADBMS/service users | finite mutex timeout | safety transport ownership | timeout panics/fail-low | Keep finite; measure contention/hold metrics already exposed |
 | Current-window mutex | `app.c` | current/ADBMS | finite mutex timeout | 20/100 ms producers | timeout panics/fail-low | Keep finite and short |

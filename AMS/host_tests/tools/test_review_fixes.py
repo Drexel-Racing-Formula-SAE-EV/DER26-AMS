@@ -22,7 +22,8 @@ class ReviewFixTests(unittest.TestCase):
             "app/app.c", "board/Core/Src/main.c", "app/board.c",
             "app/tasks/cli_task.c",
             *sorted(p.relative_to(AMS).as_posix() for p in (AMS / "app/cli").glob("*.c")),
-            "drivers/can/canbus.c", "board/Core/Src/stm32f7xx_hal_msp.c",
+            *sorted(p.relative_to(AMS).as_posix() for p in (AMS / "drivers/can").glob("canbus*.c")),
+            "board/Core/Src/stm32f7xx_hal_msp.c",
             "board/Core/Src/stm32f7xx_it.c", "board/DER26-AMS.ioc",
         ):
             destination = self.root / relative

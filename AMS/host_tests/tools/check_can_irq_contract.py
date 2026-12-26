@@ -5,7 +5,7 @@ import re
 import sys
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
-canbus = (ROOT / "drivers/can/canbus.c").read_text()
+canbus = "".join(path.read_text() for path in sorted((ROOT / "drivers/can").glob("canbus*.c")))
 msp = (ROOT / "board/Core/Src/stm32f7xx_hal_msp.c").read_text()
 it_c = (ROOT / "board/Core/Src/stm32f7xx_it.c").read_text()
 it_h = (ROOT / "board/Core/Inc/stm32f7xx_it.h").read_text()
