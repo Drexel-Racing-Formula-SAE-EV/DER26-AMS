@@ -55,7 +55,7 @@ static uint16_t adbms_task_compute_c_authority(const app_data_t *data)
     }
 
     smb = &data->acc.smb;
-    health = adbms6830_diag_health_get(smb);
+    health = cell_health(smb);
     now = osKernelGetTickCount();
     expected_ic_mask = adbms_task_expected_ic_mask(smb);
     expected_cell_count = accumulator_required_cell_count();
@@ -176,7 +176,7 @@ static uint16_t adbms_task_fault_active_mask(const app_data_t *data)
     }
 
     smb = &data->acc.smb;
-    health = adbms6830_diag_health_get(smb);
+    health = cell_health(smb);
     now = osKernelGetTickCount();
     if((smb->num_ics > 0) &&
        (smb->num_ics <= (int)ADBMS6830_MAX_TRACKED_ICS))

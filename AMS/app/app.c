@@ -824,9 +824,9 @@ void app_create(void)
 					 CS_A_Pin,
 					 CS_B_Pin,
 					 app.board.stm32f767z.htim1);
-    app.adbms_mute_asserted = app.acc.last_balance_mute_ok;
+    app.adbms_mute_asserted = app.acc.balance.muted;
     app.adbms_balance_durable_zero_verified =
-        app.acc.last_balance_durable_zero_verified;
+        app.acc.balance.off_checked;
     app.adbms_balance_inhibit_reason =
         (accumulator_balance_inhibit_reason_t)app.acc.last_balance_inhibit_reason;
     app.adbms_post_fail_count = app.acc.smb.post.fail_count;

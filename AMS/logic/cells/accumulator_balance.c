@@ -11,42 +11,6 @@
 #include "logic/cells/accumulator.h"
 #include <string.h>
 
-static void accumulator_clear_balance_shadow(adbms6830_asic *ic)
-{
-    if(ic == NULL)
-    {
-        return;
-    }
-
-    /* Balancing policy owns only DCC/PWM.  The ADBMS6830 discharge timer is a
-     * separate feature and must never be armed implicitly by a clear/apply
-     * helper. */
-    ic->tx_cfgb.dcc = 0u;
-    memset(ic->PwmA.pwma, 0, sizeof(ic->PwmA.pwma));
-    memset(ic->PwmB.pwmb, 0, sizeof(ic->PwmB.pwmb));
-}
-
-static void accumulator_set_balance_pwm_cell(adbms6830_asic *ic, uint8_t cell, uint8_t duty)
-{
-    if((ic == NULL) || (cell >= CELL))
-    {
-        return;
-    }
-
-    if(cell < PWMA)
-    {
-        ic->PwmA.pwma[cell] = (uint8_t)(duty & 0x0Fu);
-    }
-    else
-    {
-        uint8_t pwmb_index = (uint8_t)(cell - PWMA);
-        if(pwmb_index < PWMB)
-        {
-            ic->PwmB.pwmb[pwmb_index] = (uint8_t)(duty & 0x0Fu);
-        }
-    }
-}
-
 bool accumulator_balance_shadow_active(const accumulator_t *dev)
 {
     if(dev == NULL)
@@ -109,30 +73,6 @@ uint16_t accumulator_balance_shadow_mask(const accumulator_t *dev, uint8_t seg)
         }
     }
     return mask;
-}
-
-/* Caller owns the ADBMS SPI lock.  This is intentionally best-effort: the
- * original write/readback error remains the reported result, but every failed
- * balance transaction still gets an immediate second attempt to command all
- * discharge paths off. */
-static void accumulator_best_effort_clear_balance_locked(adbms6830_driver_t *smb,
-                                                          adbms6830_asic *smb_ics,
-                                                          uint8_t ic_count)
-{
-    if((smb == NULL) || (smb_ics == NULL))
-    {
-        return;
-    }
-
-    for(uint8_t ic = 0u; ic < ic_count; ic++)
-    {
-        accumulator_clear_balance_shadow(&smb_ics[ic]);
-    }
-
-    adbms6830_disable_discharge_timer_shadow(smb);
-    (void)adbms6830_wrcfgb_checked_reason(
-        smb, ADBMS6830_CFGB_WRITE_BALANCE_RECOVERY);
-    (void)adbms6830_write_pwm_checked(smb);
 }
 
 bool accumulator_plan_balance(const accumulator_t *dev,
@@ -228,10 +168,10 @@ int accumulator_set_balance(accumulator_t *dev)
      * durable-zero qualification merely because UNMUTE succeeded. */
     if(!any_balance_requested)
     {
-        if(dev->last_balance_mute_ok &&
-           dev->last_balance_durable_zero_verified)
+        if(dev->balance.muted &&
+           dev->balance.off_checked)
         {
-            dev->last_balance_unmute_ok = false;
+            dev->balance.on = false;
             dev->last_balance_inhibit_reason =
                 (uint8_t)ACCUMULATOR_BALANCE_INHIBIT_NONE;
             return 0;
@@ -240,83 +180,13 @@ int accumulator_set_balance(accumulator_t *dev)
             dev, ACCUMULATOR_BALANCE_INHIBIT_NONE);
     }
 
-    adbms6830_driver_t *smb = &dev->smb;
-    adbms6830_asic *smb_ics = (smb->ics != NULL) ? smb->ics : dev->smb_ics;
-    uint8_t ic_count = accumulator_configured_smb_count(dev);
-    cell_result_t mute_status = CELL_ERROR;
-    cell_result_t cfg_status = CELL_ERROR;
-    cell_result_t pwm_status = CELL_ERROR;
-    cell_result_t verify_status = CELL_ERROR;
-    cell_result_t unmute_status = CELL_ERROR;
-    int result = -1;
-
-    dev->last_balance_mute_ok = false;
-    dev->last_balance_durable_zero_verified = false;
-    dev->last_balance_unmute_ok = false;
     dev->last_balance_inhibit_reason = (uint8_t)ACCUMULATOR_BALANCE_INHIBIT_NONE;
-
-    adbms_spi_lock();
-
-    /* Program a new balance plan only while discharge is muted.  This avoids
-     * exposing a partially written CFGB/PWM image on the physical switches. */
-    mute_status = adbms6830_mute_checked(smb);
-    dev->last_balance_mute_ok = (mute_status == CELL_OK);
-    if(mute_status == CELL_OK)
+    if(cell_set_balancing(&dev->smb, planned_mask, BALANCE_PWM_DUTY, &dev->balance) == CELL_OK)
     {
-        /* Applying balance owns only DCC/PWM.  It must not silently rewrite
-         * the separate discharge-timer policy. */
-        for(uint8_t ic = 0u; ic < ic_count; ic++)
-        {
-            accumulator_clear_balance_shadow(&smb_ics[ic]);
-            for(uint8_t cell = 0u; cell < NCELLS; cell++)
-            {
-                if((planned_mask[ic] & (uint16_t)(1u << cell)) != 0u)
-                {
-                    accumulator_set_balance_pwm_cell(&smb_ics[ic],
-                                                      cell,
-                                                      BALANCE_PWM_DUTY);
-                }
-            }
-        }
-
-        cfg_status = adbms6830_wrcfgb_checked_reason(
-            smb, ADBMS6830_CFGB_WRITE_BALANCE_APPLY);
-        if(cfg_status == CELL_OK)
-        {
-            pwm_status = adbms6830_write_pwm_checked(smb);
-        }
-        if((cfg_status == CELL_OK) && (pwm_status == CELL_OK))
-        {
-            verify_status = adbms6830_verify_balance_readback(smb);
-        }
-
-        if((cfg_status == CELL_OK) && (pwm_status == CELL_OK) &&
-           (verify_status == CELL_OK))
-        {
-            /* Only a completely written/read-back plan is eligible to become
-             * physically active.  UNMUTE is deliberately the final bus action. */
-            unmute_status = adbms6830_unmute_checked(smb);
-            dev->last_balance_unmute_ok = (unmute_status == CELL_OK);
-            if(unmute_status == CELL_OK)
-            {
-                result = 0;
-            }
-        }
+        return 0;
     }
-
-    if(result != 0)
-    {
-        /* Keep or re-establish the fast inhibit, then force the durable state
-         * back to DCC/PWM zero.  Do not leave a latent nonzero plan underneath
-         * MUTE after any failed apply/unmute transaction. */
-        (void)adbms6830_mute_checked(smb);
-        accumulator_best_effort_clear_balance_locked(smb, smb_ics, ic_count);
-        dev->last_balance_inhibit_reason =
-            (uint8_t)ACCUMULATOR_BALANCE_INHIBIT_WRITE_FAILURE;
-    }
-
-    adbms_spi_unlock();
-    return result;
+    dev->last_balance_inhibit_reason = (uint8_t)ACCUMULATOR_BALANCE_INHIBIT_WRITE_FAILURE;
+    return -1;
 }
 
 int accumulator_emergency_balance_inhibit(
@@ -332,70 +202,16 @@ int accumulator_emergency_balance_inhibit(
      * measurement baseline here creates a bootstrap deadlock after POST
      * failure. Timer/topology integrity and checked hardware readback still
      * apply; this operation never grants measurement or balancing authority. */
-    dev->last_balance_mute_ok = false;
-    dev->last_balance_durable_zero_verified = false;
-    dev->last_balance_unmute_ok = false;
+    dev->balance.muted = false;
+    dev->balance.off_checked = false;
+    dev->balance.on = false;
     dev->last_balance_inhibit_reason = (uint8_t)reason;
     if(!dev->delay_timer_ready || !accumulator_final_ring_topology_valid(dev))
     {
         return -1;
     }
 
-    adbms6830_driver_t *smb = &dev->smb;
-    adbms6830_asic *smb_ics = (smb->ics != NULL) ? smb->ics : dev->smb_ics;
-    uint8_t ic_count = accumulator_configured_smb_count(dev);
-    cell_result_t mute_status;
-    cell_result_t cfg_status;
-    cell_result_t pwm_status;
-    cell_result_t verify_status = CELL_ERROR;
-    bool session_owned = false;
-
-    adbms_spi_lock();
-    const bool previous_inhibit_in_progress = smb->balance_inhibit_in_progress;
-    smb->balance_inhibit_in_progress = true;
-    /* A newly queued fail-low request cannot cancel the fail-low transaction
-     * already fulfilling it. Interrupts/tasks still run during all waits. */
-
-    /* Failed session opening does not skip the checked safety actions. */
-    (void)adbms6830_transaction_session_begin(smb, &session_owned);
-    /* Stage 1: fastest ASIC-native discharge inhibit. */
-    mute_status = adbms6830_mute_checked(smb);
-    dev->last_balance_mute_ok = (mute_status == CELL_OK);
-
-    /* Stage 2: make the safe state durable even if the ADBMS watchdog later
-     * clears MUTE.  Clear every static/PWM request and disable the discharge
-     * timer, then require physical-register readback. */
-    adbms6830_disable_discharge_timer_shadow(smb);
-    for(uint8_t ic = 0u; ic < ic_count; ic++)
-    {
-        accumulator_clear_balance_shadow(&smb_ics[ic]);
-    }
-
-    cfg_status = adbms6830_wrcfgb_checked_reason(
-        smb, ADBMS6830_CFGB_WRITE_BALANCE_CLEAR);
-    pwm_status = adbms6830_write_pwm_checked(smb);
-    if((cfg_status == CELL_OK) && (pwm_status == CELL_OK))
-    {
-        verify_status = adbms6830_verify_balance_readback(smb);
-    }
-
-    dev->last_balance_durable_zero_verified =
-        (cfg_status == CELL_OK) && (pwm_status == CELL_OK) &&
-        (verify_status == CELL_OK);
-
-    if(!dev->last_balance_durable_zero_verified)
-    {
-        accumulator_best_effort_clear_balance_locked(smb, smb_ics, ic_count);
-    }
-
-    adbms6830_transaction_session_end(smb, session_owned);
-    smb->balance_inhibit_in_progress = previous_inhibit_in_progress;
-    adbms_spi_unlock();
-
-    /* MUTE failure is still a failed emergency transition even when the slower
-     * durable zero ultimately succeeds.  Callers retain both result bits. */
-    return (dev->last_balance_mute_ok &&
-            dev->last_balance_durable_zero_verified) ? 0 : -1;
+    return cell_stop_balancing(&dev->smb, &dev->balance) == CELL_OK ? 0 : -1;
 }
 
 int accumulator_balance_requalify_and_unmute(accumulator_t *dev)
@@ -406,26 +222,8 @@ int accumulator_balance_requalify_and_unmute(accumulator_t *dev)
         return -1;
     }
 
-    adbms6830_driver_t *smb = &dev->smb;
-    int result = -1;
-
-    dev->last_balance_unmute_ok = false;
-    adbms_spi_lock();
-
-    /* The caller owns policy qualification; this function owns the final
-     * hardware proof.  Never UNMUTE until the exact programmed DCC/PWM image
-     * has been read back successfully. */
-    if(adbms6830_verify_balance_readback(smb) == CELL_OK)
-    {
-        if(adbms6830_unmute_checked(smb) == CELL_OK)
-        {
-            dev->last_balance_unmute_ok = true;
-            result = 0;
-        }
-    }
-
-    adbms_spi_unlock();
-    return result;
+    /* The caller owns policy qualification; the library owns the final hardware proof. */
+    return cell_resume_balancing(&dev->smb, &dev->balance) == CELL_OK ? 0 : -1;
 }
 
 int accumulator_clear_balance(accumulator_t *dev)

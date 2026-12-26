@@ -40,8 +40,8 @@ int cli_clear_balance_recorded(void)
     }
     result = accumulator_clear_balance(&data->acc);
     taskENTER_CRITICAL();
-    data->adbms_mute_asserted = data->acc.last_balance_mute_ok;
-    data->adbms_balance_durable_zero_verified = data->acc.last_balance_durable_zero_verified;
+    data->adbms_mute_asserted = data->acc.balance.muted;
+    data->adbms_balance_durable_zero_verified = data->acc.balance.off_checked;
     if(result == 0)
     {
         data->adbms_balance_active = false;

@@ -3,6 +3,7 @@
 #define APP_CLI_CLI_INTERNAL_H_
 
 #include "app/app.h"
+#include "drivers/cell_monitor/cell_debug.h"
 #include "app/cli.h"
 
 /* cli_task.c */

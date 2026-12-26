@@ -62,9 +62,10 @@ assert est_src in (0, 1, 2), "estimator voltage source must be RAW/AVG8/IIR"
 
 assert "rx_pec_error" not in adbms_c, "dead last-IC-wins rx_pec_error must stay deleted"
 assert re.search(r"tx_cfga\.fc\s*=.*config\.filter", adbms_c) and re.search(r"\.filter = AMS_ADBMS_IIR_FC", board_h), "IIR FC must be explicitly configured"
-assert "adbms6830_mute_checked" in acc_c and "accumulator_emergency_balance_inhibit" in acc_c, (
+stop = read("drivers/cell_monitor/cell_monitor.c").split("cell_result_t cell_stop_balancing(")[1]
+assert 0 < stop.index("adbms6830_mute_checked") < stop.index("write_switches") and "cell_stop_balancing" in acc_c, (
     "MUTE-first durable balance inhibit implementation missing")
-assert "last_balance_durable_zero_verified" in acc_c, "durable-zero balance qualification missing"
+assert "balance.off_checked" in acc_c, "durable-zero balance qualification missing"
 assert "SPI_BAUDRATEPRESCALER_64" in main_c and "SPI_BAUDRATEPRESCALER_128" in main_c and "SPI_BAUDRATEPRESCALER_256" in main_c, (
     "SPI /64,/128,/256 compile-time experiment selector missing")
 assert "measure_all_the_time = AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED" in board_h, (
@@ -146,7 +147,7 @@ assert "data->adbms_aux2_next_due_tick += aux2_period_ms" not in adbms_task_c, (
 # Durable zero, not transient MUTE alone, is the BMS_OK balance-safe proof.
 error_c = read("app/tasks/error_task.c")
 assert "adbms_balance_durable_zero_verified" in error_c, "BMS supervisor durable-zero gate missing"
-assert "last_balance_durable_zero_verified" in acc_c, "accumulator durable-zero state missing"
+assert "balance.off_checked" in acc_c, "accumulator durable-zero state missing"
 
 print("PASS ADBMS v0.5 cross-module contract")
 print(f"  guard={guard}us read_fault_confirm={read_confirm}")

@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "drivers/cell_monitor/adbms6830_functions.h"
+#include "drivers/cell_monitor/cell_monitor.h"
 
 #define CHIPS_MAX 5
 static int chain = 1;
@@ -77,24 +77,22 @@ static cell_config_t settings(void)
         .thermistor_wire_return_mv = 20u};
 }
 
+static const cell_waits_t waits = {long_wait, clock_us, NULL};
+static cell_balance_t balance;
+
 static cell_result_t start(cell_config_t with)
 {
+    bool usable = true;
     memset(&Flt, 0, sizeof Flt);
     for(int i = 0; i < chain; i++) chip_reset(i);
     for(int g = 0; g < 15 * chain; g++) cell_mv_now[g] = 3600 + 7 * g;
     now += 3000000u;
-    const cell_result_t result = adBms6830_init(&dev, &with, ics, CHIPS_MAX, &port, &board);
-    adbms6830_bind_runtime_hooks(&dev, long_wait, clock_us, NULL);
+    const cell_result_t result = cell_start(&dev, &with, ics, CHIPS_MAX, &port, &board, &waits, &usable);
+    CHECK(usable == (result == CELL_OK));
     return result;
 }
 
-static cell_result_t read_cells(void)
-{
-    cell_result_t r = adbms6830_prepare_reference(&dev);
-    if(r == CELL_OK) r = adbms6830_start_adc_cell_voltage_measurement(&dev);
-    if(r == CELL_OK) r = adbms6830_wait_cooperative(&dev, 9000u);
-    return r == CELL_OK ? adbms6830_read_cell_voltage_products(&dev, false, false) : r;
-}
+static cell_result_t read_cells(void) { return cell_read_cells(&dev, NULL); }
 
 static const uint16_t cells15 = 0x7FFFu;
 static int cell_mv(int g) { return (int)lrint(dev.ics[g / 15].cell.c_codes[g % 15] * 0.15 + 1500); }
@@ -103,9 +101,12 @@ static void test_start(void)
 {
     CHECK(start(settings()) == CELL_OK);
     CHECK(dev.monitored_cell_count == 15u);
-    CHECK(adbms6830_verify_config_readback(&dev) == CELL_OK);
-    CHECK(adbms6830_establish_diagnostic_baseline(&dev) == CELL_OK);
-    CHECK(adbms6830_run_startup_post(&dev) == CELL_OK && dev.post.passed);
+    CHECK(dev.post.passed);
+    CHECK(cell_check_settings(&dev) == CELL_OK);
+    CHECK(cell_settings_wanted(&dev) == cell_settings_found(&dev));
+    CHECK(cell_start_status(&dev) == CELL_OK);
+    now += 20000u;
+    CHECK(cell_finish_status(&dev) == CELL_OK && cell_status_complete(&dev) && cell_status_good(&dev));
 
     cell_config_t wrong = settings();
     wrong.chips = CHIPS_MAX + 1u;
@@ -162,46 +163,66 @@ static void test_cells(void)
 static void test_temperatures(void)
 {
     CHECK(start(settings()) == CELL_OK);
-    for(uint8_t s = 0u; s < ADBMS6830_TEMP_SENSOR_COUNT; s++)
+    for(uint8_t position = 0u; position < 8u; position++)
     {
         now += 10000u;
-        CHECK(mux_set_channel(&dev, s) == 0);
-        now += 3000u;
-        CHECK(mux_read_gpio_voltage(&dev, s) == 0);
+        const unsigned from = MS;
+        CHECK(cell_select_thermistors(&dev, position) == CELL_OK);
+        CHECK(cell_read_thermistors(&dev) == CELL_OK);
         for(int i = 0; i < chain; i++)
         {
-            const int g = i * 24 + s;
-            CHECK(dev.last_temp_updated_mask[i] & (1u << s));
-            CHECK(dev.ics[i].temp.raw[s] == sensor_code(g) + g * 53 % 161 - 80);
-            CHECK(dev.temp_capture_tick_ms[i][s] + 5u >= MS);     /* says when it was taken */
+            CHECK(dev.last_temp_updated_mask[i] == 0x010101u << position);
+            for(int s = position; s < 24; s += 8)
+            {
+                const int g = i * 24 + s;
+                CHECK(dev.ics[i].temp.raw[s] == sensor_code(g) + g * 53 % 161 - 80);
+                CHECK(dev.temp_capture_tick_ms[i][s] >= from && dev.temp_capture_tick_ms[i][s] <= MS);
+            }
         }
     }
+    CHECK(cell_read_thermistors(&dev) != CELL_OK);     /* a selection is good for one reading */
+    /* An open sensor reads near 0 V, and the ones next to it stay right. */
+    Flt.therm_open = 24 * chain;
+    CHECK(cell_select_thermistors(&dev, 7u) == CELL_OK && cell_read_thermistors(&dev) == CELL_OK);
+    CHECK(dev.ics[chain - 1].temp.raw[23] < -9900 && dev.ics[chain - 1].temp.raw[15] > 0);
+    Flt.therm_open = 0;
     /* A mux that does not answer gives an error, not the sensor from before. */
     Flt.mux_nack = true;
-    CHECK(mux_set_channel(&dev, 3u) != 0);
-    CHECK(mux_read_gpio_voltage(&dev, 3u) != 0);
+    CHECK(cell_select_thermistors(&dev, 3u) != CELL_OK);
+    CHECK(cell_read_thermistors(&dev) != CELL_OK);
+    for(int i = 0; i < chain; i++) CHECK(dev.last_temp_updated_mask[i] == 0u);
+}
+
+static bool cell_is_on(int chip, int cell)
+{
+    return !ch[chip].muted && (((ch[chip].pwm[cell / 12][cell % 12 / 2] >> (cell % 2 * 4)) & 15u) != 0u);
 }
 
 static void test_balancing(void)
 {
+    uint16_t cells[CHIPS_MAX];
     CHECK(start(settings()) == CELL_OK);
-    for(int i = 0; i < chain; i++) dev.ics[i].PwmA.pwma[i] = 8u;
-    CHECK(adbms6830_mute_checked(&dev) == CELL_OK);
-    CHECK(adbms6830_wrcfgb_checked_reason(&dev, ADBMS6830_CFGB_WRITE_BALANCE_APPLY) == CELL_OK);
-    CHECK(adbms6830_write_pwm_checked(&dev) == CELL_OK);
-    CHECK(adbms6830_verify_balance_readback(&dev) == CELL_OK);
-    CHECK(adbms6830_unmute_checked(&dev) == CELL_OK);
-    for(int i = 0; i < chain; i++)
+    for(int i = 0; i < chain; i++) cells[i] = (uint16_t)(0x4001u << i % 2);
+    for(int failing = 0; failing < 2; failing++)
     {
-        CHECK(!ch[i].muted);
-        CHECK(((ch[i].pwm[0][i / 2] >> (i % 2 * 4)) & 15u) == 8u);
+        /* The second time the last chip takes no settings: the read-back finds it. */
+        Flt.deaf = failing ? chain : 0;
+        CHECK((cell_set_balancing(&dev, cells, 5u, &balance) == CELL_OK) == !failing);
+        CHECK(balance.on == !failing && !balance.off_checked);
+        for(int i = 0; i < chain; i++)
+            for(int c = 0; c < 15; c++) CHECK(cell_is_on(i, c) == (!failing && ((cells[i] >> c) & 1u)));
+        Flt.deaf = 0;
+        CHECK(cell_stop_balancing(&dev, &balance) == CELL_OK);
+        CHECK(balance.muted && balance.off_checked && !balance.on);
+        for(int i = 0; i < chain; i++)
+        {
+            CHECK(ch[i].muted);
+            for(int k = 0; k < 6; k++) CHECK(ch[i].pwm[0][k] == 0u);
+        }
     }
-    /* A chip that takes no settings is found by the read-back. */
-    for(int i = 0; i < chain; i++) dev.ics[i].PwmA.pwma[i] = 0u;
-    Flt.deaf = chain;
-    CHECK(adbms6830_write_pwm_checked(&dev) == CELL_OK);
-    CHECK(adbms6830_verify_balance_readback(&dev) != CELL_OK);
-    CHECK(dev.health.balance_mismatch_mask == 1u << (chain - 1));
+    CHECK(cell_set_balancing(&dev, cells, 5u, &balance) == CELL_OK);
+    Flt.chain_dead = true;
+    CHECK(cell_stop_balancing(&dev, &balance) != CELL_OK && !balance.off_checked);
 }
 
 static void test_reset(void)
@@ -210,14 +231,26 @@ static void test_reset(void)
     CHECK(read_cells() == CELL_OK);
     chip_reset(chain - 1);
     (void)read_cells();
-    CHECK(dev.health.suspect_reset_mask != 0u);
-    CHECK(adbms6830_confirm_resets(&dev) == 1u << (chain - 1));
-    CHECK(adbms6830_wrcfga_checked(&dev) == CELL_OK);
-    CHECK(adbms6830_wrcfgb_checked_reason(&dev, ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
-    CHECK(adbms6830_clear_chip_flags(&dev, (uint8_t)(chain - 1)) == CELL_OK);
-    CHECK(adbms6830_verify_config_readback(&dev) == CELL_OK);
+    CHECK(cell_health(&dev)->suspect_reset_mask != 0u);
+    CHECK(cell_find_resets(&dev) == 1u << (chain - 1));
+    CHECK(cell_restore_chip(&dev, (uint8_t)(chain - 1), &balance) == CELL_OK && balance.off_checked);
     now += 5000u;
     CHECK(read_cells() == CELL_OK);
+}
+
+static void test_self_tests(void)
+{
+    CHECK(start(settings()) == CELL_OK);
+    CHECK(cell_select_thermistors(&dev, 2u) == CELL_OK && cell_read_thermistors(&dev) == CELL_OK);
+    CHECK(cell_self_test(&dev, CELL_TEST_AUX, 2u) == CELL_OK);
+    wire_tests = true;
+    CHECK(cell_self_test(&dev, CELL_TEST_THERMISTOR_WIRE, 2u) == CELL_OK);
+    CHECK(cell_self_test(&dev, CELL_TEST_CELL_WIRES, 0u) == CELL_OK);
+    CHECK(dev.health.open_wire_fault_ic_mask == 0u);
+    /* With no change under the test current the wire counts as open. */
+    wire_tests = false;
+    CHECK(cell_self_test(&dev, CELL_TEST_THERMISTOR_WIRE, 2u) != CELL_OK);
+    CHECK(cell_self_test(&dev, CELL_TEST_CELL_WIRES, 0u) != CELL_OK);
 }
 
 /* A test that is switched off sends nothing. */
@@ -228,10 +261,10 @@ static void test_tests_off(void)
     CHECK(start(with) == CELL_OK);
     const unsigned before = frames;
     bool complete = false;
-    CHECK(adbms6830_run_startup_post(&dev) == CELL_OK);
-    CHECK(adbms6830_run_aux2_redundancy(&dev, 0u) == CELL_OK);
-    CHECK(adbms6830_thermistor_open_wire_step(&dev, 0u, &complete) == CELL_OK && complete);
-    CHECK(adbms6830_run_s_periodic_diagnostic(&dev) == CELL_OK);
+    CHECK(cell_self_test(&dev, CELL_TEST_AUX, 0u) == CELL_OK);
+    CHECK(cell_self_test(&dev, CELL_TEST_THERMISTOR_WIRE, 0u) == CELL_OK);
+    CHECK(cell_self_test_step(&dev, 0u, &complete) == CELL_OK && complete);
+    CHECK(cell_self_test(&dev, CELL_TEST_SECOND_CONVERTER, 0u) == CELL_OK);
     CHECK(frames == before);
 }
 
@@ -242,7 +275,7 @@ int main(void)
     {
         chain = lengths[k];
         srand(1);
-        test_start(); test_cells(); test_temperatures(); test_balancing(); test_reset(); test_tests_off();
+        test_start(); test_cells(); test_temperatures(); test_balancing(); test_reset(); test_self_tests(); test_tests_off();
         CHECK(locks == 0u);
     }
     printf("%s cell monitor library with 1, 4 and 5 chips: %u frames\n", failures ? "FAIL" : "PASS", frames);

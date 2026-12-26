@@ -10,7 +10,7 @@
 
 #include "stm32f7xx_hal.h"
 #include "config/ams_build_profile.h"
-#include "drivers/cell_monitor/adbms6830_functions.h"
+#include "drivers/cell_monitor/cell_monitor.h"
 #include "drivers/cell_monitor/ams_spi6_board.h"
 
 typedef struct {
@@ -30,6 +30,12 @@ static inline cell_config_t cell_board_settings(uint8_t chips, uint8_t chain_len
         .cells_per_chip = cells_per_chip,
         .end = end,
         .filter = AMS_ADBMS_IIR_FC,
+        .read_average = AMS_ENABLE_ADBMS_AVG8_VOLTAGE,
+        .read_filtered = AMS_ENABLE_ADBMS_FILTERED_VOLTAGE,
+        .averages_every = (AMS_ESTIMATOR_VOLTAGE_SOURCE != AMS_ESTIMATOR_VOLTAGE_SOURCE_RAW) ? 1u :
+                          AMS_ADBMS_OPTIONAL_PRODUCT_DIVISOR,
+        /* One try while the Rev5 100-ohm pull-ups are not electrically validated. */
+        .mux_tries = AMS_TEMP_PULLUPS_TARGET_VALIDATED ? 2u : 1u,
         .read_tries = AMS_TEST_RELAXED ? 5u : 3u,
         .use_part_of_chain = AMS_TEST_RELAXED,
         .compare_converters = AMS_VOLTAGE_MODE != AMS_VOLTAGE_MODE_C_ONLY_MVP,

@@ -213,6 +213,7 @@ static uint32_t unit_delay_counter_get(void)
 #include "drivers/cell_monitor/adbms6830_cells.c"
 #include "drivers/cell_monitor/adbms6830_temps.c"
 #include "drivers/cell_monitor/adbms6830_diag.c"
+#include "drivers/cell_monitor/cell_monitor.c"
 #include "drivers/cell_monitor_board.c"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
