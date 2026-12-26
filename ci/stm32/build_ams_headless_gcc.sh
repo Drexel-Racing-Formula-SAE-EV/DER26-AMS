@@ -364,7 +364,7 @@ SOURCES=()
 # Our code and the CubeMX files.
 while IFS= read -r src; do
   SOURCES+=("$src")
-done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared/hw" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
+done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared/hw" "$AMS_DIR/shared/values" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
 PROJECT_SOURCE_COUNT="${#SOURCES[@]}"
 
 while IFS= read -r src; do
