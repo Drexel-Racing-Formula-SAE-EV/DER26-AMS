@@ -12,6 +12,7 @@
 #include "drivers/cell_monitor/adbms_shared.h"
 #include <stdint.h>
 #include <stdbool.h>
+#include "drivers/cell_monitor/cell_config.h"
 #include "drivers/cell_monitor/cell_port.h"
 
 #define ADBMS6830_MAX_TRACKED_ICS 16u
@@ -813,6 +814,7 @@ typedef struct
    * write_string records which physical end owns that leading subset; read
    * probes may temporarily use the other end, but writes must never do so. */
   adbms_string write_string;
+  cell_config_t config;
   const cell_port_t *port;    /* the bus, the clock and the wait of this board */
   void *board;
 

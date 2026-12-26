@@ -204,7 +204,7 @@ static int details_scan(void)
              (unsigned long)data->adbms_max_scan_cpu_us,
              (unsigned long)data->adbms_last_scan_yield_us,
              (unsigned long)data->adbms_max_scan_yield_us,
-             (unsigned)AMS_ADBMS_SESSION_GUARD_US,
+             (unsigned)CELL_LINK_GUARD_US,
              (unsigned)AMS_ADBMS_SPI_PRESCALER_DIV);
     ret |= cli_printline(cli, outline);
 
@@ -241,7 +241,7 @@ static int details_scan(void)
                      (unsigned long)session->skipped_wake_count,
                      (unsigned long)session->wake_gap_abort_count,
                      (unsigned)WAKEUP_US_DELAY,
-                     (unsigned)AMS_ADBMS_WARM_WAKE_EDGE_US);
+                     (unsigned)CELL_WARM_WAKE_EDGE_US);
             ret |= cli_printline(cli, outline);
             snprintf(outline, CLI_LINESZ,
                      "session expiry:%lu rewake:%lu restart:%lu restart_fail:%lu inject:%lu",

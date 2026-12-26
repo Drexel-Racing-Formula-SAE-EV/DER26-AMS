@@ -42,8 +42,9 @@ est_c = read("app/tasks/estimator_task.c")
 adbms_task_c = "\n".join(read(path) for path in ("app/tasks/adbms_task.c", "app/tasks/adbms_diagnostics.c", "app/tasks/adbms_faults.c"))
 cli_c = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [ROOT / "app/tasks/cli_task.c", *sorted((ROOT / "app/cli").glob("*.c"))])
 
-session = macro(build, "AMS_ENABLE_ADBMS_AWAKE_SESSION")
-guard = macro(build, "AMS_ADBMS_SESSION_GUARD_US")
+cell_config = read("drivers/cell_monitor/cell_config.h")
+board_h = read("drivers/cell_monitor_board.h")
+guard = macro(cell_config, "CELL_LINK_GUARD_US")
 read_confirm = macro(voltage_h, "VOLTAGE_READ_FAULT_CONFIRM_SCANS")
 spi_div = macro(build, "AMS_ADBMS_SPI_PRESCALER_DIV")
 fc = macro(build, "AMS_ADBMS_IIR_FC")
@@ -51,9 +52,8 @@ s_eco = macro(build, "AMS_S_PATH_ECO_VALIDATED")
 s_diag = macro(build, "AMS_ENABLE_PERIODIC_S_DIAGNOSTIC")
 est_src = macro(build, "AMS_ESTIMATOR_VOLTAGE_SOURCE")
 
-if session:
-    assert isinstance(read_confirm, int) and read_confirm >= 3, (
-        "awake-session transport is inseparable from >=3-scan persistent read-fault qualification")
+assert isinstance(read_confirm, int) and read_confirm >= 3, (
+    "awake-session transport is inseparable from >=3-scan persistent read-fault qualification")
 assert isinstance(guard, int) and 0 < guard < 4300, "session guard must be within 0..tIDLE_min"
 assert spi_div in (64, 128, 256), "SPI experiment must remain /64,/128,/256"
 assert isinstance(fc, int) and 0 <= fc <= 7, "FC must fit 3 bits"
@@ -61,13 +61,13 @@ assert not (s_diag and not s_eco), "periodic S diagnostic cannot precede S-path 
 assert est_src in (0, 1, 2), "estimator voltage source must be RAW/AVG8/IIR"
 
 assert "rx_pec_error" not in adbms_c, "dead last-IC-wins rx_pec_error must stay deleted"
-assert re.search(r"tx_cfga\.fc\s*=.*AMS_ADBMS_IIR_FC", adbms_c), "IIR FC must be explicitly configured"
+assert re.search(r"tx_cfga\.fc\s*=.*config\.filter", adbms_c) and re.search(r"\.filter = AMS_ADBMS_IIR_FC", board_h), "IIR FC must be explicitly configured"
 assert "adbms6830_mute_checked" in acc_c and "accumulator_emergency_balance_inhibit" in acc_c, (
     "MUTE-first durable balance inhibit implementation missing")
 assert "last_balance_durable_zero_verified" in acc_c, "durable-zero balance qualification missing"
 assert "SPI_BAUDRATEPRESCALER_64" in main_c and "SPI_BAUDRATEPRESCALER_128" in main_c and "SPI_BAUDRATEPRESCALER_256" in main_c, (
     "SPI /64,/128,/256 compile-time experiment selector missing")
-assert "AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED" in adbms_c, (
+assert "measure_all_the_time = AMS_ENABLE_PERIODIC_S_DIAGNOSTIC && AMS_S_PATH_ECO_VALIDATED" in board_h, (
     "post-ECO S path must be doubly gated")
 assert "measurement->cell_mv" in est_c and "AMS_ESTIMATOR_VOLTAGE_SOURCE" in est_c, (
     "estimator source selector/raw path missing")
@@ -149,5 +149,5 @@ assert "adbms_balance_durable_zero_verified" in error_c, "BMS supervisor durable
 assert "last_balance_durable_zero_verified" in acc_c, "accumulator durable-zero state missing"
 
 print("PASS ADBMS v0.5 cross-module contract")
-print(f"  session={session} guard={guard}us read_fault_confirm={read_confirm}")
+print(f"  guard={guard}us read_fault_confirm={read_confirm}")
 print(f"  SPI=/{spi_div} FC={fc} estimator_source={est_src} S_ECO={s_eco} S_diag={s_diag}")

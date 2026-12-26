@@ -7,7 +7,7 @@
     },
     {
       "path": "AMS/logic/cells/accumulator.c",
-      "sha256": "595142c13f75d1d6f21b97728b3dd479623ba066ccc620affe2cdd01de6b86ce"
+      "sha256": "33b202794bcd8caa514eb6738c035f4e36d1d762ceba969e9bdd79d38fec69d9"
     },
     {
       "path": "AMS/logic/cells/accumulator_balance.c",
@@ -67,7 +67,7 @@
     },
     {
       "path": "AMS/app/cli/cli_spi.c",
-      "sha256": "9cc27657f5d0b263d68324d7a4fd4b352e09ce017e9ff0c2117384a6c953c0bc"
+      "sha256": "7dd954d3c5ea1375e2dae1a8afd371e78c676ccb444f408ea0e4ddbc37a9020d"
     },
     {
       "path": "AMS/app/cli/cli_spi_pins.c",
@@ -139,7 +139,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cell_monitor.c",
-      "sha256": "0251624a48b413129998927aa64181d7f8f7122d816dca71cfbc2cc031cf724b"
+      "sha256": "a5b6b3b0533b081cc9e1a056c45e5931e689259c1f76b88c74dc00592fa2c6ba"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cli.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-26T00:46:43.354472+00:00",
+  "generated_utc": "2026-12-26T02:23:54.046172+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

@@ -2448,6 +2448,13 @@ static void unit_adbms_make_s_group_result(uint8_t *dst,
 
 static cell_board_t unit_cell_board;
 
+static const cell_config_t *unit_settings(uint8_t chips, uint8_t chain_length)
+{
+    static cell_config_t settings;
+    settings = cell_board_settings(chips, chain_length, 15u, STRING_B);
+    return &settings;
+}
+
 static cell_board_t *unit_board(SPI_HandleTypeDef *spi, GPIO_TypeDef *gpio_a, GPIO_TypeDef *gpio_b)
 {
     cell_board_set(&unit_cell_board, spi, gpio_a, 3u, gpio_b, 4u, &unit_delay_timer);
@@ -2487,14 +2494,8 @@ static void unit_adbms_init_driver(adbms6830_driver_t *dev,
             0u,
             false);
     }
-    EXPECT_TRUE(adBms6830_init(dev,
-                        num_ics,
-                        num_ics,
-                        ics,
-                        num_ics,
-                        &cell_board_port,
-                        unit_board(spi, gpio_a, gpio_b),
-                        STRING_B) == CELL_OK);
+    EXPECT_TRUE(adBms6830_init(dev, unit_settings(num_ics, num_ics), ics, num_ics,
+                                &cell_board_port, unit_board(spi, gpio_a, gpio_b)) == CELL_OK);
     (void)adbms6830_set_monitored_cell_count(dev, 15u);
     unit_spi_reset();
     /* Production writes are deliberately constrained to the configured
@@ -2536,47 +2537,23 @@ static void test_adbms_topology_and_delay_guards(void)
     EXPECT_TRUE(ADBMS6830_REDUNDANT_CONVERSION_WAIT_US > 16000u);
     EXPECT_TRUE(ADBMS6830_AUX_CONVERSION_WAIT_US >= 18000u);
 
-    EXPECT_TRUE(adBms6830_init(NULL,
-                         1u,
-                         1u,
-                         ics,
-                         1u,
-                         &cell_board_port,
-                         unit_board(&spi, &gpio_a, &gpio_b),
-                         STRING_B) == CELL_ERROR);
-    EXPECT_TRUE(adBms6830_init(&dev,
-                         2u,
-                         2u,
-                         ics,
-                         1u,
-                         &cell_board_port,
-                         unit_board(&spi, &gpio_a, &gpio_b),
-                         STRING_B) == CELL_ERROR);
+    EXPECT_TRUE(adBms6830_init(NULL, unit_settings(1u, 1u), ics, 1u,
+                                &cell_board_port, unit_board(&spi, &gpio_a, &gpio_b)) == CELL_ERROR);
+    EXPECT_TRUE(adBms6830_init(&dev, unit_settings(2u, 2u), ics, 1u,
+                                &cell_board_port, unit_board(&spi, &gpio_a, &gpio_b)) == CELL_ERROR);
     EXPECT_TRUE(dev.num_ics == 0);
     EXPECT_TRUE(unit_gpio_write_calls == 0u);
 
-    EXPECT_TRUE(adBms6830_init(&dev,
-                              2u,
-                              1u,
-                              ics,
-                              2u,
-                              &cell_board_port,
-                              unit_board(&spi, &gpio_a, &gpio_b),
-                              STRING_B) == CELL_ERROR);
+    EXPECT_TRUE(adBms6830_init(&dev, unit_settings(2u, 1u), ics, 2u,
+                                &cell_board_port, unit_board(&spi, &gpio_a, &gpio_b)) == CELL_ERROR);
     EXPECT_TRUE(dev.num_ics == 0);
     EXPECT_TRUE(dev.physical_chain_count == 0u);
 
     memset(ics, 0xA5, sizeof(ics));
     unit_spi_reset();
     unit_spi_tx_status = HAL_TIMEOUT;
-    EXPECT_TRUE(adBms6830_init(&dev,
-                              2u,
-                              2u,
-                              ics,
-                              2u,
-                              &cell_board_port,
-                              unit_board(&spi, &gpio_a, &gpio_b),
-                              STRING_B) == CELL_TIMEOUT);
+    EXPECT_TRUE(adBms6830_init(&dev, unit_settings(2u, 2u), ics, 2u,
+                                &cell_board_port, unit_board(&spi, &gpio_a, &gpio_b)) == CELL_TIMEOUT);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(ics[0].tx_cfgb.dcc == 0u);
     EXPECT_TRUE(ics[1].tx_cfgb.dcc == 0u);
@@ -2599,14 +2576,8 @@ static void test_adbms_topology_and_delay_guards(void)
                 0u,
                 false);
         }
-        EXPECT_TRUE(adBms6830_init(&dev,
-                                  2u,
-                                  2u,
-                                  ics,
-                                  2u,
-                                  &cell_board_port,
-                                  unit_board(&spi, &gpio_a, &gpio_b),
-                                  STRING_B) == CELL_ERROR);
+        EXPECT_TRUE(adBms6830_init(&dev, unit_settings(2u, 2u), ics, 2u,
+                                &cell_board_port, unit_board(&spi, &gpio_a, &gpio_b)) == CELL_ERROR);
         EXPECT_TRUE(unit_spi_tx_calls == 1u);
         EXPECT_TRUE(unit_spi_txrx_calls == 1u);
         EXPECT_TRUE(dev.health.sid_valid_ic_mask == 0u);
@@ -2712,7 +2683,7 @@ static void test_five_smb_missing_tail_and_guarded_write_session(void)
     unit_adbms_fake_time_us += 1000u;
     EXPECT_TRUE(adbms6830_write_pwm_checked(&dev) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == before + 1u);
-    unit_adbms_fake_time_us += AMS_ADBMS_SESSION_GUARD_US + 100u;
+    unit_adbms_fake_time_us += CELL_LINK_GUARD_US + 100u;
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
                 ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == before + 2u);
@@ -2733,7 +2704,7 @@ static void test_five_smb_missing_tail_and_guarded_write_session(void)
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
                 ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == before);
-    unit_adbms_fake_time_us += AMS_ADBMS_SESSION_GUARD_US + 100u;
+    unit_adbms_fake_time_us += CELL_LINK_GUARD_US + 100u;
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
                 ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_BUSY);
     EXPECT_TRUE(dev.session.full_wake_count == before);
@@ -2767,12 +2738,12 @@ static void test_adbms_v05_session_filter_and_mute_contract(void)
     adbms6830_session_note_activity(&dev, unit_adbms_fake_time_us, HAL_GetTick());
     wakes_before = dev.session.full_wake_count;
 
-    unit_adbms_fake_time_us = 1000u + AMS_ADBMS_SESSION_GUARD_US - 1u;
+    unit_adbms_fake_time_us = 1000u + CELL_LINK_GUARD_US - 1u;
     EXPECT_TRUE(adbms6830_session_require_awake(&dev) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before);
 
     dev.session.coherent_snapshot_active = true;
-    unit_adbms_fake_time_us = 1000u + AMS_ADBMS_SESSION_GUARD_US + 10u;
+    unit_adbms_fake_time_us = 1000u + CELL_LINK_GUARD_US + 10u;
     EXPECT_TRUE(adbms6830_session_require_awake(&dev) == CELL_BUSY);
     EXPECT_TRUE(dev.session.guard_expiry_count == 1u);
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before);
@@ -2999,7 +2970,7 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
         EXPECT_TRUE(dev.health.coherent_statc_read_count >= 1u);
         EXPECT_TRUE(dev.health.coherent_statd_read_count >= 1u);
         /* Eight clean reads, and every attempt at the bad ninth one. */
-        EXPECT_TRUE(unit_spi_txrx_calls == 8u + RD48_ATTEMPTS);
+        EXPECT_TRUE(unit_spi_txrx_calls == 8u + (AMS_TEST_RELAXED ? 5u : 3u));
     }
 
     /* Service fault injection is one-shot and cannot accept unbounded gaps. */
@@ -3135,8 +3106,8 @@ static void test_adbms_spi_debug_rd48_pec_masks_and_clear(void)
 
     EXPECT_TRUE(dev.spi_debug.last_read_pec_pass_mask == 0x0001u);
     EXPECT_TRUE(dev.spi_debug.last_read_pec_fail_mask == 0x0002u);
-    EXPECT_TRUE(unit_spi_txrx_calls == RD48_ATTEMPTS);
-    EXPECT_TRUE(dev.spi_debug.error_count == RD48_ATTEMPTS);
+    EXPECT_TRUE(unit_spi_txrx_calls == (AMS_TEST_RELAXED ? 5u : 3u));
+    EXPECT_TRUE(dev.spi_debug.error_count == (AMS_TEST_RELAXED ? 5u : 3u));
 
     adbms6830_spi_debug_enable(&dev, false);
     adbms6830_spi_debug_clear(&dev);
@@ -3571,14 +3542,14 @@ static void test_adbms_cell_adc_conversion_diagnostic(void)
     EXPECT_TRUE(unit_spi_txrx_calls == 13u);
 
     /* A plausible stale payload with a bad data PEC must fail the coherent
-     * diagnostic.  The bad group is read RD48_ATTEMPTS times, then the whole
+     * diagnostic.  The bad group is read (AMS_TEST_RELAXED ? 5u : 3u) times, then the whole
      * image is retried exactly once; that retry uses the command count after
      * the first attempt's cleanup/re-SNAP. */
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
     adbms6830_resync_command_counter_tracking(&dev);
-    unit_spi_txrx_sequence_count = 2u * (2u + RD48_ATTEMPTS);
-    for(uint8_t read = 0u; read < 2u + RD48_ATTEMPTS; read++)
+    unit_spi_txrx_sequence_count = 2u * (2u + (AMS_TEST_RELAXED ? 5u : 3u));
+    for(uint8_t read = 0u; read < 2u + (AMS_TEST_RELAXED ? 5u : 3u); read++)
     {
         const uint8_t group = (read < 2u) ? read : 2u;
         unit_adbms_make_valid_read_packet(
@@ -3587,14 +3558,14 @@ static void test_adbms_cell_adc_conversion_diagnostic(void)
             20u,
             group == 2u);
         unit_adbms_make_valid_read_packet(
-            &unit_spi_txrx_sequence[2u + RD48_ATTEMPTS + read][CMDSZ + PEC15SZ],
+            &unit_spi_txrx_sequence[2u + (AMS_TEST_RELAXED ? 5u : 3u) + read][CMDSZ + PEC15SZ],
             (uint8_t)(0x50u + (group * 0x10u)),
             22u,
             group == 2u);
     }
     EXPECT_TRUE(adbms6830_run_cell_adc_self_test(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.cell_adc_self_test_count == 2u);
-    EXPECT_TRUE(unit_spi_txrx_calls == 2u * (2u + RD48_ATTEMPTS));
+    EXPECT_TRUE(unit_spi_txrx_calls == 2u * (2u + (AMS_TEST_RELAXED ? 5u : 3u)));
 }
 
 static void test_adbms_spi_coldwake_and_clear_flags(void)
@@ -4032,6 +4003,7 @@ static void test_adbms_i2c_comm_releases_sda_for_slave_ack(void)
     dev.ics = ics;
     cell_board_set(&unit_cell_board, &spi, &gpio, 1u, NULL, 0u, NULL);
     dev.port = &cell_board_port;
+    dev.config = *unit_settings(1u, 1u);
     dev.board = &unit_cell_board;
     dev.string = STRING_A;
     dev.write_string = STRING_A;
@@ -4308,10 +4280,10 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
      * invalidate the phase even when every other group is valid. */
     ics[0].owcell.cell_ow_odd[0] = 777;
     unit_spi_reset();
-    unit_spi_txrx_sequence_count = 5u + RD48_ATTEMPTS + 4u;
+    unit_spi_txrx_sequence_count = 5u + (AMS_TEST_RELAXED ? 5u : 3u) + 4u;
     unit_adbms_fill_open_wire_phase(0u, 16u, baseline_code);
-    unit_adbms_fill_open_wire_phase(4u + RD48_ATTEMPTS, 17u, stimulated_code);
-    for(uint32_t attempt = 0u; attempt < RD48_ATTEMPTS; attempt++)
+    unit_adbms_fill_open_wire_phase(4u + (AMS_TEST_RELAXED ? 5u : 3u), 17u, stimulated_code);
+    for(uint32_t attempt = 0u; attempt < (AMS_TEST_RELAXED ? 5u : 3u); attempt++)
     {
         unit_adbms_make_s_group_result(
             &unit_spi_txrx_sequence[5u + attempt][CMDSZ + PEC15SZ],

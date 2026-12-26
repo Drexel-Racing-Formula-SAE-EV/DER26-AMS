@@ -1,4 +1,4 @@
 # Build switches allowed in each folder, ci/scripts/check_switches.py. Only smaller.
 app 188
 logic 36
-drivers 111
+drivers 85

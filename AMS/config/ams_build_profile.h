@@ -181,30 +181,6 @@
 #define AMS_ENABLE_ADBMS_DISCHARGE_TIMER 0
 #endif
 
-/* ADBMS6830 transport/diagnostic hardening.  The awake-session optimization
- * is transport-only: raw cell authority and the existing three-scan persistent
- * read-fault qualification remain unchanged.  The session guard is deliberately
- * below the 4.3 ms minimum isoSPI idle timeout and is target-calibrated using
- * the timing metrics added with this release. */
-#ifndef AMS_ENABLE_ADBMS_AWAKE_SESSION
-#define AMS_ENABLE_ADBMS_AWAKE_SESSION 1
-#endif
-#ifndef AMS_ADBMS_SESSION_GUARD_US
-#define AMS_ADBMS_SESSION_GUARD_US 3000u
-#endif
-#ifndef AMS_ADBMS_COOPERATIVE_WAIT_MIN_US
-#define AMS_ADBMS_COOPERATIVE_WAIT_MIN_US 1000u
-#endif
-
-/* ADBMS6822 Rev B table 7 and ADBMS6830B Rev 0 tables 7/9:
- * tREADY <=10 us; tWAKE <=500 us; tIDLE >=4300 us; tSLEEP >=1.8 s.
- * A 50 us warm edge interval covers both controller and chain propagation.
- * Cold wake retains the established 1 ms intervals. Warm proof expires at
- * 1 s and is withdrawn on any transport/counter failure or path change. */
-#define AMS_ADBMS_WARM_WAKE_EDGE_US 50u
-#define AMS_ADBMS_CORE_PROOF_MAX_AGE_MS 1000u
-#define AMS_ADBMS_WAKE_EDGE_MAX_US 3000u
-
 /* SPI6 is 108 MHz on the reviewed clock tree.  Keep /256 as the conservative
  * default until /128 or /64 is proven on the complete AMS->6822->6830 chain.
  * The code and CI support all three so the hardware A/B is a build-only change. */
@@ -909,12 +885,6 @@
 #endif
 
 
-#if (AMS_ENABLE_ADBMS_AWAKE_SESSION != 0) && (AMS_ENABLE_ADBMS_AWAKE_SESSION != 1)
-#error "AMS_ENABLE_ADBMS_AWAKE_SESSION must be 0 or 1"
-#endif
-#if (AMS_ADBMS_SESSION_GUARD_US >= 4300u)
-#error "ADBMS session guard must remain below the 4.3 ms minimum isoSPI idle timeout"
-#endif
 #if (AMS_ADBMS_SPI_PRESCALER_DIV != 256) && \
     (AMS_ADBMS_SPI_PRESCALER_DIV != 128) && \
     (AMS_ADBMS_SPI_PRESCALER_DIV != 64)

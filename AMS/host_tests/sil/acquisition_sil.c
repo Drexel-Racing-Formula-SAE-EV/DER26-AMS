@@ -179,6 +179,7 @@ static void reset_dev(unsigned count)
     spi_regs.CR1=spi.Init.BaudRatePrescaler|SPI_CR1_SPE;
     tim.Instance=&timer;
     cell_board_set(&board,&spi,&gpio,2,&gpio,4,&tim);dev.port=&cell_board_port;dev.board=&board;
+    dev.config=cell_board_settings((uint8_t)count,(uint8_t)count,15,STRING_B);
     dev.ics=ics;dev.ics_capacity=count;dev.num_ics=count;dev.physical_chain_count=count;
     dev.monitored_cell_count=15;dev.string=dev.write_string=STRING_B;
     

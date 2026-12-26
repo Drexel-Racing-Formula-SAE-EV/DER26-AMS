@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
-#include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 ///* =========================================================================
@@ -118,10 +117,8 @@ void adbms6830_pack_comm(adbms6830_driver_t* dev)
 static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
                                                  bool secondary,uint32_t limit_us)
 {
-#if !AMS_ADBMS_READY_POLL
-    (void)secondary;
-    return adbms6830_wait_cooperative(dev,limit_us);
-#else
+    if(dev == NULL) return CELL_ERROR;
+    if(!dev->config.poll_aux) return adbms6830_wait_cooperative(dev,limit_us);
     if(!adbms6830_topology_valid(dev) || !dev->port->timer_ready(dev->board) || !limit_us ||
        dev->session.coherent_snapshot_active) return CELL_ERROR;
     cell_lock(dev);
@@ -164,7 +161,6 @@ static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
     }
     cell_unlock(dev);
     return result;
-#endif
 }
 
 
@@ -343,45 +339,48 @@ static cell_result_t adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
         return status;
     }
 
-#if AMS_HW_BRINGUP
-    status = adbms6830_rd48_checked(dev, adbms6830_RDCOMM, shared_buf);
-    dev->temp_debug.pre_rdcomm_status = status;
-    dev->temp_debug.pre_comm_pec_pass_mask = dev->health.last_pec_pass_mask;
-    dev->temp_debug.pre_comm_pec_fail_mask = dev->health.last_pec_fail_mask;
-    dev->temp_debug.pre_comm_counter_mismatch_mask =
-        dev->health.last_cmd_counter_mismatch_mask;
-
-    for(uint8_t curr_ic = 0u; curr_ic < (uint8_t)dev->num_ics; curr_ic++)
+    if(dev->config.check_mux_write)
     {
-        uint16_t bit = (uint16_t)(1u << curr_ic);
-        const uint8_t *packet = &shared_buf[(uint16_t)curr_ic * RX_DATA];
-        bool transport_valid =
-            ((dev->temp_debug.pre_comm_pec_pass_mask & bit) != 0u) &&
-            ((dev->temp_debug.pre_comm_counter_mismatch_mask & bit) == 0u);
+        status = adbms6830_rd48_checked(dev, adbms6830_RDCOMM, shared_buf);
+        dev->temp_debug.pre_rdcomm_status = status;
+        dev->temp_debug.pre_comm_pec_pass_mask = dev->health.last_pec_pass_mask;
+        dev->temp_debug.pre_comm_pec_fail_mask = dev->health.last_pec_fail_mask;
+        dev->temp_debug.pre_comm_counter_mismatch_mask =
+            dev->health.last_cmd_counter_mismatch_mask;
 
-        memcpy(dev->temp_debug.pre_rdcomm_packet[curr_ic], packet, RX_DATA);
-        if(transport_valid &&
-           (memcmp(packet,
-                   dev->temp_debug.wrcomm_payload[curr_ic],
-                   TX_DATA) == 0))
+        for(uint8_t curr_ic = 0u; curr_ic < (uint8_t)dev->num_ics; curr_ic++)
         {
-            dev->temp_debug.pre_comm_match_mask |= bit;
+            uint16_t bit = (uint16_t)(1u << curr_ic);
+            const uint8_t *packet = &shared_buf[(uint16_t)curr_ic * RX_DATA];
+            bool transport_valid =
+                ((dev->temp_debug.pre_comm_pec_pass_mask & bit) != 0u) &&
+                ((dev->temp_debug.pre_comm_counter_mismatch_mask & bit) == 0u);
+
+            memcpy(dev->temp_debug.pre_rdcomm_packet[curr_ic], packet, RX_DATA);
+            if(transport_valid &&
+               (memcmp(packet,
+                       dev->temp_debug.wrcomm_payload[curr_ic],
+                       TX_DATA) == 0))
+            {
+                dev->temp_debug.pre_comm_match_mask |= bit;
+            }
+        }
+
+        if((status != CELL_OK) ||
+           (dev->temp_debug.pre_comm_match_mask != expected_mask))
+        {
+            dev->temp_debug.overall_status =
+                (status != CELL_OK) ? status : CELL_ERROR;
+            return dev->temp_debug.overall_status;
         }
     }
-
-    if((status != CELL_OK) ||
-       (dev->temp_debug.pre_comm_match_mask != expected_mask))
+    else
     {
-        dev->temp_debug.overall_status =
-            (status != CELL_OK) ? status : CELL_ERROR;
-        return dev->temp_debug.overall_status;
+        /* Preserve the established production timing. The extra WRCOMM readback
+         * is a controlled-bench diagnostic only. */
+        dev->temp_debug.pre_rdcomm_status = CELL_OK;
+        dev->temp_debug.pre_comm_match_mask = expected_mask;
     }
-#else
-    /* Preserve the established production timing. The extra WRCOMM readback
-     * is a controlled-bench diagnostic only. */
-    dev->temp_debug.pre_rdcomm_status = CELL_OK;
-    dev->temp_debug.pre_comm_match_mask = expected_mask;
-#endif
 
     /* Exactly one explicit STCOMM transaction is issued for a tempsns CLI
      * request. Automatic mux scans are separately disabled in the bench
@@ -1025,7 +1024,8 @@ static cell_result_t adbms6830_capture_aux2_gpio_for_sensor(
 cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
                                                  uint8_t sensor_num)
 {
-#if AMS_ENABLE_ADBMS_AUX2_REDUNDANCY
+    if(dev == NULL) return CELL_ERROR;
+    if(!dev->config.aux_test) return CELL_OK;
     cell_result_t status;
     int16_t primary_raw[ADBMS6830_MAX_TRACKED_ICS] = {0};
     int16_t redundant_raw[ADBMS6830_MAX_TRACKED_ICS] = {0};
@@ -1089,7 +1089,7 @@ cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
             if((aux2_valid_mask & bit) != 0u)
             {
                 dev->aux2_health.valid_mask |= bit;
-                if((uint16_t)delta_mv > AMS_ADBMS_AUX2_COMPARE_THRESHOLD_MV)
+                if((uint16_t)delta_mv > dev->config.aux_max_difference_mv)
                 {
                     dev->aux2_health.disagree_mask |= bit;
                 }
@@ -1104,17 +1104,13 @@ cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
         adbms6830_increment_u32_sat(&dev->aux2_health.fail_count);
     }
     return status;
-#else
-    (void)dev;
-    (void)sensor_num;
-    return CELL_OK;
-#endif
 }
 
 static cell_result_t adbms6830_thermistor_measure(adbms6830_driver_t *dev,
                                                       uint8_t sensor_num, uint8_t mode)
 {
-#if AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG
+    if(dev == NULL) return CELL_ERROR;
+    if(!dev->config.thermistor_wire_test) return CELL_OK;
     cell_result_t status = CELL_OK;
     cell_result_t restore_status = CELL_OK;
     cell_result_t recovery_status = CELL_ERROR;
@@ -1301,9 +1297,9 @@ static cell_result_t adbms6830_thermistor_measure(adbms6830_driver_t *dev,
             dev->therm_ow_health.recovery_delta_mv[ic] = recovery_delta;
 
             if(((combined_valid & bit) == 0u) ||
-               ((mode!=1u) && (uint16_t)down_delta < AMS_ADBMS_THERM_OW_MIN_DELTA_MV) ||
-               ((mode!=0u) && (uint16_t)up_delta < AMS_ADBMS_THERM_OW_MIN_DELTA_MV) ||
-               ((uint16_t)recovery_delta > AMS_ADBMS_THERM_OW_RECOVERY_TOL_MV))
+               ((mode!=1u) && (uint16_t)down_delta < dev->config.thermistor_wire_min_mv) ||
+               ((mode!=0u) && (uint16_t)up_delta < dev->config.thermistor_wire_min_mv) ||
+               ((uint16_t)recovery_delta > dev->config.thermistor_wire_return_mv))
             {
                 dev->therm_ow_health.suspect_mask |= bit;
             }
@@ -1321,11 +1317,6 @@ static cell_result_t adbms6830_thermistor_measure(adbms6830_driver_t *dev,
     }
 
     return status;
-#else
-    (void)dev;
-    (void)sensor_num;
-    return CELL_OK;
-#endif
 }
 
 /* Each phase restores production CFGA and takes an unstimulated recovery
@@ -1335,7 +1326,8 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
 {
     if(!complete) return CELL_ERROR;
     *complete=true;
-#if AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG
+    if(dev == NULL) return CELL_ERROR;
+    if(!dev->config.thermistor_wire_test) return CELL_OK;
     if(!adbms6830_topology_valid(dev) || sensor>=ADBMS6830_TEMP_SENSOR_COUNT) {
         if(dev) { dev->therm_phase.pending=false; dev->therm_ow_health.valid_mask=0; }
         return CELL_ERROR;
@@ -1383,9 +1375,6 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
     }
     if(status!=CELL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
     return status;
-#else
-    (void)dev; (void)sensor; return CELL_OK;
-#endif
 }
 
 cell_result_t adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev,
