@@ -235,13 +235,13 @@ static void test_system_sil_balance_inhibit_ladder_bringup_lockout(void)
     CHECK(sil_balance_pwm_duty(&app, 0u, 1u) == BALANCE_PWM_DUTY);
 
     app.acc.smb_ics[0].PwmA.pwma[1] = BALANCE_PWM_DUTY;
-    fake_adbms_wrpwm_status = HAL_ERROR;
+    fake_adbms_wrpwm_status = CELL_ERROR;
     sil_prepare_cli_capture();
     CHECK(balance_control(2, balance_inhibit_argv) == 0);
     CHECK(app.balance_inhibit == true);
     CHECK(strstr(cli_capture, "WARNING clear write failed") != NULL);
     CHECK(app.acc.smb_ics[0].PwmA.pwma[1] == 0u);
-    fake_adbms_wrpwm_status = HAL_OK;
+    fake_adbms_wrpwm_status = CELL_OK;
 
     sil_prepare_cli_capture();
     CHECK(balance_control(2, balance_status_argv) == 0);
@@ -306,7 +306,7 @@ static void test_system_sil_bench_cli_abuse_and_balance_idempotence(void)
 
     app.acc.smb_ics[0].tx_cfgb.dcc = 0x0002u;
     app.acc.smb_ics[0].PwmA.pwma[1] = BALANCE_PWM_DUTY;
-    fake_adbms_wrpwm_status = HAL_ERROR;
+    fake_adbms_wrpwm_status = CELL_ERROR;
     sil_prepare_cli_capture();
     CHECK(set_state(2, state_charge) == 0);
     CHECK(app.state == STATE_CHARGE);
@@ -316,7 +316,7 @@ static void test_system_sil_bench_cli_abuse_and_balance_idempotence(void)
     CHECK(strstr(cli_capture, "balance-clear write failure") != NULL);
     sil_expect_balancing_clear(&app);
 
-    fake_adbms_wrpwm_status = HAL_OK;
+    fake_adbms_wrpwm_status = CELL_OK;
     sil_prepare_cli_capture();
     CHECK(set_state(2, state_discharge) == 0);
     CHECK(app.adbms_balance_write_fault == false);
@@ -555,7 +555,7 @@ static void test_system_sil_bench_adbms_write_failures_and_recovery(void)
     sil_prepare_ready_system(STATE_DISCARGE, 0.0f, 3.700f);
     app.acc.smb_ics[0].tx_cfgb.dcc = 0x0003u;
     app.acc.smb_ics[0].PwmA.pwma[1] = BALANCE_PWM_DUTY;
-    fake_adbms_wrcfgb_status = HAL_ERROR;
+    fake_adbms_wrcfgb_status = CELL_ERROR;
     sil_run_voltage_sample(&app);
     CHECK(app.adbms_diag_fault == true);
     CHECK(app.adbms_balance_write_fault == true);
@@ -564,7 +564,7 @@ static void test_system_sil_bench_adbms_write_failures_and_recovery(void)
     CHECK(bms_pin_state == GPIO_PIN_RESET);
     sil_expect_balancing_clear(&app);
 
-    fake_adbms_wrcfgb_status = HAL_OK;
+    fake_adbms_wrcfgb_status = CELL_OK;
     /* Recovery must survive long enough to refresh both Status/identity and
      * configuration authority.  Derive the horizon from the production
      * diagnostic schedule rather than assuming the 1 Hz bring-up rate. */
@@ -1095,7 +1095,7 @@ static void test_system_sil_2950_requires_successful_full_ring_scan(void)
 	/* ADCV reached the mixed ring, but a later cell read failed. The APM
 	 * freshness epoch must still reset, while no full-ring sample token may be
 	 * published and no SNAP/UNSNAP transaction may be attempted. */
-	fake_adbms_read_cell_status = HAL_TIMEOUT;
+	fake_adbms_read_cell_status = CELL_TIMEOUT;
 	CHECK(accumulator_read_volt(&app.acc) == -1);
 	CHECK(app.acc.apm.health.counter_seen == false);
 	CHECK(app.acc.apm.health.counter_advanced == false);
@@ -1114,7 +1114,7 @@ static void test_system_sil_2950_requires_successful_full_ring_scan(void)
 	CHECK(fake_external_counter_note_calls == 0u);
 
 	/* A complete subsequent scan re-arms exactly one coordinated APM sample. */
-	fake_adbms_read_cell_status = HAL_OK;
+	fake_adbms_read_cell_status = CELL_OK;
 	CHECK(accumulator_read_volt(&app.acc) == 0);
 	CHECK(app.acc.apm_full_ring_awake_token == true);
 	CHECK(accumulator_read_apm(&app.acc, 2000u) == 0);

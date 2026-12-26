@@ -836,7 +836,7 @@ struct app_data_t
 	uint32_t adbms_spi_lock_max_wait_ticks;
 	uint32_t adbms_spi_lock_max_hold_ticks;
 	uint32_t adbms_spi_lock_violation_count;
-	HAL_StatusTypeDef adbms_last_diag_status;
+	cell_result_t adbms_last_diag_status;
 	bool task_heartbeat_fault;
 	bool logger_heartbeat_fault;
 	uint16_t heartbeat_stale_mask;

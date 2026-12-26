@@ -3,15 +3,15 @@
   "file_records": [
     {
       "path": "AMS/logic/cells/accumulator.h",
-      "sha256": "bc3ce75306df4001378d31e49886cda23b2ff85bb7ee25bf5865a6c3569c1ad9"
+      "sha256": "d9c170b38aa022c5f2275b59647f303ab54d6cd443be9555e99ec5e018fe690f"
     },
     {
       "path": "AMS/logic/cells/accumulator.c",
-      "sha256": "c96cd6c2e48fd2ea04babd766cb88ced40f815d3553642d588dae62890bdd177"
+      "sha256": "342ec32ab7ef266f542b5a72b09e45dd70831ab507d2fac723e43f55aca95dd0"
     },
     {
       "path": "AMS/logic/cells/accumulator_balance.c",
-      "sha256": "a8488d7272e7b0076bcffae2a4ee44f3e045ba15964d3824fa222d7c7022e9d1"
+      "sha256": "7344a8bf78b585138c2667f737e1fb52594315d824a4e11569fbccf12511dfdd"
     },
     {
       "path": "AMS/logic/cells/accumulator_internal.h",
@@ -27,11 +27,11 @@
     },
     {
       "path": "AMS/app/cli/cli_adbms.c",
-      "sha256": "cc153d7657f19d49d3c05417e231730dc6bff0b4fa798d786a58a43f20c09ec0"
+      "sha256": "a61a264b8b7ba96874aea0d4cdda52a6756a054afa0e62f2f9cab94d5af28ed6"
     },
     {
       "path": "AMS/app/cli/cli_adc.c",
-      "sha256": "311676194f79f1720f51bb1e660263d0c2d25661107f7621ac16e69ff3d445f7"
+      "sha256": "c4241cbd0881bccf36e8709329ea3ae79deadc3e6c6c88ea87ea45b464fb3cee"
     },
     {
       "path": "AMS/app/cli/cli_apm.c",
@@ -39,7 +39,7 @@
     },
     {
       "path": "AMS/app/cli/cli_bringup.c",
-      "sha256": "8e110914d4faf89d13a460c90503bd49271495a8611302a769e591a75d78d77f"
+      "sha256": "be7f1715c67dd72b78c561cae0f45d5a6a664a5c79e2d5398b1cbea70e020bd3"
     },
     {
       "path": "AMS/app/cli/cli_can.c",
@@ -63,15 +63,15 @@
     },
     {
       "path": "AMS/app/cli/cli_internal.h",
-      "sha256": "19033dd82822025205dd68f9c20dc8de4a1136837cb46bef58809790b1ff1599"
+      "sha256": "25c5418b3914d38756f895c2d50488e5d0110735f45221676feb1408571f627b"
     },
     {
       "path": "AMS/app/cli/cli_spi.c",
-      "sha256": "921c33ca337ad00ed5adbea1f75064b3b6f2c841b0429249c9060cbffa4f847c"
+      "sha256": "b7cd6e6671a910a4e09db2835caf92f1d5eafe2e7a2156ea2d72c9b9c0fba86b"
     },
     {
       "path": "AMS/app/cli/cli_spi_pins.c",
-      "sha256": "441bf57524c8bd2058027ce45dc972767ef735bfaa006761fe8f9a0d04aa7720"
+      "sha256": "f2be8d82cf29b380bf9fe137031b0b10472d533f8940042eea6bad72136d8f0f"
     },
     {
       "path": "AMS/app/cli/cli_status.c",
@@ -83,7 +83,7 @@
     },
     {
       "path": "AMS/app/cli/cli_temps.c",
-      "sha256": "a76a7d6f27246c145907d9e9f72b5f4d78aee5159a71f8a25d06c559de60bd99"
+      "sha256": "31f9819e7c5168738c7ba02e6ad49afaacb9634a23f217c7755574e3fd180e8d"
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
@@ -91,7 +91,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/build_variant_tests.c",
-      "sha256": "382882811eb734a3391e6b4f53e1f4fd12d5249207cd75395cbccefb1ed7bf41"
+      "sha256": "05ecda1d13ff4e5e945087cf04cbc7256a0b4ec6cc27f1fd194b691fe6d6e7a0"
     },
     {
       "path": "AMS/host_tests/src/parts/can_recovery_tests.c",
@@ -103,15 +103,15 @@
     },
     {
       "path": "AMS/host_tests/src/parts/can_tests.c",
-      "sha256": "438eb55785b7b72953a6fb6029847a16180d0fed95f0776be9735ac902576c46"
+      "sha256": "7531a6fdc463473518117645a48baaaa5d0427d1c9e3743096d27f46f150a575"
     },
     {
       "path": "AMS/host_tests/src/parts/cell_monitor_resilience_tests.c",
-      "sha256": "4e914deeef8612a8a8a45f2984ccbb6bff26a97f4efe17e571f4483c36902cdb"
+      "sha256": "598b3fb101b0e190a43a4634cb60f8484e7c79e3211227a3b77875b3d5203902"
     },
     {
       "path": "AMS/host_tests/src/parts/cells_tests.c",
-      "sha256": "0f0517975cdaf11f2d1c0e618281592f83b6ec83a773ddc79f4f38c70ad37fe6"
+      "sha256": "e36189ee4f4ba75fca74ec4744d64b4cad8d6c9060e2f9a9c14a250a4dafcb7f"
     },
     {
       "path": "AMS/host_tests/src/parts/charger_diagnostics_tests.c",
@@ -119,11 +119,11 @@
     },
     {
       "path": "AMS/host_tests/src/parts/charger_tests.c",
-      "sha256": "c93b7bc3743af7fd6b54cd953631fb3ec4124233955df0be44a9ace95c81dadc"
+      "sha256": "f34a1762eca99edf6ec5aa21f1d0b2986f57b01572a3b60322be87bd1ebfed09"
     },
     {
       "path": "AMS/host_tests/src/parts/cli_tests.c",
-      "sha256": "a198315be3db6280c51ea7d72dc7e0e8d74cf2803c9ea2652176e41ec48dcf01"
+      "sha256": "73a0e78087fc10145212ebb74978d0ecc349bf91a412a282f1202f9e08533fde"
     },
     {
       "path": "AMS/host_tests/src/parts/contactor_tests.c",
@@ -139,7 +139,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cell_monitor.c",
-      "sha256": "e7795e503d92d8603c5beb97d92fde28ae12f7cbbdcaa7c961a2f8c9c3ad66f1"
+      "sha256": "ca9c5ee0872b573887ceaac1fd73084db5a2016119eb645c3164f06c6be62d6b"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cli.c",
@@ -147,7 +147,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_hal.c",
-      "sha256": "8510c672102c46f2f242c1225b401c1ed426e0e45680a9a7dc02a0700c41bc8a"
+      "sha256": "6dc7e121e2c7320b537237d4ee5a5a6d6b912e222b45cbe2eb44152be1094044"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_pack_monitor_adc.c",
@@ -155,11 +155,11 @@
     },
     {
       "path": "AMS/host_tests/src/parts/fault_tests.c",
-      "sha256": "22a2cb904ca71df5648320e022500f55763fd7f3dbe52730ca19a0fa2241db4d"
+      "sha256": "747f91b20ec6a819ac0609864560fd5f44528b581f6b147ba47a7372d8d89be3"
     },
     {
       "path": "AMS/host_tests/src/parts/helpers.c",
-      "sha256": "730a6a6057d3192640a51b76347c7dfa603f903be68b0e22ecb2842fd9d9c3e0"
+      "sha256": "382a4c216b624262764ee096bc088fc72949f8e6930dc77bce45d7e6453aa45d"
     },
     {
       "path": "AMS/host_tests/src/parts/production_gate_tests.c",
@@ -183,7 +183,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/system_tests.c",
-      "sha256": "195d66a85d092a800713cddc9013a7ca8f54a8f8866c5d8c375ea18aa1c19bf0"
+      "sha256": "6abf65039833979d80438e486a2fce0bacdbb16e2aacf57523452b9cf6cfa136"
     },
     {
       "path": "AMS/host_tests/src/parts/temperature_tests.c",
@@ -358,7 +358,7 @@
       "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
     }
   ],
-  "generated_utc": "2026-12-26T00:46:43.000896+00:00",
+  "generated_utc": "2026-12-26T00:46:43.176352+00:00",
   "manifest_scope": "HIL qualification-readiness source snapshot",
   "patch_review_revision": "hil-qualification-readiness-v3-2026-07-29",
   "reviewed_input_archive": "DER26-AMS-HIL-Completion-2026-07-29.zip",

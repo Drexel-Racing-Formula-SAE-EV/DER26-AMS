@@ -128,7 +128,7 @@ static void test_adbms_resilience_transport_only_scan_bookkeeping(void)
     app.adbms_status_next_due_tick = fake_tick;
     app.adbms_config_next_due_tick = fake_tick + ADBMS_CONFIG_DIAG_PERIOD_MS;
     app.adbms_open_wire_next_due_tick = fake_tick + ADBMS_OPEN_WIRE_DIAG_PERIOD_MS;
-    fake_adbms_diag_status = HAL_ERROR; /* CS policy result, not xfer failure. */
+    fake_adbms_diag_status = CELL_ERROR; /* CS policy result, not xfer failure. */
 
     run_one_adbms_task_iteration(&app);
 
@@ -146,7 +146,7 @@ static void test_adbms_resilience_transport_only_scan_bookkeeping(void)
     CHECK(app.adbms_diag_fault == false);
 #endif
 
-    fake_adbms_diag_status = HAL_OK;
+    fake_adbms_diag_status = CELL_OK;
 }
 
 static void test_adbms_resilience_balance_shadow_is_pure(void)
@@ -409,12 +409,12 @@ static void test_adbms_resilience_c_open_wire_restore_failure_invalidates(void)
     CHECK(app.acc.voltage_full_usable == true);
     CHECK(app.acc.usable_voltage_mask[0] == 0x7FFFu);
 
-    fake_adbms_diag_status = HAL_OK;
-    fake_adbms_read_cell_status = HAL_TIMEOUT;
+    fake_adbms_diag_status = CELL_OK;
+    fake_adbms_read_cell_status = CELL_TIMEOUT;
     CHECK(accumulator_run_c_open_wire_diagnostic(&app.acc, &result) == -1);
     CHECK(result.path == ADBMS6830_OPEN_WIRE_PATH_C);
-    CHECK(result.diagnostic_status == HAL_OK);
-    CHECK(result.restore_status == HAL_ERROR);
+    CHECK(result.diagnostic_status == CELL_OK);
+    CHECK(result.restore_status == CELL_ERROR);
     CHECK(result.restored_normal_c_image == false);
     CHECK(app.acc.voltage_full_updated == false);
     CHECK(app.acc.voltage_full_usable == false);

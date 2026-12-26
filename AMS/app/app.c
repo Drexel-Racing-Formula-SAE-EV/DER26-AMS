@@ -700,7 +700,7 @@ void app_create(void)
 	app.adbms_spi_lock_max_wait_ticks = 0u;
 	app.adbms_spi_lock_max_hold_ticks = 0u;
 	app.adbms_spi_lock_violation_count = 0u;
-	app.adbms_last_diag_status = HAL_OK;
+	app.adbms_last_diag_status = CELL_OK;
 	app.task_heartbeat_fault = false;
 	app.logger_heartbeat_fault = false;
 	app.heartbeat_stale_mask = 0u;
@@ -876,7 +876,7 @@ void app_create(void)
 		 * the inhibit without mislabeling the Status transport as failed. */
 		app.adbms_status_fault = false;
 		app.adbms_diag_fault = true;
-		app.adbms_last_diag_status = HAL_OK;
+		app.adbms_last_diag_status = CELL_OK;
 	}
 #if AMS_ENABLE_CLI
 	(void)cli_uart_start_rx(&app.board.cli);

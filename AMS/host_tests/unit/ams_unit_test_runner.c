@@ -2488,7 +2488,7 @@ static void unit_adbms_init_driver(adbms6830_driver_t *dev,
                         3u,
                         4u,
                         STRING_B,
-                        &unit_delay_timer) == HAL_OK);
+                        &unit_delay_timer) == CELL_OK);
     (void)adbms6830_set_monitored_cell_count(dev, 15u);
     unit_spi_reset();
     /* Production writes are deliberately constrained to the configured
@@ -2541,7 +2541,7 @@ static void test_adbms_topology_and_delay_guards(void)
                          3u,
                          4u,
                          STRING_B,
-                         &unit_delay_timer) == HAL_ERROR);
+                         &unit_delay_timer) == CELL_ERROR);
     EXPECT_TRUE(adBms6830_init(&dev,
                          2u,
                          2u,
@@ -2553,7 +2553,7 @@ static void test_adbms_topology_and_delay_guards(void)
                          3u,
                          4u,
                          STRING_B,
-                         &unit_delay_timer) == HAL_ERROR);
+                         &unit_delay_timer) == CELL_ERROR);
     EXPECT_TRUE(dev.num_ics == 0);
     EXPECT_TRUE(unit_gpio_write_calls == 0u);
 
@@ -2568,7 +2568,7 @@ static void test_adbms_topology_and_delay_guards(void)
                               3u,
                               4u,
                               STRING_B,
-                              &unit_delay_timer) == HAL_ERROR);
+                              &unit_delay_timer) == CELL_ERROR);
     EXPECT_TRUE(dev.num_ics == 0);
     EXPECT_TRUE(dev.physical_chain_count == 0u);
 
@@ -2586,7 +2586,7 @@ static void test_adbms_topology_and_delay_guards(void)
                               3u,
                               4u,
                               STRING_B,
-                              &unit_delay_timer) == HAL_TIMEOUT);
+                              &unit_delay_timer) == CELL_TIMEOUT);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(ics[0].tx_cfgb.dcc == 0u);
     EXPECT_TRUE(ics[1].tx_cfgb.dcc == 0u);
@@ -2620,7 +2620,7 @@ static void test_adbms_topology_and_delay_guards(void)
                                   3u,
                                   4u,
                                   STRING_B,
-                                  &unit_delay_timer) == HAL_ERROR);
+                                  &unit_delay_timer) == CELL_ERROR);
         EXPECT_TRUE(unit_spi_tx_calls == 1u);
         EXPECT_TRUE(unit_spi_txrx_calls == 1u);
         EXPECT_TRUE(dev.health.sid_valid_ic_mask == 0u);
@@ -2643,32 +2643,32 @@ static void test_adbms_topology_and_delay_guards(void)
 	EXPECT_TRUE(dev.health.last_cmd_counter_mismatch_mask == 0u);
     dev.physical_chain_count = 3u;
     unit_spi_reset();
-    EXPECT_TRUE(adbms6830_wakeup_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_wakeup_checked(&dev) == CELL_OK);
     EXPECT_TRUE(unit_gpio_write_calls == 6u);
     dev.physical_chain_count = 2u;
     unit_spi_reset();
     dev.ics_capacity = 1u;
-    EXPECT_TRUE(adbms6830_wrcfgb_checked(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_wrcfgb_checked(&dev) == CELL_ERROR);
     EXPECT_TRUE(unit_spi_tx_calls == 0u);
 
     dev.ics_capacity = 2u;
     unit_delay_timer_advances = false;
     uint32_t timeout_count = dev.delay_timeout_count;
-    EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == HAL_TIMEOUT);
-    EXPECT_TRUE(dev.delay_last_status == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == CELL_TIMEOUT);
+    EXPECT_TRUE(dev.delay_last_status == CELL_TIMEOUT);
     EXPECT_TRUE(dev.delay_timeout_count == timeout_count + 1u);
 
     unit_spi_reset();
-    EXPECT_TRUE(adbms6830_wakeup_checked(&dev) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_wakeup_checked(&dev) == CELL_TIMEOUT);
     EXPECT_TRUE(unit_spi_tx_calls == 0u);
     EXPECT_TRUE(unit_spi_txrx_calls == 0u);
-    EXPECT_TRUE(adbms6830_read_cell_voltages(&dev) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_read_cell_voltages(&dev) == CELL_TIMEOUT);
     EXPECT_TRUE(unit_spi_tx_calls == 0u);
     EXPECT_TRUE(unit_spi_txrx_calls == 0u);
 
     unit_delay_timer_advances = true;
-    EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == HAL_OK);
-    EXPECT_TRUE(dev.delay_last_status == HAL_OK);
+    EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == CELL_OK);
+    EXPECT_TRUE(dev.delay_last_status == CELL_OK);
 
     for(uint8_t ic = 0u; ic < 2u; ic++)
     {
@@ -2677,7 +2677,7 @@ static void test_adbms_topology_and_delay_guards(void)
     }
     unit_spi_reset();
     unit_spi_txrx_status = HAL_TIMEOUT;
-    EXPECT_TRUE(adbms6830_read_cell_voltages(&dev) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_read_cell_voltages(&dev) == CELL_TIMEOUT);
     /* A critical raw transport failure stops the epoch immediately and the
      * coherent reader retries exactly once. */
     EXPECT_TRUE(unit_spi_txrx_calls == 2u);
@@ -2688,7 +2688,7 @@ static void test_adbms_topology_and_delay_guards(void)
     unit_spi_txrx_status = HAL_OK;
 
     dev.htim = NULL;
-    EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == CELL_ERROR);
 }
 
 
@@ -2708,7 +2708,7 @@ static void test_five_smb_missing_tail_and_guarded_write_session(void)
     }
     memset(&unit_spi_txrx_response[CMDSZ + PEC15SZ + 3u * RX_DATA],
            0xFF, 2u * RX_DATA);
-    EXPECT_TRUE(adbms6830_mute_checked(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_mute_checked(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.last_pec_pass_mask == 0x0007u);
     EXPECT_TRUE(dev.health.last_pec_fail_mask == 0x0018u);
     EXPECT_TRUE(dev.health.last_cmd_counter_mismatch_mask == 0u);
@@ -2718,25 +2718,25 @@ static void test_five_smb_missing_tail_and_guarded_write_session(void)
     unit_adbms_fake_time_us = 1000u;
     uint32_t before = dev.session.full_wake_count;
     bool owned = false;
-    EXPECT_TRUE(adbms6830_transaction_session_begin(&dev, &owned) == HAL_OK);
+    EXPECT_TRUE(adbms6830_transaction_session_begin(&dev, &owned) == CELL_OK);
     EXPECT_TRUE(owned);
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
-                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_OK);
+                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
     /* Advance by a realistic five-device SPI frame duration. */
     unit_adbms_fake_time_us += 1000u;
-    EXPECT_TRUE(adbms6830_write_pwm_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_write_pwm_checked(&dev) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == before + 1u);
     unit_adbms_fake_time_us += AMS_ADBMS_SESSION_GUARD_US + 100u;
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
-                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_OK);
+                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == before + 2u);
     adbms6830_transaction_session_end(&dev, owned);
     EXPECT_FALSE(dev.session.active);
 
     /* Nested callers must not close a session that they did not open. */
-    EXPECT_TRUE(adbms6830_transaction_session_begin(&dev, &owned) == HAL_OK);
+    EXPECT_TRUE(adbms6830_transaction_session_begin(&dev, &owned) == CELL_OK);
     bool nested_owned = true;
-    EXPECT_TRUE(adbms6830_transaction_session_begin(&dev, &nested_owned) == HAL_OK);
+    EXPECT_TRUE(adbms6830_transaction_session_begin(&dev, &nested_owned) == CELL_OK);
     EXPECT_FALSE(nested_owned);
     adbms6830_transaction_session_end(&dev, nested_owned);
     EXPECT_TRUE(dev.session.active);
@@ -2745,11 +2745,11 @@ static void test_five_smb_missing_tail_and_guarded_write_session(void)
     dev.session.coherent_snapshot_active = true;
     before = dev.session.full_wake_count;
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
-                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_OK);
+                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == before);
     unit_adbms_fake_time_us += AMS_ADBMS_SESSION_GUARD_US + 100u;
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(&dev,
-                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_BUSY);
+                ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_BUSY);
     EXPECT_TRUE(dev.session.full_wake_count == before);
     adbms6830_transaction_session_end(&dev, owned);
     EXPECT_FALSE(dev.session.active);
@@ -2782,17 +2782,17 @@ static void test_adbms_v05_session_filter_and_mute_contract(void)
     wakes_before = dev.session.full_wake_count;
 
     unit_adbms_fake_time_us = 1000u + AMS_ADBMS_SESSION_GUARD_US - 1u;
-    EXPECT_TRUE(adbms6830_session_require_awake(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_session_require_awake(&dev) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before);
 
     dev.session.coherent_snapshot_active = true;
     unit_adbms_fake_time_us = 1000u + AMS_ADBMS_SESSION_GUARD_US + 10u;
-    EXPECT_TRUE(adbms6830_session_require_awake(&dev) == HAL_BUSY);
+    EXPECT_TRUE(adbms6830_session_require_awake(&dev) == CELL_BUSY);
     EXPECT_TRUE(dev.session.guard_expiry_count == 1u);
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before);
 
     dev.session.coherent_snapshot_active = false;
-    EXPECT_TRUE(adbms6830_session_require_awake(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_session_require_awake(&dev) == CELL_OK);
     EXPECT_TRUE(dev.session.full_wake_count == wakes_before + 1u);
     EXPECT_TRUE(dev.session.guard_rewake_count == 1u);
     adbms6830_session_close(&dev);
@@ -2801,7 +2801,7 @@ static void test_adbms_v05_session_filter_and_mute_contract(void)
     adbms6830_resync_command_counter_tracking(&dev);
     unit_adbms_make_cfga_mute_packet(
         &unit_spi_txrx_response[CMDSZ + PEC15SZ], true, 1u);
-    EXPECT_TRUE(adbms6830_mute_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_mute_checked(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_txrx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx[0] == 0x00u);
@@ -2813,7 +2813,7 @@ static void test_adbms_v05_session_filter_and_mute_contract(void)
     unit_spi_reset();
     unit_adbms_make_cfga_mute_packet(
         &unit_spi_txrx_response[CMDSZ + PEC15SZ], false, 2u);
-    EXPECT_TRUE(adbms6830_unmute_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_unmute_checked(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_txrx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx[0] == 0x00u);
@@ -2894,7 +2894,7 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
     EXPECT_TRUE(adbms6830_capture_aux_gpio_for_sensor(&dev,
                                                        sensor,
                                                        true,
-                                                       false) == HAL_OK);
+                                                       false) == CELL_OK);
     EXPECT_TRUE((dev.last_temp_updated_mask[0] & sensor_bit) != 0u);
     EXPECT_TRUE(dev.ics[0].temp.raw[sensor] == (int16_t)0x2222);
 
@@ -2913,7 +2913,7 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
     EXPECT_TRUE(adbms6830_capture_aux2_gpio_for_sensor(&dev,
                                                         sensor,
                                                         aux2_raw,
-                                                        &aux2_valid) == HAL_OK);
+                                                        &aux2_valid) == CELL_OK);
     EXPECT_TRUE(aux2_valid == 0x0001u);
     EXPECT_TRUE(aux2_raw[0] == (int16_t)0x2456);
     EXPECT_TRUE(dev.ics[0].raux.ra_codes[gpio_ch] == (int16_t)0x2456);
@@ -2970,12 +2970,12 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
         unit_adbms_make_statc_ccts_payload(ccts_payload, 0u);
         unit_adbms_make_read_packet_from_data(ccts_packet, ccts_payload, 0u, false);
         dev.health.last_cmd_counter_mismatch_mask = 0u;
-        EXPECT_TRUE(adbms6830_capture_coherent_cadc_counter(&dev, ccts_packet) == HAL_ERROR);
+        EXPECT_TRUE(adbms6830_capture_coherent_cadc_counter(&dev, ccts_packet) == CELL_ERROR);
         EXPECT_TRUE(dev.health.cadc_ccts_fault_ic_mask == 0x0001u);
 
         unit_adbms_make_statc_ccts_payload(ccts_payload, 4u);
         unit_adbms_make_read_packet_from_data(ccts_packet, ccts_payload, 0u, false);
-        EXPECT_TRUE(adbms6830_capture_coherent_cadc_counter(&dev, ccts_packet) == HAL_OK);
+        EXPECT_TRUE(adbms6830_capture_coherent_cadc_counter(&dev, ccts_packet) == CELL_OK);
         EXPECT_TRUE(dev.health.cadc_ccts_valid_ic_mask == 0x0001u);
         EXPECT_TRUE(dev.health.cadc_ccts_fault_ic_mask == 0u);
         EXPECT_TRUE(dev.health.sticky_cadc_ccts_fault_ic_mask == 0x0001u);
@@ -3006,7 +3006,7 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
         unit_adbms_make_valid_read_packet(
             &unit_spi_txrx_sequence[8u][CMDSZ + PEC15SZ], 0x70u, 5u, true);
 
-        EXPECT_TRUE(adbms6830_read_cell_voltage_products(&dev, true, false) == HAL_OK);
+        EXPECT_TRUE(adbms6830_read_cell_voltage_products(&dev, true, false) == CELL_OK);
         EXPECT_TRUE((dev.last_cell_updated_mask[0] & 0x7FFFu) == 0x7FFFu);
         EXPECT_TRUE(dev.last_acell_updated_mask[0] == 0u);
         EXPECT_TRUE(dev.health.avg8_read_fail_count == 1u);
@@ -3018,10 +3018,10 @@ static void test_adbms_v05_products_aux2_post_and_diagnostic_freshness(void)
 
     /* Service fault injection is one-shot and cannot accept unbounded gaps. */
 #if AMS_ENABLE_SERVICE_CLI
-    EXPECT_TRUE(adbms6830_session_inject_gap_once(&dev, 6000u, false) == HAL_OK);
+    EXPECT_TRUE(adbms6830_session_inject_gap_once(&dev, 6000u, false) == CELL_OK);
     EXPECT_TRUE(dev.session.inject_gap_us_once == 6000u);
     EXPECT_FALSE(dev.session.inject_bypass_guard_once);
-    EXPECT_TRUE(adbms6830_session_inject_gap_once(&dev, 100001u, false) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_session_inject_gap_once(&dev, 100001u, false) == CELL_ERROR);
 #endif
 }
 
@@ -3043,7 +3043,7 @@ static void test_adbms_spi_debug_write_and_full_duplex_paths(void)
     memset(&gpio_b, 0, sizeof(gpio_b));
     unit_adbms_init_driver(&dev, ics, &spi, &gpio_a, &gpio_b, 2u);
 
-    EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == HAL_OK);
+    EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx_len == sizeof(tx));
     EXPECT_TRUE(unit_gpio_states[dev.cs_pin[dev.write_string]] == GPIO_PIN_SET);
@@ -3051,13 +3051,13 @@ static void test_adbms_spi_debug_write_and_full_duplex_paths(void)
     EXPECT_TRUE(dev.spi_debug.rx_count == 0u);
     EXPECT_TRUE(dev.spi_debug.last_tx_len == sizeof(tx));
     EXPECT_TRUE(dev.spi_debug.last_rx_len == 0u);
-    EXPECT_TRUE(dev.spi_debug.last_status == HAL_OK);
+    EXPECT_TRUE(dev.spi_debug.last_status == CELL_OK);
     EXPECT_TRUE(memcmp(dev.spi_debug.last_tx_preview, tx, sizeof(tx)) == 0);
 
     unit_spi_tx_status = HAL_TIMEOUT;
-    EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == CELL_TIMEOUT);
     EXPECT_TRUE(dev.spi_debug.error_count == 1u);
-    EXPECT_TRUE(dev.spi_debug.last_status == HAL_TIMEOUT);
+    EXPECT_TRUE(dev.spi_debug.last_status == CELL_TIMEOUT);
 
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
@@ -3067,7 +3067,7 @@ static void test_adbms_spi_debug_write_and_full_duplex_paths(void)
         unit_spi_txrx_response[sizeof(tx) + i] = (uint8_t)(0xC0u + i);
     }
 
-    EXPECT_TRUE(adbms6830_spi_write_read(&dev, tx, sizeof(tx), rx, sizeof(rx), 1u) == HAL_OK);
+    EXPECT_TRUE(adbms6830_spi_write_read(&dev, tx, sizeof(tx), rx, sizeof(rx), 1u) == CELL_OK);
     EXPECT_TRUE(unit_spi_txrx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_txrx_len == (sizeof(tx) + sizeof(rx)));
     EXPECT_TRUE(memcmp(unit_spi_last_txrx_tx, tx, sizeof(tx)) == 0);
@@ -3083,13 +3083,13 @@ static void test_adbms_spi_debug_write_and_full_duplex_paths(void)
 
     unit_spi_txrx_status = HAL_ERROR;
     memset(rx, 0xA5, sizeof(rx));
-    EXPECT_TRUE(adbms6830_spi_write_read(&dev, tx, sizeof(tx), rx, sizeof(rx), 1u) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_spi_write_read(&dev, tx, sizeof(tx), rx, sizeof(rx), 1u) == CELL_ERROR);
     for(uint8_t i = 0u; i < sizeof(rx); i++)
     {
         EXPECT_TRUE(rx[i] == 0u);
     }
     EXPECT_TRUE(dev.spi_debug.error_count == 1u);
-    EXPECT_TRUE(dev.spi_debug.last_status == HAL_ERROR);
+    EXPECT_TRUE(dev.spi_debug.last_status == CELL_ERROR);
 
     unit_spi_reset();
     EXPECT_TRUE(adbms6830_spi_write_read(&dev,
@@ -3097,16 +3097,16 @@ static void test_adbms_spi_debug_write_and_full_duplex_paths(void)
                                          1u,
                                          rx,
                                          UINT16_MAX,
-                                         1u) == HAL_ERROR);
+                                         1u) == CELL_ERROR);
     EXPECT_TRUE(unit_spi_txrx_calls == 0u);
 
     dev.string = (adbms_string)-1;
     adbms6830_set_cs(&dev, 0u);
     EXPECT_TRUE(unit_gpio_write_calls == 0u);
-    EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == CELL_ERROR);
     EXPECT_TRUE(unit_spi_tx_calls == 0u);
     EXPECT_TRUE(adbms6830_spi_probe_rdcfga_on_string(&dev,
-                                                     (adbms_string)-1) == HAL_ERROR);
+                                                     (adbms_string)-1) == CELL_ERROR);
     dev.string = STRING_B;
 }
 
@@ -3155,7 +3155,7 @@ static void test_adbms_spi_debug_rd48_pec_masks_and_clear(void)
     adbms6830_spi_debug_enable(&dev, false);
     adbms6830_spi_debug_clear(&dev);
     EXPECT_FALSE(dev.spi_debug.enabled);
-    EXPECT_TRUE(dev.spi_debug.last_status == HAL_OK);
+    EXPECT_TRUE(dev.spi_debug.last_status == CELL_OK);
     adbms6830_spi_debug_enable(&dev, true);
     EXPECT_TRUE(dev.spi_debug.enabled);
     EXPECT_TRUE(strcmp(adbms6830_spi_op_str(ADBMS6830_SPI_OP_PROBE), "probe") == 0);
@@ -3181,7 +3181,7 @@ static void test_adbms_spi_scope_activity(void)
     unit_adbms_init_driver(&dev, ics, &spi, &gpio_a, &gpio_b, 1u);
 
     dev.string = STRING_A;
-    EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_PATTERN, 3u) == HAL_OK);
+    EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_PATTERN, 3u) == CELL_OK);
     EXPECT_TRUE(dev.string == STRING_A);
     EXPECT_TRUE(dev.spi_debug.enabled);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_SCOPE);
@@ -3194,7 +3194,7 @@ static void test_adbms_spi_scope_activity(void)
 
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
-    EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_CMD, 2u) == HAL_OK);
+    EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_CMD, 2u) == CELL_OK);
     EXPECT_TRUE(dev.string == STRING_A);
     EXPECT_TRUE(unit_spi_tx_calls == 2u);
     EXPECT_TRUE(dev.spi_debug.tx_count == 2u);
@@ -3202,7 +3202,7 @@ static void test_adbms_spi_scope_activity(void)
     EXPECT_TRUE(dev.spi_debug.last_cmd[0] == adbms6830_RDCFGA[0]);
     EXPECT_TRUE(dev.spi_debug.last_cmd[1] == adbms6830_RDCFGA[1]);
 
-    EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_READ, 0u) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_scope_activity(&dev, STRING_B, ADBMS6830_SCOPE_READ, 0u) == CELL_ERROR);
 }
 
 static void test_adbms_spi_sid_status_and_counter_mismatch(void)
@@ -3228,7 +3228,7 @@ static void test_adbms_spi_sid_status_and_counter_mismatch(void)
 
     unit_adbms_make_read_packet_from_data(&unit_spi_txrx_response[CMDSZ + PEC15SZ], sid0, 7u, false);
     unit_adbms_make_read_packet_from_data(&unit_spi_txrx_response[CMDSZ + PEC15SZ + RX_DATA], sid1, 7u, false);
-    EXPECT_TRUE(adbms6830_read_sid(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_read_sid(&dev) == CELL_OK);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_READ_SID);
     EXPECT_TRUE(dev.diag[0].sid_valid);
     EXPECT_TRUE(dev.diag[1].sid_valid);
@@ -3250,7 +3250,7 @@ static void test_adbms_spi_sid_status_and_counter_mismatch(void)
     unit_adbms_make_read_packet_from_data(&unit_spi_txrx_sequence[2][CMDSZ + PEC15SZ], state, 7u, false);
     unit_adbms_make_read_packet_from_data(&unit_spi_txrx_sequence[2][CMDSZ + PEC15SZ + RX_DATA], state, 7u, false);
 
-    EXPECT_TRUE(adbms6830_read_status(&dev, false) == HAL_OK);
+    EXPECT_TRUE(adbms6830_read_status(&dev, false) == CELL_OK);
     EXPECT_TRUE(unit_spi_txrx_calls == 3u);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_READ_STATUS);
     EXPECT_TRUE(dev.diag[0].statc_valid);
@@ -3308,7 +3308,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     statd[5] = 60u;
 
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 7u);
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_OK);
     EXPECT_TRUE(dev.diag[0].stata_valid);
     EXPECT_TRUE(dev.diag[0].statb_valid);
     EXPECT_TRUE(dev.diag[0].reference_values_valid);
@@ -3333,7 +3333,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     adbms6830_spi_debug_clear(&dev);
     statc[5] = 0x20u;
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 8u);
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_OK);
     EXPECT_TRUE(dev.diag[0].comp == 1u);
     EXPECT_TRUE(dev.health.digital_fault_ic_mask == 0u);
     EXPECT_TRUE(dev.health.oscillator_counter_fault_ic_mask == 0u);
@@ -3346,7 +3346,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     adbms6830_spi_debug_clear(&dev);
     unit_adbms_put_s16(stata, 0u, INT16_MAX);
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 8u);
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.reference_invalid_ic_mask == 0x0001u);
     EXPECT_FALSE(adbms6830_safety_diagnostics_ok(&dev));
 
@@ -3360,7 +3360,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     statc[4] = 0xFFu;
     statc[5] = 0xFFu;
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 9u);
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.diag[0].vde == 1u);
     EXPECT_TRUE(dev.diag[0].vdel == 1u);
     EXPECT_TRUE(dev.health.cs_fault_ic_mask == 0x0001u);
@@ -3377,7 +3377,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 10u);
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.oscillator_counter_fault_ic_mask == 0x0001u);
     EXPECT_TRUE(dev.health.status_fault_ic_mask == 0x0001u);
 
@@ -3388,7 +3388,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 10u);
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.cell_ovuv_fault_ic_mask == 0u);
 
     statd[3] = 0x30u;
@@ -3398,7 +3398,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     /* Monitored-cell OV/UV is owned by voltage_fault.c.  A clean Status-D
      * transaction with an asserted comparator remains a valid monitor image,
      * not a generic ADBMS transport/silicon failure. */
-    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_refresh_diagnostics(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.cell_ovuv_fault_ic_mask == 0x0001u);
     EXPECT_TRUE(adbms6830_non_cs_diagnostics_ok(&dev));
 
@@ -3408,7 +3408,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     adbms6830_spi_debug_clear(&dev);
     unit_spi_tx_status_sequence_count = 1u;
     unit_spi_tx_status_sequence[0] = HAL_TIMEOUT;
-    EXPECT_TRUE(adbms6830_establish_diagnostic_baseline(&dev) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_establish_diagnostic_baseline(&dev) == CELL_TIMEOUT);
     EXPECT_FALSE(dev.health.startup_baseline_passed);
     EXPECT_TRUE(unit_spi_txrx_calls == 0u);
 
@@ -3420,7 +3420,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     unit_spi_tx_status_sequence_count = 2u;
     unit_spi_tx_status_sequence[0] = HAL_OK;
     unit_spi_tx_status_sequence[1] = HAL_TIMEOUT;
-    EXPECT_TRUE(adbms6830_establish_diagnostic_baseline(&dev) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_establish_diagnostic_baseline(&dev) == CELL_TIMEOUT);
     EXPECT_FALSE(dev.health.startup_baseline_passed);
     EXPECT_TRUE(unit_spi_tx_calls == 2u);
     EXPECT_TRUE(unit_spi_last_tx_len == (CMDSZ + PEC15SZ + TX_DATA + DPECSZ));
@@ -3440,7 +3440,7 @@ static void test_adbms_startup_reference_and_full_status_policy(void)
     adbms6830_spi_debug_clear(&dev);
     statd[5] = 60u;
     unit_adbms_make_status_sequence(stata, statb, statc, statd, state, 12u);
-    EXPECT_TRUE(adbms6830_establish_diagnostic_baseline(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_establish_diagnostic_baseline(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.startup_baseline_passed);
     EXPECT_TRUE(adbms6830_safety_diagnostics_ok(&dev));
     EXPECT_TRUE(unit_spi_txrx_calls == 5u);
@@ -3479,7 +3479,7 @@ static void test_adbms_counter_mismatch_rejects_stale_data(void)
     unit_adbms_make_read_packet_from_data(
         &unit_spi_txrx_sequence[2][CMDSZ + PEC15SZ], state, 8u, false);
 
-    EXPECT_TRUE(adbms6830_read_status(&dev, false) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_read_status(&dev, false) == CELL_ERROR);
     EXPECT_TRUE(dev.diag[0].statc_valid);
     EXPECT_FALSE(dev.diag[0].statd_valid);
     EXPECT_TRUE(dev.diag[0].state_valid);
@@ -3508,7 +3508,7 @@ static void test_adbms_counter_mismatch_rejects_stale_data(void)
     unit_adbms_make_valid_read_packet(
         &unit_spi_txrx_sequence[3][CMDSZ + PEC15SZ], 0x40u, 9u, false);
 
-    EXPECT_TRUE(adbms6830_read_cell_voltages(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_read_cell_voltages(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.last_cell_updated_mask[0] == 0x0007u);
     EXPECT_TRUE(dev.last_cell_pec_mask[0] == 0u);
     EXPECT_TRUE(ics[0].cell.c_codes[3] == 1111);
@@ -3576,7 +3576,7 @@ static void test_adbms_cell_adc_conversion_diagnostic(void)
             false);
     }
 
-    EXPECT_TRUE(adbms6830_run_cell_adc_self_test(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_run_cell_adc_self_test(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.cell_adc_self_test_count == 1u);
     EXPECT_TRUE((dev.last_cell_updated_mask[0] & 0x7FFFu) == 0x7FFFu);
     EXPECT_TRUE(dev.health.cadc_ccts_valid_ic_mask == 0x0001u);
@@ -3606,7 +3606,7 @@ static void test_adbms_cell_adc_conversion_diagnostic(void)
             22u,
             group == 2u);
     }
-    EXPECT_TRUE(adbms6830_run_cell_adc_self_test(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_run_cell_adc_self_test(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.cell_adc_self_test_count == 2u);
     EXPECT_TRUE(unit_spi_txrx_calls == 2u * (2u + RD48_ATTEMPTS));
 }
@@ -3634,7 +3634,7 @@ static void test_adbms_spi_coldwake_and_clear_flags(void)
 
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
-    EXPECT_TRUE(adbms6830_clear_all_flags(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_clear_all_flags(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_CLEAR_FLAGS);
     EXPECT_TRUE(ics[0].clrflag.tx_data[0] == 0xFFu);
@@ -3662,7 +3662,7 @@ static void test_adbms_pwm_write_packing(void)
     ics[0].PwmA.pwma[10] = PWM_19_8_PCT;
     ics[0].PwmA.pwma[11] = PWM_26_4_PCT;
     unit_spi_reset();
-    EXPECT_TRUE(adbms6830_wrpwma_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_wrpwma_checked(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx_len == frame_len);
     EXPECT_TRUE(unit_spi_last_tx[0] == 0x00u);
@@ -3675,7 +3675,7 @@ static void test_adbms_pwm_write_packing(void)
     ics[0].PwmB.pwmb[2] = PWM_52_8_PCT;
     ics[0].PwmB.pwmb[3] = PWM_59_4_PCT;
     unit_spi_reset();
-    EXPECT_TRUE(adbms6830_wrpwmb_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_wrpwmb_checked(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx_len == frame_len);
     EXPECT_TRUE(unit_spi_last_tx[0] == 0x00u);
@@ -3705,7 +3705,7 @@ static void test_adbms6830_final_ring_subset_write_owner(void)
     /* A -> five 6830s -> one 2950 -> B. ADI explicitly permits ending a
      * write at an eight-byte device boundary, so the SMB subset is 44 bytes. */
     unit_spi_reset();
-    EXPECT_TRUE(adbms6830_wrcfgb_checked(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_wrcfgb_checked(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx_len == five_packet_frame);
 
@@ -3713,7 +3713,7 @@ static void test_adbms6830_final_ring_subset_write_owner(void)
      * the current production write owner is String B. */
     dev.string = STRING_A;
     unit_spi_reset();
-    EXPECT_TRUE(adbms6830_wrcfgb_checked(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_wrcfgb_checked(&dev) == CELL_ERROR);
     EXPECT_TRUE(unit_spi_tx_calls == 0u);
     EXPECT_TRUE(unit_spi_txrx_calls == 0u);
     EXPECT_TRUE(unit_gpio_write_calls == 0u);
@@ -3750,7 +3750,7 @@ static void test_adbms6830_cfgb_timer_write_guard(void)
     ics[0].tx_cfgb.dcc = 0u;
     unit_spi_reset();
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(
-                    &dev, ADBMS6830_CFGB_WRITE_BALANCE_APPLY) == HAL_ERROR);
+                    &dev, ADBMS6830_CFGB_WRITE_BALANCE_APPLY) == CELL_ERROR);
     EXPECT_TRUE(unit_spi_tx_calls == 0u);
     EXPECT_TRUE(dev.health.config_write_guard_fault_mask == 0x0001u);
     EXPECT_TRUE(dev.health.sticky_config_write_guard_fault_mask == 0x0001u);
@@ -3764,12 +3764,12 @@ static void test_adbms6830_cfgb_timer_write_guard(void)
     EXPECT_TRUE(event->payload[0][3] == 0x29u);
     EXPECT_TRUE(event->timer_nonzero_mask == 0x0001u);
     EXPECT_TRUE(event->rejected_mask == 0x0001u);
-    EXPECT_TRUE(event->status == HAL_ERROR);
+    EXPECT_TRUE(event->status == CELL_ERROR);
 
     /* The next safe clear writes exactly the sanitized image. */
     unit_spi_reset();
     EXPECT_TRUE(adbms6830_wrcfgb_checked_reason(
-                    &dev, ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == HAL_OK);
+                    &dev, ADBMS6830_CFGB_WRITE_BALANCE_CLEAR) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx[0] == 0x00u);
     EXPECT_TRUE(unit_spi_last_tx[1] == 0x24u);
@@ -3778,7 +3778,7 @@ static void test_adbms6830_cfgb_timer_write_guard(void)
     event = &dev.cfgb_write_history[1];
     EXPECT_TRUE(event->payload[0][3] == 0x00u);
     EXPECT_TRUE(event->rejected_mask == 0u);
-    EXPECT_TRUE(event->status == HAL_OK);
+    EXPECT_TRUE(event->status == CELL_OK);
 
     /* Clearing ordinary SPI counters must not erase the CFGB audit trail. */
     adbms6830_spi_debug_clear(&dev);
@@ -3801,7 +3801,7 @@ static void test_adbms6830_cfgb_timer_write_guard(void)
         ics[0].configb.tx_data,
         4u,
         false);
-    EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.config_write_guard_fault_mask == 0u);
     EXPECT_TRUE(dev.health.sticky_config_write_guard_fault_mask == 0x0001u);
 }
@@ -3835,7 +3835,7 @@ static void test_adbms_config_and_balance_readback(void)
         ics[0].configb.tx_data,
         4u,
         false);
-    EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.config_mismatch_mask == 0u);
 
     unit_spi_reset();
@@ -3851,7 +3851,7 @@ static void test_adbms_config_and_balance_readback(void)
         ics[0].configb.tx_data,
         5u,
         true);
-    EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.configb_mismatch_mask == 0x0001u);
     EXPECT_TRUE(dev.health.config_mismatch_mask == 0x0001u);
 
@@ -3880,7 +3880,7 @@ static void test_adbms_config_and_balance_readback(void)
         ics[0].pwmb.tx_data,
         6u,
         false);
-    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == CELL_OK);
     EXPECT_TRUE(dev.health.balance_mismatch_mask == 0u);
     EXPECT_TRUE(dev.health.last_op == ADBMS6830_SPI_OP_BALANCE_CHECK);
     EXPECT_TRUE(unit_spi_txrx_calls == 3u);
@@ -3905,7 +3905,7 @@ static void test_adbms_config_and_balance_readback(void)
         ics[0].pwmb.tx_data,
         7u,
         false);
-    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.balance_cfgb_mismatch_mask == 0u);
     EXPECT_TRUE(dev.health.balance_pwma_mismatch_mask == 0x0001u);
     EXPECT_TRUE(dev.health.balance_pwmb_mismatch_mask == 0u);
@@ -3931,7 +3931,7 @@ static void test_adbms_config_and_balance_readback(void)
         ics[0].pwmb.tx_data,
         9u,
         false);
-    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == CELL_ERROR);
     EXPECT_TRUE(dev.health.balance_pwma_mismatch_mask == 0x0001u);
     EXPECT_TRUE(dev.health.sticky_cmd_counter_mismatch_mask == 0x0001u);
     adbms6830_spi_debug_enable(&dev, true);
@@ -3939,7 +3939,7 @@ static void test_adbms_config_and_balance_readback(void)
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
     unit_spi_txrx_status = HAL_TIMEOUT;
-    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) == CELL_TIMEOUT);
     EXPECT_TRUE(dev.health.balance_mismatch_mask == 0x0001u);
     EXPECT_TRUE(unit_spi_txrx_calls == 3u);
     unit_spi_txrx_status = HAL_OK;
@@ -3972,7 +3972,7 @@ static void test_adbms_physical_register_readback(void)
         unit_adbms_make_read_packet_from_data(
             &unit_spi_txrx_sequence[1][CMDSZ + PEC15SZ],
             ics[0].configb.tx_data, 4u, false);
-        EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == HAL_OK);
+        EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == CELL_OK);
         EXPECT_TRUE(ics[0].rx_cfga.mute_st == (status_bits & 1u));
         EXPECT_TRUE(ics[0].rx_cfga.snap == (status_bits >> 1));
         EXPECT_TRUE(adbms6830_config_expected_fingerprint(&dev) ==
@@ -3994,7 +3994,7 @@ static void test_adbms_physical_register_readback(void)
             unit_adbms_make_read_packet_from_data(
                 &unit_spi_txrx_sequence[1][CMDSZ + PEC15SZ],
                 ics[0].configb.tx_data, 4u, false);
-            EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == HAL_ERROR);
+            EXPECT_TRUE(adbms6830_verify_config_readback(&dev) == CELL_ERROR);
             EXPECT_TRUE(dev.health.configa_mismatch_mask == 1u);
             EXPECT_TRUE(adbms6830_config_expected_fingerprint(&dev) !=
                         adbms6830_config_readback_fingerprint(&dev));
@@ -4023,7 +4023,7 @@ static void test_adbms_physical_register_readback(void)
         unit_adbms_make_read_packet_from_data(
             &unit_spi_txrx_sequence[2][CMDSZ + PEC15SZ], pwm_b, 4u, false);
         EXPECT_TRUE(adbms6830_verify_balance_readback(&dev) ==
-                    ((channel == 16u) ? HAL_OK : HAL_ERROR));
+                    ((channel == 16u) ? CELL_OK : CELL_ERROR));
     }
     for(uint8_t byte = 2u; byte < TX_DATA; byte++)
         EXPECT_TRUE(ics[0].pwmb.tx_data[byte] == 0xFFu);
@@ -4251,7 +4251,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
     unit_adbms_fill_open_wire_phase(0u, 7u, baseline_code);
     unit_adbms_fill_open_wire_phase(5u, 8u, stimulated_code);
     unit_adbms_fill_open_wire_phase(10u, 9u, stimulated_code);
-    EXPECT_TRUE(adbms6830_run_open_wire_diagnostic(&dev) == HAL_OK);
+    EXPECT_TRUE(adbms6830_run_open_wire_diagnostic(&dev) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 3u);
     EXPECT_TRUE(unit_spi_txrx_calls == 15u);
     EXPECT_TRUE(unit_spi_last_tx_len == (CMDSZ + PEC15SZ));
@@ -4277,7 +4277,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
     unit_spi_txrx_sequence_count = 10u;
     unit_adbms_fill_open_wire_phase(0u, 10u, baseline_code);
     unit_adbms_fill_open_wire_phase(5u, 11u, baseline_code);
-    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == CELL_ERROR);
     EXPECT_TRUE(dev.diag[0].open_wire_even_valid);
     EXPECT_TRUE(dev.diag[0].open_wire_even_attenuation_fault_mask != 0u);
     EXPECT_TRUE(dev.health.open_wire_fault_ic_mask == 0x0001u);
@@ -4289,7 +4289,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
     unit_spi_txrx_sequence_count = 10u;
     unit_adbms_fill_open_wire_phase(0u, 12u, baseline_code);
     unit_adbms_fill_open_wire_phase(5u, 13u, 7760);
-    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == CELL_ERROR);
     EXPECT_TRUE(dev.diag[0].open_wire_even_valid);
     EXPECT_TRUE(dev.diag[0].open_wire_even_attenuation_fault_mask != 0u);
 
@@ -4307,7 +4307,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
         stimulated_code,
         15u,
         false);
-    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == CELL_ERROR);
     EXPECT_TRUE(dev.diag[0].open_wire_even_valid);
     EXPECT_TRUE(dev.diag[0].open_wire_even_fault_mask == (uint16_t)(1u << 1u));
     EXPECT_TRUE(dev.health.open_wire_fault_ic_mask == 0x0001u);
@@ -4335,7 +4335,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
             17u,
             true);
     }
-    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, true) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, true) == CELL_ERROR);
     EXPECT_TRUE(ics[0].owcell.cell_ow_odd[0] == 777);
     EXPECT_FALSE(dev.diag[0].open_wire_odd_valid);
     EXPECT_TRUE(dev.health.open_wire_incomplete_ic_mask == 0x0001u);
@@ -4347,7 +4347,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
     unit_spi_reset();
     unit_spi_txrx_sequence_count = 5u;
     unit_adbms_fill_open_wire_phase(0u, 17u, baseline_code);
-    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, true) == HAL_ERROR);
+    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, true) == CELL_ERROR);
     EXPECT_TRUE(ics[0].owcell.cell_ow_odd[0] == 888);
     EXPECT_FALSE(dev.diag[0].open_wire_odd_valid);
     EXPECT_TRUE(dev.health.sticky_cmd_counter_mismatch_mask == 0x0001u);
@@ -4355,7 +4355,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
     /* A frozen 1 MHz delay timer must time out before any S-register read. */
     unit_spi_reset();
     unit_delay_timer_advances = false;
-    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == HAL_TIMEOUT);
+    EXPECT_TRUE(adbms6830_run_open_wire_check(&dev, false) == CELL_TIMEOUT);
     EXPECT_TRUE(unit_spi_txrx_calls == 0u);
     EXPECT_FALSE(dev.diag[0].open_wire_even_valid);
     unit_delay_timer_advances = true;
@@ -4372,7 +4372,7 @@ static void test_adbms_open_wire_full_measurement_and_fault_injection(void)
     unit_adbms_fill_open_wire_phase(5u, 8u, 8500);
     unit_adbms_fill_open_wire_phase(10u, 9u, 8500);
     EXPECT_TRUE(adbms6830_run_open_wire_diagnostic_path(
-        &dev, ADBMS6830_OPEN_WIRE_PATH_C) == HAL_OK);
+        &dev, ADBMS6830_OPEN_WIRE_PATH_C) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 3u);
     EXPECT_TRUE(unit_spi_txrx_calls == 15u);
     EXPECT_TRUE(unit_spi_last_tx[0] == 0x02u);

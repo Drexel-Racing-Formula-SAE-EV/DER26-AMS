@@ -243,8 +243,8 @@ int get_bringup(int argc, char *argv[])
         uint16_t sid_mask = cli_sid_valid_mask(smb, smb_count);
         uint16_t stat_mask = cli_stat_valid_mask(smb, smb_count);
         bool mode_ok = cli_spi6_mode3_ok(smb->hspi);
-        bool hal_ok = (smb_dbg != NULL) && (smb_dbg->last_status == HAL_OK) &&
-                      (smb_dbg->last_xfer_status == HAL_OK);
+        bool hal_ok = (smb_dbg != NULL) && (smb_dbg->last_status == CELL_OK) &&
+                      (smb_dbg->last_xfer_status == CELL_OK);
         bool pec_ok = (smb_dbg != NULL) &&
                       ((smb_dbg->last_read_pec_fail_mask & expected_mask) == 0u) &&
                       (((smb_dbg->last_read_pec_pass_mask & expected_mask) == expected_mask) ||
@@ -269,7 +269,7 @@ int get_bringup(int argc, char *argv[])
         snprintf(outline, CLI_LINESZ,
                  "startup=%s init:%s timer=%s timer_status:%s",
                  cli_passfail(data->acc.smb_ready && data->acc.delay_timer_ready),
-                 cli_hal_status_str(data->acc.smb_init_status),
+                 cli_cell_result_str(data->acc.smb_init_status),
                  cli_passfail(data->acc.delay_timer_ready),
                  cli_hal_status_str(data->acc.delay_timer_status));
         ret |= cli_printline(cli, outline);
@@ -279,7 +279,7 @@ int get_bringup(int argc, char *argv[])
                  cli_passfail(mode_ok),
                  (smb_dbg != NULL) ? adbms6830_spi_op_str(smb_dbg->last_op) : "none",
                  ((smb_dbg != NULL) && (smb_dbg->last_string == STRING_A)) ? "CS_A" : "CS_B",
-                 (smb_dbg != NULL) ? cli_hal_status_str(smb_dbg->last_status) : "NULL",
+                 (smb_dbg != NULL) ? cli_cell_result_str(smb_dbg->last_status) : "NULL",
                  (unsigned long)((smb_dbg != NULL) ? smb_dbg->tx_count : 0u),
                  (unsigned long)((smb_dbg != NULL) ? smb_dbg->rx_count : 0u),
                  (unsigned long)((smb_dbg != NULL) ? smb_dbg->error_count : 0u));
@@ -313,7 +313,7 @@ int get_bringup(int argc, char *argv[])
         {
             snprintf(outline, CLI_LINESZ,
                      "health status:%s cfg:0x%04X sticky_pec:0x%04X sticky_cmd:0x%04X",
-                     cli_hal_status_str(smb_health->last_status),
+                     cli_cell_result_str(smb_health->last_status),
                      smb_health->config_mismatch_mask,
                      smb_health->sticky_pec_fail_mask,
                      smb_health->sticky_cmd_counter_mismatch_mask);

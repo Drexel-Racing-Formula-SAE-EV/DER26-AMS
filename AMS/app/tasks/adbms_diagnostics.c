@@ -152,7 +152,7 @@ static bool adbms_open_wire_auto_allowed(const app_data_t *data)
 #if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
      (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_VEHICLE_60S) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
-static HAL_StatusTypeDef adbms_task_refresh_disabled_discharge_timer(accumulator_t *acc)
+static cell_result_t adbms_task_refresh_disabled_discharge_timer(accumulator_t *acc)
 {
     const uint32_t refresh_period_ms = 30000u;
     adbms6830_driver_t *smb = &acc->smb;
@@ -160,27 +160,27 @@ static HAL_StatusTypeDef adbms_task_refresh_disabled_discharge_timer(accumulator
     if(!acc->smb_ready || !acc->last_balance_durable_zero_verified ||
        accumulator_balance_shadow_active(acc) || (smb->cfgb_write_history_count == 0u))
     {
-        return HAL_OK;
+        return CELL_OK;
     }
 
     const uint8_t last_index = (uint8_t)((smb->cfgb_write_history_index +
         ADBMS6830_CFGB_WRITE_HISTORY_DEPTH - 1u) % ADBMS6830_CFGB_WRITE_HISTORY_DEPTH);
     const adbms6830_cfgb_write_event_t *last = &smb->cfgb_write_history[last_index];
-    if((last->status == HAL_OK) &&
+    if((last->status == CELL_OK) &&
        ((uint32_t)(HAL_GetTick() - last->tick_ms) < refresh_period_ms))
     {
-        return HAL_OK;
+        return CELL_OK;
     }
 
     /* The SMBs read back a counting DCTO about a minute after a
      * verified zero write. Refresh before that point, under the scan's SPI
      * lock. A failed initial config check never reaches this function. */
-    HAL_StatusTypeDef status = adbms6830_verify_balance_readback(smb);
-    if(status == HAL_OK)
+    cell_result_t status = adbms6830_verify_balance_readback(smb);
+    if(status == CELL_OK)
     {
         status = adbms6830_wrcfgb_checked_reason(smb, ADBMS6830_CFGB_WRITE_BENCH_TIMER_REFRESH);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_verify_config_readback(smb);
     }
@@ -192,12 +192,12 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
 {
     static bool status_pending = false;
     static uint32_t status_start_tick;
-    static HAL_StatusTypeDef status_start_result;
+    static cell_result_t status_start_result;
     static uint8_t status_fail_streak;
     static uint8_t config_fail_streak;
     accumulator_t *acc;
     adbms6830_driver_t *smb;
-    HAL_StatusTypeDef status;
+    cell_result_t status;
 
     if(data == NULL)
     {
@@ -225,7 +225,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
         status_start_tick = osKernelGetTickCount();
         status_pending = true;
         if(!acc->delay_timer_ready || !acc->smb_transport_ready ||
-           (status_start_result != HAL_OK))
+           (status_start_result != CELL_OK))
         {
             /* Judged with the result at the next scan. */
             data->adbms_status_fault = data->adbms_status_fault ||
@@ -244,16 +244,16 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
         uint32_t now;
 
         status_pending = false;
-        status = ((status_start_result == HAL_OK) &&
+        status = ((status_start_result == CELL_OK) &&
                   ((uint32_t)(schedule_now - status_start_tick) >= 20u)) ?
-                 adbms6830_complete_status_conversion(smb) : HAL_ERROR;
+                 adbms6830_complete_status_conversion(smb) : CELL_ERROR;
         health = adbms6830_diag_health_get(smb);
         expected_mask = adbms_task_expected_ic_mask(smb);
         now = osKernelGetTickCount();
         data->adbms_status_next_due_tick = adbms_next_future_due(
             now, data->adbms_status_next_due_tick, ADBMS_STATUS_DIAG_PERIOD_MS);
-        transport_ok = (status_start_result == HAL_OK) &&
-                       (status != HAL_BUSY) && (status != HAL_TIMEOUT) &&
+        transport_ok = (status_start_result == CELL_OK) &&
+                       (status != CELL_BUSY) && (status != CELL_TIMEOUT) &&
                        ((uint32_t)(schedule_now - status_start_tick) >= 20u) &&
                        adbms6830_diagnostic_transport_ok(smb);
         non_cs_ok = adbms6830_non_cs_diagnostics_ok(smb);
@@ -271,10 +271,10 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
                        !transport_ok ||
                        !non_cs_ok;
         taskENTER_CRITICAL();
-        /* adbms6830_refresh_diagnostics() intentionally returns HAL_ERROR for
+        /* adbms6830_refresh_diagnostics() intentionally returns CELL_ERROR for
          * a policy fault such as CSxFLT.  The application status-transport
          * result must not conflate that with a failed Status A-E transaction. */
-        data->adbms_last_diag_status = transport_ok ? HAL_OK : status;
+        data->adbms_last_diag_status = transport_ok ? CELL_OK : status;
 		if(data->adbms_status_diag_count != UINT32_MAX)
 		{
 			data->adbms_status_diag_count++;
@@ -335,7 +335,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
 #if ((AMS_BUILD_PROFILE == AMS_PROFILE_TESTDAY) || \
      (AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW) || AMS_VEHICLE_60S) && \
     !AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED && !AMS_ENABLE_ADBMS_DISCHARGE_TIMER
-        if(status == HAL_OK)
+        if(status == CELL_OK)
         {
             status = adbms_task_refresh_disabled_discharge_timer(acc);
         }
@@ -353,7 +353,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             data->adbms_config_diag_count++;
         }
         bool config_rewrite = false;
-        const bool config_failed = ((status != HAL_OK) ||
+        const bool config_failed = ((status != CELL_OK) ||
                                     ((health != NULL) &&
                                      (health->config_mismatch_mask != 0u)));
         data->adbms_config_fault = adbms_diag_confirm(&config_fail_streak, config_failed,
@@ -402,7 +402,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
          * always performs a normal checked conversion afterward. No open-wire
          * image is ever published as a cell-voltage image. */
         ow_result = accumulator_run_c_open_wire_diagnostic(acc, &ow);
-        status = (ow_result == 0) ? HAL_OK : HAL_ERROR;
+        status = (ow_result == 0) ? CELL_OK : CELL_ERROR;
         restore_tick = osKernelGetTickCount();
         data->adbms_open_wire_next_due_tick = adbms_next_future_due(
             restore_tick, data->adbms_open_wire_next_due_tick,
@@ -432,7 +432,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             data->adbms_sense_path_open_sticky_mask[ic] |=
                 ow.cell_fault_mask[ic];
         }
-        if(status != HAL_OK)
+        if(status != CELL_OK)
         {
             /* This means electrical sense-path open/incomplete/restore failure.
              * Possible physical causes include the 1 A fuse, harness, cell tab,
@@ -481,7 +481,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             }
             if(forced && data->adbms_diag_forced[0] != UINT32_MAX) data->adbms_diag_forced[0]++;
             uint32_t started = osKernelGetTickCount();
-            HAL_StatusTypeDef aux2_status =
+            cell_result_t aux2_status =
                 adbms6830_run_aux2_redundancy(smb, sensor);
 
             data->adbms_aux2_attempt_tick[sensor] = osKernelGetTickCount();
@@ -505,7 +505,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             {
                 data->adbms_aux2_diag_count++;
             }
-            if((aux2_status != HAL_OK) &&
+            if((aux2_status != CELL_OK) &&
                (data->adbms_aux2_diag_fail_count != UINT32_MAX))
             {
                 /* Diagnostic-only until the AUX/AUX2 mismatch threshold is
@@ -559,7 +559,7 @@ try_therm_diag:
             uint32_t started = osKernelGetTickCount();
             bool therm_complete;
             uint32_t restore_fail_before=smb->therm_ow_health.config_restore_fail_count;
-            HAL_StatusTypeDef therm_ow_status;
+            cell_result_t therm_ow_status;
             if(compact) {
                 therm_complete=true;
                 therm_ow_status=adbms6830_run_thermistor_open_wire(smb,sensor);
@@ -567,7 +567,7 @@ try_therm_diag:
             if(smb->therm_ow_health.config_restore_fail_count!=restore_fail_before) {
                 /* Often one garbled reply: the configuration check decides. */
                 data->adbms_config_next_due_tick = osKernelGetTickCount();
-                data->adbms_last_diag_status=HAL_ERROR;
+                data->adbms_last_diag_status=CELL_ERROR;
             }
             data->adbms_therm_attempt_tick[sensor] = osKernelGetTickCount();
             uint32_t duration = osKernelGetTickCount() - started;
@@ -586,7 +586,7 @@ try_therm_diag:
             {
                 data->adbms_therm_ow_diag_count++;
             }
-            if((therm_ow_status != HAL_OK) &&
+            if((therm_ow_status != CELL_OK) &&
                (data->adbms_therm_ow_diag_fail_count != UINT32_MAX))
             {
                 /* Also observational until the stimulated mux/NTC response is
@@ -607,9 +607,9 @@ try_therm_diag:
            ((uint32_t)(now - data->adbms_s_diag_last_tick) >=
             AMS_ADBMS_S_DIAGNOSTIC_PERIOD_MS))
         {
-            HAL_StatusTypeDef s_status = adbms6830_run_s_periodic_diagnostic(smb);
+            cell_result_t s_status = adbms6830_run_s_periodic_diagnostic(smb);
             data->adbms_s_diag_last_tick = now;
-            if(s_status != HAL_OK)
+            if(s_status != CELL_OK)
             {
                 /* Once the S hardware ECO is explicitly validated and this
                  * feature is enabled, failed redundancy/open-wire coverage is

@@ -157,7 +157,7 @@ static void test_adbms6830_diagnostic_commands_and_cli_health(void)
     app.acc.smb.num_ics = NSMBS;
     app.acc.smb.ics = app.acc.smb_ics;
     app.acc.smb.monitored_cell_count = NCELLS;
-    fake_adbms_diag_status = HAL_OK;
+    fake_adbms_diag_status = CELL_OK;
     fake_adbms_config_mismatch_mask = 0x0002u;
 
     app.acc.smb.health.sticky_pec_fail_mask = 0x0004u;
@@ -221,15 +221,15 @@ static void test_adbms6830_diagnostic_commands_and_cli_health(void)
     CHECK(strstr(cli_capture, "safety latches require reset") != NULL);
     CHECK(app.acc.smb.health.config_readback_count == 0u);
     CHECK(app.acc.smb.health.sticky_pec_fail_mask == 0u);
-    CHECK(app.acc.smb.health.last_status == HAL_OK);
+    CHECK(app.acc.smb.health.last_status == CELL_OK);
     CHECK(app.acc.smb.health.startup_baseline_passed == true);
 
-    fake_adbms_diag_status = HAL_ERROR;
+    fake_adbms_diag_status = CELL_ERROR;
     sil_prepare_cli_capture();
     get_spi_debug(2, cellst);
     CHECK(strstr(cli_capture, "Cell ADC conversion diagnostic status: ERROR") != NULL);
     CHECK(strstr(cli_capture, "status:ERROR") != NULL);
-    fake_adbms_diag_status = HAL_OK;
+    fake_adbms_diag_status = CELL_OK;
     fake_adbms_config_mismatch_mask = 0u;
 }
 
@@ -327,7 +327,7 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
     /* An incomplete/failed diagnostic is a reboot latch. A later clean
      * diagnostic may refresh channel data but cannot silently re-authorize the
      * pack during the same boot. */
-    fake_adbms_diag_status = HAL_ERROR;
+    fake_adbms_diag_status = CELL_ERROR;
     app.bms_state = true;
     bms_pin_state = GPIO_PIN_SET;
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES - 1u;
@@ -341,7 +341,7 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
     CHECK(app.bms_state == false);
     CHECK(bms_pin_state == GPIO_PIN_RESET);
 
-    fake_adbms_diag_status = HAL_OK;
+    fake_adbms_diag_status = CELL_OK;
     app.adbms_scan_count = ADBMS_OPEN_WIRE_DIAG_PERIOD_CYCLES - 1u;
     app.adbms_diag_schedule_initialized = true;
     app.adbms_status_next_due_tick = fake_tick + ADBMS_STATUS_DIAG_PERIOD_MS;
@@ -380,7 +380,7 @@ static void test_adbms_periodic_diagnostics_and_safe_open_wire(void)
 	bms_pin_state = GPIO_PIN_SET;
 	app.acc.smb_transport_ready = false;
 	app.acc.smb_ready = false;
-	app.acc.smb_init_status = HAL_TIMEOUT;
+	app.acc.smb_init_status = CELL_TIMEOUT;
 	app.adbms_scan_count = ADBMS_STATUS_DIAG_PERIOD_CYCLES - 1u;
     app.adbms_diag_schedule_initialized = true;
     app.adbms_status_next_due_tick = fake_tick;
@@ -577,7 +577,7 @@ static void test_adbms_cli_scan_guard_and_cs_probe_commands(void)
 
     /* With BMS held low, an injected diagnostic failure must latch the ADBMS
      * diagnostic path and can never re-enable BMS_OK from the CLI. */
-    fake_adbms_diag_status = HAL_ERROR;
+    fake_adbms_diag_status = CELL_ERROR;
     app.bms_state = false;
     bms_pin_state = GPIO_PIN_RESET;
     sil_prepare_cli_capture();
@@ -587,7 +587,7 @@ static void test_adbms_cli_scan_guard_and_cs_probe_commands(void)
     CHECK(app.adbms_diag_fault == true);
     CHECK(app.bms_state == false);
     CHECK(bms_pin_state == GPIO_PIN_RESET);
-    fake_adbms_diag_status = HAL_OK;
+    fake_adbms_diag_status = CELL_OK;
 
     app.acc.apm.hspi = &hspi;
     app.acc.apm.num_ics = 1u;
@@ -873,8 +873,8 @@ static void test_bringup_cli_board_ready_and_adbms_summaries(void)
 
     app.acc.smb.spi_debug.enabled = true;
     app.acc.smb.spi_debug.rx_count = 1u;
-    app.acc.smb.spi_debug.last_status = HAL_OK;
-    app.acc.smb.spi_debug.last_xfer_status = HAL_OK;
+    app.acc.smb.spi_debug.last_status = CELL_OK;
+    app.acc.smb.spi_debug.last_xfer_status = CELL_OK;
     memset(app.acc.smb.spi_debug.last_rx_preview, 0xFF, sizeof(app.acc.smb.spi_debug.last_rx_preview));
     app.acc.smb.spi_debug.last_read_pec_fail_mask = 0x001Fu;
 

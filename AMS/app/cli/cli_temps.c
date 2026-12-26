@@ -79,11 +79,11 @@ static const char *cli_temp_debug_reason(const adbms6830_temp_debug_t *dbg,
     {
         return "no_debug_state";
     }
-    if(dbg->wrc_status != HAL_OK)
+    if(dbg->wrc_status != CELL_OK)
     {
         return "WRCOMM_transport";
     }
-    if(dbg->pre_rdcomm_status != HAL_OK)
+    if(dbg->pre_rdcomm_status != CELL_OK)
     {
         return "RDCOMM_pre_transport";
     }
@@ -99,11 +99,11 @@ static const char *cli_temp_debug_reason(const adbms6830_temp_debug_t *dbg,
     {
         return "WRCOMM_readback_mismatch";
     }
-    if(dbg->stcomm_status != HAL_OK)
+    if(dbg->stcomm_status != CELL_OK)
     {
         return "STCOMM_transport";
     }
-    if(dbg->rdcomm_status != HAL_OK)
+    if(dbg->rdcomm_status != CELL_OK)
     {
         return "RDCOMM_transport";
     }
@@ -131,15 +131,15 @@ static const char *cli_temp_debug_reason(const adbms6830_temp_debug_t *dbg,
     {
         return "mux_selection_unverified";
     }
-    if(dbg->wake_status != HAL_OK)
+    if(dbg->wake_status != CELL_OK)
     {
         return "AUX_wakeup";
     }
-    if(dbg->adax_status != HAL_OK)
+    if(dbg->adax_status != CELL_OK)
     {
         return "ADAX_command";
     }
-    if(dbg->rdaux_status != HAL_OK)
+    if(dbg->rdaux_status != CELL_OK)
     {
         return "RDAUXA_transport";
     }
@@ -205,18 +205,18 @@ static int cli_print_temp_debug(const adbms6830_driver_t *smb, uint8_t requested
     snprintf(outline,
              CLI_LINESZ,
              "TEMPDBG stage select:%s WRCOMM:%s preRD:%s STCOMM:%s",
-             cli_hal_status_str(dbg->select_status),
-             cli_hal_status_str(dbg->wrc_status),
-             cli_hal_status_str(dbg->pre_rdcomm_status),
-             cli_hal_status_str(dbg->stcomm_status));
+             cli_cell_result_str(dbg->select_status),
+             cli_cell_result_str(dbg->wrc_status),
+             cli_cell_result_str(dbg->pre_rdcomm_status),
+             cli_cell_result_str(dbg->stcomm_status));
     ret |= cli_printline(cli, outline);
     snprintf(outline,
              CLI_LINESZ,
              "TEMPDBG stage postRD:%s ADAX:%s RDAUXA:%s overall:%s",
-             cli_hal_status_str(dbg->rdcomm_status),
-             cli_hal_status_str(dbg->adax_status),
-             cli_hal_status_str(dbg->rdaux_status),
-             cli_hal_status_str(dbg->overall_status));
+             cli_cell_result_str(dbg->rdcomm_status),
+             cli_cell_result_str(dbg->adax_status),
+             cli_cell_result_str(dbg->rdaux_status),
+             cli_cell_result_str(dbg->overall_status));
     ret |= cli_printline(cli, outline);
 
     snprintf(outline,
@@ -331,8 +331,8 @@ static int cli_print_temp_debug(const adbms6830_driver_t *smb, uint8_t requested
         ret |= cli_printline(cli, outline);
     }
 
-    if((dbg->select_status != HAL_OK) &&
-       (dbg->rdaux_status == HAL_OK))
+    if((dbg->select_status != CELL_OK) &&
+       (dbg->rdaux_status == CELL_OK))
     {
         ret |= cli_printline(
             cli,
@@ -390,7 +390,7 @@ static int get_temperature_sensor_locked(int argc, char *argv[])
 
     /* Capture every stage, including raw AUX data even if the mux write
      * NACKs. A forced sample is diagnostic only and never becomes usable. */
-    HAL_StatusTypeDef capture_status =
+    cell_result_t capture_status =
         adbms6830_temp_debug_capture(smb, (uint8_t)sensor, true);
 
     ret |= cli_print_temp_debug(smb, (uint8_t)ic);
@@ -399,7 +399,7 @@ static int get_temperature_sensor_locked(int argc, char *argv[])
      * the requested sensor under an acknowledged mux selection. */
     uint32_t sensor_bit = (uint32_t)(1UL << (uint8_t)sensor);
     uint16_t ic_bit = (uint16_t)(1u << (uint8_t)ic);
-    bool publishable = (capture_status == HAL_OK) &&
+    bool publishable = (capture_status == CELL_OK) &&
                        ((smb->temp_debug.updated_mask & ic_bit) != 0u) &&
                        ((smb->last_temp_updated_mask[ic] & sensor_bit) != 0u);
 
@@ -503,7 +503,7 @@ static int get_temp_bus_debug_locked(int argc, char *argv[])
     if(!strcmp(argv[1], "idle"))
     {
         adbms6830_temp_bus_debug_t *dbg;
-        HAL_StatusTypeDef status;
+        cell_result_t status;
 
         status = adbms6830_temp_bus_idle_capture(smb);
         dbg = &smb->temp_bus_debug;
@@ -512,15 +512,15 @@ static int get_temp_bus_debug_locked(int argc, char *argv[])
                  CLI_LINESZ,
                  "TEMPBUS idle non_driving:1 WRCOMM:0 STCOMM:0 auto_scan:%u overall:%s",
                  (unsigned)AMS_ENABLE_AUTO_TEMP_MUX_SCAN,
-                 cli_hal_status_str(status));
+                 cli_cell_result_str(status));
         ret |= cli_printline(cli, outline);
 
         snprintf(outline,
                  CLI_LINESZ,
                  "TEMPBUS stage wake:%s ADAX_ALL:%s RDAUXB:%s",
-                 cli_hal_status_str(dbg->wake_status),
-                 cli_hal_status_str(dbg->adax_status),
-                 cli_hal_status_str(dbg->rdauxb_status));
+                 cli_cell_result_str(dbg->wake_status),
+                 cli_cell_result_str(dbg->adax_status),
+                 cli_cell_result_str(dbg->rdauxb_status));
         ret |= cli_printline(cli, outline);
 
         snprintf(outline,
@@ -581,7 +581,7 @@ static int get_temp_bus_debug_locked(int argc, char *argv[])
         return cli_service_action_refused("temperature-bus address scan");
 #else
         adbms6830_temp_bus_scan_t *scan;
-        HAL_StatusTypeDef status;
+        cell_result_t status;
 
         status = adbms6830_temp_bus_scan_capture(smb);
         scan = &smb->temp_bus_scan;
@@ -594,7 +594,7 @@ static int get_temp_bus_debug_locked(int argc, char *argv[])
                  (unsigned)(scan->first_address + scan->address_count - 1u),
                  scan->data_byte,
                  (unsigned)AMS_ENABLE_AUTO_TEMP_MUX_SCAN,
-                 cli_hal_status_str(status));
+                 cli_cell_result_str(status));
         ret |= cli_printline(cli, outline);
 
         snprintf(outline,
@@ -629,12 +629,12 @@ static int get_temp_bus_debug_locked(int argc, char *argv[])
                      CLI_LINESZ,
                      "TEMPBUS addr:0x%02X transport:%s probe:%s WRCOMM:%s preRD:%s STCOMM:%s postRD:%s result:%s",
                      address,
-                     cli_hal_status_str(scan->transport_status[index]),
-                     cli_hal_status_str(scan->probe_status[index]),
-                     cli_hal_status_str(scan->wrc_status[index]),
-                     cli_hal_status_str(scan->pre_rdcomm_status[index]),
-                     cli_hal_status_str(scan->stcomm_status[index]),
-                     cli_hal_status_str(scan->rdcomm_status[index]),
+                     cli_cell_result_str(scan->transport_status[index]),
+                     cli_cell_result_str(scan->probe_status[index]),
+                     cli_cell_result_str(scan->wrc_status[index]),
+                     cli_cell_result_str(scan->pre_rdcomm_status[index]),
+                     cli_cell_result_str(scan->stcomm_status[index]),
+                     cli_cell_result_str(scan->rdcomm_status[index]),
                      result);
             ret |= cli_printline(cli, outline);
 

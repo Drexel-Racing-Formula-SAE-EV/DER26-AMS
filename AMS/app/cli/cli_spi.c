@@ -102,7 +102,7 @@ static int cli_spi_trace(int argc, char *argv[])
                  "SPI frame seq:%lu start_us:%lu elapsed_us:%lu bytes:%u status:%s coherent:%u wire:%s",
                  (unsigned long)(first + i), (unsigned long)frame->start_us,
                  (unsigned long)(frame->end_us - frame->start_us), (unsigned)frame->bytes,
-                 cli_hal_status_str((HAL_StatusTypeDef)frame->status), (unsigned)frame->coherent, progress);
+                 cli_cell_result_str((cell_result_t)frame->status), (unsigned)frame->coherent, progress);
         result = cli_printline(cli, outline);
     }
     return result;
@@ -146,7 +146,7 @@ static int details_bus(void)
              dbg->enabled,
              adbms6830_spi_op_str(dbg->last_op),
              (unsigned)dbg->last_string,
-             cli_hal_status_str(dbg->last_status),
+             cli_cell_result_str(dbg->last_status),
              (unsigned long)dbg->tx_count,
              (unsigned long)dbg->rx_count,
              (unsigned long)dbg->error_count);
@@ -185,7 +185,7 @@ static int details_scan(void)
              data->adbms_open_wire_fault,
              data->adbms_balance_write_fault,
              (unsigned long)data->adbms_balance_write_fail_count,
-             cli_hal_status_str(data->adbms_last_diag_status));
+             cli_cell_result_str(data->adbms_last_diag_status));
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,
@@ -449,7 +449,7 @@ static int details_setup(void)
 
     snprintf(outline, CLI_LINESZ,
              "diag init:%s timer_ready:%d timer_status:%s",
-             cli_hal_status_str(data->acc.smb_init_status),
+             cli_cell_result_str(data->acc.smb_init_status),
              data->acc.delay_timer_ready,
              cli_hal_status_str(data->acc.delay_timer_status));
     ret |= cli_printline(cli, outline);
@@ -481,9 +481,9 @@ static int details_last_frame(void)
 
     snprintf(outline, CLI_LINESZ,
              "HAL tx:%s rx:%s xfer:%s PEC pass:0x%04X fail:0x%04X",
-             cli_hal_status_str(dbg->last_tx_status),
-             cli_hal_status_str(dbg->last_rx_status),
-             cli_hal_status_str(dbg->last_xfer_status),
+             cli_cell_result_str(dbg->last_tx_status),
+             cli_cell_result_str(dbg->last_rx_status),
+             cli_cell_result_str(dbg->last_xfer_status),
              dbg->last_read_pec_pass_mask,
              dbg->last_read_pec_fail_mask);
     ret |= cli_printline(cli, outline);
@@ -514,7 +514,7 @@ static int details_health(const adbms6830_diag_health_t *health)
     snprintf(outline, CLI_LINESZ,
              "diag op:%s status:%s cfgA:0x%04X cfgB:0x%04X cfg:0x%04X",
              adbms6830_spi_op_str(health->last_op),
-             cli_hal_status_str(health->last_status),
+             cli_cell_result_str(health->last_status),
              health->configa_mismatch_mask,
              health->configb_mismatch_mask,
              health->config_mismatch_mask);
@@ -943,9 +943,9 @@ static int spi_probe(int argc, char *argv[])
     (void)argc;
     (void)argv;
     if(cli_adbms_refuse_active_scan("spi probe")) return CLI_RESULT_BUSY;
-    const HAL_StatusTypeDef status = adbms6830_spi_probe_rdcfga(&data->acc.smb);
+    const cell_result_t status = adbms6830_spi_probe_rdcfga(&data->acc.smb);
     adbms6830_resync_command_counter_tracking(&data->acc.smb);
-    snprintf(outline, CLI_LINESZ, "RDCFGA probe status: %s", cli_hal_status_str(status));
+    snprintf(outline, CLI_LINESZ, "RDCFGA probe status: %s", cli_cell_result_str(status));
     return show_details(cli_printline(cli, outline));
 }
 
@@ -954,9 +954,9 @@ static int spi_probea(int argc, char *argv[])
     (void)argc;
     (void)argv;
     if(cli_adbms_refuse_active_scan("spi probea")) return CLI_RESULT_BUSY;
-    const HAL_StatusTypeDef status = adbms6830_spi_probe_rdcfga_on_string(&data->acc.smb, STRING_A);
+    const cell_result_t status = adbms6830_spi_probe_rdcfga_on_string(&data->acc.smb, STRING_A);
     adbms6830_resync_command_counter_tracking(&data->acc.smb);
-    snprintf(outline, CLI_LINESZ, "RDCFGA CS_A/stringA probe status: %s", cli_hal_status_str(status));
+    snprintf(outline, CLI_LINESZ, "RDCFGA CS_A/stringA probe status: %s", cli_cell_result_str(status));
     return show_details(cli_printline(cli, outline));
 }
 
@@ -975,10 +975,10 @@ static int spi_probeb(int argc, char *argv[])
     }
     else
     {
-        const HAL_StatusTypeDef probe_status = adbms6830_spi_probe_rdcfga_on_string(smb, STRING_B);
+        const cell_result_t probe_status = adbms6830_spi_probe_rdcfga_on_string(smb, STRING_B);
         snprintf(outline, CLI_LINESZ,
                  "RDCFGA CS_B/stringB probe status: %s",
-                 cli_hal_status_str(probe_status));
+                 cli_cell_result_str(probe_status));
     }
     adbms6830_resync_command_counter_tracking(smb);
     return show_details(cli_printline(cli, outline));
@@ -989,8 +989,8 @@ static int spi_sid(int argc, char *argv[])
     (void)argc;
     (void)argv;
     if(cli_adbms_refuse_active_scan("spi sid")) return CLI_RESULT_BUSY;
-    const HAL_StatusTypeDef status = adbms6830_read_sid(&data->acc.smb);
-    snprintf(outline, CLI_LINESZ, "RDSID status: %s", cli_hal_status_str(status));
+    const cell_result_t status = adbms6830_read_sid(&data->acc.smb);
+    snprintf(outline, CLI_LINESZ, "RDSID status: %s", cli_cell_result_str(status));
     return show_details(cli_printline(cli, outline));
 }
 
@@ -1000,14 +1000,14 @@ static int spi_stat(int argc, char *argv[])
     (void)argv;
     if(cli_adbms_refuse_active_scan("spi stat")) return CLI_RESULT_BUSY;
     adbms6830_driver_t *const smb = &data->acc.smb;
-    const HAL_StatusTypeDef probe_status = adbms6830_refresh_diagnostics(smb);
+    const cell_result_t probe_status = adbms6830_refresh_diagnostics(smb);
     const adbms6830_diag_health_t *const health = adbms6830_diag_health_get(smb);
     const bool transport_ok = adbms6830_diagnostic_transport_ok(smb);
     const bool non_cs_ok = adbms6830_non_cs_diagnostics_ok(smb);
     const bool s_ok = (health != NULL) && (health->cs_fault_ic_mask == 0u);
     snprintf(outline, CLI_LINESZ,
              "ADAX + RDSTATA-E api:%s transport:%s non_cs:%s S_redundancy:%s",
-             cli_hal_status_str(probe_status),
+             cli_cell_result_str(probe_status),
              transport_ok ? "OK" : "ERROR",
              non_cs_ok ? "OK" : "ERROR",
              s_ok ? "OK" : "ERROR");
@@ -1019,8 +1019,8 @@ static int spi_staterr(int argc, char *argv[])
     (void)argc;
     (void)argv;
     if(cli_adbms_refuse_active_scan("spi staterr")) return CLI_RESULT_BUSY;
-    const HAL_StatusTypeDef status = adbms6830_read_status(&data->acc.smb, true);
-    snprintf(outline, CLI_LINESZ, "RDSTATCERR/D/E status: %s", cli_hal_status_str(status));
+    const cell_result_t status = adbms6830_read_status(&data->acc.smb, true);
+    snprintf(outline, CLI_LINESZ, "RDSTATCERR/D/E status: %s", cli_cell_result_str(status));
     return show_details(cli_printline(cli, outline));
 }
 
@@ -1049,8 +1049,8 @@ static int spi_clrflag(int argc, char *argv[])
     (void)argc;
     (void)argv;
     if(cli_adbms_refuse_active_scan("spi clrflag")) return CLI_RESULT_BUSY;
-    const HAL_StatusTypeDef status = adbms6830_clear_all_flags(&data->acc.smb);
-    snprintf(outline, CLI_LINESZ, "CLRFLAG all status: %s", cli_hal_status_str(status));
+    const cell_result_t status = adbms6830_clear_all_flags(&data->acc.smb);
+    snprintf(outline, CLI_LINESZ, "CLRFLAG all status: %s", cli_cell_result_str(status));
     return show_details(cli_printline(cli, outline));
 }
 
@@ -1070,13 +1070,13 @@ static int spi_cfgchk(int argc, char *argv[])
     if(cli_adbms_refuse_active_scan("spi cfgchk")) return CLI_RESULT_BUSY;
     adbms6830_driver_t *const smb = &data->acc.smb;
     int ret = 0;
-    const HAL_StatusTypeDef probe_status = adbms6830_verify_config_readback(smb);
-    snprintf(outline, CLI_LINESZ, "CFGA/CFGB readback check status: %s", cli_hal_status_str(probe_status));
+    const cell_result_t probe_status = adbms6830_verify_config_readback(smb);
+    snprintf(outline, CLI_LINESZ, "CFGA/CFGB readback check status: %s", cli_cell_result_str(probe_status));
     ret |= cli_printline(cli, outline);
     const adbms6830_diag_health_t *config_health = adbms6830_diag_health_get(smb);
     snprintf(outline, CLI_LINESZ,
              "diag op:config_check status:%s cfgA:0x%04X cfgB:0x%04X cfg:0x%04X",
-             cli_hal_status_str(probe_status),
+             cli_cell_result_str(probe_status),
              config_health->configa_mismatch_mask, config_health->configb_mismatch_mask,
              config_health->config_mismatch_mask);
     ret |= cli_printline(cli, outline);
@@ -1084,11 +1084,11 @@ static int spi_cfgchk(int argc, char *argv[])
     {
         ret |= cli_print_adbms_ic_health(config_health, ic);
     }
-    if(ret != HAL_OK || probe_status == HAL_OK)
+    if(ret != HAL_OK || probe_status == CELL_OK)
     {
         return ret;
     }
-    return cli_hardware_outcome(probe_status);
+    return cli_hardware_outcome(cli_from_cell(probe_status));
 }
 
 static int spi_csdump(int argc, char *argv[])
@@ -1098,10 +1098,10 @@ static int spi_csdump(int argc, char *argv[])
     if(cli_adbms_refuse_active_scan("spi csdump")) return CLI_RESULT_BUSY;
     adbms6830_driver_t *const smb = &data->acc.smb;
     int ret = 0;
-    const HAL_StatusTypeDef probe_status = adbms6830_capture_cs_comparison(smb);
+    const cell_result_t probe_status = adbms6830_capture_cs_comparison(smb);
     snprintf(outline, CLI_LINESZ,
              "Fresh startup-style C/S capture status: %s",
-             cli_hal_status_str(probe_status));
+             cli_cell_result_str(probe_status));
     ret |= cli_printline(cli, outline);
 
     for(uint8_t ic = 0u; ic < smb_ic_count(smb); ic++)
@@ -1221,7 +1221,7 @@ static int spi_owc(int argc, char *argv[])
         taskEXIT_CRITICAL();
     }
     const int ow_rc = accumulator_run_c_open_wire_diagnostic(&data->acc, &ow);
-    HAL_StatusTypeDef probe_status = (ow_rc == 0) ? HAL_OK : HAL_ERROR;
+    cell_result_t probe_status = (ow_rc == 0) ? CELL_OK : CELL_ERROR;
     taskENTER_CRITICAL();
     data->adbms_open_wire_last_path = ow.path;
     data->adbms_open_wire_restore_fault = !ow.restored_normal_c_image;
@@ -1239,7 +1239,7 @@ static int spi_owc(int argc, char *argv[])
 #if AMS_BUILD_PROFILE == AMS_PROFILE_CHARGE_REVIEW
     const adbms6830_diag_health_t *ow_health = adbms6830_diag_health_get(smb);
     const uint16_t required = (uint16_t)((1u << NSMBS) - 1u);
-    if(probe_status == HAL_OK && ow.complete && ow.restored_normal_c_image &&
+    if(probe_status == CELL_OK && ow.complete && ow.restored_normal_c_image &&
        ow_health != NULL && smb->num_ics == NSMBS &&
        ow_health->open_wire_baseline_valid_ic_mask == required &&
        ow_health->open_wire_even_valid_ic_mask == required &&
@@ -1255,24 +1255,24 @@ static int spi_owc(int argc, char *argv[])
         }
     }
     else
-        probe_status = HAL_ERROR;
+        probe_status = CELL_ERROR;
     data->adbms_last_diag_status = probe_status;
 #endif
-    if(probe_status != HAL_OK)
+    if(probe_status != CELL_OK)
     {
         data->adbms_open_wire_fault = true;
         data->adbms_diag_fault = true;
     }
     taskEXIT_CRITICAL();
-    if(probe_status != HAL_OK)
+    if(probe_status != CELL_OK)
     {
         set_bms(false);
     }
 
     snprintf(outline, CLI_LINESZ,
              "C-path sense-open diag:%s restore:%s complete:%d incompleteIC:0x%04X faultIC:0x%04X",
-             cli_hal_status_str(ow.diagnostic_status),
-             cli_hal_status_str(ow.restore_status),
+             cli_cell_result_str(ow.diagnostic_status),
+             cli_cell_result_str(ow.restore_status),
              ow.complete,
              ow.incomplete_ic_mask,
              ow.fault_ic_mask);
@@ -1299,7 +1299,7 @@ static int spi_owc(int argc, char *argv[])
     }
     else
     {
-        if(probe_status != HAL_OK) ret = CLI_RESULT_HW_ERROR;
+        if(probe_status != CELL_OK) ret = CLI_RESULT_HW_ERROR;
     }
     return show_details(ret);
 }

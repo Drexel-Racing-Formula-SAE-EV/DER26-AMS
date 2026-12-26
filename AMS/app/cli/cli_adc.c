@@ -36,7 +36,7 @@ static int32_t cli_mapcheck_baseline_uv[CELL];
 static uint32_t cli_mapcheck_baseline_tick;
 
 int cli_print_sadc_dump(adbms6830_driver_t *smb,
-                         HAL_StatusTypeDef capture_status)
+                         cell_result_t capture_status)
 {
     const adbms6830_sadc_debug_t *dbg;
     uint8_t ic_count;
@@ -55,10 +55,10 @@ int cli_print_sadc_dump(adbms6830_driver_t *smb,
 
     snprintf(outline, CLI_LINESZ,
              "Standalone ADSV status:%s wake:%s cmd:%s wait:%s groups:%u safety_state_unchanged:1",
-             cli_hal_status_str(capture_status),
-             cli_hal_status_str(dbg->wake_status),
-             cli_hal_status_str(dbg->command_status),
-             cli_hal_status_str(dbg->delay_status),
+             cli_cell_result_str(capture_status),
+             cli_cell_result_str(dbg->wake_status),
+             cli_cell_result_str(dbg->command_status),
+             cli_cell_result_str(dbg->delay_status),
              (unsigned)dbg->group_count);
     ret |= cli_printline(cli, outline);
 
@@ -72,7 +72,7 @@ int cli_print_sadc_dump(adbms6830_driver_t *smb,
             bool counter_mismatch =
                 (dbg->counter_mismatch_mask[group] & ic_bit) != 0u;
             const char *counter_state =
-                (dbg->group_read_status[group] != HAL_OK) ? "NA" :
+                (dbg->group_read_status[group] != CELL_OK) ? "NA" :
                 (!pec_ok ? "NA" : (counter_mismatch ? "FAIL" : "PASS"));
             uint8_t command_counter = (uint8_t)(packet[6] >> 2u);
 
@@ -82,7 +82,7 @@ int cli_print_sadc_dump(adbms6830_driver_t *smb,
                      (char)('A' + group),
                      packet[0], packet[1], packet[2], packet[3],
                      packet[4], packet[5], packet[6], packet[7],
-                     cli_hal_status_str(dbg->group_read_status[group]),
+                     cli_cell_result_str(dbg->group_read_status[group]),
                      pec_ok ? "PASS" : "FAIL",
                      counter_state,
                      (unsigned)command_counter);
@@ -130,7 +130,7 @@ int cli_print_sadc_dump(adbms6830_driver_t *smb,
 }
 
 int cli_print_cadc_dump(adbms6830_driver_t *smb,
-                         HAL_StatusTypeDef capture_status)
+                         cell_result_t capture_status)
 {
     const adbms6830_cadc_debug_t *dbg;
     uint8_t ic_count;
@@ -149,10 +149,10 @@ int cli_print_cadc_dump(adbms6830_driver_t *smb,
 
     snprintf(outline, CLI_LINESZ,
              "Standalone ADCV(C-only) status:%s wake:%s cmd:%s poll:%s complete:%d",
-             cli_hal_status_str(capture_status),
-             cli_hal_status_str(dbg->wake_status),
-             cli_hal_status_str(dbg->command_status),
-             cli_hal_status_str(dbg->poll_status),
+             cli_cell_result_str(capture_status),
+             cli_cell_result_str(dbg->wake_status),
+             cli_cell_result_str(dbg->command_status),
+             cli_cell_result_str(dbg->poll_status),
              dbg->poll_complete);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
@@ -172,7 +172,7 @@ int cli_print_cadc_dump(adbms6830_driver_t *smb,
             bool counter_mismatch =
                 (dbg->counter_mismatch_mask[group] & ic_bit) != 0u;
             const char *counter_state =
-                (dbg->group_read_status[group] != HAL_OK) ? "NA" :
+                (dbg->group_read_status[group] != CELL_OK) ? "NA" :
                 (!pec_ok ? "NA" : (counter_mismatch ? "FAIL" : "PASS"));
             uint8_t command_counter = (uint8_t)(packet[6] >> 2u);
 
@@ -182,7 +182,7 @@ int cli_print_cadc_dump(adbms6830_driver_t *smb,
                      (char)('A' + group),
                      packet[0], packet[1], packet[2], packet[3],
                      packet[4], packet[5], packet[6], packet[7],
-                     cli_hal_status_str(dbg->group_read_status[group]),
+                     cli_cell_result_str(dbg->group_read_status[group]),
                      pec_ok ? "PASS" : "FAIL",
                      counter_state,
                      (unsigned)command_counter);
@@ -267,7 +267,7 @@ int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count)
 
     for(uint16_t sample = 0u; sample < repeat_count; sample++)
     {
-        HAL_StatusTypeDef status;
+        cell_result_t status;
         const adbms6830_cadc_debug_t *dbg;
         if(cli->report_cancel)return HAL_BUSY;
 
@@ -278,11 +278,11 @@ int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count)
         status = adbms6830_capture_c_adc(smb);
         dbg = &smb->cadc_debug;
 
-        if(status != HAL_OK)
+        if(status != CELL_OK)
         {
             capture_errors++;
         }
-        if(dbg->poll_complete && (dbg->poll_status == HAL_OK))
+        if(dbg->poll_complete && (dbg->poll_status == CELL_OK))
         {
             if(dbg->conversion_time_us < timing_min_us)
             {
@@ -302,7 +302,7 @@ int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count)
 
             for(uint8_t group = 0u; group < dbg->group_count; group++)
             {
-                if(dbg->group_read_status[group] != HAL_OK)
+                if(dbg->group_read_status[group] != CELL_OK)
                 {
                     cli_csoak_hal_fail_count[ic]++;
                 }
@@ -467,7 +467,7 @@ int cli_run_cadc_soak(adbms6830_driver_t *smb, uint16_t repeat_count)
 int cli_handle_mapcheck(adbms6830_driver_t *smb, int argc, char *argv[])
 {
     uint16_t monitored_mask;
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     int ret = 0;
 
     if((smb == NULL) || (smb_ic_count(smb) != 1u))
@@ -507,11 +507,11 @@ int cli_handle_mapcheck(adbms6830_driver_t *smb, int argc, char *argv[])
                        (uint16_t)~smb->last_cell_pec_mask[0] &
                        monitored_mask);
 
-        if((status != HAL_OK) || (valid_mask != monitored_mask))
+        if((status != CELL_OK) || (valid_mask != monitored_mask))
         {
             snprintf(outline, CLI_LINESZ,
                      "mapcheck baseline FAILED status:%s valid:0x%04X expected:0x%04X",
-                     cli_hal_status_str(status), valid_mask, monitored_mask);
+                     cli_cell_result_str(status), valid_mask, monitored_mask);
             return cli_printline(cli, outline);
         }
 
@@ -563,13 +563,13 @@ int cli_handle_mapcheck(adbms6830_driver_t *smb, int argc, char *argv[])
             (uint16_t)(smb->last_cell_updated_mask[0] &
                        (uint16_t)~smb->last_cell_pec_mask[0] &
                        monitored_mask);
-        if((status != HAL_OK) ||
+        if((status != CELL_OK) ||
            (valid_mask != monitored_mask) ||
            (cli_mapcheck_baseline_mask != monitored_mask))
         {
             snprintf(outline, CLI_LINESZ,
                      "mapcheck verify FAILED status:%s valid:0x%04X baseline:0x%04X expected:0x%04X",
-                     cli_hal_status_str(status), valid_mask,
+                     cli_cell_result_str(status), valid_mask,
                      cli_mapcheck_baseline_mask, monitored_mask);
             return cli_printline(cli, outline);
         }
@@ -664,7 +664,7 @@ int cli_run_cadc_stream(int argc, char *argv[])
         for(int sample = 0; sample < samples; sample++)
         {
             if(cli->report_cancel)return HAL_BUSY;
-            HAL_StatusTypeDef status;
+            cell_result_t status;
             uint32_t tick;
             uint32_t conversion_us;
             uint16_t valid_mask;
@@ -698,7 +698,7 @@ int cli_run_cadc_stream(int argc, char *argv[])
                      "CSTREAM_META,%d,%lu,%s,%lu,0x%04X,0x%04X,0x%04X",
                      sample,
                      (unsigned long)tick,
-                     cli_hal_status_str(status),
+                     cli_cell_result_str(status),
                      (unsigned long)conversion_us,
                      valid_mask,
                      pec_mask,

@@ -12,7 +12,6 @@
 #include "cmsis_os2.h"
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
-#include "logic/cells/thermistor_model.h"
 #include "config/ams_build_profile.h"
 #include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
@@ -118,7 +117,7 @@ void adbms6830_pack_comm(adbms6830_driver_t* dev)
  * Readiness bits have no PEC: they permit the subsequent checked read only;
  * they do not confer measurement validity. No new conversion is issued;
  * the first poll uses the same activity-aware bridge readiness as a read. A preemption beyond the bounded window rejects it. */
-static HAL_StatusTypeDef adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
+static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
                                                  bool secondary,uint32_t limit_us)
 {
 #if !AMS_ADBMS_READY_POLL
@@ -126,42 +125,42 @@ static HAL_StatusTypeDef adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
     return adbms6830_wait_cooperative(dev,limit_us);
 #else
     if(!adbms6830_topology_valid(dev) || !dev->htim || !limit_us ||
-       dev->session.coherent_snapshot_active) return HAL_ERROR;
+       dev->session.coherent_snapshot_active) return CELL_ERROR;
     adbms_spi_lock();
     uint32_t start=adbms6830_runtime_time_us(dev);
     uint32_t epoch=dev->diagnostic_integrity_epoch;
-    HAL_StatusTypeDef result=adbms6830_wait_cooperative(dev,secondary ? 7000u : 1000u);
+    cell_result_t result=adbms6830_wait_cooperative(dev,secondary ? 7000u : 1000u);
     uint8_t frame[4]={0x07,secondary ? 0x1F : 0x1E,0,0};
     uint8_t response[(2u*ADBMS6830_MAX_TRACKED_ICS+7u)/8u];
     uint16_t pec=Pec15_Calc(2,frame); frame[2]=(uint8_t)(pec>>8);frame[3]=(uint8_t)pec;
     uint16_t n=(uint16_t)((2u*dev->physical_chain_count+7u)/8u);
     bool ready=false;
-    if(result==HAL_OK && dev->diagnostic_integrity_epoch==epoch &&
+    if(result==CELL_OK && dev->diagnostic_integrity_epoch==epoch &&
        (uint32_t)(adbms6830_runtime_time_us(dev)-start)<limit_us+500u)
         result=adbms6830_wakeup_checked(dev);
-    else if(result==HAL_OK) result=HAL_TIMEOUT;
-    for(unsigned attempts=0;result==HAL_OK && attempts<32;attempts++) {
+    else if(result==CELL_OK) result=CELL_TIMEOUT;
+    for(unsigned attempts=0;result==CELL_OK && attempts<32;attempts++) {
         uint32_t age=adbms6830_runtime_time_us(dev)-start;
-        if(age>=limit_us+500u) {result=HAL_TIMEOUT;break;}
+        if(age>=limit_us+500u) {result=CELL_TIMEOUT;break;}
         /* Refuse to accept a poll from another wake/integrity epoch. */
         if(dev->diagnostic_integrity_epoch!=epoch || !adbms6830_link_recent(dev,adbms6830_runtime_time_us(dev),HAL_GetTick())) {
-            result=HAL_TIMEOUT;break;
+            result=CELL_TIMEOUT;break;
         }
         result=adbms6830_spi_write_read(dev,frame,4,response,n,1);
-        if(result!=HAL_OK) break;
+        if(result!=CELL_OK) break;
         adbms6830_note_counter_increment(dev);
         adbms6830_increment_u32_sat(&dev->session.aux_poll_count);
         age=adbms6830_runtime_time_us(dev)-start;
-        if(age>limit_us+500u) {result=HAL_TIMEOUT;break;}
+        if(age>limit_us+500u) {result=CELL_TIMEOUT;break;}
         if(response[n-1u]&1u) {ready=true;break;}
         adbms6830_increment_u32_sat(&dev->session.aux_poll_busy_count);
-        if(age>=limit_us) {result=HAL_TIMEOUT;break;}
+        if(age>=limit_us) {result=CELL_TIMEOUT;break;}
         uint32_t pause=limit_us-age;
         if(pause>250u) pause=250u;
         result=adbms6830_wait_cooperative(dev,pause);
     }
-    if(result==HAL_OK && !ready) result=HAL_TIMEOUT;
-    if(result!=HAL_OK) {
+    if(result==CELL_OK && !ready) result=CELL_TIMEOUT;
+    if(result!=CELL_OK) {
         adbms6830_increment_u32_sat(&dev->session.aux_poll_fail_count);
         adbms6830_link_forget(dev);
     }
@@ -210,15 +209,15 @@ static void adbms6830_temp_debug_prepare(adbms6830_driver_t *dev,
     dbg->gpio_channel = route.gpio_channel;
     dbg->expected_ic_mask = adbms6830_expected_ic_mask(dev);
 
-    dbg->select_status = HAL_ERROR;
-    dbg->wrc_status = HAL_ERROR;
-    dbg->pre_rdcomm_status = HAL_ERROR;
-    dbg->stcomm_status = HAL_ERROR;
-    dbg->rdcomm_status = HAL_ERROR;
-    dbg->wake_status = HAL_ERROR;
-    dbg->adax_status = HAL_ERROR;
-    dbg->rdaux_status = HAL_ERROR;
-    dbg->overall_status = HAL_ERROR;
+    dbg->select_status = CELL_ERROR;
+    dbg->wrc_status = CELL_ERROR;
+    dbg->pre_rdcomm_status = CELL_ERROR;
+    dbg->stcomm_status = CELL_ERROR;
+    dbg->rdcomm_status = CELL_ERROR;
+    dbg->wake_status = CELL_ERROR;
+    dbg->adax_status = CELL_ERROR;
+    dbg->rdaux_status = CELL_ERROR;
+    dbg->overall_status = CELL_ERROR;
 }
 
 
@@ -245,15 +244,15 @@ static void adbms6830_temp_debug_prepare_probe(adbms6830_driver_t *dev,
     dbg->gpio_channel = UINT8_MAX;
     dbg->expected_ic_mask = adbms6830_expected_ic_mask(dev);
 
-    dbg->select_status = HAL_ERROR;
-    dbg->wrc_status = HAL_ERROR;
-    dbg->pre_rdcomm_status = HAL_ERROR;
-    dbg->stcomm_status = HAL_ERROR;
-    dbg->rdcomm_status = HAL_ERROR;
-    dbg->wake_status = HAL_ERROR;
-    dbg->adax_status = HAL_ERROR;
-    dbg->rdaux_status = HAL_ERROR;
-    dbg->overall_status = HAL_ERROR;
+    dbg->select_status = CELL_ERROR;
+    dbg->wrc_status = CELL_ERROR;
+    dbg->pre_rdcomm_status = CELL_ERROR;
+    dbg->stcomm_status = CELL_ERROR;
+    dbg->rdcomm_status = CELL_ERROR;
+    dbg->wake_status = CELL_ERROR;
+    dbg->adax_status = CELL_ERROR;
+    dbg->rdaux_status = CELL_ERROR;
+    dbg->overall_status = CELL_ERROR;
 }
 
 static void adbms6830_invalidate_mux_selections(adbms6830_driver_t *dev)
@@ -283,12 +282,12 @@ static void adbms6830_invalidate_mux_selections(adbms6830_driver_t *dev)
  * Issue a one-byte I2C write to a slave address via the ADBMS6830 COMM
  * register on every IC in the daisy-chain.
  * ------------------------------------------------------------------------- */
-static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
+static cell_result_t adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
                                                    uint8_t slave_addr,
                                                    uint8_t data_byte,
                                                    uint16_t *ack_mask)
 {
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     uint16_t acknowledged = 0u;
     uint16_t expected_mask;
 
@@ -298,7 +297,7 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
     }
     if(!adbms6830_topology_valid(dev))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     expected_mask = adbms6830_expected_ic_mask(dev);
@@ -340,7 +339,7 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
      * mismatch, or byte mismatch prevents any GPIO/I2C waveform generation. */
     status = adbms6830_wr48_checked(dev, adbms6830_WRCOMM, shared_buf);
     dev->temp_debug.wrc_status = status;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dev->temp_debug.overall_status = status;
         return status;
@@ -372,17 +371,17 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
         }
     }
 
-    if((status != HAL_OK) ||
+    if((status != CELL_OK) ||
        (dev->temp_debug.pre_comm_match_mask != expected_mask))
     {
         dev->temp_debug.overall_status =
-            (status != HAL_OK) ? status : HAL_ERROR;
+            (status != CELL_OK) ? status : CELL_ERROR;
         return dev->temp_debug.overall_status;
     }
 #else
     /* Preserve the established production timing. The extra WRCOMM readback
      * is a controlled-bench diagnostic only. */
-    dev->temp_debug.pre_rdcomm_status = HAL_OK;
+    dev->temp_debug.pre_rdcomm_status = CELL_OK;
     dev->temp_debug.pre_comm_match_mask = expected_mask;
 #endif
 
@@ -396,12 +395,12 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
     }
     status = dev->session.active ? adbms6830_session_require_awake(dev) :
                                    adbms6830_wakeup_checked(dev);
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_spi_write_profile(dev, STCOMM, sizeof(STCOMM), 1u, AMS_SPI_COMM);
     }
     dev->temp_debug.stcomm_status = status;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dev->temp_debug.overall_status = status;
         return status;
@@ -417,7 +416,7 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
     dev->temp_debug.comm_pec_fail_mask = dev->health.last_pec_fail_mask;
     dev->temp_debug.comm_counter_mismatch_mask =
         dev->health.last_cmd_counter_mismatch_mask;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dev->temp_debug.overall_status = status;
         return status;
@@ -462,7 +461,7 @@ static HAL_StatusTypeDef adbms6830_gpio_i2c_write(adbms6830_driver_t *dev,
         *ack_mask = acknowledged;
     }
 
-    status = (acknowledged == expected_mask) ? HAL_OK : HAL_ERROR;
+    status = (acknowledged == expected_mask) ? CELL_OK : CELL_ERROR;
     dev->temp_debug.overall_status = status;
     return status;
 }
@@ -571,7 +570,7 @@ int adbms6830_read_temp_raw(adbms6830_driver_t *dev,
     {
         return -1;
     }
-    if(adbms6830_wait_cooperative(dev, 3000u) != HAL_OK)
+    if(adbms6830_wait_cooperative(dev, 3000u) != CELL_OK)
     {
         return -1;
     }
@@ -686,7 +685,7 @@ int adbms6830_read_temp_raw(adbms6830_driver_t *dev,
 
 int mux_set_channel(adbms6830_driver_t *dev, uint8_t sensor_num)
 {
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     uint16_t ack_mask = 0u;
 
     if(!adbms6830_topology_valid(dev) ||
@@ -721,17 +720,17 @@ int mux_set_channel(adbms6830_driver_t *dev, uint8_t sensor_num)
 
     dev->temp_debug.select_status = status;
     dev->temp_debug.overall_status = status;
-    return (status == HAL_OK) ? 0 : -1;
+    return (status == CELL_OK) ? 0 : -1;
 }
 
 
-static HAL_StatusTypeDef adbms6830_capture_aux_gpio_for_sensor(
+static cell_result_t adbms6830_capture_aux_gpio_for_sensor(
     adbms6830_driver_t *dev,
     uint8_t sensor_num,
     bool require_acknowledged_selection,
     bool publish_sample)
 {
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     uint16_t selected_mask = 0u;
     uint16_t updated_mask = 0u;
     uint32_t sensor_bit;
@@ -739,7 +738,7 @@ static HAL_StatusTypeDef adbms6830_capture_aux_gpio_for_sensor(
     if(!adbms6830_topology_valid(dev) ||
        (sensor_num >= ADBMS6830_TEMP_SENSOR_COUNT))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     uint8_t mux_idx = sensor_num / SENSORS_PER_MUX;
@@ -765,14 +764,14 @@ static HAL_StatusTypeDef adbms6830_capture_aux_gpio_for_sensor(
 
     if(require_acknowledged_selection && (selected_mask == 0u))
     {
-        dev->temp_debug.overall_status = HAL_ERROR;
-        return HAL_ERROR;
+        dev->temp_debug.overall_status = CELL_ERROR;
+        return CELL_ERROR;
     }
 
     status = adbms6830_prepare_reference(dev);
-    if(status != HAL_OK || !dev->wake.aux_no_soak)
+    if(status != CELL_OK || !dev->wake.aux_no_soak)
     {
-        dev->temp_debug.overall_status = (status != HAL_OK) ? status : HAL_ERROR;
+        dev->temp_debug.overall_status = (status != CELL_OK) ? status : CELL_ERROR;
         return dev->temp_debug.overall_status;
     }
     /* Single GPIO AUX: minimum update rate 0.9 kHz => 1112 us.
@@ -782,21 +781,21 @@ static HAL_StatusTypeDef adbms6830_capture_aux_gpio_for_sensor(
     uint32_t capture_tick = osKernelGetTickCount();
     status = adbms6830_wakeup_checked(dev);
     dev->temp_debug.wake_status = status;
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_cmd_checked(dev, adax_cmd);
     }
     dev->temp_debug.adax_status = status;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dev->temp_debug.overall_status = status;
         return status;
     }
     adbms6830_increment_u32_sat(&dev->session.aux_short_wait_count);
-    if(adbms6830_wait_aux_ready(dev, false, 1250u) != HAL_OK)
+    if(adbms6830_wait_aux_ready(dev, false, 1250u) != CELL_OK)
     {
-        dev->temp_debug.overall_status = HAL_TIMEOUT;
-        return HAL_TIMEOUT;
+        dev->temp_debug.overall_status = CELL_TIMEOUT;
+        return CELL_TIMEOUT;
     }
 
     /* Read back and parse the auxiliary GPIO result */
@@ -806,7 +805,7 @@ static HAL_StatusTypeDef adbms6830_capture_aux_gpio_for_sensor(
     dev->temp_debug.aux_pec_fail_mask = dev->health.last_pec_fail_mask;
     dev->temp_debug.aux_counter_mismatch_mask =
         dev->health.last_cmd_counter_mismatch_mask;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dev->temp_debug.overall_status = status;
         return status;
@@ -854,13 +853,13 @@ static HAL_StatusTypeDef adbms6830_capture_aux_gpio_for_sensor(
 
     if(publish_sample)
     {
-        status = (updated_mask == adbms6830_expected_ic_mask(dev)) ? HAL_OK : HAL_ERROR;
+        status = (updated_mask == adbms6830_expected_ic_mask(dev)) ? CELL_OK : CELL_ERROR;
     }
     else
     {
         uint16_t valid_raw_mask = (uint16_t)(dev->temp_debug.aux_transport_valid_mask &
                                              dev->temp_debug.aux_code_valid_mask);
-        status = (valid_raw_mask == adbms6830_expected_ic_mask(dev)) ? HAL_OK : HAL_ERROR;
+        status = (valid_raw_mask == adbms6830_expected_ic_mask(dev)) ? CELL_OK : CELL_ERROR;
     }
 
     dev->temp_debug.overall_status = status;
@@ -886,20 +885,20 @@ static int16_t adbms6830_code_delta_mv(int16_t a, int16_t b)
     return (millivolts > (uint32_t)INT16_MAX) ? INT16_MAX : (int16_t)millivolts;
 }
 
-static HAL_StatusTypeDef adbms6830_read_selected_auxa_raw(
+static cell_result_t adbms6830_read_selected_auxa_raw(
     adbms6830_driver_t *dev,
     uint8_t gpio_ch,
     int16_t raw_out[ADBMS6830_MAX_TRACKED_ICS],
     uint16_t *valid_mask_out)
 {
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     uint16_t expected_mask;
     uint16_t valid_mask = 0u;
 
     if(!adbms6830_topology_valid(dev) ||
        (gpio_ch >= 3u) || (raw_out == NULL) || (valid_mask_out == NULL))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     expected_mask = adbms6830_expected_ic_mask(dev);
@@ -907,7 +906,7 @@ static HAL_StatusTypeDef adbms6830_read_selected_auxa_raw(
     *valid_mask_out = 0u;
 
     status = adbms6830_rd48_checked(dev, adbms6830_RDAUXA, shared_buf);
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         return status;
     }
@@ -930,16 +929,16 @@ static HAL_StatusTypeDef adbms6830_read_selected_auxa_raw(
     }
 
     *valid_mask_out = valid_mask;
-    return (valid_mask == expected_mask) ? HAL_OK : HAL_ERROR;
+    return (valid_mask == expected_mask) ? CELL_OK : CELL_ERROR;
 }
 
-static HAL_StatusTypeDef adbms6830_capture_aux2_gpio_for_sensor(
+static cell_result_t adbms6830_capture_aux2_gpio_for_sensor(
     adbms6830_driver_t *dev,
     uint8_t sensor_num,
     int16_t raw_out[ADBMS6830_MAX_TRACKED_ICS],
     uint16_t *valid_mask_out)
 {
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     uint8_t mux_idx;
     uint8_t sw_pos;
     uint8_t gpio_ch;
@@ -952,7 +951,7 @@ static HAL_StatusTypeDef adbms6830_capture_aux2_gpio_for_sensor(
        (sensor_num >= ADBMS6830_TEMP_SENSOR_COUNT) ||
        (raw_out == NULL) || (valid_mask_out == NULL))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     mux_idx = sensor_num / SENSORS_PER_MUX;
@@ -974,7 +973,7 @@ static HAL_StatusTypeDef adbms6830_capture_aux2_gpio_for_sensor(
     }
     if(selected_mask != expected_mask)
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     /* ADAX2 command is 0x400 + CH[3:0]. ADAX_CH carries the matching ADAX
@@ -983,21 +982,21 @@ static HAL_StatusTypeDef adbms6830_capture_aux2_gpio_for_sensor(
     adax2_cmd[1] = (uint8_t)(ADAX_CH[mux_idx] & 0x0Fu);
 
     status = adbms6830_prepare_reference(dev);
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_cmd_checked(dev, adax2_cmd);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         /* AUX2 minimum update rate is 110 Hz, not nominal 125 Hz.
          * 10 ms covers 9.091 ms plus margin; the reference is already ready. */
         status = adbms6830_wait_aux_ready(dev, true, 10000u);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_rd48_checked(dev, RDRAXA, shared_buf);
     }
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         return status;
     }
@@ -1022,14 +1021,14 @@ static HAL_StatusTypeDef adbms6830_capture_aux2_gpio_for_sensor(
     }
 
     *valid_mask_out = valid_mask;
-    return (valid_mask == expected_mask) ? HAL_OK : HAL_ERROR;
+    return (valid_mask == expected_mask) ? CELL_OK : CELL_ERROR;
 }
 
-HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
+cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
                                                  uint8_t sensor_num)
 {
 #if AMS_ENABLE_ADBMS_AUX2_REDUNDANCY
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     int16_t primary_raw[ADBMS6830_MAX_TRACKED_ICS] = {0};
     int16_t redundant_raw[ADBMS6830_MAX_TRACKED_ICS] = {0};
     uint16_t aux2_valid_mask = 0u;
@@ -1040,7 +1039,7 @@ HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
     if(!adbms6830_topology_valid(dev) ||
        (sensor_num >= ADBMS6830_TEMP_SENSOR_COUNT))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     dev->aux2_health.sensor = sensor_num;
@@ -1055,19 +1054,19 @@ HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
     mux_idx = sensor_num / SENSORS_PER_MUX;
     gpio_ch = GPIO_AUX_IDX[mux_idx];
 
-    status = (mux_set_channel(dev, sensor_num) == 0) ? HAL_OK : HAL_ERROR;
-    if(status == HAL_OK)
+    status = (mux_set_channel(dev, sensor_num) == 0) ? CELL_OK : CELL_ERROR;
+    if(status == CELL_OK)
     {
         status = adbms6830_wait_cooperative(dev, 3000u);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_capture_aux_gpio_for_sensor(dev,
                                                        sensor_num,
                                                        true,
                                                        false);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
         {
@@ -1079,7 +1078,7 @@ HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
                                                         &aux2_valid_mask);
     }
 
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
         {
@@ -1099,10 +1098,10 @@ HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
             }
         }
         status = ((dev->aux2_health.valid_mask == expected_mask) &&
-                  (dev->aux2_health.disagree_mask == 0u)) ? HAL_OK : HAL_ERROR;
+                  (dev->aux2_health.disagree_mask == 0u)) ? CELL_OK : CELL_ERROR;
     }
 
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         adbms6830_increment_u32_sat(&dev->aux2_health.fail_count);
     }
@@ -1110,17 +1109,17 @@ HAL_StatusTypeDef adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
 #else
     (void)dev;
     (void)sensor_num;
-    return HAL_OK;
+    return CELL_OK;
 #endif
 }
 
-static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
+static cell_result_t adbms6830_thermistor_measure(adbms6830_driver_t *dev,
                                                       uint8_t sensor_num, uint8_t mode)
 {
 #if AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG
-    HAL_StatusTypeDef status = HAL_OK;
-    HAL_StatusTypeDef restore_status = HAL_OK;
-    HAL_StatusTypeDef recovery_status = HAL_ERROR;
+    cell_result_t status = CELL_OK;
+    cell_result_t restore_status = CELL_OK;
+    cell_result_t recovery_status = CELL_ERROR;
     cfa6830_ production_cfga[ADBMS6830_MAX_TRACKED_ICS];
     int16_t baseline[ADBMS6830_MAX_TRACKED_ICS] = {0};
     int16_t pulldown[ADBMS6830_MAX_TRACKED_ICS] = {0};
@@ -1141,7 +1140,7 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
     if(!adbms6830_topology_valid(dev) ||
        (sensor_num >= ADBMS6830_TEMP_SENSOR_COUNT))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     dev->therm_ow_health.sensor = sensor_num;
@@ -1173,19 +1172,19 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
         production_cfga[ic] = dev->ics[ic].tx_cfga;
     }
 
-    status = (mux_set_channel(dev, sensor_num) == 0) ? HAL_OK : HAL_ERROR;
-    if(status == HAL_OK)
+    status = (mux_set_channel(dev, sensor_num) == 0) ? CELL_OK : CELL_ERROR;
+    if(status == CELL_OK)
     {
         status = adbms6830_wait_cooperative(dev, 3000u);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_capture_aux_gpio_for_sensor(dev,
                                                        sensor_num,
                                                        true,
                                                        false);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         baseline_valid_mask = expected_mask;
         for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
@@ -1216,20 +1215,20 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
     adax_ow_up_cmd[0] = (uint8_t)(ADAX_CMD_BYTE0 | 0x01u);
     adax_ow_up_cmd[1] = (uint8_t)(ADAX_CH[mux_idx] | 0x80u);
 
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_wakeup_checked(dev);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_cmd_checked(dev, pull_up ? adax_ow_up_cmd : adax_ow_down_cmd);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         /* 4.1 ms programmed soak + ~1 ms AUX conversion + margin. */
         status = adbms6830_wait_cooperative(dev, 6000u);
     }
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_read_selected_auxa_raw(dev, gpio_ch,
                                                   pull_up ? pullup : pulldown,
@@ -1238,9 +1237,9 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
 
     /* With enough scan budget, retain the original compact pair: one
      * production/config restore, two stimuli, and fewer bus wakes. */
-    if(mode==2u && status==HAL_OK) status=adbms6830_cmd_checked(dev,adax_ow_up_cmd);
-    if(mode==2u && status==HAL_OK) status=adbms6830_wait_cooperative(dev,6000u);
-    if(mode==2u && status==HAL_OK)
+    if(mode==2u && status==CELL_OK) status=adbms6830_cmd_checked(dev,adax_ow_up_cmd);
+    if(mode==2u && status==CELL_OK) status=adbms6830_wait_cooperative(dev,6000u);
+    if(mode==2u && status==CELL_OK)
         status=adbms6830_read_selected_auxa_raw(dev,gpio_ch,pullup,&pullup_valid_mask);
 
     /* Restore the exact production CFGA even when the stimulus failed. A
@@ -1254,11 +1253,11 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
             dev->ics[ic].tx_cfga = production_cfga[ic];
         }
         restore_status = adbms6830_wrcfga_checked(dev);
-        if(restore_status == HAL_OK)
+        if(restore_status == CELL_OK)
         {
             restore_status = adbms6830_verify_config_readback(dev);
         }
-        if(restore_status != HAL_OK)
+        if(restore_status != CELL_OK)
         {
             adbms6830_increment_u32_sat(
                 &dev->therm_ow_health.config_restore_fail_count);
@@ -1267,10 +1266,10 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
 
     /* Always acquire one ordinary unstimulated sample after CFGA restoration.
      * The diagnostic sample is never copied to the normal temperature image. */
-    recovery_status = (restore_status == HAL_OK) ?
+    recovery_status = (restore_status == CELL_OK) ?
         adbms6830_capture_aux_gpio_for_sensor(dev, sensor_num, true, false) :
         restore_status;
-    if(recovery_status == HAL_OK)
+    if(recovery_status == CELL_OK)
     {
         recovery_valid_mask = expected_mask;
         for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
@@ -1279,8 +1278,8 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
         }
     }
 
-    if((status == HAL_OK) && (restore_status == HAL_OK) &&
-       (recovery_status == HAL_OK))
+    if((status == CELL_OK) && (restore_status == CELL_OK) &&
+       (recovery_status == CELL_OK))
     {
         uint16_t combined_valid = (uint16_t)(baseline_valid_mask &
                                              (mode==2u ? (pullup_valid_mask & pulldown_valid_mask) :
@@ -1312,13 +1311,13 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
             }
         }
         status = ((combined_valid == expected_mask) &&
-                  (dev->therm_ow_health.suspect_mask == 0u)) ? HAL_OK : HAL_ERROR;
+                  (dev->therm_ow_health.suspect_mask == 0u)) ? CELL_OK : CELL_ERROR;
     }
-    else if(restore_status != HAL_OK)
+    else if(restore_status != CELL_OK)
     {
         status = restore_status;
     }
-    else if(recovery_status != HAL_OK)
+    else if(recovery_status != CELL_OK)
     {
         status = recovery_status;
     }
@@ -1327,21 +1326,21 @@ static HAL_StatusTypeDef adbms6830_thermistor_measure(adbms6830_driver_t *dev,
 #else
     (void)dev;
     (void)sensor_num;
-    return HAL_OK;
+    return CELL_OK;
 #endif
 }
 
 /* Each phase restores production CFGA and takes an unstimulated recovery
  * sample before returning. No stimulus/configuration is held across scans. */
-static HAL_StatusTypeDef adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
+static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
     uint8_t sensor, bool *complete)
 {
-    if(!complete) return HAL_ERROR;
+    if(!complete) return CELL_ERROR;
     *complete=true;
 #if AMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG
     if(!adbms6830_topology_valid(dev) || sensor>=ADBMS6830_TEMP_SENSOR_COUNT) {
         if(dev) { dev->therm_phase.pending=false; dev->therm_ow_health.valid_mask=0; }
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
     adbms6830_therm_phase_t *phase=&dev->therm_phase;
     uint32_t now=HAL_GetTick();
@@ -1354,11 +1353,11 @@ static HAL_StatusTypeDef adbms6830_thermistor_step_owned(adbms6830_driver_t *dev
         phase->pending=false;
         dev->therm_ow_health.valid_mask=0;
         adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
     bool second=phase->pending;
     if(!second) adbms6830_increment_u32_sat(&dev->therm_ow_health.count);
-    HAL_StatusTypeDef status=adbms6830_thermistor_measure(dev,sensor,second ? 1u : 0u);
+    cell_result_t status=adbms6830_thermistor_measure(dev,sensor,second ? 1u : 0u);
     if(!second && dev->therm_ow_health.valid_mask==adbms6830_expected_ic_mask(dev)) {
         phase->first=dev->therm_ow_health;
         phase->sensor=sensor; phase->started_ms=HAL_GetTick();
@@ -1368,7 +1367,7 @@ static HAL_StatusTypeDef adbms6830_thermistor_step_owned(adbms6830_driver_t *dev
         phase->physical=dev->physical_chain_count; phase->pending=true;
         dev->therm_ow_health.valid_mask=0; /* a half-test is never complete coverage */
         *complete=false;
-        return HAL_OK;
+        return CELL_OK;
     }
     phase->pending=false;
     if(second) {
@@ -1382,34 +1381,34 @@ static HAL_StatusTypeDef adbms6830_thermistor_step_owned(adbms6830_driver_t *dev
             if(phase->first.recovery_delta_mv[ic]>dev->therm_ow_health.recovery_delta_mv[ic])
                 dev->therm_ow_health.recovery_delta_mv[ic]=phase->first.recovery_delta_mv[ic];
         }
-        if(dev->therm_ow_health.suspect_mask) status=HAL_ERROR;
+        if(dev->therm_ow_health.suspect_mask) status=CELL_ERROR;
     }
-    if(status!=HAL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
+    if(status!=CELL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
     return status;
 #else
-    (void)dev; (void)sensor; return HAL_OK;
+    (void)dev; (void)sensor; return CELL_OK;
 #endif
 }
 
-HAL_StatusTypeDef adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev,
+cell_result_t adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev,
     uint8_t sensor, bool *complete)
 {
     adbms_spi_lock();
-    HAL_StatusTypeDef status=adbms6830_thermistor_step_owned(dev,sensor,complete);
+    cell_result_t status=adbms6830_thermistor_step_owned(dev,sensor,complete);
     adbms_spi_unlock();
     return status;
 }
 
-HAL_StatusTypeDef adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev,
+cell_result_t adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev,
     uint8_t sensor)
 {
-    if(!dev) return HAL_ERROR;
+    if(!dev) return CELL_ERROR;
     /* Compact pair when explicitly requested or admitted with enough budget. */
     adbms_spi_lock();
     dev->therm_phase.pending=false;
     adbms6830_increment_u32_sat(&dev->therm_ow_health.count);
-    HAL_StatusTypeDef status=adbms6830_thermistor_measure(dev,sensor,2u);
-    if(status!=HAL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
+    cell_result_t status=adbms6830_thermistor_measure(dev,sensor,2u);
+    if(status!=CELL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
     adbms_spi_unlock();
     return status;
 }
@@ -1417,36 +1416,36 @@ HAL_StatusTypeDef adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev,
 
 int mux_read_gpio_voltage(adbms6830_driver_t *dev, uint8_t sensor_num)
 {
-    HAL_StatusTypeDef status = adbms6830_capture_aux_gpio_for_sensor(
+    cell_result_t status = adbms6830_capture_aux_gpio_for_sensor(
         dev, sensor_num, true, true);
-    return (status == HAL_OK) ? 0 : -1;
+    return (status == CELL_OK) ? 0 : -1;
 }
 
 
-HAL_StatusTypeDef adbms6830_temp_debug_capture(adbms6830_driver_t *dev,
+cell_result_t adbms6830_temp_debug_capture(adbms6830_driver_t *dev,
                                                 uint8_t sensor_num,
                                                 bool force_aux_capture)
 {
-    HAL_StatusTypeDef select_status;
-    HAL_StatusTypeDef aux_status = HAL_ERROR;
+    cell_result_t select_status;
+    cell_result_t aux_status = CELL_ERROR;
 
     if(!adbms6830_topology_valid(dev) ||
        (sensor_num >= ADBMS6830_TEMP_SENSOR_COUNT))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
-    select_status = (mux_set_channel(dev, sensor_num) == 0) ? HAL_OK : HAL_ERROR;
+    select_status = (mux_set_channel(dev, sensor_num) == 0) ? CELL_OK : CELL_ERROR;
     dev->temp_debug.forced_aux_capture = force_aux_capture;
     dev->temp_debug.select_status = select_status;
 
-    if(adbms6830_wait_cooperative(dev, 3000u) != HAL_OK)
+    if(adbms6830_wait_cooperative(dev, 3000u) != CELL_OK)
     {
-        dev->temp_debug.overall_status = HAL_TIMEOUT;
-        return HAL_TIMEOUT;
+        dev->temp_debug.overall_status = CELL_TIMEOUT;
+        return CELL_TIMEOUT;
     }
 
-    if(select_status == HAL_OK)
+    if(select_status == CELL_OK)
     {
         aux_status = adbms6830_capture_aux_gpio_for_sensor(
             dev, sensor_num, true, true);
@@ -1461,49 +1460,49 @@ HAL_StatusTypeDef adbms6830_temp_debug_capture(adbms6830_driver_t *dev,
     }
 
     dev->temp_debug.overall_status =
-        ((select_status == HAL_OK) && (aux_status == HAL_OK)) ? HAL_OK : HAL_ERROR;
+        ((select_status == CELL_OK) && (aux_status == CELL_OK)) ? CELL_OK : CELL_ERROR;
     return dev->temp_debug.overall_status;
 }
 
 
-HAL_StatusTypeDef adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
+cell_result_t adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
 {
     adbms6830_temp_bus_debug_t *dbg;
-    HAL_StatusTypeDef status;
+    cell_result_t status;
     uint8_t adax_cmd[2] = { ADAX_CMD_BYTE0, ADAX_CMD_BYTE1 };
 
     if(!adbms6830_topology_valid(dev))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     dbg = &dev->temp_bus_debug;
     memset(dbg, 0, sizeof(*dbg));
     dbg->valid = true;
     dbg->expected_ic_mask = adbms6830_expected_ic_mask(dev);
-    dbg->wake_status = HAL_ERROR;
-    dbg->adax_status = HAL_ERROR;
-    dbg->rdauxb_status = HAL_ERROR;
-    dbg->overall_status = HAL_ERROR;
+    dbg->wake_status = CELL_ERROR;
+    dbg->adax_status = CELL_ERROR;
+    dbg->rdauxb_status = CELL_ERROR;
+    dbg->overall_status = CELL_ERROR;
 
     /* This command only starts the high-impedance AUX ADC.  It does not write
      * COMM and it does not issue STCOMM, so GPIO4/SDA and GPIO5/SCL are never
      * actively pulled low by this diagnostic. */
     status = adbms6830_wakeup_checked(dev);
     dbg->wake_status = status;
-    if(status == HAL_OK)
+    if(status == CELL_OK)
     {
         status = adbms6830_cmd_checked(dev, adax_cmd);
     }
     dbg->adax_status = status;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dbg->overall_status = status;
         return status;
     }
 
     status = adbms6830_wait_cooperative(dev, ADBMS6830_AUX_CONVERSION_WAIT_US);
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dbg->overall_status = status;
         return status;
@@ -1514,7 +1513,7 @@ HAL_StatusTypeDef adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
     dbg->pec_pass_mask = dev->health.last_pec_pass_mask;
     dbg->pec_fail_mask = dev->health.last_pec_fail_mask;
     dbg->counter_mismatch_mask = dev->health.last_cmd_counter_mismatch_mask;
-    if(status != HAL_OK)
+    if(status != CELL_OK)
     {
         dbg->overall_status = status;
         return status;
@@ -1555,20 +1554,20 @@ HAL_StatusTypeDef adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
         ((dbg->transport_valid_mask == dbg->expected_ic_mask) &&
          (dbg->gpio4_code_valid_mask == dbg->expected_ic_mask) &&
          (dbg->gpio5_code_valid_mask == dbg->expected_ic_mask)) ?
-        HAL_OK : HAL_ERROR;
+        CELL_OK : CELL_ERROR;
     return dbg->overall_status;
 }
 
 
 
-HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
+cell_result_t adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
 {
     adbms6830_temp_bus_scan_t *scan;
     bool all_transport_ok = true;
 
     if(!adbms6830_topology_valid(dev))
     {
-        return HAL_ERROR;
+        return CELL_ERROR;
     }
 
     scan = &dev->temp_bus_scan;
@@ -1578,7 +1577,7 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
     scan->address_count = ADBMS6830_TEMP_BUS_SCAN_ADDRESS_COUNT;
     scan->data_byte = ADBMS6830_TEMP_BUS_SCAN_DATA_BYTE;
     scan->expected_ic_mask = adbms6830_expected_ic_mask(dev);
-    scan->overall_status = HAL_ERROR;
+    scan->overall_status = CELL_ERROR;
 
     /* The scan intentionally writes 0x00, which opens every ADG728 switch.
      * Invalidate all cached channel identities before and after the scan so a
@@ -1593,8 +1592,8 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
         uint8_t address =
             (uint8_t)(ADBMS6830_TEMP_BUS_SCAN_FIRST_ADDR + index);
         uint16_t ack_mask = 0u;
-        HAL_StatusTypeDef probe_status;
-        HAL_StatusTypeDef transport_status;
+        cell_result_t probe_status;
+        cell_result_t transport_status;
         const adbms6830_temp_debug_t *dbg;
 
         adbms6830_temp_debug_prepare_probe(
@@ -1631,36 +1630,36 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
 
         /* ACK is a discovery result, not a transport result. A healthy scan
          * can complete successfully while finding zero slaves. */
-        if((dbg->wrc_status == HAL_OK) &&
-           (dbg->pre_rdcomm_status == HAL_OK) &&
-           (dbg->stcomm_status == HAL_OK) &&
-           (dbg->rdcomm_status == HAL_OK) &&
+        if((dbg->wrc_status == CELL_OK) &&
+           (dbg->pre_rdcomm_status == CELL_OK) &&
+           (dbg->stcomm_status == CELL_OK) &&
+           (dbg->rdcomm_status == CELL_OK) &&
            (dbg->pre_comm_match_mask == scan->expected_ic_mask) &&
            (dbg->comm_transport_valid_mask == scan->expected_ic_mask))
         {
-            transport_status = HAL_OK;
+            transport_status = CELL_OK;
         }
-        else if((dbg->wrc_status == HAL_TIMEOUT) ||
-                (dbg->pre_rdcomm_status == HAL_TIMEOUT) ||
-                (dbg->stcomm_status == HAL_TIMEOUT) ||
-                (dbg->rdcomm_status == HAL_TIMEOUT))
+        else if((dbg->wrc_status == CELL_TIMEOUT) ||
+                (dbg->pre_rdcomm_status == CELL_TIMEOUT) ||
+                (dbg->stcomm_status == CELL_TIMEOUT) ||
+                (dbg->rdcomm_status == CELL_TIMEOUT))
         {
-            transport_status = HAL_TIMEOUT;
+            transport_status = CELL_TIMEOUT;
         }
-        else if((dbg->wrc_status == HAL_BUSY) ||
-                (dbg->pre_rdcomm_status == HAL_BUSY) ||
-                (dbg->stcomm_status == HAL_BUSY) ||
-                (dbg->rdcomm_status == HAL_BUSY))
+        else if((dbg->wrc_status == CELL_BUSY) ||
+                (dbg->pre_rdcomm_status == CELL_BUSY) ||
+                (dbg->stcomm_status == CELL_BUSY) ||
+                (dbg->rdcomm_status == CELL_BUSY))
         {
-            transport_status = HAL_BUSY;
+            transport_status = CELL_BUSY;
         }
         else
         {
-            transport_status = HAL_ERROR;
+            transport_status = CELL_ERROR;
         }
 
         scan->transport_status[index] = transport_status;
-        if(transport_status != HAL_OK)
+        if(transport_status != CELL_OK)
         {
             all_transport_ok = false;
         }
@@ -1676,66 +1675,6 @@ HAL_StatusTypeDef adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
     }
 
     adbms6830_invalidate_mux_selections(dev);
-    scan->overall_status = all_transport_ok ? HAL_OK : HAL_ERROR;
+    scan->overall_status = all_transport_ok ? CELL_OK : CELL_ERROR;
     return scan->overall_status;
-}
-
-
-/* ---------------------------------------------------------------------------
- * adbms6830_convert_temp
- *
- * Convert a raw GPIO ADC code to a voltage in volts.
- *
- * The ADBMS6830 AUX result registers use the signed offset representation:
- *   V = (raw_code + 10000) * 150e-6  (150 ÂµV per LSB)
- *
- * To convert voltage to temperature, apply your NTC/PTC transfer function
- * outside this function using the returned voltage and the known pull-up/
- * pull-down resistor values.
- *
- * @param dev        Driver handle
- * @param ic_idx     IC index
- * @param sensor_num Sensor index 0â€“23 (selects temp.raw[sensor_num])
- * @param vref       Reference / supply voltage used for the divider (V)
- *                   (not used in the raw-to-voltage step, kept for caller
- *                    convenience so signature matches the existing call-site)
- * @return Measured voltage at the GPIO pin in volts, or -1.0f on error.
- * ------------------------------------------------------------------------- */
-float adbms6830_convert_temp(adbms6830_driver_t *dev,
-                              uint8_t ic_idx,
-                              uint8_t sensor_num,
-                              float vref)
-{
-    (void)vref;   /* reserved for NTC conversion in the application layer */
-
-    if ((dev == NULL) || (dev->ics == NULL) || (dev->num_ics <= 0) ||
-        (ic_idx >= (uint8_t)dev->num_ics) || (sensor_num >= 24u))
-    {
-        return -1.0f;
-    }
-
-    int16_t raw = dev->ics[ic_idx].temp.raw[sensor_num];
-
-    if(raw == INT16_MIN)
-    {
-        return -1.0f;
-    }
-
-    return ((float)raw + 10000.0f) * 150.0e-6f;
-
-
-}
-
-float voltage_to_temp(float v)
-{
-    /* Legacy public wrapper retained for existing callers. The input is the
-     * signed DER26 ADBMS AUX code, despite the historic function name. */
-    if(!isfinite(v) || (v < (float)INT16_MIN) || (v > (float)INT16_MAX))
-    {
-        return NAN;
-    }
-
-    thermistor_result_t result = thermistor_from_adbms_raw(
-        (int16_t)lroundf(v), THERMISTOR_NOMINAL_VREG_V);
-    return result.valid ? result.temperature_c : NAN;
 }
