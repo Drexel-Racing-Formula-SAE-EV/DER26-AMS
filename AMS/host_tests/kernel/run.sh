@@ -44,7 +44,7 @@ if [[ -f "$here/logger_guard_kernel_test.c" ]]; then
     for src in "$here"/{mps2_an500,logger_board}.c "$here/$test" "$here/../storage/sd_card_sim.c" "${kernel[@]}" \
       "${port[@]}" "$F"/{ff,diskio,ff_gen_drv,option/syscall}.c \
       "$root"/board/FATFS/Target/{user_diskio,user_diskio_spi}.c "$root"/drivers/storage/sdcard_service.c \
-      "$root"/app/logging/{logger_guard,ecu_data_logger,ecu_event_log,ecu_rtos_log,log_feed}.c \
+      "$root"/app/logging/{logger_guard,ecu_data_logger,ecu_log_row,ecu_event_log,ecu_rtos_log,log_feed}.c \
       "$root"/logic/faults/{crash_log,reg_check,run_stats}.c "$root"/drivers/ams_link/{ams,ams_power_consumer}.c \
       "$root"/app/{cli,tasks/side_task_guard}.c "$root"/drivers/{timeline,task_wait,lock_wait,fpu_flags,task_time,interrupts_off,chip_supply,late_timer}.c; do
       local more=(); [[ "$src" != *ecu_data_logger.c && "$src" != *sdcard_service.c ]] || more=(-DLOGGER_KERNEL_CALLS)

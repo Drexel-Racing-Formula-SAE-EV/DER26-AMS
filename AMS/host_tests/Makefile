@@ -922,6 +922,11 @@ charge-review-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/charge_review_bms_owner" $(LDLIBS)
 	"$(BUILD_DIR)/charge_review_bms_owner"
 
+# The bytes to the cell chips, their order and their timing against cell_monitor/recordings.
+.PHONY: cell-recordings
+cell-recordings: check-core-root
+	bash cell_monitor/run.sh
+
 .PHONY: ams-fault-rig
 ams-fault-rig: | make-build-dir
 	bash rig/build.sh "$(BUILD_DIR)/ams_rig"
