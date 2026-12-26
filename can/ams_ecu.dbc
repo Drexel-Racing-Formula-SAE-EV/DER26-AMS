@@ -4,7 +4,7 @@ NS_ :
 
 BS_:
 
-BU_: AMS ECU
+BU_: AMS ECU LOGGER
 
 BO_ 1664 status: 8 AMS
  SG_ version : 7|8@0+ (1,0) [0|255] "" ECU
@@ -172,6 +172,263 @@ BO_ 1676 fast_current: 8 AMS
  SG_ average : 39|16@0- (0.1,0) [-3276.8|3276.7] "A" ECU
  SG_ rms : 55|16@0+ (0.1,0) [0|6553.5] "A" ECU
 
+BO_ 1792 ecu_pedals: 8 ECU
+ SG_ apps1 : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ apps2 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ brake1 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ brake2 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1793 ecu_torque_steps: 8 ECU
+ SG_ after_pedal : 7|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+ SG_ after_inverter : 23|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+ SG_ after_ceiling : 39|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+ SG_ after_ramp : 55|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+
+BO_ 1794 ecu_torque_sent: 8 ECU
+ SG_ after_battery : 7|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+ SG_ sent : 23|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+ SG_ set_by : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ clamp_reason : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ lowered_by : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1795 ecu_state: 8 ECU
+ SG_ throttle : 7|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ brake : 15|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ ready_state : 19|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ battery_state : 23|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ firmware_ok : 24|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ inverter_enable : 25|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ inverter_power : 26|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ brake_light : 27|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ ready_brake_applied : 28|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ lift_pedal : 29|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ pedal_unproven : 30|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ pedal_warning : 31|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ brake_warning : 32|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hv_bms_warning : 33|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ ready_button : 34|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ tsal : 35|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ inverter_ok_pin : 36|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ imd_pin_bad : 37|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bms_pin_bad : 38|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bspd_pin_ok : 39|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ rearm_required : 40|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ torque_valid : 41|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ residual_fault : 42|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ discharge_limit_valid : 43|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ discharge_limit_old : 44|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ inverter_latched : 45|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ inverter_start_late : 46|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ torque_overrun : 47|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ apps1_percent : 55|8@0- (1,0) [-128|127] "%" LOGGER
+ SG_ apps2_percent : 63|8@0- (1,0) [-128|127] "%" LOGGER
+
+BO_ 1796 ecu_faults: 8 ECU
+ SG_ hard_fault : 0|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ imd : 1|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bms : 2|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bspd : 3|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ cm200_fault : 4|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ cm200_not_ready : 5|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ ams_health : 6|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ ams_no_torque : 7|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ can : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ can_rx : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ can_tx : 10|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ can_hardware : 11|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ pedal : 12|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ brake : 13|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ brake_and_pedal : 14|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ pack_current : 15|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ coolant : 16|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ torque_late : 17|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ task_stuck : 18|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ startup : 19|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ can_not_started : 20|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ cm200_fault_pin : 21|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ cli : 22|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ accelerometer : 23|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ dashboard : 24|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ side_tasks_stopped : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ brake1_percent : 47|8@0- (1,0) [-128|127] "%" LOGGER
+ SG_ brake2_percent : 55|8@0- (1,0) [-128|127] "%" LOGGER
+ SG_ rolling_counter : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1797 ecu_limiter: 8 ECU
+ SG_ torque_limit : 7|16@0- (0.1,0) [-3276.8|3276.7] "Nm" LOGGER
+ SG_ current_target : 23|16@0+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ gain : 39|16@0+ (0.001,0) [0|65.535] "" LOGGER
+ SG_ over_limit : 55|8@0+ (2,0) [0|510] "ms" LOGGER
+ SG_ fault_reason : 59|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ fault : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ data_lost : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fast_current : 62|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1798 ecu_acceleration: 8 ECU
+ SG_ x : 7|16@0- (0.001,0) [-32.768|32.767] "g" LOGGER
+ SG_ y : 23|16@0- (0.001,0) [-32.768|32.767] "g" LOGGER
+ SG_ z : 39|16@0- (0.001,0) [-32.768|32.767] "g" LOGGER
+ SG_ temperature : 55|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+
+BO_ 1799 ecu_rotation: 8 ECU
+ SG_ x : 7|16@0- (0.1,0) [-3276.8|3276.7] "deg/s" LOGGER
+ SG_ y : 23|16@0- (0.1,0) [-3276.8|3276.7] "deg/s" LOGGER
+ SG_ z : 39|16@0- (0.1,0) [-3276.8|3276.7] "deg/s" LOGGER
+ SG_ bus_freed : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1800 ecu_coolant: 8 ECU
+ SG_ pressure : 7|16@0- (0.01,0) [-327.68|327.67] "psi" LOGGER
+ SG_ flow : 23|16@0- (0.01,0) [-327.68|327.67] "l/min" LOGGER
+ SG_ temp_in : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ temp_out : 55|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+
+BO_ 1801 ecu_pump: 8 ECU
+ SG_ command : 7|16@0+ (0.1,0) [0|6553.5] "%" LOGGER
+ SG_ s_duty : 23|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ gate_duty : 31|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ fault_flags : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ pump_flags : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ mode : 59|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ sensors_valid : 60|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1802 ecu_timing: 8 ECU
+ SG_ torque_last : 7|16@0+ (1,0) [0|65535] "us" LOGGER
+ SG_ torque_longest : 23|16@0+ (1,0) [0|65535] "us" LOGGER
+ SG_ last_check_last : 39|16@0+ (1,0) [0|65535] "us" LOGGER
+ SG_ last_check_longest : 55|16@0+ (1,0) [0|65535] "us" LOGGER
+
+BO_ 1803 ecu_ages: 8 ECU
+ SG_ ams_limit : 7|16@0+ (1,0) [0|65535] "ms" LOGGER
+ SG_ ams_status : 23|16@0+ (1,0) [0|65535] "ms" LOGGER
+ SG_ inverter_state : 39|16@0+ (1,0) [0|65535] "ms" LOGGER
+ SG_ inverter_torque : 55|16@0+ (1,0) [0|65535] "ms" LOGGER
+
+BO_ 1804 ecu_inverter_check: 8 ECU
+ SG_ echo_mismatches : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ restarts : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ voltage_difference : 39|16@0- (0.1,0) [-3276.8|3276.7] "V" LOGGER
+ SG_ voltage_compared : 48|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_mismatch : 49|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ echo_warning : 50|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ counter_warning : 51|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ timer_warning : 52|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ echo_fault : 53|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ counter_fault : 54|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ timer_reset_fault : 55|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ frames_bad : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1805 ecu_current_model: 8 ECU
+ SG_ lowest : 7|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ highest : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ violations : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ steady_steps : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ change_steps : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1806 ecu_event: 8 ECU
+ SG_ number : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ edge : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ duration : 23|16@0+ (1,0) [0|65535] "ms" LOGGER
+ SG_ value : 39|32@0- (1,0) [-2.14748e+09|2.14748e+09] "" LOGGER
+
+BO_ 1807 ecu_register: 8 ECU
+ SG_ number : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ value : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+
+BO_ 1808 ecu_can_received: 8 ECU
+ SG_ used : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ ignored : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+
+BO_ 1809 ecu_can_receive_errors: 8 ECU
+ SG_ malformed : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ remote : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ overruns : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ overruns_detail : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1810 ecu_can_torque: 8 ECU
+ SG_ sent : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ lost : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ resent : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ rejected : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1811 ecu_can_wait: 8 ECU
+ SG_ wait_longest : 7|16@0+ (1,0) [0|65535] "us" LOGGER
+ SG_ wait_timeouts : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ complete_timeouts : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ last_rejection_reason : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ late_calculations : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1812 ecu_can_other: 8 ECU
+ SG_ sent : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ lost : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ dropped : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1813 ecu_can_health: 8 ECU
+ SG_ soft_errors : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ recoveries : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ restarts : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ receive_recoveries : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1814 ecu_can_feedback: 8 ECU
+ SG_ sent : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ lost : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ deferred : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ failed : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1815 ecu_can_error: 8 ECU
+ SG_ last_error : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ receive_interrupt_longest : 39|16@0+ (1,0) [0|65535] "us" LOGGER
+ SG_ receive_interrupt_full : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1816 ecu_pedal_range: 8 ECU
+ SG_ apps1_low : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ apps1_high : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ apps2_low : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ apps2_high : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1817 ecu_brake_range: 8 ECU
+ SG_ brake1_low : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ brake1_high : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ brake2_low : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ brake2_high : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1818 ecu_supply: 8 ECU
+ SG_ supply : 7|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ chip_temp : 23|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ supply_dips : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ reset_cause : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ valid : 56|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1819 ecu_limiter_counts: 8 ECU
+ SG_ backoffs : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ trips : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ data_lost : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ too_late : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1820 ecu_logger: 8 ECU
+ SG_ rows : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ session : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ rate : 55|8@0+ (1,0) [0|255] "Hz" LOGGER
+ SG_ active : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ raw_on : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ files_open : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ card_ok : 59|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1821 ecu_logger_raw: 8 ECU
+ SG_ records : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ dropped : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ most_waiting : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1822 ecu_logger_card: 8 ECU
+ SG_ write_errors : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ card_retries : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ event_rows : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ last_error : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ auto_stops : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1823 ecu_firmware: 8 ECU
+ SG_ commit : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ uptime : 39|32@0+ (1,0) [0|4.29497e+09] "ms" LOGGER
+
 CM_ BO_ 1664 "a repeated sequence does not count as new";
 CM_ SG_ 1664 version "1";
 CM_ SG_ 1664 sequence "+1 for each group 0x680 to 0x68B";
@@ -209,6 +466,43 @@ CM_ BO_ 1676 "after every sample of the current sensor. Average and RMS only in 
 CM_ SG_ 1676 current "discharge is positive";
 CM_ SG_ 1676 average "of the last 20 ms";
 CM_ SG_ 1676 rms "of the last 20 ms";
+CM_ BO_ 1792 "raw sensor counts";
+CM_ BO_ 1793 "torque of the last calculation after each step";
+CM_ BO_ 1794 "set_by and the lowered bits have the numbers of torque_by_t";
+CM_ SG_ 1794 lowered_by "one bit for each step that lowered it since the last message";
+CM_ SG_ 1795 ready_state "0 waits for high voltage, 1 for the button to be released, 2 for the start conditions, 3 buzzer, 4 ready to drive";
+CM_ SG_ 1795 battery_state "ecu_battery_authority_state_t";
+CM_ BO_ 1796 "each bit: the fault was there since the last message. What each does is in ecu_fault_table.h";
+CM_ SG_ 1796 side_tasks_stopped "one bit each: CLI, accelerometer, dashboard, logger";
+CM_ BO_ 1797 "the measured-current limiter";
+CM_ SG_ 1799 bus_freed "times the sensor bus had to be freed";
+CM_ BO_ 1800 "-32768: not known";
+CM_ SG_ 1801 mode "0 automatic, 1 full speed after a fault, 2 by hand";
+CM_ BO_ 1802 "65535: that or longer";
+CM_ BO_ 1803 "65535: that or longer, or never";
+CM_ SG_ 1804 voltage_difference "inverter minus AMS";
+CM_ SG_ 1804 frames_bad "wraps";
+CM_ BO_ 1805 "0 in builds that measure the current instead";
+CM_ BO_ 1806 "when it happens. A row of the ECU's event file";
+CM_ SG_ 1806 number "ecu_event_id_t";
+CM_ SG_ 1806 edge "ecu_event_edge_t";
+CM_ SG_ 1806 duration "65535: that or longer";
+CM_ BO_ 1807 "when a setup register of the chip changed";
+CM_ BO_ 1808 "wrap";
+CM_ BO_ 1809 "wrap";
+CM_ BO_ 1810 "torque messages. Wrap";
+CM_ SG_ 1811 late_calculations "wraps";
+CM_ BO_ 1812 "messages after the torque message. Wrap";
+CM_ SG_ 1812 sent "this logger data";
+CM_ BO_ 1813 "wrap";
+CM_ BO_ 1814 "0x6F0. Wrap";
+CM_ SG_ 1815 last_error "HAL_CAN_ERROR bits";
+CM_ SG_ 1815 receive_interrupt_full "wraps";
+CM_ BO_ 1816 "lowest and highest counts since the start";
+CM_ BO_ 1817 "lowest and highest counts since the start";
+CM_ SG_ 1818 reset_cause "top byte of RCC_CSR";
+CM_ BO_ 1819 "wrap";
+CM_ SG_ 1823 commit "first 8 digits in hexadecimal";
 BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
 BA_DEF_DEF_ "GenMsgCycleTime" 0;
 BA_ "GenMsgCycleTime" BO_ 1664 100;
@@ -223,3 +517,33 @@ BA_ "GenMsgCycleTime" BO_ 1673 100;
 BA_ "GenMsgCycleTime" BO_ 1674 100;
 BA_ "GenMsgCycleTime" BO_ 1675 100;
 BA_ "GenMsgCycleTime" BO_ 1676 20;
+BA_ "GenMsgCycleTime" BO_ 1792 10;
+BA_ "GenMsgCycleTime" BO_ 1793 10;
+BA_ "GenMsgCycleTime" BO_ 1794 10;
+BA_ "GenMsgCycleTime" BO_ 1795 20;
+BA_ "GenMsgCycleTime" BO_ 1796 20;
+BA_ "GenMsgCycleTime" BO_ 1797 20;
+BA_ "GenMsgCycleTime" BO_ 1798 200;
+BA_ "GenMsgCycleTime" BO_ 1799 200;
+BA_ "GenMsgCycleTime" BO_ 1800 200;
+BA_ "GenMsgCycleTime" BO_ 1801 200;
+BA_ "GenMsgCycleTime" BO_ 1802 100;
+BA_ "GenMsgCycleTime" BO_ 1803 100;
+BA_ "GenMsgCycleTime" BO_ 1804 100;
+BA_ "GenMsgCycleTime" BO_ 1805 100;
+BA_ "GenMsgCycleTime" BO_ 1808 1000;
+BA_ "GenMsgCycleTime" BO_ 1809 1000;
+BA_ "GenMsgCycleTime" BO_ 1810 1000;
+BA_ "GenMsgCycleTime" BO_ 1811 1000;
+BA_ "GenMsgCycleTime" BO_ 1812 1000;
+BA_ "GenMsgCycleTime" BO_ 1813 1000;
+BA_ "GenMsgCycleTime" BO_ 1814 1000;
+BA_ "GenMsgCycleTime" BO_ 1815 1000;
+BA_ "GenMsgCycleTime" BO_ 1816 1000;
+BA_ "GenMsgCycleTime" BO_ 1817 1000;
+BA_ "GenMsgCycleTime" BO_ 1818 1000;
+BA_ "GenMsgCycleTime" BO_ 1819 1000;
+BA_ "GenMsgCycleTime" BO_ 1820 1000;
+BA_ "GenMsgCycleTime" BO_ 1821 1000;
+BA_ "GenMsgCycleTime" BO_ 1822 1000;
+BA_ "GenMsgCycleTime" BO_ 1823 1000;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The messages between the AMS and the ECU: from can/messages.toml to the DBC, the list
+"""The messages between the AMS and the ECU, and from the ECU for a logger: from can/messages.toml to the DBC, the list
 and the C code. The same file in DER26-AMS and DER26-ECU.
 
   can_messages.py          write can/ams_ecu.dbc, can/MESSAGES.md and <board>/shared/can/ams_ecu_messages.h
@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BOARD = "AMS" if (ROOT / "AMS").is_dir() else "ECU"
-BITS = {"bit": 1, "crc": 8} | {f"{s}{n}": n for s, n in (("u", 2), ("u", 4), ("u", 7), ("u", 8), ("u", 16), ("i", 8), ("i", 16))}
+BITS = {"bit": 1, "crc": 8} | {f"{s}{n}": n for s, n in (("u", 2), ("u", 4), ("u", 7), ("u", 8), ("u", 16), ("u", 32), ("i", 8), ("i", 16), ("i", 32))}
 
 
 def load():
@@ -24,8 +24,8 @@ def load():
             byte, _, bit = f["at"].partition(".")
             f["byte"], f["bit"], f["type"] = int(byte), int(bit or 0), f.get("type", "bit")
             f["bits"] = BITS[f["type"]]
-            whole = f["bits"] == 16
-            if f["byte"] + whole > 7 or (whole and f["bit"]) or (not whole and f["bit"] + f["bits"] > 8):
+            whole = f["bits"] >= 16
+            if f["byte"] + max(f["bits"] // 8, 1) > 8 or (whole and f["bit"]) or (not whole and f["bit"] + f["bits"] > 8):
                 sys.exit(f"{name}.{field} does not fit at {f['at']}")
             mask = ((1 << f["bits"]) - 1) << (8 * f["byte"] + f["bit"])
             if used & mask:
@@ -65,7 +65,7 @@ def c_header(messages):
             for field, f in m["fields"].items():
                 if f["type"] == "crc":
                     continue
-                c = "bool" if f["bits"] == 1 else ("int" if f["type"][0] == "i" else "uint") + f"{16 if f['bits'] == 16 else 8}_t"
+                c = "bool" if f["bits"] == 1 else ("int" if f["type"][0] == "i" else "uint") + f"{max(f['bits'], 8)}_t"
                 note = text(f)
                 out.append(f"    {c} {field};".ljust(38) + (f"/* {note} */" if note else ""))
             out += [f"}} can_{name}_t;"]
@@ -74,7 +74,12 @@ def c_header(messages):
             b, bit, n = f["byte"], f["bit"], f["bits"]
             if f["type"] == "crc":
                 continue
-            if n == 16:
+            if n == 32:
+                for i in range(4):
+                    pack[b + i].append(f"(uint8_t)((uint32_t)m->{field} >> {24 - 8 * i})" if i < 3 else f"(uint8_t)m->{field}")
+                joined = " | ".join(f"((uint32_t)d[{b + i}] << {24 - 8 * i})" for i in range(3)) + f" | d[{b + 3}]"
+                unpack.append(f"m->{field} = " + (f"(int32_t)({joined});" if f["type"][0] == "i" else f"{joined};"))
+            elif n == 16:
                 pack[b].append(f"(uint8_t)((uint16_t)m->{field} >> 8)")
                 pack[b + 1].append(f"(uint8_t)m->{field}")
                 unpack.append(f"m->{field} = ({'int' if f['type'][0] == 'i' else 'uint'}16_t)(((uint16_t)d[{b}] << 8) | d[{b + 1}]);")
@@ -105,17 +110,17 @@ def c_header(messages):
 
 
 def dbc(messages):
-    out = ['VERSION ""', "", "NS_ :", "", "BS_:", "", "BU_: AMS ECU", ""]
+    out = ['VERSION ""', "", "NS_ :", "", "BS_:", "", "BU_: AMS ECU LOGGER", ""]
     notes = []
     for name, m in messages.items():
-        to = "ECU" if m["from"] == "AMS" else "AMS"
+        to = m.get("to", "ECU" if m["from"] == "AMS" else "AMS")
         out.append(f"BO_ {m['id']} {name}: 8 {m['from']}")
         if "note" in m:
             notes.append(f'CM_ BO_ {m["id"]} "{m["note"]}";')
         for field, f in m["fields"].items():
             signed = f["type"][0] == "i"
             n = f["bits"]
-            start = 8 * f["byte"] + (7 if n == 16 else f["bit"] + n - 1)
+            start = 8 * f["byte"] + (7 if n >= 16 else f["bit"] + n - 1)
             low, high = (-(1 << (n - 1)), (1 << (n - 1)) - 1) if signed else (0, (1 << n) - 1)
             k, o = f.get("scale", 1), f.get("offset", 0)
             out.append(f' SG_ {field} : {start}|{n}@0{"-" if signed else "+"} ({k:g},{o:g}) [{low * k + o:g}|{high * k + o:g}] "{f.get("unit", "")}" {to}')
@@ -128,7 +133,7 @@ def dbc(messages):
 
 
 def listing(messages):
-    out = ["# CAN messages between the AMS and the ECU", "",
+    out = ["# CAN messages between the AMS and the ECU, and from the ECU for a logger", "",
            "Written by `Tools/can_messages.py` from `messages.toml`. Do not change it here. 11-bit ids, 8 bytes, high byte first. `3.4` is byte 3, bit 4.", ""]
     for name, m in messages.items():
         out += [f"## 0x{m['id']:X} {name}", "", f"From the {m['from']}" + (f", every {m['every_ms']} ms" if "every_ms" in m else "")

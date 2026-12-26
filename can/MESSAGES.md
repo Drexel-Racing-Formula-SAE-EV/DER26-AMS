@@ -1,4 +1,4 @@
-# CAN messages between the AMS and the ECU
+# CAN messages between the AMS and the ECU, and from the ECU for a logger
 
 Written by `Tools/can_messages.py` from `messages.toml`. Do not change it here. 11-bit ids, 8 bytes, high byte first. `3.4` is byte 3, bit 4.
 
@@ -232,3 +232,420 @@ From the AMS, every 20 ms. Too old after 100 ms. After every sample of the curre
 | 3 | sequence | u8 |  |
 | 4 | average | i16 | 0.1 A, of the last 20 ms |
 | 6 | rms | u16 | 0.1 A, of the last 20 ms |
+
+## 0x700 ecu_pedals
+
+From the ECU, every 10 ms. Raw sensor counts.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | apps1 | u16 |  |
+| 2 | apps2 | u16 |  |
+| 4 | brake1 | u16 |  |
+| 6 | brake2 | u16 |  |
+
+## 0x701 ecu_torque_steps
+
+From the ECU, every 10 ms. Torque of the last calculation after each step.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | after_pedal | i16 | 0.1 Nm |
+| 2 | after_inverter | i16 | 0.1 Nm |
+| 4 | after_ceiling | i16 | 0.1 Nm |
+| 6 | after_ramp | i16 | 0.1 Nm |
+
+## 0x702 ecu_torque_sent
+
+From the ECU, every 10 ms. Set_by and the lowered bits have the numbers of torque_by_t.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | after_battery | i16 | 0.1 Nm |
+| 2 | sent | i16 | 0.1 Nm |
+| 4 | set_by | u8 |  |
+| 5 | clamp_reason | u8 |  |
+| 6 | lowered_by | u16 | one bit for each step that lowered it since the last message |
+
+## 0x703 ecu_state
+
+From the ECU, every 20 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | throttle | u8 | % |
+| 1 | brake | u8 | % |
+| 2.0 | ready_state | u4 | 0 waits for high voltage, 1 for the button to be released, 2 for the start conditions, 3 buzzer, 4 ready to drive |
+| 2.4 | battery_state | u4 | ecu_battery_authority_state_t |
+| 3.0 | firmware_ok | bit |  |
+| 3.1 | inverter_enable | bit |  |
+| 3.2 | inverter_power | bit |  |
+| 3.3 | brake_light | bit |  |
+| 3.4 | ready_brake_applied | bit |  |
+| 3.5 | lift_pedal | bit |  |
+| 3.6 | pedal_unproven | bit |  |
+| 3.7 | pedal_warning | bit |  |
+| 4.0 | brake_warning | bit |  |
+| 4.1 | hv_bms_warning | bit |  |
+| 4.2 | ready_button | bit |  |
+| 4.3 | tsal | bit |  |
+| 4.4 | inverter_ok_pin | bit |  |
+| 4.5 | imd_pin_bad | bit |  |
+| 4.6 | bms_pin_bad | bit |  |
+| 4.7 | bspd_pin_ok | bit |  |
+| 5.0 | rearm_required | bit |  |
+| 5.1 | torque_valid | bit |  |
+| 5.2 | residual_fault | bit |  |
+| 5.3 | discharge_limit_valid | bit |  |
+| 5.4 | discharge_limit_old | bit |  |
+| 5.5 | inverter_latched | bit |  |
+| 5.6 | inverter_start_late | bit |  |
+| 5.7 | torque_overrun | bit |  |
+| 6 | apps1_percent | i8 | % |
+| 7 | apps2_percent | i8 | % |
+
+## 0x704 ecu_faults
+
+From the ECU, every 20 ms. Each bit: the fault was there since the last message. What each does is in ecu_fault_table.h.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0.0 | hard_fault | bit |  |
+| 0.1 | imd | bit |  |
+| 0.2 | bms | bit |  |
+| 0.3 | bspd | bit |  |
+| 0.4 | cm200_fault | bit |  |
+| 0.5 | cm200_not_ready | bit |  |
+| 0.6 | ams_health | bit |  |
+| 0.7 | ams_no_torque | bit |  |
+| 1.0 | can | bit |  |
+| 1.1 | can_rx | bit |  |
+| 1.2 | can_tx | bit |  |
+| 1.3 | can_hardware | bit |  |
+| 1.4 | pedal | bit |  |
+| 1.5 | brake | bit |  |
+| 1.6 | brake_and_pedal | bit |  |
+| 1.7 | pack_current | bit |  |
+| 2.0 | coolant | bit |  |
+| 2.1 | torque_late | bit |  |
+| 2.2 | task_stuck | bit |  |
+| 2.3 | startup | bit |  |
+| 2.4 | can_not_started | bit |  |
+| 2.5 | cm200_fault_pin | bit |  |
+| 2.6 | cli | bit |  |
+| 2.7 | accelerometer | bit |  |
+| 3.0 | dashboard | bit |  |
+| 4 | side_tasks_stopped | u8 | one bit each: CLI, accelerometer, dashboard, logger |
+| 5 | brake1_percent | i8 | % |
+| 6 | brake2_percent | i8 | % |
+| 7 | rolling_counter | u8 |  |
+
+## 0x705 ecu_limiter
+
+From the ECU, every 20 ms. The measured-current limiter.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | torque_limit | i16 | 0.1 Nm |
+| 2 | current_target | u16 | 0.1 A |
+| 4 | gain | u16 | 0.001 |
+| 6 | over_limit | u8 | 2 ms |
+| 7.0 | fault_reason | u4 |  |
+| 7.4 | fault | bit |  |
+| 7.5 | data_lost | bit |  |
+| 7.6 | fast_current | bit |  |
+
+## 0x706 ecu_acceleration
+
+From the ECU, every 200 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | x | i16 | 0.001 g |
+| 2 | y | i16 | 0.001 g |
+| 4 | z | i16 | 0.001 g |
+| 6 | temperature | i16 | 0.1 C |
+
+## 0x707 ecu_rotation
+
+From the ECU, every 200 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | x | i16 | 0.1 deg/s |
+| 2 | y | i16 | 0.1 deg/s |
+| 4 | z | i16 | 0.1 deg/s |
+| 6 | bus_freed | u16 | times the sensor bus had to be freed |
+
+## 0x708 ecu_coolant
+
+From the ECU, every 200 ms. -32768: not known.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | pressure | i16 | 0.01 psi |
+| 2 | flow | i16 | 0.01 l/min |
+| 4 | temp_in | i16 | 0.1 C |
+| 6 | temp_out | i16 | 0.1 C |
+
+## 0x709 ecu_pump
+
+From the ECU, every 200 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | command | u16 | 0.1 % |
+| 2 | s_duty | u8 | % |
+| 3 | gate_duty | u8 | % |
+| 4 | fault_flags | u16 |  |
+| 6 | pump_flags | u8 |  |
+| 7.0 | mode | u4 | 0 automatic, 1 full speed after a fault, 2 by hand |
+| 7.4 | sensors_valid | bit |  |
+
+## 0x70A ecu_timing
+
+From the ECU, every 100 ms. 65535: that or longer.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | torque_last | u16 | us |
+| 2 | torque_longest | u16 | us |
+| 4 | last_check_last | u16 | us |
+| 6 | last_check_longest | u16 | us |
+
+## 0x70B ecu_ages
+
+From the ECU, every 100 ms. 65535: that or longer, or never.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | ams_limit | u16 | ms |
+| 2 | ams_status | u16 | ms |
+| 4 | inverter_state | u16 | ms |
+| 6 | inverter_torque | u16 | ms |
+
+## 0x70C ecu_inverter_check
+
+From the ECU, every 100 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | echo_mismatches | u16 |  |
+| 2 | restarts | u16 |  |
+| 4 | voltage_difference | i16 | 0.1 V, inverter minus AMS |
+| 6.0 | voltage_compared | bit |  |
+| 6.1 | voltage_mismatch | bit |  |
+| 6.2 | echo_warning | bit |  |
+| 6.3 | counter_warning | bit |  |
+| 6.4 | timer_warning | bit |  |
+| 6.5 | echo_fault | bit |  |
+| 6.6 | counter_fault | bit |  |
+| 6.7 | timer_reset_fault | bit |  |
+| 7 | frames_bad | u8 | wraps |
+
+## 0x70D ecu_current_model
+
+From the ECU, every 100 ms. 0 in builds that measure the current instead.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | lowest | i16 | 0.1 A |
+| 2 | highest | i16 | 0.1 A |
+| 4 | violations | u16 |  |
+| 6 | steady_steps | u8 |  |
+| 7 | change_steps | u8 |  |
+
+## 0x70E ecu_event
+
+From the ECU. When it happens. A row of the ECU's event file.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | number | u8 | ecu_event_id_t |
+| 1 | edge | u8 | ecu_event_edge_t |
+| 2 | duration | u16 | ms, 65535: that or longer |
+| 4 | value | i32 |  |
+
+## 0x70F ecu_register
+
+From the ECU. When a setup register of the chip changed.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | number | u8 |  |
+| 4 | value | u32 |  |
+
+## 0x710 ecu_can_received
+
+From the ECU, every 1000 ms. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | used | u32 |  |
+| 4 | ignored | u32 |  |
+
+## 0x711 ecu_can_receive_errors
+
+From the ECU, every 1000 ms. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | malformed | u16 |  |
+| 2 | remote | u16 |  |
+| 4 | overruns | u16 |  |
+| 6 | overruns_detail | u16 |  |
+
+## 0x712 ecu_can_torque
+
+From the ECU, every 1000 ms. Torque messages. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | sent | u16 |  |
+| 2 | lost | u16 |  |
+| 4 | resent | u16 |  |
+| 6 | rejected | u16 |  |
+
+## 0x713 ecu_can_wait
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | wait_longest | u16 | us |
+| 2 | wait_timeouts | u16 |  |
+| 4 | complete_timeouts | u16 |  |
+| 6 | last_rejection_reason | u8 |  |
+| 7 | late_calculations | u8 | wraps |
+
+## 0x714 ecu_can_other
+
+From the ECU, every 1000 ms. Messages after the torque message. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | sent | u32 | this logger data |
+| 4 | lost | u16 |  |
+| 6 | dropped | u16 |  |
+
+## 0x715 ecu_can_health
+
+From the ECU, every 1000 ms. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | soft_errors | u16 |  |
+| 2 | recoveries | u16 |  |
+| 4 | restarts | u16 |  |
+| 6 | receive_recoveries | u16 |  |
+
+## 0x716 ecu_can_feedback
+
+From the ECU, every 1000 ms. 0x6F0. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | sent | u16 |  |
+| 2 | lost | u16 |  |
+| 4 | deferred | u16 |  |
+| 6 | failed | u16 |  |
+
+## 0x717 ecu_can_error
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | last_error | u32 | HAL_CAN_ERROR bits |
+| 4 | receive_interrupt_longest | u16 | us |
+| 6 | receive_interrupt_full | u16 | wraps |
+
+## 0x718 ecu_pedal_range
+
+From the ECU, every 1000 ms. Lowest and highest counts since the start.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | apps1_low | u16 |  |
+| 2 | apps1_high | u16 |  |
+| 4 | apps2_low | u16 |  |
+| 6 | apps2_high | u16 |  |
+
+## 0x719 ecu_brake_range
+
+From the ECU, every 1000 ms. Lowest and highest counts since the start.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | brake1_low | u16 |  |
+| 2 | brake1_high | u16 |  |
+| 4 | brake2_low | u16 |  |
+| 6 | brake2_high | u16 |  |
+
+## 0x71A ecu_supply
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | supply | u16 | mV |
+| 2 | chip_temp | i16 | 0.1 C |
+| 4 | supply_dips | u16 |  |
+| 6 | reset_cause | u8 | top byte of RCC_CSR |
+| 7.0 | valid | bit |  |
+
+## 0x71B ecu_limiter_counts
+
+From the ECU, every 1000 ms. Wrap.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | backoffs | u16 |  |
+| 2 | trips | u16 |  |
+| 4 | data_lost | u16 |  |
+| 6 | too_late | u16 |  |
+
+## 0x71C ecu_logger
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | rows | u32 |  |
+| 4 | session | u16 |  |
+| 6 | rate | u8 | Hz |
+| 7.0 | active | bit |  |
+| 7.1 | raw_on | bit |  |
+| 7.2 | files_open | bit |  |
+| 7.3 | card_ok | bit |  |
+
+## 0x71D ecu_logger_raw
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | records | u32 |  |
+| 4 | dropped | u16 |  |
+| 6 | most_waiting | u16 |  |
+
+## 0x71E ecu_logger_card
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | write_errors | u16 |  |
+| 2 | card_retries | u16 |  |
+| 4 | event_rows | u16 |  |
+| 6 | last_error | u8 |  |
+| 7 | auto_stops | u8 |  |
+
+## 0x71F ecu_firmware
+
+From the ECU, every 1000 ms.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | commit | u32 | first 8 digits in hexadecimal |
+| 4 | uptime | u32 | ms |
