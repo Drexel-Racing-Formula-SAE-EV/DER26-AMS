@@ -9,6 +9,8 @@ for p in \
   app/can/can_ecu_frames.c \
   app/can/can_frames_common.c \
   app/can/can_log_frames.c \
+  app/can/can_log_estimator.c \
+  app/can/can_log_health.c \
   app/tasks/adbms_task.c \
   app/tasks/adbms_diagnostics.c \
   app/tasks/adbms_faults.c \

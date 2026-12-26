@@ -31,6 +31,8 @@ int16_t accumulator_temp_deci_c(const accumulator_t *d,uint8_t s,uint8_t t)
 #include "app/can/can_ecu_frames.c"
 #include "app/can/can_frames_common.c"
 #include "app/can/can_log_frames.c"
+#include "app/can/can_log_estimator.c"
+#include "app/can/can_log_health.c"
 #include "logic/power_limit/ams_power_state.c"
 static void sample(ams_current_window_accumulator_t *a,uint32_t t,float i,uint16_t u,uint8_t r)
 {

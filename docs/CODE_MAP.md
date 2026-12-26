@@ -16,7 +16,7 @@ Paths are under `AMS/`. Each header sits next to its source file, and includes s
 | Estimator | `logic/estimator/` | state of charge, electrical and thermal estimates |
 | Power limits | `logic/power_limit/` | allowed current, strategy and power-state publication |
 | Battery health | `logic/health/` | state of health |
-| CAN | `drivers/can/` (`canbus.c` start-up and filters, `canbus_tx.c` sending, `canbus_rx.c` receiving, `canbus_errors.c` faults and recovery), `app/tasks/canbus_task.c`, `app/can/` | protected and passive CAN publication |
+| CAN | `drivers/can/` (`canbus.c` start-up and filters, `canbus_tx.c` sending, `canbus_rx.c` receiving, `canbus_errors.c` faults and recovery), `app/tasks/canbus_task.c`, `app/can/` (`can_ecu_frames.c` for the ECU, `can_log_frames.c` pack and cells, `can_log_estimator.c`, `can_log_health.c` the AMS itself) | protected and passive CAN publication |
 | CAN update | `app/update/`, `shared/boot/` | update receiver and bootloader |
 | Diagnostics | `app/cli.c`, `app/tasks/cli_task.c`, `app/cli/`, `app/diagnostics/` | service and bench observability |
 | Pins and MCU | `board/` | CubeMX start-up code, `stm32f767z.c`, HAL and FreeRTOS |
