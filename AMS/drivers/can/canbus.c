@@ -6,14 +6,16 @@
  *        canbus_rx.c, faults and bus-off recovery: canbus_errors.c
  */
 #include "drivers/can/canbus_internal.h"
+#include "shared/values/values.h"
 
 #define CANBUS_FILTER_BANK_CHARGER 0u
 #define CANBUS_FILTER_BANK_HIL_0   1u
 #define CANBUS_FILTER_BANK_HIL_1   2u
 #define CANBUS_FILTER_BANK_MISSION 3u
 #define CANBUS_FILTER_BANK_ECU_DIAG 4u
+#define CANBUS_FILTER_BANK_VALUES   5u
 
-_Static_assert(CANBUS_FILTER_BANK_ECU_DIAG < CANBUS_SLAVE_FILTER_START,
+_Static_assert(CANBUS_FILTER_BANK_VALUES < CANBUS_SLAVE_FILTER_START,
                "CAN1 filter ownership must stay below CAN2 split bank");
 
 static uint16_t canbus_filter_ext_high(uint32_t id)
@@ -138,6 +140,18 @@ HAL_StatusTypeDef canbus_configure_rx_filters(CAN_HandleTypeDef *hcan)
         return HAL_ERROR;
     }
 
+    /* Requests of a laptop, app/values_table.h. The only ones in FIFO1, whose interrupts stay
+     * off, so that they can never push out a message above or count as a CAN error. */
+    filter.FilterBank = CANBUS_FILTER_BANK_VALUES;
+    filter.FilterFIFOAssignment = CAN_RX_FIFO1;
+    filter.FilterIdHigh = canbus_filter_std16(DER_ID_TO_AMS);
+    filter.FilterIdLow = canbus_filter_std16(DER_ID_TO_AMS);
+    filter.FilterMaskIdHigh = canbus_filter_std16(DER_ID_TO_AMS);
+    filter.FilterMaskIdLow = canbus_filter_std16(DER_ID_TO_AMS);
+    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
 #endif
     return HAL_OK;
 }

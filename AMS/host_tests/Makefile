@@ -1190,7 +1190,15 @@ values-test: | make-build-dir
 		unit/values_test.c $(AMS_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test
 	$(BUILD_DIR)/values_test
 
-charge-only-ci: values-test cell-info-test crash-log-test reg-check-test rtos-log-test can-load-budget
+# A laptop that asks as fast as it can changes nothing in any fault scenario
+.PHONY: values-rig-test
+values-rig-test: | make-build-dir
+	bash rig/build.sh "$(BUILD_DIR)/values_rig"
+	$(PYTHON) rig/values_test.py "$(BUILD_DIR)/values_rig" 60
+	RIG_BUILD=drive RIG_RELAXED=1 bash rig/build.sh "$(BUILD_DIR)/values_rig_drive"
+	$(PYTHON) rig/values_test.py "$(BUILD_DIR)/values_rig_drive" 60
+
+charge-only-ci: values-test values-rig-test cell-info-test crash-log-test reg-check-test rtos-log-test can-load-budget
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir
