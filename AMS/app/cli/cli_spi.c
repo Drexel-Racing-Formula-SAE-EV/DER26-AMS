@@ -124,7 +124,7 @@ static int details_bus(void)
 {
     const adbms6830_driver_t *const smb = &data->acc.smb;
     const adbms6830_spi_debug_t *const dbg = adbms6830_spi_debug_get(smb);
-    const SPI_HandleTypeDef *const hspi = smb->hspi;
+    const SPI_HandleTypeDef *const hspi = cell_board_spi(smb);
     int ret = 0;
     if(hspi != NULL)
     {
@@ -894,7 +894,7 @@ static int spi_disable(int argc, char *argv[])
 static int spi_cspins(int argc, char *argv[])
 {
     if(cli_adbms_refuse_active_scan("spi cspins")) return CLI_RESULT_BUSY;
-    return show_details(cli_handle_spi_candidate_pins(argc, argv, data->acc.smb.hspi));
+    return show_details(cli_handle_spi_candidate_pins(argc, argv, cell_board_spi(&data->acc.smb)));
 }
 
 static int spi_cs(int argc, char *argv[])

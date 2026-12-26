@@ -157,7 +157,7 @@ int get_bringup(int argc, char *argv[])
 
     if(!strcmp(mode, "board") || !strcmp(mode, "snapshot"))
     {
-        SPI_HandleTypeDef *hspi = smb->hspi;
+        SPI_HandleTypeDef *hspi = cell_board_spi(smb);
         current_sensor_t current_snapshot;
         ams_current_window_lock();
         current_snapshot = data->board.current_sensor;
@@ -242,7 +242,7 @@ int get_bringup(int argc, char *argv[])
     {
         uint16_t sid_mask = cli_sid_valid_mask(smb, smb_count);
         uint16_t stat_mask = cli_stat_valid_mask(smb, smb_count);
-        bool mode_ok = cli_spi6_mode3_ok(smb->hspi);
+        bool mode_ok = cli_spi6_mode3_ok(cell_board_spi(smb));
         bool hal_ok = (smb_dbg != NULL) && (smb_dbg->last_status == CELL_OK) &&
                       (smb_dbg->last_xfer_status == CELL_OK);
         bool pec_ok = (smb_dbg != NULL) &&

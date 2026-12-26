@@ -10,6 +10,14 @@
  * failures are easier to localize.
  */
 
+#include "stm32f7xx_hal.h"
+static SPI_TypeDef unit_spi_registers;
+#undef SPI6
+#define SPI6 (&unit_spi_registers)
+/* A failed COMM frame resets SPI6 through RCC. */
+static RCC_TypeDef unit_rcc_registers;
+#undef RCC
+#define RCC (&unit_rcc_registers)
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/estimator/ams_estimator_lut.h"
 #include "drivers/current_sensor.h"
@@ -186,13 +194,6 @@ static uint32_t unit_delay_counter_get(void)
 /* Replace only the timer counter access used by the directly-included ADBMS
  * driver.  This gives unit tests a deterministic advancing or frozen 1 MHz
  * timer without a background host thread. */
-static SPI_TypeDef unit_spi_registers;
-#undef SPI6
-#define SPI6 (&unit_spi_registers)
-/* A failed COMM frame resets SPI6 through RCC. */
-static RCC_TypeDef unit_rcc_registers;
-#undef RCC
-#define RCC (&unit_rcc_registers)
 #undef __HAL_TIM_SET_COUNTER
 #undef __HAL_TIM_GET_COUNTER
 #define __HAL_TIM_SET_COUNTER(handle, value) unit_delay_counter_set((uint32_t)(value))
@@ -212,6 +213,7 @@ static RCC_TypeDef unit_rcc_registers;
 #include "drivers/cell_monitor/adbms6830_cells.c"
 #include "drivers/cell_monitor/adbms6830_temps.c"
 #include "drivers/cell_monitor/adbms6830_diag.c"
+#include "drivers/cell_monitor_board.c"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -2444,6 +2446,14 @@ static void unit_adbms_make_s_group_result(uint8_t *dst,
     unit_adbms_make_read_packet_from_data(dst, payload, cmd_counter, corrupt_pec);
 }
 
+static cell_board_t unit_cell_board;
+
+static cell_board_t *unit_board(SPI_HandleTypeDef *spi, GPIO_TypeDef *gpio_a, GPIO_TypeDef *gpio_b)
+{
+    cell_board_set(&unit_cell_board, spi, gpio_a, 3u, gpio_b, 4u, &unit_delay_timer);
+    return &unit_cell_board;
+}
+
 static void unit_adbms_init_driver(adbms6830_driver_t *dev,
                                    adbms6830_asic *ics,
                                    SPI_HandleTypeDef *spi,
@@ -2482,13 +2492,9 @@ static void unit_adbms_init_driver(adbms6830_driver_t *dev,
                         num_ics,
                         ics,
                         num_ics,
-                        spi,
-                        gpio_a,
-                        gpio_b,
-                        3u,
-                        4u,
-                        STRING_B,
-                        &unit_delay_timer) == CELL_OK);
+                        &cell_board_port,
+                        unit_board(spi, gpio_a, gpio_b),
+                        STRING_B) == CELL_OK);
     (void)adbms6830_set_monitored_cell_count(dev, 15u);
     unit_spi_reset();
     /* Production writes are deliberately constrained to the configured
@@ -2535,25 +2541,17 @@ static void test_adbms_topology_and_delay_guards(void)
                          1u,
                          ics,
                          1u,
-                         &spi,
-                         &gpio_a,
-                         &gpio_b,
-                         3u,
-                         4u,
-                         STRING_B,
-                         &unit_delay_timer) == CELL_ERROR);
+                         &cell_board_port,
+                         unit_board(&spi, &gpio_a, &gpio_b),
+                         STRING_B) == CELL_ERROR);
     EXPECT_TRUE(adBms6830_init(&dev,
                          2u,
                          2u,
                          ics,
                          1u,
-                         &spi,
-                         &gpio_a,
-                         &gpio_b,
-                         3u,
-                         4u,
-                         STRING_B,
-                         &unit_delay_timer) == CELL_ERROR);
+                         &cell_board_port,
+                         unit_board(&spi, &gpio_a, &gpio_b),
+                         STRING_B) == CELL_ERROR);
     EXPECT_TRUE(dev.num_ics == 0);
     EXPECT_TRUE(unit_gpio_write_calls == 0u);
 
@@ -2562,13 +2560,9 @@ static void test_adbms_topology_and_delay_guards(void)
                               1u,
                               ics,
                               2u,
-                              &spi,
-                              &gpio_a,
-                              &gpio_b,
-                              3u,
-                              4u,
-                              STRING_B,
-                              &unit_delay_timer) == CELL_ERROR);
+                              &cell_board_port,
+                              unit_board(&spi, &gpio_a, &gpio_b),
+                              STRING_B) == CELL_ERROR);
     EXPECT_TRUE(dev.num_ics == 0);
     EXPECT_TRUE(dev.physical_chain_count == 0u);
 
@@ -2580,13 +2574,9 @@ static void test_adbms_topology_and_delay_guards(void)
                               2u,
                               ics,
                               2u,
-                              &spi,
-                              &gpio_a,
-                              &gpio_b,
-                              3u,
-                              4u,
-                              STRING_B,
-                              &unit_delay_timer) == CELL_TIMEOUT);
+                              &cell_board_port,
+                              unit_board(&spi, &gpio_a, &gpio_b),
+                              STRING_B) == CELL_TIMEOUT);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(ics[0].tx_cfgb.dcc == 0u);
     EXPECT_TRUE(ics[1].tx_cfgb.dcc == 0u);
@@ -2614,13 +2604,9 @@ static void test_adbms_topology_and_delay_guards(void)
                                   2u,
                                   ics,
                                   2u,
-                                  &spi,
-                                  &gpio_a,
-                                  &gpio_b,
-                                  3u,
-                                  4u,
-                                  STRING_B,
-                                  &unit_delay_timer) == CELL_ERROR);
+                                  &cell_board_port,
+                                  unit_board(&spi, &gpio_a, &gpio_b),
+                                  STRING_B) == CELL_ERROR);
         EXPECT_TRUE(unit_spi_tx_calls == 1u);
         EXPECT_TRUE(unit_spi_txrx_calls == 1u);
         EXPECT_TRUE(dev.health.sid_valid_ic_mask == 0u);
@@ -2687,7 +2673,7 @@ static void test_adbms_topology_and_delay_guards(void)
     EXPECT_TRUE(dev.last_cell_pec_mask[1] == 0u);
     unit_spi_txrx_status = HAL_OK;
 
-    dev.htim = NULL;
+    unit_cell_board.timer = NULL;
     EXPECT_TRUE(adbms6830_us_delay(&dev, 10u) == CELL_ERROR);
 }
 
@@ -3046,7 +3032,7 @@ static void test_adbms_spi_debug_write_and_full_duplex_paths(void)
     EXPECT_TRUE(adbms6830_spi_write(&dev, tx, sizeof(tx), 1u) == CELL_OK);
     EXPECT_TRUE(unit_spi_tx_calls == 1u);
     EXPECT_TRUE(unit_spi_last_tx_len == sizeof(tx));
-    EXPECT_TRUE(unit_gpio_states[dev.cs_pin[dev.write_string]] == GPIO_PIN_SET);
+    EXPECT_TRUE(unit_gpio_states[unit_cell_board.end[dev.write_string].cs_pin] == GPIO_PIN_SET);
     EXPECT_TRUE(dev.spi_debug.tx_count == 1u);
     EXPECT_TRUE(dev.spi_debug.rx_count == 0u);
     EXPECT_TRUE(dev.spi_debug.last_tx_len == sizeof(tx));
@@ -3630,7 +3616,7 @@ static void test_adbms_spi_coldwake_and_clear_flags(void)
     adbms6830_wakeup_cold(&dev);
     EXPECT_TRUE(dev.spi_debug.last_op == ADBMS6830_SPI_OP_COLD_WAKE);
     EXPECT_TRUE(unit_gpio_write_calls == 2u); /* one low/high pair per chip */
-    EXPECT_TRUE(unit_gpio_states[dev.cs_pin[dev.write_string]] == GPIO_PIN_SET);
+    EXPECT_TRUE(unit_gpio_states[unit_cell_board.end[dev.write_string].cs_pin] == GPIO_PIN_SET);
 
     unit_spi_reset();
     adbms6830_spi_debug_clear(&dev);
@@ -4044,11 +4030,11 @@ static void test_adbms_i2c_comm_releases_sda_for_slave_ack(void)
     dev.physical_chain_count = 1u;
     dev.ics_capacity = 1u;
     dev.ics = ics;
-    dev.hspi = &spi;
+    cell_board_set(&unit_cell_board, &spi, &gpio, 1u, NULL, 0u, NULL);
+    dev.port = &cell_board_port;
+    dev.board = &unit_cell_board;
     dev.string = STRING_A;
     dev.write_string = STRING_A;
-    dev.cs_port[STRING_A] = &gpio;
-    dev.cs_pin[STRING_A] = 1u;
 
     ics[0].comm.icomm[0] = ICOMM_START_;
     ics[0].comm.fcomm[0] = FCOMM_RELEASE_FOR_SLAVE_ACK_;

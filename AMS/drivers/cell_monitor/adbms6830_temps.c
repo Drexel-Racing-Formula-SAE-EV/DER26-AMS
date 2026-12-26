@@ -9,11 +9,9 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include "cmsis_os2.h"
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "config/ams_build_profile.h"
-#include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 ///* =========================================================================
@@ -124,9 +122,9 @@ static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
     (void)secondary;
     return adbms6830_wait_cooperative(dev,limit_us);
 #else
-    if(!adbms6830_topology_valid(dev) || !dev->htim || !limit_us ||
+    if(!adbms6830_topology_valid(dev) || !dev->port->timer_ready(dev->board) || !limit_us ||
        dev->session.coherent_snapshot_active) return CELL_ERROR;
-    adbms_spi_lock();
+    cell_lock(dev);
     uint32_t start=adbms6830_runtime_time_us(dev);
     uint32_t epoch=dev->diagnostic_integrity_epoch;
     cell_result_t result=adbms6830_wait_cooperative(dev,secondary ? 7000u : 1000u);
@@ -143,7 +141,7 @@ static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
         uint32_t age=adbms6830_runtime_time_us(dev)-start;
         if(age>=limit_us+500u) {result=CELL_TIMEOUT;break;}
         /* Refuse to accept a poll from another wake/integrity epoch. */
-        if(dev->diagnostic_integrity_epoch!=epoch || !adbms6830_link_recent(dev,adbms6830_runtime_time_us(dev),HAL_GetTick())) {
+        if(dev->diagnostic_integrity_epoch!=epoch || !adbms6830_link_recent(dev,adbms6830_runtime_time_us(dev),cell_now_ms(dev))) {
             result=CELL_TIMEOUT;break;
         }
         result=adbms6830_spi_write_read(dev,frame,4,response,n,1);
@@ -164,7 +162,7 @@ static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
         adbms6830_increment_u32_sat(&dev->session.aux_poll_fail_count);
         adbms6830_link_forget(dev);
     }
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return result;
 #endif
 }
@@ -778,7 +776,7 @@ static cell_result_t adbms6830_capture_aux_gpio_for_sensor(
      * 1250 us includes margin; REFON mature and SOAKON=0 were verified. */
     uint8_t adax_cmd[2] = { ADAX_CMD_BYTE0, ADAX_CH[mux_idx] };
     /* Conservative age includes wake, command and conversion time. */
-    uint32_t capture_tick = osKernelGetTickCount();
+    uint32_t capture_tick = dev->port->stamp_ms(dev->board);
     status = adbms6830_wakeup_checked(dev);
     dev->temp_debug.wake_status = status;
     if(status == CELL_OK)
@@ -1343,7 +1341,7 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
         return CELL_ERROR;
     }
     adbms6830_therm_phase_t *phase=&dev->therm_phase;
-    uint32_t now=HAL_GetTick();
+    uint32_t now=cell_now_ms(dev);
     if(phase->pending && (phase->sensor!=sensor ||
         (uint32_t)(now-phase->started_ms)>1000u ||
         phase->integrity_epoch!=dev->diagnostic_integrity_epoch ||
@@ -1360,7 +1358,7 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
     cell_result_t status=adbms6830_thermistor_measure(dev,sensor,second ? 1u : 0u);
     if(!second && dev->therm_ow_health.valid_mask==adbms6830_expected_ic_mask(dev)) {
         phase->first=dev->therm_ow_health;
-        phase->sensor=sensor; phase->started_ms=HAL_GetTick();
+        phase->sensor=sensor; phase->started_ms=cell_now_ms(dev);
         phase->integrity_epoch=dev->diagnostic_integrity_epoch;
         phase->fingerprint=adbms6830_config_expected_fingerprint(dev);
         phase->string=dev->string; phase->count=(uint8_t)dev->num_ics;
@@ -1393,9 +1391,9 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
 cell_result_t adbms6830_thermistor_open_wire_step(adbms6830_driver_t *dev,
     uint8_t sensor, bool *complete)
 {
-    adbms_spi_lock();
+    cell_lock(dev);
     cell_result_t status=adbms6830_thermistor_step_owned(dev,sensor,complete);
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 
@@ -1404,12 +1402,12 @@ cell_result_t adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev,
 {
     if(!dev) return CELL_ERROR;
     /* Compact pair when explicitly requested or admitted with enough budget. */
-    adbms_spi_lock();
+    cell_lock(dev);
     dev->therm_phase.pending=false;
     adbms6830_increment_u32_sat(&dev->therm_ow_health.count);
     cell_result_t status=adbms6830_thermistor_measure(dev,sensor,2u);
     if(status!=CELL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 

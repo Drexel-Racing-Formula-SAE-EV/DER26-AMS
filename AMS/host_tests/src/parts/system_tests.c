@@ -799,7 +799,7 @@ static void test_system_sil_2950_advisory_sampling_and_cli(void)
     hspi.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
     hspi.Init.FirstBit = SPI_FIRSTBIT_MSB;
     /* Both logical drivers share the one physical SPI6 peripheral. */
-    app.acc.smb.hspi = &hspi;
+    test_cell_spi(&hspi);
     app.acc.apm.hspi = &hspi;
     app.acc.apm.health.initialized = true;
     app.acc.apm.health.sid_valid = true;

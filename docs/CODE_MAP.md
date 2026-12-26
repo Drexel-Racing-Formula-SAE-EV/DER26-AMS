@@ -6,7 +6,7 @@ Paths are under `AMS/`. Each header sits next to its source file, and includes s
 |---|---|---|
 | RTOS tasks | `app/tasks/` | acquisition, safety, estimator, CAN, CLI and supporting tasks |
 | App state and start-up | `app/app.c`, `app/board.c` | shared state, `BMS_OK` pin, device set-up |
-| Cells | `logic/cells/`, `drivers/cell_monitor/` | ADBMS6830 reads, topology, voltage and temperature limits |
+| Cells | `logic/cells/`, `drivers/cell_monitor/` (the ADBMS6830 library, no ST types), `drivers/cell_monitor_board.c` (its SPI, chip selects and timer) | ADBMS6830 reads, topology, voltage and temperature limits |
 | Pack monitor (APM) | `drivers/pack_monitor/` | ADBMS2950 driver |
 | Current | `drivers/current_sensor.c`, `logic/current/`, `app/tasks/current_task.c` | DHAB acquisition, filtering, validity, current limits and fuse models |
 | Safety | `logic/faults/ams_safety.c`, `app/tasks/error_task.c` | `BMS_OK` permission, fault aggregation and panic behavior |

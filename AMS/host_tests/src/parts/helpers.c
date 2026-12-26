@@ -50,15 +50,21 @@ static uint32_t host_publish_measurement_snapshot(app_data_t *d,
                                                   float current_A,
                                                   uint32_t validity_flags);
 
+/* The SPI that the CLI reports about the cell chips. */
+static __attribute__((unused)) void test_cell_spi(SPI_HandleTypeDef *spi)
+{
+    app.acc.smb.port = &cell_board_port;
+    app.acc.smb.board = &app.acc.smb_board;
+    app.acc.smb_board.end[STRING_A].handle = app.acc.smb_board.end[STRING_B].handle = spi;
+}
+
 static void sil_bind_final_ring_topology(accumulator_t *acc)
 {
     if(acc == NULL) return;
-    acc->smb.hspi = &fake_topology_spi;
-    acc->smb.htim = &fake_topology_timer;
-    acc->smb.cs_port[STRING_A] = &dummy_gpio;
-    acc->smb.cs_port[STRING_B] = &dummy_gpio;
-    acc->smb.cs_pin[STRING_A] = 0x0002u;
-    acc->smb.cs_pin[STRING_B] = 0x0004u;
+    cell_board_set(&acc->smb_board, &fake_topology_spi, &dummy_gpio, 0x0002u,
+                   &dummy_gpio, 0x0004u, &fake_topology_timer);
+    acc->smb.port = &cell_board_port;
+    acc->smb.board = &acc->smb_board;
     acc->smb.write_string = ACCUMULATOR_SMB_STRING;
     acc->apm.hspi = &fake_topology_spi;
     acc->apm.htim = &fake_topology_timer;

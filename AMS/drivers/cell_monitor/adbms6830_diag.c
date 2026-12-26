@@ -9,11 +9,9 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include "cmsis_os2.h"
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "config/ams_build_profile.h"
-#include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 static uint8_t RDAUXC[2]        = { 0x00, 0x1B };
@@ -795,7 +793,7 @@ cell_result_t adbms6830_start_status_conversion(adbms6830_driver_t *dev)
     if(dev != NULL)
     {
         dev->status_conversion_pending = (status == CELL_OK);
-        dev->status_conversion_start_ms = HAL_GetTick();
+        dev->status_conversion_start_ms = cell_now_ms(dev);
     }
     return status;
 }
@@ -803,7 +801,7 @@ cell_result_t adbms6830_start_status_conversion(adbms6830_driver_t *dev)
 cell_result_t adbms6830_complete_status_conversion(adbms6830_driver_t *dev)
 {
     if((dev == NULL) || !dev->status_conversion_pending) return CELL_BUSY;
-    uint32_t age = HAL_GetTick() - dev->status_conversion_start_ms;
+    uint32_t age = cell_now_ms(dev) - dev->status_conversion_start_ms;
     dev->status_conversion_pending = false;
     if((age < 20u) || (age > 1500u)) return CELL_BUSY;
     return adbms6830_refresh_diagnostics_internal(dev, false);
@@ -960,7 +958,7 @@ cell_result_t adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic)
         return CELL_ERROR;
     }
 
-    adbms_spi_lock();
+    cell_lock(dev);
     const uint16_t length = (uint16_t)dev->num_ics * TX_DATA;
     uint8_t *const chip = &shared_buf[(uint16_t)ic * TX_DATA];
     /* Same layout as the two functions above, 0 for the other chips. */
@@ -974,7 +972,7 @@ cell_result_t adbms6830_clear_chip_flags(adbms6830_driver_t *dev, uint8_t ic)
         memcpy(chip, dev->ics[ic].clrflag.tx_data, TX_DATA);
         status = adbms6830_wr48_checked(dev, adbms6830_CLRFLAG, shared_buf);
     }
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 

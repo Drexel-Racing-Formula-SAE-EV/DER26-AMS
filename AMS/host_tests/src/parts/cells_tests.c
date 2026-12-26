@@ -154,7 +154,7 @@ static void test_emergency_mute_before_readiness(void)
     CHECK(!app.acc.last_balance_mute_ok);
     CHECK(!app.acc.last_balance_durable_zero_verified);
     app.acc.delay_timer_ready = true;
-    app.acc.smb.hspi = NULL;
+    app.acc.smb_board.end[STRING_A].handle = NULL;
     CHECK(accumulator_emergency_balance_inhibit(&app.acc,
           ACCUMULATOR_BALANCE_INHIBIT_SHUTDOWN) == -1);
 }

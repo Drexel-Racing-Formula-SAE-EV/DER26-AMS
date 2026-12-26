@@ -9,11 +9,9 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include "cmsis_os2.h"
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "config/ams_build_profile.h"
-#include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 /* Read cell voltage result registers commands */

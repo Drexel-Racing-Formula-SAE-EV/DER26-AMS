@@ -4,6 +4,10 @@
 #   cell_monitor/run.sh write    write new recordings: only for a change that is wanted
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; out="$here/../build/cell_monitor"; mkdir -p "$out"
+# The library needs nothing from ST or the RTOS: it compiles without their headers.
+for f in "$here"/../../drivers/cell_monitor/adbms*.c; do
+  "${CC:-gcc}" -std=gnu11 -w -I"$here/../.." -DAMS_BUILD_PROFILE=4 -c "$f" -o "$out/alone.o"
+done
 export RIG_MAIN="$here/record.c"; failed=0
 for build in wheels drive charger charger_lv; do
   board="${build%_lv}"; [[ $board == charger ]] || board=car     # both cars and both chargers send the same

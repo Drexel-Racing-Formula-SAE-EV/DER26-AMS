@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "logic/cells/accumulator.h"
+#include "stm32f7xx_hal.h"
 /* Fake MMIO used by the real per-frame prescaler policy. */
 static SPI_TypeDef spi_regs;
 static RCC_TypeDef rcc_regs;
@@ -15,6 +15,7 @@ static RCC_TypeDef rcc_regs;
 #undef __HAL_RCC_SPI6_RELEASE_RESET
 #define __HAL_RCC_SPI6_FORCE_RESET() do { spi_regs.SR=0; spi_regs.CR1=0; spi_regs.CR2=0; } while(0)
 #define __HAL_RCC_SPI6_RELEASE_RESET() ((void)0)
+#include "logic/cells/accumulator.h"
 static uint64_t sim_us;
 static uint64_t held_poll_ready_us;
 #if AMS_ADBMS_READY_POLL
@@ -64,6 +65,7 @@ static void test_spi_unlock(void);
 #define adbms_spi_service_try_lock test_spi_service_try_lock
 #define adbms_spi_unlock test_spi_unlock
 /* Include the real source so static helpers are tested without exported APIs. */
+#include "drivers/cell_monitor_board.c"
 #include "drivers/cell_monitor/adbms6830_bus.c"
 #include "drivers/cell_monitor/adbms6830_config.c"
 #include "drivers/cell_monitor/adbms6830_cells.c"
@@ -213,6 +215,7 @@ static SPI_HandleTypeDef spi;
 static TIM_HandleTypeDef tim;
 static TIM_TypeDef timer;
 static GPIO_TypeDef gpio;
+static cell_board_t board;
 static void reset_dev(unsigned count)
 {
     memset(&dev,0,sizeof(dev));memset(ics,0,sizeof(ics));
@@ -227,10 +230,11 @@ static void reset_dev(unsigned count)
     spi.Init.DataSize=SPI_DATASIZE_8BIT;
     spi.Init.BaudRatePrescaler=SPI_BAUDRATEPRESCALER_256;
     spi_regs.CR1=spi.Init.BaudRatePrescaler|SPI_CR1_SPE;
-    tim.Instance=&timer;dev.htim=&tim;dev.hspi=&spi;
+    tim.Instance=&timer;
+    cell_board_set(&board,&spi,&gpio,2,&gpio,4,&tim);dev.port=&cell_board_port;dev.board=&board;
     dev.ics=ics;dev.ics_capacity=count;dev.num_ics=count;dev.physical_chain_count=count;
     dev.monitored_cell_count=15;dev.string=dev.write_string=STRING_B;
-    dev.cs_port[0]=dev.cs_port[1]=&gpio;dev.cs_pin[0]=2;dev.cs_pin[1]=4;
+    
     adbms6830_bind_runtime_hooks(&dev,wait_us,clock_us,NULL);
 }
 static void read_clean(void)

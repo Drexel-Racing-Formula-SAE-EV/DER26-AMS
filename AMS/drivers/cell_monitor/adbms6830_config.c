@@ -9,11 +9,9 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include "cmsis_os2.h"
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "config/ams_build_profile.h"
-#include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 /* configuration registers commands */
@@ -190,7 +188,7 @@ uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev)
         return 0u;
     }
 
-    adbms_spi_lock();
+    cell_lock(dev);
     const uint16_t suspects = dev->health.suspect_reset_mask;
     uint16_t answered[2] = {0u, 0u};
     uint16_t reset = 0u;
@@ -249,7 +247,7 @@ uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev)
     }
     dev->health.suspect_reset_mask = (uint16_t)(suspects &
         (uint16_t)~(reset | (answered[0] & answered[1])));
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return reset;
 }
 
@@ -402,13 +400,9 @@ cell_result_t adBms6830_init(adbms6830_driver_t* dev,
 						   uint8_t physical_chain_count,
 						   adbms6830_asic* ics,
 					   uint8_t ics_capacity,
-					   SPI_HandleTypeDef* hspi,
-					   GPIO_TypeDef* cs_port_a,
-					   GPIO_TypeDef* cs_port_b,
-					   uint16_t cs_pin_a,
-					   uint16_t cs_pin_b,
-                           adbms_string selected_string,
-					   TIM_HandleTypeDef *htim)
+					   const cell_port_t *port,
+					   void *board,
+					   adbms_string selected_string)
 {
 	cell_result_t status;
 
@@ -420,13 +414,9 @@ cell_result_t adBms6830_init(adbms6830_driver_t* dev,
 	memset(dev, 0, sizeof(*dev));
 	dev->ics = ics;
 	dev->ics_capacity = ics_capacity;
-	dev->hspi = hspi;
-	dev->cs_port[0] = cs_port_a;
-	dev->cs_port[1] = cs_port_b;
-	dev->cs_pin[0] = cs_pin_a;
-	dev->cs_pin[1] = cs_pin_b;
-	dev->htim = htim;
-	dev->delay_last_status = (htim != NULL) ? CELL_OK : CELL_ERROR;
+	dev->port = port;
+	dev->board = board;
+	dev->delay_last_status = ((port != NULL) && port->timer_ready(board)) ? CELL_OK : CELL_ERROR;
 	dev->spi_debug.enabled = true;
 	dev->spi_debug.last_status = CELL_ERROR;
 	dev->spi_debug.last_tx_status = CELL_ERROR;
@@ -440,11 +430,9 @@ cell_result_t adBms6830_init(adbms6830_driver_t* dev,
 	   (physical_chain_count > ADBMS6830_MAX_PHYSICAL_DEVICES) ||
 	   (ics == NULL) ||
 	   (ics_capacity < num_ics) ||
-	   (hspi == NULL) ||
-	   (cs_port_a == NULL) ||
-	   (cs_port_b == NULL) ||
-	   (cs_pin_a == 0u) ||
-	   (cs_pin_b == 0u) ||
+	   (port == NULL) ||
+	   (port->end(board, STRING_A) == NULL) ||
+	   (port->end(board, STRING_B) == NULL) ||
        ((selected_string != STRING_A) && (selected_string != STRING_B)))
 	{
 		return CELL_ERROR;
@@ -724,7 +712,7 @@ static adbms6830_cfgb_write_event_t *adbms6830_cfgb_history_begin(
 #if AMS_HOST_TEST
     event->tick_ms = dev->cfgb_write_total_count;
 #else
-    event->tick_ms = HAL_GetTick();
+    event->tick_ms = cell_now_ms(dev);
 #endif
     event->reason = reason;
     /* CELL_BUSY means "attempt recorded, transfer result not committed yet".
@@ -759,7 +747,7 @@ void adbms6830_disable_discharge_timer_shadow(adbms6830_driver_t *dev)
         return;
     }
 
-    adbms_spi_lock();
+    cell_lock(dev);
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
     {
         dev->ics[ic].tx_cfgb.dtmen = 0u;
@@ -767,7 +755,7 @@ void adbms6830_disable_discharge_timer_shadow(adbms6830_driver_t *dev)
         dev->ics[ic].tx_cfgb.dcto = 0u;
     }
     adbms6830_pack_cfgb(dev);
-    adbms_spi_unlock();
+    cell_unlock(dev);
 }
 
 void adbms6830_wrcfgb(adbms6830_driver_t *dev)
@@ -800,7 +788,7 @@ cell_result_t adbms6830_wrcfgb_checked_reason(
     /* The owner mutex is recursive.  Taking it here guarantees that the exact
      * payload validated below is the payload clocked onto the bus, even when a
      * caller already owns the larger logical transaction. */
-    adbms_spi_lock();
+    cell_lock(dev);
 
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
     {
@@ -865,7 +853,7 @@ cell_result_t adbms6830_wrcfgb_checked_reason(
             dev->spi_debug.last_status = status;
             adbms6830_increment_u32_sat(&dev->spi_debug.error_count);
         }
-        adbms_spi_unlock();
+        cell_unlock(dev);
         return status;
     }
 
@@ -878,7 +866,7 @@ cell_result_t adbms6830_wrcfgb_checked_reason(
     {
         history_event->status = status;
     }
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 

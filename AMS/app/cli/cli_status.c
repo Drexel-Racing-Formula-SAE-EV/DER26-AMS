@@ -21,7 +21,7 @@ int get_status(int argc, char *argv[])
     int ret = 0;
     int max_temp_whole;
     int max_temp_decimal;
-    SPI_HandleTypeDef *hspi = data->acc.smb.hspi;
+    SPI_HandleTypeDef *hspi = cell_board_spi(&data->acc.smb);
     ams_air_monitor_t air_monitor;
 
     taskENTER_CRITICAL();
