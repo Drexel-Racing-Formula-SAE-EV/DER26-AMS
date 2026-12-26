@@ -341,7 +341,7 @@ static void test_periods_and_driver_edge_cases(void){
 	accumulator_init(&timer_acc, &hspi, &cs_a, &cs_b, 1u, 2u, &htim);
 	CHECK(timer_acc.delay_timer_ready == false);
 	CHECK(timer_acc.delay_timer_status == HAL_ERROR);
-	CHECK(timer_acc.smb.htim == NULL);
+	CHECK(timer_acc.smb_board.timer == NULL);
 	fake_tim_base_start_status = HAL_OK;
 	fake_adbms_init_status = CELL_TIMEOUT;
 	accumulator_init(&timer_acc, &hspi, &cs_a, &cs_b, 1u, 2u, &htim);
@@ -354,7 +354,7 @@ static void test_periods_and_driver_edge_cases(void){
 	CHECK(timer_acc.delay_timer_status == HAL_OK);
 	CHECK(timer_acc.smb_ready == true);
 	CHECK(timer_acc.smb_init_status == CELL_OK);
-	CHECK(timer_acc.smb.htim == &htim);
+	CHECK(timer_acc.smb_board.timer == &htim);
 	fake_adbms_config_mismatch_mask = 0x0001u;
 	accumulator_init(&timer_acc, &hspi, &cs_a, &cs_b, 1u, 2u, &htim);
 	CHECK(timer_acc.smb_ready == false);

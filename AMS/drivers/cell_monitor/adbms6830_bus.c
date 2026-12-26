@@ -9,11 +9,9 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include "cmsis_os2.h"
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "config/ams_build_profile.h"
-#include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
 
 unsigned char shared_buf[BUFSZ] = {0};
@@ -24,7 +22,6 @@ static uint8_t spi_txrx_rx_buf[BUFSZ] = {0};
 #define ADBMS6830_SPI_DUMMY_BYTE 0xFFu
 
 #define ADBMS6830_DELAY_SPINS_PER_US 256u
-#define ADBMS6830_DELAY_BASE_SPINS 1024u
 #define ADBMS6830_POLL_SPIN_MARGIN 4096u
 
 /* Clear commands */
@@ -52,16 +49,16 @@ static bool adbms6830_string_valid(adbms_string string)
 static bool adbms6830_active_cs_valid(const adbms6830_driver_t *dev)
 {
     return (dev != NULL) &&
+           (dev->port != NULL) &&
            adbms6830_string_valid(dev->string) &&
-           (dev->cs_port[dev->string] != NULL) &&
-           (dev->cs_pin[dev->string] != 0u);
+           (dev->port->end(dev->board, dev->string) != NULL);
 }
 
 bool adbms6830_topology_valid(const adbms6830_driver_t *dev)
 {
     return (dev != NULL) &&
            (dev->ics != NULL) &&
-           (dev->hspi != NULL) &&
+           (dev->port != NULL) &&
            (dev->num_ics > 0) &&
            (dev->num_ics <= (int)ADBMS6830_MAX_TRACKED_ICS) &&
            (dev->physical_chain_count >= (uint8_t)dev->num_ics) &&
@@ -69,8 +66,7 @@ bool adbms6830_topology_valid(const adbms6830_driver_t *dev)
            (dev->ics_capacity > 0u) &&
            (dev->num_ics <= (int)dev->ics_capacity) &&
            adbms6830_string_valid(dev->write_string) &&
-           (dev->cs_port[dev->write_string] != NULL) &&
-           (dev->cs_pin[dev->write_string] != 0u) &&
+           (dev->port->end(dev->board, dev->write_string) != NULL) &&
            adbms6830_active_cs_valid(dev);
 }
 
@@ -104,7 +100,7 @@ uint32_t adbms6830_runtime_time_us(const adbms6830_driver_t *dev)
     {
         return dev->time_us_fn(dev->runtime_hook_ctx);
     }
-    return HAL_GetTick() * 1000u;
+    return cell_now_ms(dev) * 1000u;
 }
 
 static uint32_t adbms6830_spi_time_us(const void *context)
@@ -134,7 +130,7 @@ static bool adbms6830_link_matches(const adbms6830_driver_t *dev)
 static bool adbms6830_reference_live(const adbms6830_driver_t *dev)
 {
     return dev->wake.reference_known && adbms6830_link_matches(dev) &&
-        (uint32_t)(HAL_GetTick()-dev->wake.reference_keepalive_ms) < 1000u;
+        (uint32_t)(cell_now_ms(dev)-dev->wake.reference_keepalive_ms) < 1000u;
 }
 
 /* One physical-activity decision for standalone and coherent transfers.
@@ -265,7 +261,7 @@ cell_result_t adbms6830_session_require_awake(adbms6830_driver_t *dev)
         dev->session.max_gap_us = gap;
     }
 
-    if(adbms6830_link_recent(dev, now, HAL_GetTick()))
+    if(adbms6830_link_recent(dev, now, cell_now_ms(dev)))
     {
         /* This guard is deliberately advisory, not a scheduler lock. A higher
          * priority task or ISR can still preempt between this check and the
@@ -896,31 +892,19 @@ cell_result_t adbms6830_scope_activity(adbms6830_driver_t *dev,
     return status;
 }
 
-static ams_spi6_board_port_t adbms6830_spi_port(const adbms6830_driver_t *dev, bool own_cs)
-{
-    ams_spi6_board_port_t port = {.handle = dev->hspi};
-    if(own_cs && adbms6830_active_cs_valid(dev))
-    {
-        port.cs_port = dev->cs_port[dev->string];
-        port.cs_pin = dev->cs_pin[dev->string];
-    }
-    return port;
-}
-
 static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
                                                bool cold)
 {
     const uint16_t edge_us = cold ? WAKEUP_US_DELAY : AMS_ADBMS_WARM_WAKE_EDGE_US;
     cell_result_t status = CELL_OK;
     uint32_t edge_start_us = 0u, edge_start_ms = 0u;
-    adbms_spi_lock();
-    ams_spi6_board_port_t port = adbms6830_spi_port(dev, true);
-    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    cell_lock(dev);
+    ams_spi_session_t bus = cell_session(dev);
     status = cell_from_spi(ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true));
     if(status != CELL_OK)
     {
         adbms6830_link_forget(dev);
-        adbms_spi_unlock();
+        cell_unlock(dev);
         return status;
     }
     for(uint8_t i = 0u; i < dev->physical_chain_count; i++)
@@ -928,7 +912,7 @@ static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
         for(uint8_t edge = 0u; edge < 2u; edge++)
         {
             edge_start_us = adbms6830_runtime_time_us(dev);
-            edge_start_ms = HAL_GetTick();
+            edge_start_ms = cell_now_ms(dev);
             status = cell_from_spi(ams_spi_session_set_cs(&bus, edge == 0u));
             if(status == CELL_OK) status = adbms6830_us_delay(dev, edge_us);
             /* Preemption must not stretch a train past minimum idle time.
@@ -956,7 +940,7 @@ static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
     {
         adbms6830_link_forget(dev);
     }
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 
@@ -966,7 +950,7 @@ cell_result_t adbms6830_wakeup_checked(adbms6830_driver_t* dev)
     if(!adbms6830_link_matches(dev)) adbms6830_link_forget(dev);
 #if AMS_ENABLE_ADBMS_AWAKE_SESSION
     uint32_t now_us = adbms6830_runtime_time_us(dev);
-    uint32_t now_ms = HAL_GetTick();
+    uint32_t now_ms = cell_now_ms(dev);
     /* Zero is a valid timestamp, not a sentinel. */
     if(adbms6830_link_recent(dev, now_us, now_ms))
     {
@@ -1007,7 +991,7 @@ void adbms6830_wakeup_cold(adbms6830_driver_t* dev)
 static uint32_t adbms6830_frame_activity_lower_bound(adbms6830_driver_t *dev,
     uint32_t start, uint16_t bytes)
 {
-    uint32_t wire_min_us = ams_spi6_frame_min_wire_us(dev->hspi, bytes);
+    uint32_t wire_min_us = dev->port->frame_min_us(dev->board, bytes);
     uint32_t observed = adbms6830_runtime_time_us(dev) - start;
     return observed >= wire_min_us ? start + wire_min_us : start;
 }
@@ -1043,21 +1027,20 @@ cell_result_t adbms6830_spi_write_profile(adbms6830_driver_t *dev,
 {
     cell_result_t status;
 
-    if((dev == NULL) || (dev->hspi == NULL) || (data == NULL) || (len == 0u) ||
-       (use_cs && !adbms6830_active_cs_valid(dev)))
+    if((dev == NULL) || (dev->port == NULL) || (data == NULL) || (len == 0u) ||
+       !adbms6830_active_cs_valid(dev))
     {
         return CELL_ERROR;
     }
 
-    adbms_spi_lock();
-    ams_spi6_board_port_t port = adbms6830_spi_port(dev, use_cs != 0u);
-    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    cell_lock(dev);
+    ams_spi_session_t bus = cell_session(dev);
     status = cell_from_spi(ams_spi_session_begin(&bus, profile, use_cs != 0u));
     if(status != CELL_OK)
     {
         adbms6830_trace_frame(dev, adbms6830_runtime_time_us(dev), status, len, bus.result.wire);
         adbms6830_link_forget(dev);
-        adbms_spi_unlock();
+        cell_unlock(dev);
         return status;
     }
     if(len >= 2u && ((data[0] == adbms6830_WRCFGA[0] && data[1] == adbms6830_WRCFGA[1]) ||
@@ -1066,9 +1049,9 @@ cell_result_t adbms6830_spi_write_profile(adbms6830_driver_t *dev,
     adbms6830_spi_debug_note_tx(dev, dev->spi_debug.last_op, data, data, len, 0u);
 
     uint32_t frame_start_us = adbms6830_runtime_time_us(dev);
-    uint32_t frame_start_ms = HAL_GetTick();
+    uint32_t frame_start_ms = cell_now_ms(dev);
     ams_spi_status_t transfer_status =
-        ams_spi_session_transfer(&bus, data, NULL, len, ams_spi6_frame_timeout_ms(dev->hspi, len));
+        ams_spi_session_transfer(&bus, data, NULL, len, dev->port->frame_timeout_ms(dev->board, len));
     uint32_t activity_lower = adbms6830_frame_activity_lower_bound(dev, frame_start_us, len);
     status = cell_from_spi(ams_spi_session_end(&bus, transfer_status));
     adbms6830_trace_frame(dev, frame_start_us, status, len, bus.result.wire);
@@ -1096,7 +1079,7 @@ cell_result_t adbms6830_spi_write_profile(adbms6830_driver_t *dev,
         }
     }
 
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 
@@ -1119,9 +1102,9 @@ void adbms6830_cmd(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ])
 static cell_result_t adbms6830_cmd_checked_owned(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ]);
 cell_result_t adbms6830_cmd_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ])
 {
-    adbms_spi_lock();
+    cell_lock(dev);
     cell_result_t result = adbms6830_cmd_checked_owned(dev, cmd);
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return result;
 }
 
@@ -1187,9 +1170,9 @@ void adbms6830_wr48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* tx_dat
 static cell_result_t adbms6830_wr48_checked_owned(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *tx_data);
 cell_result_t adbms6830_wr48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *tx_data)
 {
-    adbms_spi_lock();
+    cell_lock(dev);
     cell_result_t result = adbms6830_wr48_checked_owned(dev, cmd, tx_data);
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return result;
 }
 
@@ -1288,7 +1271,7 @@ static bool rd48_first_try;
 
 cell_result_t adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *rx_data)
 {
-    adbms_spi_lock();
+    cell_lock(dev);
     cell_result_t result = CELL_ERROR;
     uint8_t kept[RX_DATA * ADBMS6830_MAX_TRACKED_ICS];
     uint16_t good = 0u;
@@ -1334,7 +1317,7 @@ cell_result_t adbms6830_rd48_checked(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ]
         dev->health.last_pec_fail_mask = (uint16_t)(all & (uint16_t)~good);
     }
 #endif
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return result;
 }
 
@@ -1479,8 +1462,7 @@ void adbms6830_set_cs(adbms6830_driver_t* dev, uint8_t state)
         return;
     }
 
-    (void)ams_spi6_chip_select(dev->hspi, dev->cs_port[dev->string],
-                             dev->cs_pin[dev->string], (GPIO_PinState)state);
+    (void)dev->port->spi.select(dev->port->end(dev->board, dev->string), state == 0u);
 }
 
 
@@ -1492,7 +1474,7 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
     cell_result_t status = CELL_OK;
     uint8_t config[RX_DATA * ADBMS6830_MAX_TRACKED_ICS];
     if(!adbms6830_topology_valid(dev)) return CELL_ERROR;
-    adbms_spi_lock();
+    cell_lock(dev);
     if(!adbms6830_reference_live(dev))
     {
         adbms6830_increment_u32_sat(&dev->session.reference_probe_count);
@@ -1514,7 +1496,7 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
             }
             status = refon ? adbms6830_wait_cooperative(dev,
                 ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US) : CELL_ERROR;
-            adbms_spi_unlock();
+            cell_unlock(dev);
             return status;
         }
 #endif
@@ -1531,7 +1513,7 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
         else adbms6830_increment_u32_sat(&dev->session.reference_reuse_count);
         if(status == CELL_OK && !adbms6830_reference_live(dev)) status = CELL_BUSY;
     }
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 
@@ -1545,9 +1527,9 @@ cell_result_t adbms6830_spi_write_read(adbms6830_driver_t *dev,
     cell_result_t status;
     uint16_t total_len;
 
-    if((dev == NULL) || (dev->hspi == NULL) || (tx_Data == NULL) ||
+    if((dev == NULL) || (dev->port == NULL) || (tx_Data == NULL) ||
        (rx_data == NULL) || (tx_len == 0u) || (rx_len == 0u) ||
-       (use_cs && !adbms6830_active_cs_valid(dev)))
+       !adbms6830_active_cs_valid(dev))
     {
         return CELL_ERROR;
     }
@@ -1560,15 +1542,14 @@ cell_result_t adbms6830_spi_write_read(adbms6830_driver_t *dev,
     total_len = (uint16_t)((uint16_t)tx_len + rx_len);
 
     ams_spi_profile_t profile = adbms6830_is_comm_frame(tx_Data, tx_len) ? AMS_SPI_COMM : AMS_SPI_NORMAL;
-    adbms_spi_lock();
-    ams_spi6_board_port_t port = adbms6830_spi_port(dev, use_cs != 0u);
-    ams_spi_session_t bus = {.ops = ams_spi6_board_operations(), .context = &port};
+    cell_lock(dev);
+    ams_spi_session_t bus = cell_session(dev);
     status = cell_from_spi(ams_spi_session_begin(&bus, profile, use_cs != 0u));
     if(status != CELL_OK)
     {
         adbms6830_trace_frame(dev, adbms6830_runtime_time_us(dev), status, total_len, bus.result.wire);
         adbms6830_link_forget(dev);
-        adbms_spi_unlock();
+        cell_unlock(dev);
         return status;
     }
     if(tx_len >= 2u && ((tx_Data[0] == adbms6830_WRCFGA[0] && tx_Data[1] == adbms6830_WRCFGA[1]) ||
@@ -1581,9 +1562,9 @@ cell_result_t adbms6830_spi_write_read(adbms6830_driver_t *dev,
     adbms6830_spi_debug_note_tx(dev, dev->spi_debug.last_op, tx_Data, spi_txrx_tx_buf, tx_len, rx_len);
 
     uint32_t frame_start_us = adbms6830_runtime_time_us(dev);
-    uint32_t frame_start_ms = HAL_GetTick();
+    uint32_t frame_start_ms = cell_now_ms(dev);
     ams_spi_status_t transfer_status = ams_spi_session_transfer(&bus, spi_txrx_tx_buf,
-        spi_txrx_rx_buf, total_len, ams_spi6_frame_timeout_ms(dev->hspi, total_len));
+        spi_txrx_rx_buf, total_len, dev->port->frame_timeout_ms(dev->board, total_len));
     uint32_t activity_lower = adbms6830_frame_activity_lower_bound(dev, frame_start_us, total_len);
     status = cell_from_spi(ams_spi_session_end(&bus, transfer_status));
     adbms6830_trace_frame(dev, frame_start_us, status, total_len, bus.result.wire);
@@ -1621,7 +1602,7 @@ cell_result_t adbms6830_spi_write_read(adbms6830_driver_t *dev,
 
     adbms6830_spi_debug_note_rx(dev, rx_data, rx_len, status);
 
-    adbms_spi_unlock();
+    cell_unlock(dev);
     return status;
 }
 
@@ -1730,14 +1711,11 @@ cell_result_t adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t micro
 
 cell_result_t adbms6830_us_delay(adbms6830_driver_t* dev, uint16_t microseconds)
 {
-	uint32_t spins = 0u;
-	uint32_t spin_budget;
-
 	if(dev == NULL)
 	{
 		return CELL_ERROR;
 	}
-	if((dev->htim == NULL) || (dev->htim->Instance == NULL))
+	if((dev->port == NULL) || !dev->port->timer_ready(dev->board))
 	{
 		dev->delay_last_status = CELL_ERROR;
 		return CELL_ERROR;
@@ -1748,23 +1726,12 @@ cell_result_t adbms6830_us_delay(adbms6830_driver_t* dev, uint16_t microseconds)
 		return CELL_OK;
 	}
 
-	spin_budget = ADBMS6830_DELAY_BASE_SPINS +
-	              ((uint32_t)microseconds * ADBMS6830_DELAY_SPINS_PER_US);
-	__HAL_TIM_SET_COUNTER(dev->htim, 0);
-	while(__HAL_TIM_GET_COUNTER(dev->htim) < microseconds)
+	dev->delay_last_status = dev->port->wait_us(dev->board, microseconds);
+	if((dev->delay_last_status == CELL_TIMEOUT) && (dev->delay_timeout_count != UINT32_MAX))
 	{
-		if(spins++ >= spin_budget)
-		{
-			dev->delay_last_status = CELL_TIMEOUT;
-			if(dev->delay_timeout_count != UINT32_MAX)
-			{
-				dev->delay_timeout_count++;
-			}
-			return CELL_TIMEOUT;
-		}
+		dev->delay_timeout_count++;
 	}
-	dev->delay_last_status = CELL_OK;
-	return CELL_OK;
+	return dev->delay_last_status;
 }
 
 /* Send one polling command and keep CS asserted while clocking status bits.
@@ -1810,7 +1777,7 @@ cell_result_t adbms6830_poll_conversion_checked(
     }
 
     if(!adbms6830_topology_valid(dev) || (poll_cmd == NULL) ||
-       (dev->htim == NULL) || (dev->htim->Instance == NULL) ||
+       !dev->port->timer_ready(dev->board) ||
        (timeout_us == 0u) || (timeout_us > ADBMS6830_CONVERSION_POLL_TIMEOUT_US))
     {
         return CELL_ERROR;
@@ -1830,8 +1797,8 @@ cell_result_t adbms6830_poll_conversion_checked(
     spin_budget = ADBMS6830_POLL_SPIN_MARGIN +
                   (timeout_us * ADBMS6830_DELAY_SPINS_PER_US);
 
-    uint32_t command_timeout_ms = ams_spi6_frame_timeout_ms(dev->hspi, sizeof(cmd_frame));
-    uint32_t sample_timeout_ms = ams_spi6_frame_timeout_ms(dev->hspi, 1u);
+    uint32_t command_timeout_ms = dev->port->frame_timeout_ms(dev->board, sizeof(cmd_frame));
+    uint32_t sample_timeout_ms = dev->port->frame_timeout_ms(dev->board, 1u);
     /* Reserve one HAL tick for timeout granularity and CS cleanup. The
      * conversion window itself remains measured from the end of the command. */
     const ams_spi_deadline_t deadline = {
@@ -1840,18 +1807,16 @@ cell_result_t adbms6830_poll_conversion_checked(
         .budget_us = timeout_us + (command_timeout_ms + sample_timeout_ms + 1u) * 1000u,
         .cleanup_reserve_us = 1000u
     };
-    ams_spi6_board_port_t port = adbms6830_spi_port(dev, true);
-    ams_spi_session_t bus = {
-        .ops = ams_spi6_board_operations(), .context = &port, .deadline = &deadline
-    };
+    ams_spi_session_t bus = cell_session(dev);
+    bus.deadline = &deadline;
     uint32_t lock_budget_ms = ams_spi_session_budget_ms(&bus, UINT32_MAX);
     /* Keep one millisecond available to start the command after admission. */
-    if(lock_budget_ms == 0u || !adbms_spi_service_try_lock(lock_budget_ms - 1u))
+    if(lock_budget_ms == 0u || !dev->port->lock(dev->board, lock_budget_ms - 1u))
         return CELL_TIMEOUT;
     ams_spi_status_t begin = ams_spi_session_begin(&bus, AMS_SPI_NORMAL, true);
     if(begin != AMS_SPI_OK)
     {
-        adbms_spi_unlock();
+        cell_unlock(dev);
         return cell_from_spi(begin);
     }
     status = cell_from_spi(ams_spi_session_transfer(&bus, cmd_frame, NULL,
@@ -1860,9 +1825,9 @@ cell_result_t adbms6830_poll_conversion_checked(
     if(status == CELL_OK)
     {
         uint32_t poll_start_us = adbms6830_runtime_time_us(dev);
-        __HAL_TIM_SET_COUNTER(dev->htim, 0u);
+        dev->port->timer_start(dev->board);
 
-        while(__HAL_TIM_GET_COUNTER(dev->htim) < timeout_us &&
+        while(dev->port->timer_us(dev->board) < timeout_us &&
               adbms6830_runtime_time_us(dev) - poll_start_us < timeout_us)
         {
             status = cell_from_spi(ams_spi_session_transfer(&bus, &tx, &rx, 1u,
@@ -1870,7 +1835,7 @@ cell_result_t adbms6830_poll_conversion_checked(
             if(status != CELL_OK) break;
 
             bytes++;
-            if(__HAL_TIM_GET_COUNTER(dev->htim) >= timeout_us ||
+            if(dev->port->timer_us(dev->board) >= timeout_us ||
                adbms6830_runtime_time_us(dev) - poll_start_us >= timeout_us)
                 break;
             if((bytes * 8u) >= minimum_bits)
@@ -1894,13 +1859,13 @@ cell_result_t adbms6830_poll_conversion_checked(
         if(status == CELL_OK && !ready_in_time) status = CELL_TIMEOUT;
     }
     status = cell_from_spi(ams_spi_session_end(&bus, cell_to_spi(status)));
-    adbms_spi_unlock();
+    cell_unlock(dev);
 
     if(observed_busy != NULL) *observed_busy = saw_busy;
     if(complete != NULL) *complete = status == CELL_OK && ready_in_time;
     if(elapsed_us != NULL)
     {
-        *elapsed_us = __HAL_TIM_GET_COUNTER(dev->htim);
+        *elapsed_us = dev->port->timer_us(dev->board);
     }
     if(clock_bytes != NULL)
     {

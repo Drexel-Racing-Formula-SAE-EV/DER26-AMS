@@ -71,14 +71,15 @@ int cli_print_adbms_pin_report(const adbms6830_driver_t *smb)
              cli_cs_active_str(cs_b_state));
     ret |= cli_printline(cli, outline);
 
-    if(smb != NULL)
+    const cell_board_t *const board = cell_board_of(smb);
+    if(board != NULL)
     {
         snprintf(outline, CLI_LINESZ,
                  "driver cs pointers present A:%d B:%d pins A:0x%04X B:0x%04X",
-                 smb->cs_port[STRING_A] != NULL,
-                 smb->cs_port[STRING_B] != NULL,
-                 (unsigned)smb->cs_pin[STRING_A],
-                 (unsigned)smb->cs_pin[STRING_B]);
+                 board->end[STRING_A].cs_port != NULL,
+                 board->end[STRING_B].cs_port != NULL,
+                 (unsigned)board->end[STRING_A].cs_pin,
+                 (unsigned)board->end[STRING_B].cs_pin);
         ret |= cli_printline(cli, outline);
     }
 
@@ -91,7 +92,7 @@ int cli_print_adbms_pin_report(const adbms6830_driver_t *smb)
 int cli_print_onboard_6822(const adbms6830_driver_t *smb)
 {
     int ret = 0;
-    const SPI_HandleTypeDef *hspi = (smb != NULL) ? smb->hspi : NULL;
+    const SPI_HandleTypeDef *hspi = cell_board_spi(smb);
     ret |= cli_printline(cli, "ONBOARD U1 schematic only (hardware not detected)");
     ret |= cli_printline(cli, "SPI6 PG13:SCK PG14:MOSI PG12:MISO; PHAPOL high => mode3");
     snprintf(outline, CLI_LINESZ, "Build SMBs:%u physical:%u APM:%u path:%s",
@@ -121,9 +122,10 @@ static int cli_spi_pin_failure(ams_spi_status_t status)
 
 static int cli_set_one_cs(adbms6830_driver_t *smb, adbms_string string, GPIO_PinState state)
 {
-    if(smb == NULL || string > STRING_B) return cli_spi_pin_failure(AMS_SPI_INVALID);
-    ams_spi_status_t status = ams_spi6_chip_select(smb->hspi, smb->cs_port[string],
-                                                  smb->cs_pin[string], state);
+    const cell_board_t *const board = cell_board_of(smb);
+    if(board == NULL || string > STRING_B) return cli_spi_pin_failure(AMS_SPI_INVALID);
+    ams_spi_status_t status = ams_spi6_chip_select(board->end[string].handle, board->end[string].cs_port,
+                                                  board->end[string].cs_pin, state);
     if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
 
     snprintf(outline, CLI_LINESZ,
@@ -136,16 +138,18 @@ static int cli_set_one_cs(adbms6830_driver_t *smb, adbms_string string, GPIO_Pin
 
 static int cli_pulse_one_cs(adbms6830_driver_t *smb, adbms_string string, uint16_t count)
 {
-    if(smb == NULL || string > STRING_B) return cli_spi_pin_failure(AMS_SPI_INVALID);
-    GPIO_TypeDef *port = smb->cs_port[string];
-    uint16_t pin = smb->cs_pin[string];
+    const cell_board_t *const board = cell_board_of(smb);
+    if(board == NULL || string > STRING_B) return cli_spi_pin_failure(AMS_SPI_INVALID);
+    SPI_HandleTypeDef *const spi = board->end[string].handle;
+    GPIO_TypeDef *port = board->end[string].cs_port;
+    uint16_t pin = board->end[string].cs_pin;
     for(uint16_t i = 0u; i < count; i++)
     {
-        ams_spi_status_t status = ams_spi6_chip_select(smb->hspi, port, pin, GPIO_PIN_RESET);
+        ams_spi_status_t status = ams_spi6_chip_select(spi, port, pin, GPIO_PIN_RESET);
         if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
 
         cell_result_t low_delay = adbms6830_us_delay(smb, 100u);
-        status = ams_spi6_chip_select(smb->hspi, port, pin, GPIO_PIN_SET);
+        status = ams_spi6_chip_select(spi, port, pin, GPIO_PIN_SET);
         if(status != AMS_SPI_OK) return cli_spi_pin_failure(status);
         if(low_delay != CELL_OK) return cli_spi_pin_failure(ams_spi6_from_hal(cli_from_cell(low_delay)));
         cell_result_t high_delay = adbms6830_us_delay(smb, 100u);

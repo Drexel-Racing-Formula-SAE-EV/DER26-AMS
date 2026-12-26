@@ -10,10 +10,9 @@
 #define INC_EXT_DRIVERS_ADBMS6830_DATA_H_
 
 #include "drivers/cell_monitor/adbms_shared.h"
-#include "drivers/cell_monitor/cell_result.h"
 #include <stdint.h>
 #include <stdbool.h>
-#include "stm32f7xx_hal.h"
+#include "drivers/cell_monitor/cell_port.h"
 
 #define ADBMS6830_MAX_TRACKED_ICS 16u
 #define ADBMS6830_MAX_PHYSICAL_DEVICES 16u
@@ -814,15 +813,12 @@ typedef struct
    * write_string records which physical end owns that leading subset; read
    * probes may temporarily use the other end, but writes must never do so. */
   adbms_string write_string;
-  SPI_HandleTypeDef *hspi;
-  GPIO_TypeDef *cs_port[2];
-  uint16_t cs_pin[2];
+  const cell_port_t *port;    /* the bus, the clock and the wait of this board */
+  void *board;
 
   adc_command_config_t adc_config;
   threshold_config_t thresholds;
   loop_manager_6830_t loop_manager;
-
-  TIM_HandleTypeDef *htim;
 
   cell_result_t delay_last_status;
   uint32_t delay_timeout_count;

@@ -152,7 +152,7 @@ static void test_adbms6830_diagnostic_commands_and_cli_health(void)
     hspi.Init.CLKPhase = SPI_PHASE_2EDGE;
     hspi.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
     hspi.Init.FirstBit = SPI_FIRSTBIT_MSB;
-    app.acc.smb.hspi = &hspi;
+    test_cell_spi(&hspi);
     app.acc.apm.hspi = &hspi;
     app.acc.smb.num_ics = NSMBS;
     app.acc.smb.ics = app.acc.smb_ics;
@@ -419,12 +419,12 @@ static void test_adbms_cli_scan_guard_and_cs_probe_commands(void)
     hspi.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
     hspi.Init.FirstBit = SPI_FIRSTBIT_MSB;
     accumulator_init(&app.acc, &hspi, &cs_a, &cs_b, 0x0002u, 0x0004u, &htim);
-    CHECK(app.acc.smb.cs_port[STRING_A] == &cs_a);
-    CHECK(app.acc.smb.cs_port[STRING_B] == &cs_b);
-    CHECK(app.acc.smb.cs_pin[STRING_A] == 0x0002u);
-    CHECK(app.acc.smb.cs_pin[STRING_B] == 0x0004u);
+    CHECK(app.acc.smb_board.end[STRING_A].cs_port == &cs_a);
+    CHECK(app.acc.smb_board.end[STRING_B].cs_port == &cs_b);
+    CHECK(app.acc.smb_board.end[STRING_A].cs_pin == 0x0002u);
+    CHECK(app.acc.smb_board.end[STRING_B].cs_pin == 0x0004u);
 	CHECK(app.acc.smb.string == STRING_A);
-    app.acc.smb.hspi = &hspi;
+    test_cell_spi(&hspi);
     app.acc.smb.num_ics = NSMBS;
     app.acc.smb.ics = app.acc.smb_ics;
 	app.acc.smb.string = STRING_A;
@@ -772,7 +772,7 @@ static void test_system_sil_bringup_status_and_bmsok_inhibit(void)
     hspi.Init.CLKPolarity = SPI_POLARITY_HIGH;
     hspi.Init.CLKPhase = SPI_PHASE_2EDGE;
     hspi.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
-    app.acc.smb.hspi = &hspi;
+    test_cell_spi(&hspi);
     app.acc.apm.hspi = &hspi;
     app.current_valid = true;
     app.current_fault = false;
@@ -844,7 +844,7 @@ static void test_bringup_cli_board_ready_and_adbms_summaries(void)
     hspi.Init.CLKPhase = SPI_PHASE_2EDGE;
     hspi.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
     hspi.Init.FirstBit = SPI_FIRSTBIT_MSB;
-    app.acc.smb.hspi = &hspi;
+    test_cell_spi(&hspi);
     app.acc.apm.hspi = &hspi;
     app.bms_output_inhibit = true;
     app.board.current_sensor.last_read_ok = true;

@@ -45,6 +45,28 @@ cell_result_t adbms6830_cmd_checked(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ])
 cell_result_t adbms6830_adcv_checked(adbms6830_driver_t *dev, RD rd, CONT cont, DCP dcp, RSTF rstf, OW_C_S owcs);
 cell_result_t adbms6830_wr48_checked(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* tx_data);
 cell_result_t adbms6830_rd48_checked(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* rx_data);
+/* These three do nothing on a chain that was never started: the call after them says CELL_ERROR. */
+static inline void cell_lock(const adbms6830_driver_t *dev)
+{
+    if((dev != NULL) && (dev->port != NULL)) (void)dev->port->lock(dev->board, CELL_WAIT_FOREVER);
+}
+
+static inline void cell_unlock(const adbms6830_driver_t *dev)
+{
+    if((dev != NULL) && (dev->port != NULL)) dev->port->unlock(dev->board);
+}
+
+static inline uint32_t cell_now_ms(const adbms6830_driver_t *dev)
+{
+    return (dev != NULL) && (dev->port != NULL) ? dev->port->now_ms(dev->board) : 0u;
+}
+
+/* The bus session for the end of the chain that is in use now. */
+static inline ams_spi_session_t cell_session(const adbms6830_driver_t *dev)
+{
+    return (ams_spi_session_t){.ops = &dev->port->spi, .context = dev->port->end(dev->board, dev->string)};
+}
+
 uint32_t adbms6830_runtime_time_us(const adbms6830_driver_t *dev);
 void adbms6830_session_open(adbms6830_driver_t *dev);
 void adbms6830_session_close(adbms6830_driver_t *dev);

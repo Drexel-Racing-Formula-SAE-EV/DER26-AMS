@@ -14,7 +14,7 @@
 #include "logic/cells/ams_cell_observation.h"
 #include "stm32f7xx_hal.h"
 #include "drivers/pack_monitor/adbms2950.h"
-#include "drivers/cell_monitor/adbms6830_functions.h"
+#include "drivers/cell_monitor_board.h"
 
 /* SMB Macros */
 #define NSEGS 1
@@ -293,6 +293,7 @@ typedef struct
 
 	adbms6830_asic smb_ics[NSMBS];
 	adbms6830_driver_t smb;
+	cell_board_t smb_board;
 } accumulator_t;
 
 #if AMS_TEST_RELAXED

@@ -39,12 +39,9 @@ bool accumulator_final_ring_topology_valid(const accumulator_t *dev)
        (dev->smb.ics != dev->smb_ics) ||
        (dev->smb.string != ACCUMULATOR_SMB_STRING) ||
        (dev->smb.write_string != ACCUMULATOR_SMB_STRING) ||
-       (dev->smb.hspi == NULL) ||
-       (dev->smb.htim == NULL) ||
-       (dev->smb.cs_port[STRING_A] == NULL) ||
-       (dev->smb.cs_port[STRING_B] == NULL) ||
-       (dev->smb.cs_pin[STRING_A] == 0u) ||
-       (dev->smb.cs_pin[STRING_B] == 0u))
+       (cell_board_of(&dev->smb) != &dev->smb_board) ||
+       (dev->smb_board.timer == NULL) ||
+       !cell_board_wired(&dev->smb_board))
     {
         return false;
     }
@@ -55,12 +52,12 @@ bool accumulator_final_ring_topology_valid(const accumulator_t *dev)
        (dev->apm.ics != dev->apm_ics) ||
        (dev->apm.string != STRING_B) ||
        (dev->apm.write_string != STRING_B) ||
-       (dev->apm.hspi != dev->smb.hspi) ||
-       (dev->apm.htim != dev->smb.htim) ||
-       (dev->apm.cs_port[STRING_A] != dev->smb.cs_port[STRING_A]) ||
-       (dev->apm.cs_port[STRING_B] != dev->smb.cs_port[STRING_B]) ||
-       (dev->apm.cs_pin[STRING_A] != dev->smb.cs_pin[STRING_A]) ||
-       (dev->apm.cs_pin[STRING_B] != dev->smb.cs_pin[STRING_B])))
+       (dev->apm.hspi != dev->smb_board.end[STRING_A].handle) ||
+       (dev->apm.htim != dev->smb_board.timer) ||
+       (dev->apm.cs_port[STRING_A] != dev->smb_board.end[STRING_A].cs_port) ||
+       (dev->apm.cs_port[STRING_B] != dev->smb_board.end[STRING_B].cs_port) ||
+       (dev->apm.cs_pin[STRING_A] != dev->smb_board.end[STRING_A].cs_pin) ||
+       (dev->apm.cs_pin[STRING_B] != dev->smb_board.end[STRING_B].cs_pin)))
     {
         return false;
     }
@@ -152,15 +149,10 @@ bool accumulator_restart_smb(accumulator_t *dev,
                              adbms6830_time_us_fn_t time_fn,
                              void *ctx)
 {
-    if(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS || AMS_APM_STANDALONE_EVAL_BENCH || (dev == NULL) || (dev->smb.hspi == NULL) || !dev->delay_timer_ready)
+    if(AMS_ENABLE_APM_2950 || AMS_HIL_REPLACE_ADBMS || AMS_APM_STANDALONE_EVAL_BENCH || (dev == NULL) || (cell_board_spi(&dev->smb) == NULL) || !dev->delay_timer_ready)
     {
         return false;
     }
-
-    SPI_HandleTypeDef *const hspi = dev->smb.hspi;
-    TIM_HandleTypeDef *const htim = dev->smb.htim;
-    GPIO_TypeDef *const port_a = dev->smb.cs_port[0], *const port_b = dev->smb.cs_port[1];
-    const uint16_t pin_a = dev->smb.cs_pin[0], pin_b = dev->smb.cs_pin[1];
 
     adbms_spi_lock();
     dev->smb_transport_ready = false;
@@ -168,8 +160,8 @@ bool accumulator_restart_smb(accumulator_t *dev,
     dev->last_balance_durable_zero_verified = false;
     memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
     dev->smb_init_status = adBms6830_init(&dev->smb, NSMBS,
-        (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT, dev->smb_ics, NSMBS, hspi,
-        port_a, port_b, pin_a, pin_b, ACCUMULATOR_SMB_STRING, htim);
+        (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT, dev->smb_ics, NSMBS,
+        &cell_board_port, &dev->smb_board, ACCUMULATOR_SMB_STRING);
     adbms6830_bind_runtime_hooks(&dev->smb, wait_fn, time_fn, ctx);
     accumulator_smb_bring_up(dev);
     if(dev->smb_transport_ready &&
@@ -353,18 +345,15 @@ void accumulator_init(accumulator_t *dev,
 	/* Temporary low-voltage chain: one SMB reached through the ADBMS6822
 	 * evaluation board on String B / CS_B.  No APM is present. */
 	memset(dev->smb_ics, 0, sizeof(dev->smb_ics));
+	cell_board_set(&dev->smb_board, hspi, cs_port_a, cs_pin_a, cs_port_b, cs_pin_b, ready_timer);
 	dev->smb_init_status = adBms6830_init(&dev->smb,
 	                                      NSMBS,
 	                                      (uint8_t)ACCUMULATOR_PHYSICAL_CHAIN_COUNT,
 	                                      dev->smb_ics,
 	                                      NSMBS,
-	                                      hspi,
-	                                      cs_port_a,
-	                                      cs_port_b,
-	                                      cs_pin_a,
-	                                      cs_pin_b,
-                                              ACCUMULATOR_SMB_STRING,
-	                                      ready_timer);
+	                                      &cell_board_port,
+	                                      &dev->smb_board,
+	                                      ACCUMULATOR_SMB_STRING);
 	accumulator_smb_bring_up(dev);
 
 
