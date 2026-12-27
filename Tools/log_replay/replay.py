@@ -12,14 +12,14 @@ import argparse, bisect, collections, csv, math, pathlib, re, struct, subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
 AMS = HERE.parents[1] / "AMS"
-PRESET = HERE.parents[1] / "ci/stm32/presets/wheels-up-60s.env"
+PRESET = HERE.parents[1] / "ci/ams/presets/wheels-up-60s.env"
 
-# ECU docs/ECU_SD_CAN_DATA_LOGGER.md
+# ECU docs/ecu/ECU_SD_CAN_DATA_LOGGER.md
 HEADER_SIZE, RECORD = 32, struct.Struct("<IIIBB8sH")
 STANDARD, REMOTE = 1, 2
 Frame = collections.namedtuple("Frame", "ms seq id data")
 
-# AMS docs/AMS_LOGGER_CAN_CONTRACT_V1.md and AMS_ECU_CAN_CONTRACT.md
+# AMS docs/ams/AMS_LOGGER_CAN_CONTRACT_V1.md and AMS_ECU_CAN_CONTRACT.md
 ELECTRICAL, CURRENT_DIAG, FAST_CURRENT, CURRENT_DETAIL = 0x681, 0x68B, 0x68C, 0x697
 CELLS, TEMPS, VOLTAGE_MASKS, SNAPSHOT, ESTIMATOR = 0x6A0, 0x6A1, 0x6A2, 0x6AD, 0x6B2
 USED = {ELECTRICAL, CURRENT_DIAG, FAST_CURRENT, CURRENT_DETAIL, CELLS, TEMPS,

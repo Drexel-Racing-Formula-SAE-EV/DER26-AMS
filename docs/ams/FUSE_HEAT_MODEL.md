@@ -110,7 +110,7 @@ Run the tests with `make fuse-oracle` in `AMS/host_tests`. They are also part of
 
 ## How to look at it
 
-**On the car or bench:** type `power` in the CLI (the values below are an example). The normal `wheels-up-60s` image has no CLI, so build it with `AMS_VEHICLE_CLI=read bash ci/stm32/build_release.sh wheels-up-60s OUT`.
+**On the car or bench:** type `power` in the CLI (the values below are an example). The normal `wheels-up-60s` image has no CLI, so build it with `AMS_VEHICLE_CLI=read bash ci/ams/build_release.sh wheels-up-60s OUT`.
 
 ```text
 Fuse limits now (0.1/1/10/30s): 118/80/70/70A

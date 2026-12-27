@@ -12,7 +12,7 @@ AMS = Path(__file__).resolve().parents[2]
 SOURCE = AMS / "board/Middlewares/Third_Party/FreeRTOS/Source"
 TASK_H = SOURCE / "include/task.h"
 
-# FreeRTOS 11.3.1 from ST, unedited. See docs/FREERTOS_PROVENANCE.md.
+# FreeRTOS 11.3.1 from ST, unedited. See docs/ams/FREERTOS_PROVENANCE.md.
 EXPECTED_TREE_SHA256 = "40d3f9a40874f2fa22ad904b29fafdb82b66f2a47b480b15c07fe132e09e4a91"
 EXPECTED_TASK_H_VERSION = "V11.3.1"
 EXPECTED_BANNER_VERSION = "V11.3.1"

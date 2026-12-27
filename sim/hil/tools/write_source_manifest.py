@@ -72,7 +72,7 @@ IMPORTANT_FILES = [
     "AMS/host_tests/src/parts/wheels_up_tests.c",
     "sim/hil/docs/ATOMIC_CAN_IMAGE_PROTOCOL.md",
     "sim/hil/docs/HARDWARE_QUALIFICATION_PLAN.md",
-    "docs/history/hil/HIL_REFACTOR_VALIDATION_REPORT.md",
+    "docs/ams/history/hil/HIL_REFACTOR_VALIDATION_REPORT.md",
     "sim/hil/README.md",
     "sim/hil/esp32_plant/components/CAN/mcp2515_driver.c",
     "sim/hil/esp32_plant/components/CAN/mcp2515_driver.h",

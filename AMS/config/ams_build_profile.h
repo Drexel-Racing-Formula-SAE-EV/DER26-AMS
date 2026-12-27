@@ -33,11 +33,11 @@
 #error "AMS_DRIVE_60S_TEST belongs to the 60S driving build"
 #endif
 /* What the car with the 60S pack needs in either build. What only the wheels-up
- * build may relax uses AMS_WHEELS_UP_60S. docs/DRIVING_BUILD_60S.md lists both. */
+ * build may relax uses AMS_WHEELS_UP_60S. docs/ams/DRIVING_BUILD_60S.md lists both. */
 #define AMS_VEHICLE_60S (AMS_WHEELS_UP_60S || AMS_DRIVE_60S)
 /* Test and data-logging car: reading, estimator and CAN problems are logged and
  * lower the current limit, but open the shutdown circuit late or not at all.
- * Trips stay as they are. docs/TEST_RELAXED.md lists every difference. */
+ * Trips stay as they are. docs/ams/TEST_RELAXED.md lists every difference. */
 #ifndef AMS_TEST_RELAXED
 #define AMS_TEST_RELAXED 0
 #endif
@@ -420,7 +420,7 @@
 /* First drives of the 60S car, before the fuse model has evidence from a loaded
  * drive. It may stand in for both fuse flags above, because this build caps every
  * discharge limit at AMS_FIRST_DRIVE_CAP_A and ignores mission requests for more.
- * docs/DRIVING_BUILD_60S.md lists what has to be checked before it is set. */
+ * docs/ams/DRIVING_BUILD_60S.md lists what has to be checked before it is set. */
 #ifndef AMS_FUSE_FIRST_DRIVE_REVIEWED
 #define AMS_FUSE_FIRST_DRIVE_REVIEWED 0
 #endif

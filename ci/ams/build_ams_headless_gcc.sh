@@ -13,7 +13,7 @@ test_first="${AMS_FUSE_FIRST_DRIVE_REVIEWED:-0}"
 case "$AMS_DRIVE_TEST" in
   0) ;;
   1) [[ "${AMS_BUILD_PROFILE:-}" == drive-60s ]] || { echo "AMS_DRIVE_TEST requires drive-60s" >&2; exit 2; }
-     . "$ROOT_DIR/ci/stm32/presets/drive-60s.env"
+     . "$ROOT_DIR/ci/ams/presets/drive-60s.env"
      AMS_FUSE_FIRST_DRIVE_REVIEWED="$test_first"
      SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}" ;;
   *) echo "AMS_DRIVE_TEST must be 0 or 1" >&2; exit 2 ;;
@@ -83,7 +83,7 @@ target_flags+=("-DAMS_BENCH_INTERRUPTS_OFF=${AMS_BENCH_INTERRUPTS_OFF:-0}")
 target_flags+=("-DDER_BENCH_HOLDS=${DER_BENCH_HOLDS:-0}")
 [[ "${DER_BENCH_HOLDS:-0}" != 1 ]] || AMS_BUILD_PROFILE_NAME+="-holds"
 
-# Test and data-logging car, docs/TEST_RELAXED.md.
+# Test and data-logging car, docs/ams/TEST_RELAXED.md.
 if [[ -v AMS_TEST_RELAXED ]]; then
   if [[ "$AMS_VEHICLE_60S" != 1 || ! "$AMS_TEST_RELAXED" =~ ^[01]$ ]]; then
     echo "AMS_TEST_RELAXED requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
@@ -179,7 +179,7 @@ if [[ "$AMS_DRIVE_60S" == 1 && "$AMS_DRIVE_TEST" == 0 ]]; then
     [[ "${!name:-0}" == 1 ]] || missing+=("$name")
   done
   if (( ${#missing[@]} )); then
-    echo "The driving build is locked. Still to prove (docs/DRIVING_BUILD_60S.md):" >&2
+    echo "The driving build is locked. Still to prove (docs/ams/DRIVING_BUILD_60S.md):" >&2
     printf '  %s\n' "${missing[@]}" >&2
     exit 1
   fi
@@ -342,7 +342,7 @@ fi
 if [[ "$AMS_VEHICLE_60S" == 1 ]] &&
    git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
    source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
-     "${SOURCE_DIRS[@]/#/AMS/}" AMS/shared AMS/board ci/stm32/build_ams_headless_gcc.sh)" &&
+     "${SOURCE_DIRS[@]/#/AMS/}" AMS/shared AMS/board ci/ams/build_ams_headless_gcc.sh)" &&
    [[ -z "$source_status" ]]; then
   source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
   CFLAGS+=("-DAMS_BUILD_GIT_COMMIT=\"$source_commit\"")
@@ -462,7 +462,7 @@ if [[ "$AMS_DRIVE_TEST" == 1 ]]; then
 fi
 arm-none-eabi-objcopy -O binary --gap-fill 0xFF -R .dfu_header "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.bin"
 if [[ "$AMS_CAN_BOOT" == 1 ]]; then
-  bash "$ROOT_DIR/ci/stm32/build_ams_bootloader.sh" "$BUILD_DIR"
+  bash "$ROOT_DIR/ci/ams/build_ams_bootloader.sh" "$BUILD_DIR"
   python3 "$ROOT_DIR/Tools/flash/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" --elf "$BUILD_DIR/DER26-AMS.elf" \
     --boot "$BUILD_DIR/AMS-bootloader.bin" --out "$BUILD_DIR" --cells 60 --profile "$AMS_BUILD_PROFILE" \
     --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) ${AMS_BUILD_PROFILE_NAME%-1m}$([[ "$AMS_VEHICLE_60S" == 1 ]] && echo " usb:$AMS_VEHICLE_CLI")"

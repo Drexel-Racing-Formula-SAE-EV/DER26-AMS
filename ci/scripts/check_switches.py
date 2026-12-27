@@ -12,10 +12,10 @@ import re
 import sys
 from pathlib import Path
 
-LIMITS = Path(__file__).with_name("switch_limits.txt")
 SWITCH = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b[ \t]*(.*)", re.M)
 
 root = Path(sys.argv[1]).resolve()
+LIMITS = Path(__file__).resolve().parents[1] / root.name.lower() / "switch_limits.txt"
 count = {}
 for layer in ("app", "logic", "drivers"):
     count[layer] = 0
@@ -36,7 +36,7 @@ for layer, n in count.items():
         print(f"{layer}/ has {n} build switches, {limit[layer]} are allowed. See ci/scripts/check_switches.py")
         bad = 1
     elif n < limit[layer]:
-        print(f"{layer}/ is down to {n} build switches: write {n} into ci/scripts/switch_limits.txt")
+        print(f"{layer}/ is down to {n} build switches: write {n} into ci/{root.name.lower()}/switch_limits.txt")
         bad = 1
 if not bad:
     print("Build switches: " + ", ".join(f"{k}/ {n}" for k, n in count.items()))

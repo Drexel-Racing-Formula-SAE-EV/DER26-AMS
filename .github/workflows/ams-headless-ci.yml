@@ -132,12 +132,12 @@ jobs:
 
       - name: Build the 60S car firmware
         run: |
-          bash ci/stm32/package_release.sh ci "$RUNNER_TEMP/release"
-          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 bash ci/stm32/build_ams_headless_gcc.sh
-          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 AMS_FUSE_FIRST_DRIVE_REVIEWED=1 bash ci/stm32/build_ams_headless_gcc.sh
+          bash ci/scripts/package_release.sh ci "$RUNNER_TEMP/release"
+          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 bash ci/ams/build_ams_headless_gcc.sh
+          AMS_BUILD_PROFILE=drive-60s AMS_DRIVE_TEST=1 AMS_FUSE_FIRST_DRIVE_REVIEWED=1 bash ci/ams/build_ams_headless_gcc.sh
 
       - name: Build AMS firmware headlessly
-        run: AMS_BUILD_PROFILE=6 bash ci/stm32/build_ams_headless_gcc.sh
+        run: AMS_BUILD_PROFILE=6 bash ci/ams/build_ams_headless_gcc.sh
 
       - name: Generate firmware size report
         run: |

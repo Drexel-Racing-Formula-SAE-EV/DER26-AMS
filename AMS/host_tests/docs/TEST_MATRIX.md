@@ -1,6 +1,6 @@
 # Test Matrix
 
-This is a catalog across multiple fixtures and firmware variants. Use the [r3 host quickstart](QUICKSTART.md) for the main command and [validation evidence](../../../docs/bench/evidence/README.md) for tests actually executed.
+This is a catalog across multiple fixtures and firmware variants. Use the [r3 host quickstart](QUICKSTART.md) for the main command and [validation evidence](../../../docs/ams/bench/evidence/README.md) for tests actually executed.
 
 
 Authored by Mahad Faisal, 2026.

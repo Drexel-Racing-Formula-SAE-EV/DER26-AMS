@@ -12,4 +12,4 @@ The tests that run on every change are in `AMS/host_tests/`, not here.
 
 The generated plant code lives only in `hil/esp32_plant/components/plant_model/`. The MATLAB package in `plant/` is still called `hil`, because MATLAB code and saved artifacts use that name.
 
-Finished reports are in `docs/history/mil/` and `docs/history/hil/`.
+Finished reports are in `docs/ams/history/mil/` and `docs/ams/history/hil/`.

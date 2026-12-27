@@ -2,7 +2,7 @@
 
 The active repository keeps a condensed technical history. Detailed forensic history belongs in Git commits/tags and formal release archives rather than dozens of dated patch files in the project root.
 
-Most notes named below as `docs/history/...` are only in git now: `git show 661f439:docs/history/<name>`.
+Most notes named below as `docs/history/...` are only in git now: `git show 661f439:docs/ams/history/<name>`.
 
 ## 0.5.x — DER26 safety, ADBMS, CAN, estimation, and observability work
 

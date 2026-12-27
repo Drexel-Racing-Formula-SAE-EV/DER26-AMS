@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           version="$GITHUB_REF_NAME"
           [[ "$GITHUB_REF_TYPE" == tag ]] || version=test
-          bash ci/stm32/package_release.sh "$version" "$RUNNER_TEMP/release"
+          bash ci/scripts/package_release.sh "$version" "$RUNNER_TEMP/release"
           cat "$RUNNER_TEMP/release/notes.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/release/SHA256SUMS.txt"
 
