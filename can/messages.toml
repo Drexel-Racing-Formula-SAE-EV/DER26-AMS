@@ -1,8 +1,9 @@
-# The CAN messages between the AMS and the ECU, 0x680 to 0x68C. The same file in both repos.
+# The CAN messages between the AMS and the ECU, 0x680 to 0x68C, and what the ECU sends for a
+# logger on the bus, 0x700 to 0x71F. The same file in both repos.
 # After a change: python3 Tools/can_messages.py writes the DBC, the list and the C code.
 #
 # at      byte, or byte.bit for something smaller than a byte. Bytes go high byte first.
-# type    u4 u7 u8 u16 i8 i16, u2, none = one bit. crc = checksum over the id and bytes 0 to 6.
+# type    u4 u7 u8 u16 u32 i8 i16 i32, u2, none = one bit. crc = checksum over the id and bytes 0 to 6.
 # scale   real value = raw * scale + offset. The C code carries the raw number.
 # old_after_ms is what the receiver uses today. It is set there, not here.
 
@@ -228,3 +229,440 @@ average_valid = { at = "2.1" }
 sequence      = { at = "3", type = "u8" }
 average       = { at = "4", type = "i16", scale = 0.1, unit = "A", note = "of the last 20 ms" }
 rms           = { at = "6", type = "u16", scale = 0.1, unit = "A", note = "of the last 20 ms" }
+
+# ---- Only from an ECU built with ECU_PI_BROADCAST=1, for the logger. Nothing uses them. ----
+
+[ecu_pedals]
+id = 0x700
+from = "ECU"
+to = "LOGGER"
+every_ms = 10
+note = "raw sensor counts"
+[ecu_pedals.fields]
+apps1  = { at = "0", type = "u16" }
+apps2  = { at = "2", type = "u16" }
+brake1 = { at = "4", type = "u16" }
+brake2 = { at = "6", type = "u16" }
+
+[ecu_torque_steps]
+id = 0x701
+from = "ECU"
+to = "LOGGER"
+every_ms = 10
+note = "torque of the last calculation after each step"
+[ecu_torque_steps.fields]
+after_pedal    = { at = "0", type = "i16", scale = 0.1, unit = "Nm" }
+after_inverter = { at = "2", type = "i16", scale = 0.1, unit = "Nm" }
+after_ceiling  = { at = "4", type = "i16", scale = 0.1, unit = "Nm" }
+after_ramp     = { at = "6", type = "i16", scale = 0.1, unit = "Nm" }
+
+[ecu_torque_sent]
+id = 0x702
+from = "ECU"
+to = "LOGGER"
+every_ms = 10
+note = "set_by and the lowered bits have the numbers of torque_by_t"
+[ecu_torque_sent.fields]
+after_battery = { at = "0", type = "i16", scale = 0.1, unit = "Nm" }
+sent          = { at = "2", type = "i16", scale = 0.1, unit = "Nm" }
+set_by        = { at = "4", type = "u8" }
+clamp_reason  = { at = "5", type = "u8" }
+lowered_by    = { at = "6", type = "u16", note = "one bit for each step that lowered it since the last message" }
+
+[ecu_state]
+id = 0x703
+from = "ECU"
+to = "LOGGER"
+every_ms = 20
+[ecu_state.fields]
+throttle              = { at = "0", type = "u8", unit = "%" }
+brake                 = { at = "1", type = "u8", unit = "%" }
+ready_state           = { at = "2.0", type = "u4", note = "0 waits for high voltage, 1 for the button to be released, 2 for the start conditions, 3 buzzer, 4 ready to drive" }
+battery_state         = { at = "2.4", type = "u4", note = "ecu_battery_authority_state_t" }
+firmware_ok           = { at = "3.0" }
+inverter_enable       = { at = "3.1" }
+inverter_power        = { at = "3.2" }
+brake_light           = { at = "3.3" }
+ready_brake_applied   = { at = "3.4" }
+lift_pedal            = { at = "3.5" }
+pedal_unproven        = { at = "3.6" }
+pedal_warning         = { at = "3.7" }
+brake_warning         = { at = "4.0" }
+hv_bms_warning        = { at = "4.1" }
+ready_button          = { at = "4.2" }
+tsal                  = { at = "4.3" }
+inverter_ok_pin       = { at = "4.4" }
+imd_pin_bad           = { at = "4.5" }
+bms_pin_bad           = { at = "4.6" }
+bspd_pin_ok           = { at = "4.7" }
+rearm_required        = { at = "5.0" }
+torque_valid          = { at = "5.1" }
+residual_fault        = { at = "5.2" }
+discharge_limit_valid = { at = "5.3" }
+discharge_limit_old   = { at = "5.4" }
+inverter_latched      = { at = "5.5" }
+inverter_start_late   = { at = "5.6" }
+torque_overrun        = { at = "5.7" }
+apps1_percent         = { at = "6", type = "i8", unit = "%" }
+apps2_percent         = { at = "7", type = "i8", unit = "%" }
+
+[ecu_faults]
+id = 0x704
+from = "ECU"
+to = "LOGGER"
+every_ms = 20
+note = "each bit: the fault was there since the last message. What each does is in ecu_fault_table.h"
+[ecu_faults.fields]
+hard_fault         = { at = "0.0" }
+imd                = { at = "0.1" }
+bms                = { at = "0.2" }
+bspd               = { at = "0.3" }
+cm200_fault        = { at = "0.4" }
+cm200_not_ready    = { at = "0.5" }
+ams_health         = { at = "0.6" }
+ams_no_torque      = { at = "0.7" }
+can                = { at = "1.0" }
+can_rx             = { at = "1.1" }
+can_tx             = { at = "1.2" }
+can_hardware       = { at = "1.3" }
+pedal              = { at = "1.4" }
+brake              = { at = "1.5" }
+brake_and_pedal    = { at = "1.6" }
+pack_current       = { at = "1.7" }
+coolant            = { at = "2.0" }
+torque_late        = { at = "2.1" }
+task_stuck         = { at = "2.2" }
+startup            = { at = "2.3" }
+can_not_started    = { at = "2.4" }
+cm200_fault_pin    = { at = "2.5" }
+cli                = { at = "2.6" }
+accelerometer      = { at = "2.7" }
+dashboard          = { at = "3.0" }
+side_tasks_stopped = { at = "4", type = "u8", note = "one bit each: CLI, accelerometer, dashboard, logger" }
+brake1_percent     = { at = "5", type = "i8", unit = "%" }
+brake2_percent     = { at = "6", type = "i8", unit = "%" }
+rolling_counter    = { at = "7", type = "u8" }
+
+[ecu_limiter]
+id = 0x705
+from = "ECU"
+to = "LOGGER"
+every_ms = 20
+note = "the measured-current limiter"
+[ecu_limiter.fields]
+torque_limit   = { at = "0", type = "i16", scale = 0.1, unit = "Nm" }
+current_target = { at = "2", type = "u16", scale = 0.1, unit = "A" }
+gain           = { at = "4", type = "u16", scale = 0.001 }
+over_limit     = { at = "6", type = "u8", scale = 2, unit = "ms" }
+fault_reason   = { at = "7.0", type = "u4" }
+fault          = { at = "7.4" }
+data_lost      = { at = "7.5" }
+fast_current   = { at = "7.6" }
+
+[ecu_acceleration]
+id = 0x706
+from = "ECU"
+to = "LOGGER"
+every_ms = 200
+[ecu_acceleration.fields]
+x           = { at = "0", type = "i16", scale = 0.001, unit = "g" }
+y           = { at = "2", type = "i16", scale = 0.001, unit = "g" }
+z           = { at = "4", type = "i16", scale = 0.001, unit = "g" }
+temperature = { at = "6", type = "i16", scale = 0.1, unit = "C" }
+
+[ecu_rotation]
+id = 0x707
+from = "ECU"
+to = "LOGGER"
+every_ms = 200
+[ecu_rotation.fields]
+x         = { at = "0", type = "i16", scale = 0.1, unit = "deg/s" }
+y         = { at = "2", type = "i16", scale = 0.1, unit = "deg/s" }
+z         = { at = "4", type = "i16", scale = 0.1, unit = "deg/s" }
+bus_freed = { at = "6", type = "u16", note = "times the sensor bus had to be freed" }
+
+[ecu_coolant]
+id = 0x708
+from = "ECU"
+to = "LOGGER"
+every_ms = 200
+note = "-32768: not known"
+[ecu_coolant.fields]
+pressure = { at = "0", type = "i16", scale = 0.01, unit = "psi" }
+flow     = { at = "2", type = "i16", scale = 0.01, unit = "l/min" }
+temp_in  = { at = "4", type = "i16", scale = 0.1, unit = "C" }
+temp_out = { at = "6", type = "i16", scale = 0.1, unit = "C" }
+
+[ecu_pump]
+id = 0x709
+from = "ECU"
+to = "LOGGER"
+every_ms = 200
+[ecu_pump.fields]
+command       = { at = "0", type = "u16", scale = 0.1, unit = "%" }
+s_duty        = { at = "2", type = "u8", unit = "%" }
+gate_duty     = { at = "3", type = "u8", unit = "%" }
+fault_flags   = { at = "4", type = "u16" }
+pump_flags    = { at = "6", type = "u8" }
+mode          = { at = "7.0", type = "u4", note = "0 automatic, 1 full speed after a fault, 2 by hand" }
+sensors_valid = { at = "7.4" }
+
+[ecu_timing]
+id = 0x70A
+from = "ECU"
+to = "LOGGER"
+every_ms = 100
+note = "65535: that or longer"
+[ecu_timing.fields]
+torque_last        = { at = "0", type = "u16", unit = "us" }
+torque_longest     = { at = "2", type = "u16", unit = "us" }
+last_check_last    = { at = "4", type = "u16", unit = "us" }
+last_check_longest = { at = "6", type = "u16", unit = "us" }
+
+[ecu_ages]
+id = 0x70B
+from = "ECU"
+to = "LOGGER"
+every_ms = 100
+note = "65535: that or longer, or never"
+[ecu_ages.fields]
+ams_limit       = { at = "0", type = "u16", unit = "ms" }
+ams_status      = { at = "2", type = "u16", unit = "ms" }
+inverter_state  = { at = "4", type = "u16", unit = "ms" }
+inverter_torque = { at = "6", type = "u16", unit = "ms" }
+
+[ecu_inverter_check]
+id = 0x70C
+from = "ECU"
+to = "LOGGER"
+every_ms = 100
+[ecu_inverter_check.fields]
+echo_mismatches    = { at = "0", type = "u16" }
+restarts           = { at = "2", type = "u16" }
+voltage_difference = { at = "4", type = "i16", scale = 0.1, unit = "V", note = "inverter minus AMS" }
+voltage_compared   = { at = "6.0" }
+voltage_mismatch   = { at = "6.1" }
+echo_warning       = { at = "6.2" }
+counter_warning    = { at = "6.3" }
+timer_warning      = { at = "6.4" }
+echo_fault         = { at = "6.5" }
+counter_fault      = { at = "6.6" }
+timer_reset_fault  = { at = "6.7" }
+frames_bad         = { at = "7", type = "u8", note = "wraps" }
+
+[ecu_current_model]
+id = 0x70D
+from = "ECU"
+to = "LOGGER"
+every_ms = 100
+note = "0 in builds that measure the current instead"
+[ecu_current_model.fields]
+lowest       = { at = "0", type = "i16", scale = 0.1, unit = "A" }
+highest      = { at = "2", type = "i16", scale = 0.1, unit = "A" }
+violations   = { at = "4", type = "u16" }
+steady_steps = { at = "6", type = "u8" }
+change_steps = { at = "7", type = "u8" }
+
+[ecu_event]
+id = 0x70E
+from = "ECU"
+to = "LOGGER"
+note = "when it happens. A row of the ECU's event file"
+[ecu_event.fields]
+number   = { at = "0", type = "u8", note = "ecu_event_id_t" }
+edge     = { at = "1", type = "u8", note = "ecu_event_edge_t" }
+duration = { at = "2", type = "u16", unit = "ms", note = "65535: that or longer" }
+value    = { at = "4", type = "i32" }
+
+[ecu_register]
+id = 0x70F
+from = "ECU"
+to = "LOGGER"
+note = "when a setup register of the chip changed"
+[ecu_register.fields]
+number = { at = "0", type = "u8" }
+value  = { at = "4", type = "u32" }
+
+[ecu_can_received]
+id = 0x710
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "wrap"
+[ecu_can_received.fields]
+used    = { at = "0", type = "u32" }
+ignored = { at = "4", type = "u32" }
+
+[ecu_can_receive_errors]
+id = 0x711
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "wrap"
+[ecu_can_receive_errors.fields]
+malformed       = { at = "0", type = "u16" }
+remote          = { at = "2", type = "u16" }
+overruns        = { at = "4", type = "u16" }
+overruns_detail = { at = "6", type = "u16" }
+
+[ecu_can_torque]
+id = 0x712
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "torque messages. Wrap"
+[ecu_can_torque.fields]
+sent     = { at = "0", type = "u16" }
+lost     = { at = "2", type = "u16" }
+resent   = { at = "4", type = "u16" }
+rejected = { at = "6", type = "u16" }
+
+[ecu_can_wait]
+id = 0x713
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_can_wait.fields]
+wait_longest          = { at = "0", type = "u16", unit = "us" }
+wait_timeouts         = { at = "2", type = "u16" }
+complete_timeouts     = { at = "4", type = "u16" }
+last_rejection_reason = { at = "6", type = "u8" }
+late_calculations     = { at = "7", type = "u8", note = "wraps" }
+
+[ecu_can_other]
+id = 0x714
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "messages after the torque message. Wrap"
+[ecu_can_other.fields]
+sent    = { at = "0", type = "u32", note = "this logger data" }
+lost    = { at = "4", type = "u16" }
+dropped = { at = "6", type = "u16" }
+
+[ecu_can_health]
+id = 0x715
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "wrap"
+[ecu_can_health.fields]
+soft_errors        = { at = "0", type = "u16" }
+recoveries         = { at = "2", type = "u16" }
+restarts           = { at = "4", type = "u16" }
+receive_recoveries = { at = "6", type = "u16" }
+
+[ecu_can_feedback]
+id = 0x716
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "0x6F0. Wrap"
+[ecu_can_feedback.fields]
+sent     = { at = "0", type = "u16" }
+lost     = { at = "2", type = "u16" }
+deferred = { at = "4", type = "u16" }
+failed   = { at = "6", type = "u16" }
+
+[ecu_can_error]
+id = 0x717
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_can_error.fields]
+last_error                = { at = "0", type = "u32", note = "HAL_CAN_ERROR bits" }
+receive_interrupt_longest = { at = "4", type = "u16", unit = "us" }
+receive_interrupt_full    = { at = "6", type = "u16", note = "wraps" }
+
+[ecu_pedal_range]
+id = 0x718
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "lowest and highest counts since the start"
+[ecu_pedal_range.fields]
+apps1_low  = { at = "0", type = "u16" }
+apps1_high = { at = "2", type = "u16" }
+apps2_low  = { at = "4", type = "u16" }
+apps2_high = { at = "6", type = "u16" }
+
+[ecu_brake_range]
+id = 0x719
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "lowest and highest counts since the start"
+[ecu_brake_range.fields]
+brake1_low  = { at = "0", type = "u16" }
+brake1_high = { at = "2", type = "u16" }
+brake2_low  = { at = "4", type = "u16" }
+brake2_high = { at = "6", type = "u16" }
+
+[ecu_supply]
+id = 0x71A
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_supply.fields]
+supply      = { at = "0", type = "u16", unit = "mV" }
+chip_temp   = { at = "2", type = "i16", scale = 0.1, unit = "C" }
+supply_dips = { at = "4", type = "u16" }
+reset_cause = { at = "6", type = "u8", note = "top byte of RCC_CSR" }
+valid       = { at = "7.0" }
+
+[ecu_limiter_counts]
+id = 0x71B
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+note = "wrap"
+[ecu_limiter_counts.fields]
+backoffs  = { at = "0", type = "u16" }
+trips     = { at = "2", type = "u16" }
+data_lost = { at = "4", type = "u16" }
+too_late  = { at = "6", type = "u16" }
+
+[ecu_logger]
+id = 0x71C
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_logger.fields]
+rows       = { at = "0", type = "u32" }
+session    = { at = "4", type = "u16" }
+rate       = { at = "6", type = "u8", unit = "Hz" }
+active     = { at = "7.0" }
+raw_on     = { at = "7.1" }
+files_open = { at = "7.2" }
+card_ok    = { at = "7.3" }
+
+[ecu_logger_raw]
+id = 0x71D
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_logger_raw.fields]
+records      = { at = "0", type = "u32" }
+dropped      = { at = "4", type = "u16" }
+most_waiting = { at = "6", type = "u16" }
+
+[ecu_logger_card]
+id = 0x71E
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_logger_card.fields]
+write_errors = { at = "0", type = "u16" }
+card_retries = { at = "2", type = "u16" }
+event_rows   = { at = "4", type = "u16" }
+last_error   = { at = "6", type = "u8" }
+auto_stops   = { at = "7", type = "u8" }
+
+[ecu_firmware]
+id = 0x71F
+from = "ECU"
+to = "LOGGER"
+every_ms = 1000
+[ecu_firmware.fields]
+commit = { at = "0", type = "u32", note = "first 8 digits in hexadecimal" }
+uptime = { at = "4", type = "u32", unit = "ms" }
