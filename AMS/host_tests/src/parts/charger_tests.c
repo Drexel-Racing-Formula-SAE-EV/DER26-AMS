@@ -74,8 +74,8 @@ static void test_periods_and_driver_edge_cases(void){
 	CHECK(cb.started == true);
 	CHECK(cb.notification_active == true);
 
-	CHECK(canbus_send(NULL, CAN_ID_STD, AMS_LEGACY_TELEM_CAN_ID, (uint8_t[8]){0}) == HAL_ERROR);
+	CHECK(canbus_send(NULL, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, (uint8_t[8]){0}) == HAL_ERROR);
 	cb.hcan = NULL;
-    CHECK(canbus_send(&cb, CAN_ID_STD, AMS_LEGACY_TELEM_CAN_ID, (uint8_t[8]){0}) == HAL_ERROR);
-    cb.hcan = &hcan; CHECK(canbus_send(&cb, CAN_ID_STD, AMS_LEGACY_TELEM_CAN_ID, NULL) == HAL_ERROR);
+    CHECK(canbus_send(&cb, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, (uint8_t[8]){0}) == HAL_ERROR);
+    cb.hcan = &hcan; CHECK(canbus_send(&cb, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, NULL) == HAL_ERROR);
 }

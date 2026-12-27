@@ -242,7 +242,7 @@ static HAL_StatusTypeDef send_ams_packet(canbus_device_t *canbus,
     can_data[6] = TO_MSB16(word2);
     can_data[7] = TO_LSB16(word2);
 
-    return canbus_send(canbus, CAN_ID_STD, AMS_LEGACY_TELEM_CAN_ID, can_data);
+    return canbus_send(canbus, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, can_data);
 }
 
 static uint16_t cell_mv_for_ecu(const app_data_t *data, uint8_t seg, uint8_t cell)

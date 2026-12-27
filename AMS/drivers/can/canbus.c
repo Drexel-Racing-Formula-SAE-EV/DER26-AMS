@@ -123,14 +123,14 @@ HAL_StatusTypeDef canbus_configure_rx_filters(CAN_HandleTypeDef *hcan)
     filter.FilterBank = CANBUS_FILTER_BANK_ECU_DIAG;
     filter.FilterMode = CAN_FILTERMODE_IDLIST;
     filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-    filter.FilterIdHigh = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
-    filter.FilterIdLow = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
+    filter.FilterIdHigh = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
+    filter.FilterIdLow = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
 #if AMS_CAN_BOOT
     filter.FilterMaskIdHigh = canbus_filter_std16(CAN_DFU_CLI_ID);
     filter.FilterMaskIdLow = canbus_filter_std16(CAN_DFU_CMD_ID);
 #else
-    filter.FilterMaskIdHigh = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
-    filter.FilterMaskIdLow = canbus_filter_std16(AMS_ECU_DIAG_FEEDBACK_CAN_ID);
+    filter.FilterMaskIdHigh = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
+    filter.FilterMaskIdLow = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
 #endif
     filter.FilterScale = CAN_FILTERSCALE_16BIT;
     filter.FilterActivation = ENABLE;

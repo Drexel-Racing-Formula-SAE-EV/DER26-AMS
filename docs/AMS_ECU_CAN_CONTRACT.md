@@ -1,7 +1,8 @@
 # AMS to ECU CAN Contract
 
-Bytes, units and scaling of 0x680 to 0x68C are in `can/MESSAGES.md`, written from `can/messages.toml`
-like the DBC file `can/ams_ecu.dbc`. This page has the rules for using them.
+Bytes, units and scaling of these messages and of the ones for a log (0x690 to 0x6CA, 0x6F0) are in
+`can/MESSAGES.md`, written from `can/messages.toml` like the DBC file `can/ams_ecu.dbc`. The C code takes
+the ids from there too. This page has the rules for using them.
 
 > Vehicle communications reference. The current r3 charger project disables mission CAN and the active bench is UART-only. Future ECU–AMS validation requires the paired real vehicle images and their matching CAN contract.
 

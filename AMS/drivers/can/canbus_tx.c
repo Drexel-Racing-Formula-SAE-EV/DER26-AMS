@@ -65,13 +65,13 @@ static ams_can_tx_class_t canbus_classify_frame(uint32_t ide, uint32_t id)
     {
         return AMS_CAN_TX_CLASS_CRITICAL;
     }
-    if((id >= AMS_ECU_CAN_ID_STATUS) &&
-       (id <= AMS_ECU_CAN_ID_SOP_ENVELOPE))
+    if((id >= CAN_ID_STATUS) &&
+       (id <= CAN_ID_ENVELOPE))
     {
         return AMS_CAN_TX_CLASS_PROTECTED_REQUIRED;
     }
-    if((id >= AMS_ECU_CAN_ID_STRATEGY_STATUS) &&
-       (id <= AMS_ECU_CAN_ID_CURRENT_DIAG))
+    if((id >= CAN_ID_STRATEGY) &&
+       (id <= CAN_ID_CURRENT_SOURCE))
     {
         return AMS_CAN_TX_CLASS_PROTECTED_ADVISORY;
     }

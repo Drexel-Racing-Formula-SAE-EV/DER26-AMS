@@ -20,7 +20,7 @@ static bool canbus_rx_header_allowed(const CAN_RxHeaderTypeDef *header)
 
 #if !AMS_CHARGER_ONLY_BUILD
     if((header->IDE == CAN_ID_STD) &&
-       (header->StdId == AMS_ECU_DIAG_FEEDBACK_CAN_ID))
+       (header->StdId == CAN_ID_ECU_FEEDBACK))
     {
         return header->DLC == AMS_ECU_DIAG_FEEDBACK_DLC;
     }
@@ -351,7 +351,7 @@ static void canbus_process_rx_frame(canbus_device_t *dev,
 
     if((frame->rtr == CAN_RTR_DATA) &&
        (frame->ide == CAN_ID_STD) &&
-       (frame->id == AMS_ECU_DIAG_FEEDBACK_CAN_ID) &&
+       (frame->id == CAN_ID_ECU_FEEDBACK) &&
        (frame->dlc == AMS_ECU_DIAG_FEEDBACK_DLC))
     {
         dev->ecu_feedback_version = frame->data[0];
@@ -487,7 +487,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
          * frame reaching this point with a known ID but wrong DLC is malformed;
          * all other unexpected data frames are simply filtered. */
         if(((rx_header.IDE == CAN_ID_STD) &&
-            (rx_header.StdId == AMS_ECU_DIAG_FEEDBACK_CAN_ID)) ||
+            (rx_header.StdId == CAN_ID_ECU_FEEDBACK)) ||
            ((rx_header.IDE == CAN_ID_EXT) &&
             (rx_header.ExtId == CHARGER_RX_ID)))
         {

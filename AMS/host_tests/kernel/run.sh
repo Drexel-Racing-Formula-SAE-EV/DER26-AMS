@@ -46,7 +46,7 @@ if [[ -f "$here/logger_guard_kernel_test.c" ]]; then
       "$root"/board/FATFS/Target/{user_diskio,user_diskio_spi}.c "$root"/drivers/storage/sdcard_service.c \
       "$root"/app/logging/{logger_guard,ecu_data_logger,ecu_log_row,ecu_event_log,ecu_rtos_log,log_feed}.c \
       "$root"/shared/log/{crash_log,reg_check,run_stats}.c "$root"/drivers/ams_link/{ams,ams_power_consumer}.c \
-      "$root"/app/{cli,tasks/side_task_guard}.c "$root"/shared/diag/{timeline,task_wait,lock_wait,fpu_flags,interrupts_off,chip_supply,late_timer}.c "$root"/drivers/task_time.c; do
+      "$root"/app/{cli,tasks/side_task_guard}.c "$root"/shared/diag/{timeline,task_wait,lock_wait,fpu_flags,interrupts_off,chip_supply,late_timer}.c "$root"/drivers/{task_time,can_rx_queue}.c; do
       local more=(); [[ "$src" != *ecu_data_logger.c && "$src" != *sdcard_service.c ]] || more=(-DLOGGER_KERNEL_CALLS)
       objs+=("$dir/$(basename "$src").o")
       arm-none-eabi-gcc "${flags[@]}" -w -O2 -UECU_BENCH_INTERRUPTS_OFF -DCHIP_SUPPLY_HOST_TEST -DKERNEL_TEST_BOARD_MAIN \

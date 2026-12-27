@@ -13,22 +13,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define AMS_STATUS_REASON_CAN_ID     0x6C3u
+/* 0x6C3 to 0x6CA */
 #define AMS_STATUS_REASON_PERIOD_MS  1000u  /* and at once on a change, at most 10 Hz */
-#define AMS_NOISE_CAN_ID             0x6C4u
 #define AMS_NOISE_PERIOD_MS          1000u
-#define AMS_CRASH_CAN_ID             0x6C5u
 #define AMS_CRASH_COPIES             3u     /* after every start, so the ECU logs it */
 #define AMS_CRASH_COPY_PERIOD_MS     3000u
 #define AMS_CRASH_FRAME_PERIOD_MS    50u
 #define AMS_NOISE_CHIPS              4u
-#define AMS_SUPPLY_CAN_ID            0x6C6u
-#define AMS_SPECTRUM_CAN_ID          0x6C7u  /* logic/current/noise_spectrum.h */
-#define AMS_TASK_CAN_ID              0x6C8u  /* shared/log/run_stats.h */
 #define AMS_TASK_PERIOD_MS           100u    /* one task each time */
-#define AMS_CAN_ERRORS_CAN_ID        0x6C9u
 #define AMS_CAN_ERRORS_PERIOD_MS     1000u
-#define AMS_RTOS_CAN_ID              0x6CAu  /* rtos_page_t of shared/log/run_stats.h */
 #define AMS_RTOS_PAGE_PERIOD_MS      100u    /* one page each time, all of them in about 1.6 s */
 #define AMS_SHARED_LOG_PERIOD_MS     50u     /* 0x6C8 and 0x6CA only this long after another one */
 #define AMS_SUPPLY_PAGES             (AMS_NOISE_CHIPS + 1u) /* the last is the processor */

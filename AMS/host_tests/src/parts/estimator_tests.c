@@ -472,8 +472,8 @@ static void test_passive_tuning_packet_contract(void)
     CHECK(tx_count == 10u);
     for(uint8_t i = 0u; i < 5u; i++)
     {
-        CHECK(tx_log[2u * i].stdid == AMS_LOGGER_CAN_ID_EKF_STATE);
-        CHECK(tx_log[(2u * i) + 1u].stdid == AMS_LOGGER_CAN_ID_EKF_MODEL);
+        CHECK(tx_log[2u * i].stdid == CAN_ID_LOG_EKF_STATE);
+        CHECK(tx_log[(2u * i) + 1u].stdid == CAN_ID_LOG_EKF_MODEL);
         CHECK(tx_log[2u * i].data[0] == i);
         CHECK(tx_log[2u * i].data[1] == 0x11u);
     }
@@ -486,29 +486,29 @@ static void test_passive_tuning_packet_contract(void)
     CHECK(tx_count == 50u); /* 4 covariance + 2 SoH + 4 context pages, x5 */
     for(uint8_t i = 0u; i < tx_count; i++)
     {
-        CHECK(tx_log[i].stdid >= AMS_LOGGER_CAN_ID_EKF_COVARIANCE);
-        CHECK(tx_log[i].stdid <= AMS_LOGGER_CAN_ID_EKF_CONTEXT);
+        CHECK(tx_log[i].stdid >= CAN_ID_LOG_EKF_COVARIANCE);
+        CHECK(tx_log[i].stdid <= CAN_ID_LOG_EKF_INPUTS);
     }
     /* Segment 0 covariance page 2 exports exact prior innovation sigma, not
      * the duplicate estimator step. Page 3 carries signed cross terms. */
-    CHECK(tx_log[2u].stdid == AMS_LOGGER_CAN_ID_EKF_COVARIANCE);
+    CHECK(tx_log[2u].stdid == CAN_ID_LOG_EKF_COVARIANCE);
     CHECK((tx_log[2u].data[1] & 0xC0u) == 0x80u);
     CHECK(word_at(2u, 3u) == 500u);
-    CHECK(tx_log[3u].stdid == AMS_LOGGER_CAN_ID_EKF_COVARIANCE);
+    CHECK(tx_log[3u].stdid == CAN_ID_LOG_EKF_COVARIANCE);
     CHECK((tx_log[3u].data[1] & 0xC0u) == 0xC0u);
     CHECK((int16_t)word_at(3u, 1u) == 123);
     CHECK((int16_t)word_at(3u, 2u) == -234);
     CHECK((int16_t)word_at(3u, 3u) == 345);
     /* Context page 3 now exposes covariance repair count in place of the
      * redundant low16 segment-step field. */
-    CHECK(tx_log[9u].stdid == AMS_LOGGER_CAN_ID_EKF_CONTEXT);
+    CHECK(tx_log[9u].stdid == CAN_ID_LOG_EKF_INPUTS);
     CHECK((tx_log[9u].data[1] & 0xC0u) == 0xC0u);
     CHECK(word_at(9u, 2u) == 7u);
 
     tx_count = 0u;
     CHECK(send_tuning_acquisition_meta(&app.board.canbus, &snapshot) == HAL_OK);
     CHECK(tx_count == 5u);
-    CHECK(tx_log[0u].stdid == AMS_LOGGER_CAN_ID_TUNING_META);
+    CHECK(tx_log[0u].stdid == CAN_ID_LOG_TUNING);
     CHECK(tx_log[0u].data[0] == 0x80u);
     CHECK(tx_log[0u].data[1] == 0x11u);
     CHECK(tx_log[0u].data[2] == AMS_EKF_ACQ_COMPLETE);
@@ -532,18 +532,18 @@ static void test_passive_tuning_packet_contract(void)
     CHECK(tx_count == 27u);
     for(uint8_t i = 0u; i < tx_count; i++)
     {
-        CHECK(tx_log[i].stdid >= AMS_LOGGER_CAN_ID_SOP_DISCHARGE);
-        CHECK(tx_log[i].stdid <= AMS_LOGGER_CAN_ID_SOP_META);
+        CHECK(tx_log[i].stdid >= CAN_ID_LOG_LIMIT_DISCHARGE);
+        CHECK(tx_log[i].stdid <= CAN_ID_LOG_LIMIT_REASONS);
     }
     /* Horizon 0 SoP-meta frame carries signed charge power and the full 32-bit
      * reason mask.  High reasons must not be truncated to the legacy 16 bits. */
-    CHECK(tx_log[4u].stdid == AMS_LOGGER_CAN_ID_SOP_META);
+    CHECK(tx_log[4u].stdid == CAN_ID_LOG_LIMIT_REASONS);
     CHECK((int16_t)word_at(4u, 1u) == -123);
     CHECK(word_at(4u, 2u) == 0xA5C3u);
     CHECK(word_at(4u, 3u) == 0x1234u);
     /* Final fuse-state page carries full fuse reasons and both melt-time
      * reconstructions used for offline tuning. */
-    CHECK(tx_log[26u].stdid == AMS_LOGGER_CAN_ID_FUSE_STATE);
+    CHECK(tx_log[26u].stdid == CAN_ID_LOG_FUSE);
     CHECK(tx_log[26u].data[0] == 2u);
     CHECK(word_at(26u, 1u) == 0xBEEFu);
     CHECK(word_at(26u, 2u) == 1234u);

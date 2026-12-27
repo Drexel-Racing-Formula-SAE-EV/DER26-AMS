@@ -86,7 +86,7 @@ static uint32_t rnd(uint32_t n)
 }
 
 static const uint32_t known[] = {
-    AMS_ECU_DIAG_FEEDBACK_CAN_ID, CAN_DFU_CMD_ID, CAN_DFU_CLI_ID,
+    CAN_ID_ECU_FEEDBACK, CAN_DFU_CMD_ID, CAN_DFU_CLI_ID,
 #if AMS_ENABLE_MISSION_CAN
     AMS_MISSION_CAN_REQUEST_ID,
 #endif

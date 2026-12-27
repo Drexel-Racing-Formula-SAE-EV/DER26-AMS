@@ -1,9 +1,9 @@
-# The CAN messages between the AMS and the ECU, 0x680 to 0x68C, and what the ECU sends for a
-# logger on the bus, 0x700 to 0x71F. The same file in both repos.
+# The CAN messages between the AMS and the ECU, 0x680 to 0x68C and 0x6F0, and what they send for a
+# logger on the bus: the AMS 0x690 to 0x6CA, the ECU 0x700 to 0x71F. The same file in both repos.
 # After a change: python3 Tools/can_messages.py writes the DBC, the list and the C code.
 #
 # at      byte, or byte.bit for something smaller than a byte. Bytes go high byte first.
-# type    u4 u7 u8 u16 u32 i8 i16 i32, u2, none = one bit. crc = checksum over the id and bytes 0 to 6.
+# type    u2 to u8, u16 u24 u32 i8 i16 i32, none = one bit. crc = checksum over the id and bytes 0 to 6.
 # scale   real value = raw * scale + offset. The C code carries the raw number.
 # old_after_ms is what the receiver uses today. It is set there, not here.
 
@@ -33,7 +33,7 @@ adbms_diag_fault     = { at = "4.5" }
 task_heartbeat_fault = { at = "4.6" }
 log_heartbeat_fault  = { at = "4.7" }
 voltage_reason       = { at = "5", type = "u8", note = "voltage_fault_reason_t" }
-temp_reason          = { at = "6", type = "u8", note = "temp_fault_reason_t" }
+temp_reason          = { at = "6", type = "u8", note = "temperature_fault_reason_t" }
 current_reason       = { at = "7", type = "u8", note = "current_fault_reason_t" }
 
 [electrical]
@@ -231,6 +231,1067 @@ average       = { at = "4", type = "i16", scale = 0.1, unit = "A", note = "of th
 rms           = { at = "6", type = "u16", scale = 0.1, unit = "A", note = "of the last 20 ms" }
 
 # ---- Only from an ECU built with ECU_PI_BROADCAST=1, for the logger. Nothing uses them. ----
+
+# What the AMS sends for a log or a display. Nothing in the car acts on it.
+# The C code only has the ids of these: id_only. app/can/can_log_*.c fills the bytes.
+# page    the field that says what the other bytes are, and on = the pages that have a field.
+
+[log_heartbeat]
+id = 0x690
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_heartbeat.fields]
+version               = { at = "0", type = "u8", note = "4" }
+sequence              = { at = "1", type = "u8", note = "of the snapshot, as in 0x6AD" }
+state                 = { at = "2", type = "u8", note = "app_state_t" }
+bms_ok                = { at = "3.0" }
+air_state             = { at = "3.1" }
+imd_ok                = { at = "3.2" }
+hard_fault            = { at = "3.3" }
+soft_fault            = { at = "3.4" }
+charger_fault         = { at = "3.5" }
+can_fault             = { at = "3.6" }
+bms_inhibited         = { at = "3.7" }
+voltage_valid         = { at = "4.0" }
+current_valid         = { at = "4.1" }
+temp_valid            = { at = "4.2" }
+voltage_read_fault    = { at = "4.3" }
+temp_read_fault       = { at = "4.4" }
+sensor_fault          = { at = "4.5", note = "current sensor" }
+voltage_latched       = { at = "4.6" }
+temp_latched          = { at = "4.7" }
+current_fault         = { at = "5.0" }
+current_sensor_fault  = { at = "5.1", note = "the same as sensor_fault" }
+current_warning       = { at = "5.2" }
+current_pending       = { at = "5.3" }
+current_confirmed     = { at = "5.4" }
+current_latched       = { at = "5.5" }
+fuse_fault            = { at = "5.6" }
+estimator_fault       = { at = "5.7" }
+uptime                = { at = "6", type = "u16", unit = "s" }
+
+[log_fault_reasons]
+id = 0x691
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_fault_reasons.fields]
+voltage         = { at = "0", type = "u8", note = "voltage_fault_reason_t" }
+voltage_latched = { at = "1", type = "u8", note = "voltage_fault_reason_t" }
+temp            = { at = "2", type = "u8", note = "temperature_fault_reason_t" }
+temp_pending    = { at = "3", type = "u8", note = "temperature_fault_reason_t" }
+temp_latched    = { at = "4", type = "u8", note = "temperature_fault_reason_t" }
+current         = { at = "5", type = "u8", note = "current_fault_reason_t" }
+current_latched = { at = "6", type = "u8", note = "current_fault_reason_t" }
+current_mode    = { at = "7", type = "u8", note = "current_fault_mode_t" }
+
+[log_pack]
+id = 0x692
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_pack.fields]
+pack_voltage = { at = "0", type = "u16", scale = 0.1, unit = "V" }
+pack_current = { at = "2", type = "i16", scale = 0.1, unit = "A", note = "discharge is positive" }
+min_cell     = { at = "4", type = "u16", unit = "mV" }
+max_cell     = { at = "6", type = "u16", unit = "mV" }
+
+[log_temp]
+id = 0x693
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_temp.fields]
+max_temp         = { at = "0", type = "i16", scale = 0.1, unit = "C" }
+min_temp         = { at = "2", type = "i16", scale = 0.1, unit = "C" }
+avg_temp         = { at = "4", type = "i16", scale = 0.1, unit = "C" }
+max_fan          = { at = "6", type = "u8", unit = "%" }
+temp_warning     = { at = "7.0" }
+fan_max          = { at = "7.1" }
+charge_stop      = { at = "7.2" }
+overtemp_pending = { at = "7.3" }
+overtemp         = { at = "7.4" }
+severe_overtemp  = { at = "7.5" }
+
+[log_voltage_health]
+id = 0x694
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_voltage_health.fields]
+max_cell_segment = { at = "0", type = "u8" }
+max_cell_index   = { at = "1", type = "u8" }
+min_cell_segment = { at = "2", type = "u8" }
+min_cell_index   = { at = "3", type = "u8" }
+usable_cells     = { at = "4", type = "u8" }
+updated_cells    = { at = "5", type = "u8" }
+stale_cells      = { at = "6", type = "u8" }
+bad_checksum     = { at = "7", type = "u8", note = "cells" }
+
+[log_temp_health]
+id = 0x695
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_temp_health.fields]
+max_temp_segment = { at = "0", type = "u8" }
+max_temp_index   = { at = "1", type = "u8" }
+min_temp_segment = { at = "2", type = "u8" }
+min_temp_index   = { at = "3", type = "u8" }
+usable_temps     = { at = "4", type = "u8" }
+updated_temps    = { at = "5", type = "u8" }
+stale_temps      = { at = "6", type = "u8" }
+invalid_temps    = { at = "7", type = "u8" }
+
+[log_charger]
+id = 0x696
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_charger.fields]
+target_voltage     = { at = "0", type = "u16", scale = 0.1, unit = "V" }
+target_current     = { at = "2", type = "u16", scale = 0.1, unit = "A" }
+voltage            = { at = "4", type = "u16", scale = 0.1, unit = "V" }
+hardware_fail      = { at = "6.0" }
+overtemp_fail      = { at = "6.1" }
+input_voltage_fail = { at = "6.2" }
+voltage_sense_fail = { at = "6.3" }
+communication_fail = { at = "6.4" }
+temp_stop          = { at = "6.5" }
+voltage_stop       = { at = "6.6" }
+charge_disabled    = { at = "6.7" }
+charger_flags      = { at = "7", type = "u8", note = "status byte of the charger" }
+
+[log_current]
+id = 0x697
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_current.fields]
+pack_current  = { at = "0", type = "i16", scale = 0.1, unit = "A" }
+range         = { at = "2", type = "u8", note = "current_sensor_range_t" }
+reading       = { at = "3", type = "u8", note = "current_sensor_reason_t" }
+fault         = { at = "4", type = "u8", note = "current_fault_reason_t" }
+fault_latched = { at = "5", type = "u8", note = "current_fault_reason_t" }
+pending       = { at = "6", type = "u16", unit = "ms" }
+
+[log_cell_chips]
+id = 0x698
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_cell_chips.fields]
+status        = { at = "0", type = "u8", note = "HAL_StatusTypeDef" }
+transfer      = { at = "1", type = "u8", note = "HAL_StatusTypeDef" }
+last_op       = { at = "2", type = "u8" }
+errors        = { at = "3", type = "u8" }
+bad_checksum  = { at = "4", type = "u16", note = "one bit for each chip" }
+wrong_counter = { at = "6", type = "u16", note = "one bit for each chip" }
+
+[log_cell_chip_counts]
+id = 0x699
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_cell_chip_counts.fields]
+errors         = { at = "0", type = "u16" }
+counter_errors = { at = "2", type = "u16" }
+good_checksum  = { at = "4", type = "u16", note = "one bit for each chip" }
+last_command   = { at = "6", type = "u16" }
+
+[log_pack_monitor]
+id = 0x69A
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "ADBMS2950"
+[log_pack_monitor.fields]
+status       = { at = "0", type = "u8", note = "HAL_StatusTypeDef" }
+transfer     = { at = "1", type = "u8", note = "HAL_StatusTypeDef" }
+last_op      = { at = "2", type = "u8" }
+errors       = { at = "3", type = "u8" }
+bad_checksum = { at = "4", type = "u16", note = "one bit for each chip" }
+enabled      = { at = "6.0" }
+chips        = { at = "7", type = "u8" }
+
+[log_tasks]
+id = 0x69B
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each AMS_HEARTBEAT_*"
+[log_tasks.fields]
+stopped            = { at = "0", type = "u16" }
+seen               = { at = "2", type = "u16" }
+stopped_safety     = { at = "4", type = "u16", note = "only those that count for BMS_OK" }
+task_fault         = { at = "6.0" }
+log_task_fault     = { at = "6.1" }
+log_task_heartbeat = { at = "7", type = "u8" }
+
+[log_can]
+id = 0x69C
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_can.fields]
+error_code    = { at = "0", type = "u32", note = "HAL_CAN_ERROR_* bits" }
+bus_offs      = { at = "4", type = "u8" }
+errors        = { at = "5", type = "u8" }
+recoveries    = { at = "6", type = "u8" }
+bus_off_fault = { at = "7.0" }
+recovering    = { at = "7.1" }
+
+[log_safety]
+id = 0x69D
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_safety.fields]
+reset_flags        = { at = "0", type = "u32", note = "RCC_CSR" }
+last_panic         = { at = "4", type = "u8", note = "ams_panic_reason_t" }
+panics             = { at = "5", type = "u8" }
+blocked_bms_ok     = { at = "6", type = "u8", note = "how often BMS_OK was kept off" }
+panic_active       = { at = "7.0" }
+bms_inhibited      = { at = "7.1" }
+balance_inhibited  = { at = "7.2" }
+bms_ok             = { at = "7.3" }
+hard_fault         = { at = "7.4" }
+task_fault         = { at = "7.5" }
+log_task_fault     = { at = "7.6" }
+
+[log_watchdog]
+id = 0x69E
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_watchdog.fields]
+enabled         = { at = "0.0" }
+started         = { at = "0.1" }
+feeding         = { at = "0.2" }
+last_block      = { at = "1", type = "u8", note = "ams_watchdog_block_reason_t" }
+feeds           = { at = "2", type = "u16" }
+blocks          = { at = "4", type = "u16" }
+since_last_feed = { at = "6", type = "u16", scale = 0.1, unit = "s" }
+
+[log_cell_chip_checks]
+id = 0x69F
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_cell_chip_checks.fields]
+scans               = { at = "0", type = "u16" }
+status_checks       = { at = "2", type = "u8" }
+config_checks       = { at = "3", type = "u8" }
+open_wire_checks    = { at = "4", type = "u8" }
+last_status         = { at = "5", type = "u8", note = "HAL_StatusTypeDef" }
+fault               = { at = "6.0" }
+config_fault        = { at = "6.1" }
+status_fault        = { at = "6.2" }
+open_wire_fault     = { at = "6.3" }
+scan_active         = { at = "6.4" }
+hil_build           = { at = "6.5" }
+balance_write_fault = { at = "6.6" }
+voltage_degraded    = { at = "6.7" }
+hil_measured        = { at = "7.0" }
+hil_truth           = { at = "7.1" }
+hil_summary         = { at = "7.2" }
+temp_unavailable    = { at = "7.3" }
+chips_ready         = { at = "7.4" }
+last_scan_ok        = { at = "7.5" }
+only_c_readings     = { at = "7.6", note = "the same as voltage_degraded" }
+s_reading_fault     = { at = "7.7" }
+
+[log_cells]
+id = 0x6A0
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "three cells, each group once every 500 ms, 0xFFFF or 0 when not valid"
+[log_cells.fields]
+segment    = { at = "0.0", type = "u3", note = "from 0" }
+sequence   = { at = "0.3", type = "u5", note = "low bits of the snapshot sequence in 0x6AD" }
+first_cell = { at = "1", type = "u8", note = "from 0" }
+cell_0     = { at = "2", type = "u16", unit = "mV" }
+cell_1     = { at = "4", type = "u16", unit = "mV" }
+cell_2     = { at = "6", type = "u16", unit = "mV" }
+
+[log_temps]
+id = 0x6A1
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "three thermistors, each group once every 500 ms, -32768 when not valid"
+[log_temps.fields]
+segment      = { at = "0.0", type = "u3", note = "from 0" }
+sequence     = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+first_sensor = { at = "1", type = "u8", note = "from 0" }
+temp_0       = { at = "2", type = "i16", scale = 0.1, unit = "C" }
+temp_1       = { at = "4", type = "i16", scale = 0.1, unit = "C" }
+temp_2       = { at = "6", type = "i16", scale = 0.1, unit = "C" }
+
+[log_cell_masks]
+id = 0x6A2
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each cell of a segment"
+[log_cell_masks.fields]
+segment  = { at = "0.0", type = "u3", note = "from 0" }
+sequence = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+updated  = { at = "1", type = "u16" }
+usable   = { at = "3", type = "u16" }
+stale    = { at = "5", type = "u16" }
+
+[log_temp_masks]
+id = 0x6A3
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each thermistor of a segment"
+[log_temp_masks.fields]
+segment  = { at = "0.0", type = "u3", note = "from 0" }
+sequence = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+updated  = { at = "1", type = "u24" }
+usable   = { at = "4", type = "u24" }
+
+[log_temp_bad_masks]
+id = 0x6A4
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each thermistor of a segment"
+[log_temp_bad_masks.fields]
+segment  = { at = "0.0", type = "u3", note = "from 0" }
+sequence = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+stale    = { at = "1", type = "u24" }
+invalid  = { at = "4", type = "u24" }
+
+[log_cell_checksums]
+id = 0x6A5
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_cell_checksums.fields]
+segment      = { at = "0.0", type = "u3", note = "from 0" }
+sequence     = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+bad_checksum = { at = "1", type = "u16", note = "one bit for each cell" }
+bad_cells    = { at = "3", type = "u8" }
+
+[log_current_adc]
+id = 0x6A6
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_current_adc.fields]
+count_800a      = { at = "0", type = "u16", note = "converter counts" }
+count_50a       = { at = "2", type = "u16", note = "converter counts" }
+range           = { at = "4", type = "u8", note = "current_sensor_range_t" }
+reading         = { at = "5", type = "u8", note = "current_sensor_reason_t" }
+fresh_800a      = { at = "6.0" }
+fresh_50a       = { at = "6.1" }
+last_read_ok    = { at = "6.2" }
+current_valid   = { at = "6.3" }
+sensor_fault    = { at = "6.4" }
+zero_calibrated = { at = "6.5" }
+zero_count      = { at = "7", type = "u8" }
+
+[log_charger_detail]
+id = 0x6A7
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_charger_detail.fields]
+current         = { at = "0", type = "i16", scale = 0.1, unit = "A" }
+disable_reasons = { at = "2", type = "u16", note = "bits" }
+last_send       = { at = "4", type = "u8", note = "HAL_StatusTypeDef" }
+sent            = { at = "5", type = "u8" }
+received        = { at = "6", type = "u8" }
+send_errors     = { at = "7", type = "u8" }
+
+[log_temp_checks]
+id = 0x6A8
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_temp_checks.fields]
+filtered_max     = { at = "0", type = "i16", scale = 0.1, unit = "C" }
+max_rate         = { at = "2", type = "i16", scale = 0.1, unit = "C/s" }
+open             = { at = "4.0" }
+short            = { at = "4.1" }
+jump             = { at = "4.2" }
+fast_rise        = { at = "4.3" }
+filter_valid     = { at = "4.4" }
+fan_reason       = { at = "5", type = "u8" }
+fan_command      = { at = "6", type = "u8", unit = "%" }
+fan_on           = { at = "7.0" }
+fan_driver_fault = { at = "7.1" }
+temp_invalid     = { at = "7.2" }
+temp_fault       = { at = "7.3" }
+fan_max          = { at = "7.4" }
+
+[log_temp_open_short]
+id = 0x6A9
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each thermistor of a segment"
+[log_temp_open_short.fields]
+segment     = { at = "0.0", type = "u3", note = "from 0" }
+sequence    = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+open        = { at = "1", type = "u24" }
+short       = { at = "4", type = "u24" }
+open_count  = { at = "7.0", type = "u4" }
+short_count = { at = "7.4", type = "u4" }
+
+[log_temp_jump_rise]
+id = 0x6AA
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each thermistor of a segment"
+[log_temp_jump_rise.fields]
+segment         = { at = "0.0", type = "u3", note = "from 0" }
+sequence        = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+jump            = { at = "1", type = "u24" }
+fast_rise       = { at = "4", type = "u24" }
+jump_count      = { at = "7.0", type = "u4" }
+fast_rise_count = { at = "7.4", type = "u4" }
+
+[log_cell_jump_stuck]
+id = 0x6AB
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "one bit for each cell of a segment"
+[log_cell_jump_stuck.fields]
+segment     = { at = "0.0", type = "u3", note = "from 0" }
+sequence    = { at = "0.3", type = "u5", note = "as in 0x6A0" }
+jump        = { at = "1", type = "u16" }
+stuck       = { at = "3", type = "u16" }
+jump_count  = { at = "5", type = "u8" }
+stuck_count = { at = "6", type = "u8" }
+any_jump    = { at = "7.0" }
+any_stuck   = { at = "7.1" }
+
+[log_rtos_memory]
+id = 0x6AC
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_rtos_memory.fields]
+heap_free      = { at = "0", type = "u16", scale = 16, unit = "bytes" }
+heap_least     = { at = "2", type = "u16", scale = 16, unit = "bytes" }
+stack_low      = { at = "4", type = "u16", note = "one bit for each task" }
+stack_least    = { at = "6", type = "u8", unit = "words" }
+fault          = { at = "7.0" }
+stack_warning  = { at = "7.1" }
+heap_warning   = { at = "7.2" }
+stack_overflow = { at = "7.3" }
+out_of_heap    = { at = "7.4" }
+assert_failed  = { at = "7.5" }
+stack_critical = { at = "7.6" }
+
+[log_snapshot]
+id = 0x6AD
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "comes before the frames of each segment"
+[log_snapshot.fields]
+version              = { at = "0", type = "u8", note = "2" }
+sequence             = { at = "1", type = "u8" }
+part                 = { at = "2", type = "u8", note = "segment from 0, part 0 also has 0x690 to 0x69F" }
+parts                = { at = "3", type = "u8" }
+measurement_sequence = { at = "4", type = "u32" }
+
+[log_pack_monitor_sample]
+id = 0x6AE
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "ADBMS2950, only a build with it. -32768 or 65535 when not valid"
+[log_pack_monitor_sample.fields]
+current_1 = { at = "0", type = "i16", scale = 0.01, unit = "A" }
+current_2 = { at = "2", type = "i16", scale = 0.01, unit = "A" }
+voltage_1 = { at = "4", type = "u16", scale = 0.1, unit = "V" }
+voltage_2 = { at = "6", type = "u16", scale = 0.1, unit = "V" }
+
+[log_pack_monitor_health]
+id = 0x6AF
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "ADBMS2950, only a build with it"
+[log_pack_monitor_health.fields]
+initialized   = { at = "0.0" }
+id_valid      = { at = "0.1" }
+config_valid  = { at = "0.2" }
+sample_valid  = { at = "0.3" }
+current_valid = { at = "0.4" }
+voltage_valid = { at = "0.5" }
+reference_up  = { at = "0.6" }
+snapshot      = { at = "0.7" }
+stage         = { at = "1", type = "u8" }
+reason        = { at = "2", type = "u8" }
+device        = { at = "3", type = "u8" }
+conversions   = { at = "4", type = "u16" }
+age           = { at = "6", type = "u16", unit = "ms" }
+
+[log_pack_monitor_raw]
+id = 0x6B0
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "ADBMS2950, only a build with it"
+[log_pack_monitor_raw.fields]
+current_1   = { at = "0", type = "i32", note = "converter counts" }
+voltage_1   = { at = "4", type = "i16", note = "converter counts" }
+phase       = { at = "6", type = "u8" }
+calibration = { at = "7", type = "u8" }
+
+[log_old_pages]
+id = 0x6B1
+from = "AMS"
+to = "LOGGER"
+id_only = true
+note = "the telemetry of 2025, only with AMS_ENABLE_LEGACY_CAN_TELEMETRY, never in the car"
+[log_old_pages.fields]
+number = { at = "0", type = "u16", note = "what the three words are, see app/can/can_ecu_frames.c" }
+word_0 = { at = "2", type = "u16" }
+word_1 = { at = "4", type = "u16" }
+word_2 = { at = "6", type = "u16" }
+
+[log_estimator]
+id = 0x6B2
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "the segment that sets the limit"
+[log_estimator.fields]
+segment       = { at = "0", type = "u8", note = "from 0" }
+valid         = { at = "1.0" }
+hil_source    = { at = "1.1" }
+fault         = { at = "1.2" }
+stale         = { at = "1.3" }
+clamped       = { at = "1.4" }
+only_counting = { at = "1.5", note = "charge from current only" }
+model_clamped = { at = "1.6" }
+soh_advisory  = { at = "1.7" }
+charge        = { at = "2", type = "u16", scale = 0.01, unit = "%" }
+innovation    = { at = "4", type = "i16", unit = "mV" }
+r0            = { at = "6", type = "u16", scale = 0.01, unit = "mOhm" }
+
+[log_can_send]
+id = 0x6B3
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_can_send.fields]
+late_protected      = { at = "0", type = "u16" }
+replaced_detail     = { at = "2", type = "u16" }
+dropped_detail      = { at = "4", type = "u16", note = "after a bus-off" }
+replaced_protected  = { at = "6", type = "u8" }
+suspended           = { at = "7.0" }
+latched_inhibit     = { at = "7.1" }
+bus_off             = { at = "7.2" }
+recovering          = { at = "7.3" }
+detail_overflow     = { at = "7.4" }
+commit_rejected     = { at = "7.5" }
+
+[log_estimator_voltage]
+id = 0x6B4
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+[log_estimator_voltage.fields]
+segment         = { at = "0", type = "u8", note = "from 0" }
+raw_valid       = { at = "1.0" }
+avg8_valid      = { at = "1.1" }
+iir_valid       = { at = "1.2" }
+source          = { at = "1.4", type = "u2", note = "AMS_ESTIMATOR_VOLTAGE_SOURCE" }
+avg8_minus_raw  = { at = "2", type = "i16", unit = "mV" }
+iir_minus_raw   = { at = "4", type = "i16", unit = "mV" }
+sequence        = { at = "6", type = "u16", note = "of the measurement" }
+
+[log_ekf_state]
+id = 0x6B5
+from = "AMS"
+to = "LOGGER"
+every_ms = 100
+id_only = true
+note = "0x6B5 to 0x6C0 only with AMS_ENABLE_TUNING_CAN"
+[log_ekf_state.fields]
+segment  = { at = "0", type = "u8", note = "from 0" }
+sequence = { at = "1", type = "u8" }
+charge   = { at = "2", type = "u16", scale = 0.01, unit = "%" }
+vp1      = { at = "4", type = "i16", unit = "mV" }
+vp2      = { at = "6", type = "i16", unit = "mV" }
+
+[log_ekf_model]
+id = 0x6B6
+from = "AMS"
+to = "LOGGER"
+every_ms = 100
+id_only = true
+[log_ekf_model.fields]
+segment    = { at = "0", type = "u8", note = "from 0" }
+sequence   = { at = "1", type = "u8" }
+measured   = { at = "2", type = "u16", unit = "mV", note = "segment voltage" }
+predicted  = { at = "4", type = "u16", unit = "mV" }
+innovation = { at = "6", type = "i16", unit = "mV" }
+
+[log_ekf_covariance]
+id = 0x6B7
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+page = "page"
+[log_ekf_covariance.fields]
+segment            = { at = "0", type = "u8", note = "from 0" }
+sequence           = { at = "1.0", type = "u6" }
+page               = { at = "1.6", type = "u2" }
+p_soc              = { at = "2", type = "u16", scale = 1e-9, on = 0 }
+p_vp1              = { at = "4", type = "u16", scale = 1e-9, unit = "V2", on = 0 }
+p_vp2              = { at = "6", type = "u16", scale = 1e-9, unit = "V2", on = 0 }
+p_r0               = { at = "2", type = "u16", scale = 1e-12, unit = "Ohm2", on = 1 }
+measurement_noise  = { at = "4", type = "u16", scale = 1e-9, unit = "V2", on = 1 }
+dt_clamps          = { at = "6", type = "u16", on = 1 }
+innovation_rejects = { at = "2", type = "u16", on = 2 }
+fault_flags        = { at = "4", type = "u16", note = "AMS_EKF_FAULT_* bits", on = 2 }
+innovation_sigma   = { at = "6", type = "u16", unit = "mV", on = 2 }
+p_soc_vp1          = { at = "2", type = "i16", scale = 1e-7, unit = "V", on = 3 }
+p_soc_vp2          = { at = "4", type = "i16", scale = 1e-7, unit = "V", on = 3 }
+p_vp1_vp2          = { at = "6", type = "i16", scale = 1e-7, unit = "V2", on = 3 }
+
+[log_ekf_soh]
+id = 0x6B8
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+page = "page"
+[log_ekf_soh.fields]
+segment         = { at = "0", type = "u8", note = "from 0" }
+sequence        = { at = "1.0", type = "u7" }
+page            = { at = "1.7" }
+r0              = { at = "2", type = "u16", unit = "uOhm", on = 0 }
+growth          = { at = "4", type = "u16", scale = 0.0001, on = 0 }
+confidence      = { at = "6", type = "u8", unit = "%", on = 0 }
+valid           = { at = "7.0", on = 0 }
+status          = { at = "7.1", type = "u4", on = 0 }
+update_rejected = { at = "7.5", on = 0 }
+reference_r0    = { at = "2", type = "u16", unit = "uOhm", on = 1 }
+r0_variance     = { at = "4", type = "u16", scale = 1e-12, unit = "Ohm2", on = 1 }
+reject_flags    = { at = "6", type = "u16", on = 1 }
+
+[log_ekf_inputs]
+id = 0x6B9
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+page = "page"
+[log_ekf_inputs.fields]
+segment              = { at = "0", type = "u8", note = "from 0" }
+sequence             = { at = "1.0", type = "u6" }
+page                 = { at = "1.6", type = "u2" }
+voltage_raw          = { at = "2", type = "u16", unit = "mV", on = 0 }
+voltage_avg8         = { at = "4", type = "u16", unit = "mV", on = 0 }
+voltage_iir          = { at = "6", type = "u16", unit = "mV", on = 0 }
+pack_current         = { at = "2", type = "i16", scale = 0.1, unit = "A", on = 1 }
+surface_temp         = { at = "4", type = "i16", scale = 0.1, unit = "C", on = 1 }
+core_temp            = { at = "6", type = "i16", scale = 0.1, unit = "C", on = 1 }
+measurement_sequence = { at = "2", type = "u16", on = 2 }
+current_sequence     = { at = "4", type = "u16", on = 2 }
+measurement_age      = { at = "6", type = "u8", scale = 10, unit = "ms", on = 2 }
+current_age          = { at = "7", type = "u8", scale = 10, unit = "ms", on = 2 }
+fresh_temps          = { at = "2", type = "u8", on = 3 }
+model_domain         = { at = "3", type = "u8", note = "AMS_EKF_MODEL_DOMAIN_* bits", on = 3 }
+covariance_repairs   = { at = "4", type = "u16", on = 3 }
+soh_accepted         = { at = "6", type = "u8", on = 3 }
+soh_rejected         = { at = "7", type = "u8", on = 3 }
+
+[log_limit_discharge]
+id = 0x6BA
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+note = "0x6BA to 0x6BC, 0x6BE and 0x6C0: horizon 0 to 3 is 0.1, 1, 10 and 30 s"
+[log_limit_discharge.fields]
+horizon        = { at = "0", type = "u8" }
+sequence       = { at = "1", type = "u8" }
+model          = { at = "2", type = "i16", scale = 0.1, unit = "A" }
+after_strategy = { at = "4", type = "i16", scale = 0.1, unit = "A" }
+final          = { at = "6", type = "i16", scale = 0.1, unit = "A" }
+
+[log_limit_charge]
+id = 0x6BB
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+same_fields_as = "log_limit_discharge"
+
+[log_limit_binding]
+id = 0x6BC
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+page = "page"
+[log_limit_binding.fields]
+horizon            = { at = "0.0", type = "u4" }
+page               = { at = "0.4", type = "u4" }
+sequence           = { at = "1", type = "u8" }
+discharge_binding  = { at = "2", type = "u8", note = "ams_sop_binding_t: what limits", on = 0 }
+discharge_segment  = { at = "3", type = "u8", on = 0 }
+discharge_cell     = { at = "4", type = "u8", on = 0 }
+charge_binding     = { at = "5", type = "u8", note = "ams_sop_binding_t", on = 0 }
+charge_segment     = { at = "6", type = "u8", on = 0 }
+charge_cell        = { at = "7", type = "u8", on = 0 }
+discharge_min_cell = { at = "2", type = "u16", unit = "mV", on = 1 }
+charge_max_cell    = { at = "4", type = "u16", unit = "mV", on = 1 }
+discharge_power    = { at = "6", type = "i16", scale = 0.1, unit = "kW", on = 1 }
+
+[log_fuse]
+id = 0x6BD
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+page = "page"
+[log_fuse.fields]
+page               = { at = "0", type = "u8" }
+valid              = { at = "1.0", on = 0 }
+authority_valid    = { at = "1.1", on = 0 }
+budget_used        = { at = "1.2", on = 0 }
+utilization        = { at = "2", type = "u16", scale = 0.0001, on = 0 }
+temperature        = { at = "4", type = "i16", scale = 0.1, unit = "C", on = 0 }
+derating           = { at = "6", type = "u16", scale = 0.0001, on = 0 }
+reasons_low        = { at = "1", type = "u8", on = 1 }
+effective_current  = { at = "2", type = "i16", scale = 0.1, unit = "A", on = 1 }
+equivalent_current = { at = "4", type = "i16", scale = 0.1, unit = "A", note = "at 25 C", on = 1 }
+melt_time          = { at = "6", type = "u16", scale = 0.1, unit = "s", on = [1, 2] }
+sequence           = { at = "1", type = "u8", on = 2 }
+reasons            = { at = "2", type = "u16", on = 2 }
+typical_melt_time  = { at = "4", type = "u16", scale = 0.1, unit = "s", on = 2 }
+
+[log_fuse_limit]
+id = 0x6BE
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+[log_fuse_limit.fields]
+horizon         = { at = "0", type = "u8" }
+valid           = { at = "1.0" }
+authority_valid = { at = "1.1" }
+budget_used     = { at = "1.2" }
+fuse_limit      = { at = "2", type = "u16", scale = 0.1, unit = "A" }
+hardware_limit  = { at = "4", type = "u16", scale = 0.1, unit = "A" }
+limit_reasons   = { at = "6", type = "u16", note = "low bits of AMS_SOP_REASON_*" }
+
+[log_tuning]
+id = 0x6BF
+from = "AMS"
+to = "LOGGER"
+every_ms = 100
+id_only = true
+page = "page"
+note = "pages 128 to 131: first charge estimate of segment 1 to 4, every 1000 ms"
+[log_tuning.fields]
+page                 = { at = "0", type = "u8" }
+sequence             = { at = "1", type = "u8" }
+segments             = { at = "2", type = "u8", on = 0 }
+limit_valid          = { at = "3.0", on = 0 }
+limit_authority      = { at = "3.1", on = 0 }
+estimator_step       = { at = "4", type = "u32", on = 0 }
+source_time          = { at = "2", type = "u32", unit = "ms", on = 1 }
+measurement_sequence = { at = "6", type = "u16", on = 1 }
+start_state          = { at = "2", type = "u8", on = [128, 129, 130, 131] }
+start_reason         = { at = "3", type = "u8", on = [128, 129, 130, 131] }
+start_samples        = { at = "4", type = "u8", on = [128, 129, 130, 131] }
+start_rejects        = { at = "5", type = "u8", on = [128, 129, 130, 131] }
+start_charge         = { at = "6", type = "u16", scale = 0.01, unit = "%", on = [128, 129, 130, 131] }
+
+[log_limit_reasons]
+id = 0x6C0
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+[log_limit_reasons.fields]
+horizon      = { at = "0", type = "u8" }
+sequence     = { at = "1", type = "u8" }
+charge_power = { at = "2", type = "i16", scale = 0.1, unit = "kW" }
+reasons      = { at = "4", type = "u32", note = "AMS_SOP_REASON_* bits" }
+
+[log_cell_info]
+id = 0x6C1
+from = "AMS"
+to = "LOGGER"
+every_ms = 1000
+id_only = true
+note = "0xFF where a value is not valid"
+[log_cell_info.fields]
+resets_valid     = { at = "0.0", note = "for the two counts" }
+parallel_checked = { at = "0.1" }
+parallel_warning = { at = "0.2" }
+weakest_valid    = { at = "0.3" }
+weakest_held     = { at = "0.4" }
+sequence         = { at = "1", type = "u8" }
+chip_resets      = { at = "2", type = "u8" }
+chain_restarts   = { at = "3", type = "u8" }
+weakest_charge   = { at = "4", type = "u16", scale = 0.1, unit = "%" }
+weakest_cell     = { at = "6.0", type = "u4", note = "from 0" }
+weakest_segment  = { at = "6.4", type = "u4", note = "from 0" }
+suspect_cell     = { at = "7.0", type = "u4", note = "from 0" }
+suspect_segment  = { at = "7.4", type = "u4", note = "from 0" }
+
+[log_chip_reset]
+id = 0x6C2
+from = "AMS"
+to = "LOGGER"
+every_ms = 1000
+id_only = true
+note = "the last cell chip that reset by itself. Also at once after an event"
+[log_chip_reset.fields]
+sequence         = { at = "0", type = "u8" }
+chips            = { at = "1", type = "u8", note = "one bit for each segment, 0 is none since the start" }
+full_restart     = { at = "2.0" }
+bms_ok_dropped   = { at = "2.1" }
+finished         = { at = "2.2" }
+duration         = { at = "3", type = "u16", unit = "ms", note = "65535 while it runs" }
+quiet_recoveries = { at = "5", type = "u8" }
+full_restarts    = { at = "6", type = "u8" }
+
+[log_blockers]
+id = 0x6C3
+from = "AMS"
+to = "LOGGER"
+every_ms = 1000
+id_only = true
+note = "what blocks BMS_OK and lowers the limit. Also when it changes, at most every 100 ms"
+[log_blockers.fields]
+bms_ok       = { at = "0.0" }
+limit_held   = { at = "0.1" }
+backup_limit = { at = "0.2" }
+test_relaxed = { at = "0.3" }
+sequence     = { at = "0.4", type = "u4" }
+blockers     = { at = "1", type = "u24", note = "AMS_BMS_BLOCK_* bits" }
+limit_reason = { at = "4", type = "u8", note = "0 not lowered, 1 BMS_OK is off, 0x40 + ams_sop_binding_t, 0x80 + bit of AMS_SOP_REASON_*" }
+segment      = { at = "5.0", type = "u4", note = "from 0" }
+place        = { at = "5.4", type = "u4", note = "0 none, 1 cell, 2 thermistor, 3 chip" }
+index        = { at = "6", type = "u8", note = "cell or thermistor from 0" }
+detail       = { at = "7", type = "u8", note = "reason of the first of voltage, temperature, current that blocks" }
+
+[log_noise]
+id = 0x6C4
+from = "AMS"
+to = "LOGGER"
+every_ms = 1000
+id_only = true
+note = "counts since the last frame"
+[log_noise.fields]
+bus_offs         = { at = "0.0", type = "u4" }
+sequence         = { at = "0.4", type = "u4" }
+bad_replies_1    = { at = "1", type = "u8", note = "cell chip of segment 1" }
+bad_replies_2    = { at = "2", type = "u8" }
+bad_replies_3    = { at = "3", type = "u8" }
+bad_replies_4    = { at = "4", type = "u8" }
+spi_errors       = { at = "5", type = "u8" }
+bad_current      = { at = "6", type = "u8" }
+changed_register = { at = "7.0", type = "u5", note = "0 none, else place in ams_reg_table.c from 1" }
+brownout_level   = { at = "7.5", type = "u3", note = "0 not known, 1 off, 2 to 4 level 1 to 3" }
+
+[log_crash]
+id = 0x6C5
+from = "AMS"
+to = "LOGGER"
+id_only = true
+page = "part"
+note = "the last crash, three times after each start"
+[log_crash.fields]
+part            = { at = "0.0", type = "u4" }
+copy            = { at = "0.4", type = "u4" }
+number_low      = { at = "1", type = "u8", note = "record number" }
+kind            = { at = "2", type = "u8", note = "1 panic, 2 watchdog", on = 0 }
+reason          = { at = "3", type = "u8", note = "ams_panic_reason_t or ams_watchdog_block_reason_t", on = 0 }
+run             = { at = "4", type = "u32", note = "number of the run that crashed", on = 0 }
+stuck_tasks     = { at = "2", type = "u16", note = "AMS_HEARTBEAT_* bits", on = 1 }
+pc              = { at = "4", type = "u32", on = 1 }
+reset_cause     = { at = "2", type = "u16", note = "top byte of RCC_CSR", on = 2 }
+lr              = { at = "4", type = "u32", on = 2 }
+number_high     = { at = "2", type = "u16", note = "record number, bits 8 to 23", on = 3 }
+cfsr            = { at = "4", type = "u32", on = 3 }
+board           = { at = "2", type = "u16", note = "1 AMS, 2 ECU", on = 4 }
+firmware        = { at = "4", type = "u32", note = "CRC of the firmware that crashed", on = 4 }
+uptime          = { at = "4", type = "u32", unit = "ms", on = 5 }
+detail          = { at = "4", type = "u32", note = "assert line, task or fault address", on = 6 }
+call_newer      = { at = "2", type = "u24", note = "return address, bit 23: code in the RAM at 0", on = [7, 8, 9, 10, 11, 12, 13] }
+call_older      = { at = "5", type = "u24", on = [7, 8, 9, 10, 11, 12, 13] }
+
+[log_supply]
+id = 0x6C6
+from = "AMS"
+to = "LOGGER"
+every_ms = 200
+id_only = true
+page = "page"
+note = "pages 0 to 3: cell chip of segment 1 to 4, page 4: processor"
+[log_supply.fields]
+page            = { at = "0.0", type = "u4" }
+sequence        = { at = "0.4", type = "u4" }
+valid           = { at = "1.0" }
+from_start      = { at = "1.1", note = "supply and temp were only measured at the start", on = 4 }
+reset_reason    = { at = "1.4", type = "u3", note = "chip_reset_t", on = 4 }
+supply          = { at = "2", type = "u16", unit = "mV", note = "analog supply of the cell chip, 3.3 V of the processor" }
+temp            = { at = "4", type = "i16", scale = 0.1, unit = "C" }
+digital_supply  = { at = "6", type = "u16", unit = "mV", on = [0, 1, 2, 3] }
+dips            = { at = "6", type = "u16", note = "below about 2.9 V since the start", on = 4 }
+
+[log_noise_spectrum]
+id = 0x6C7
+from = "AMS"
+to = "LOGGER"
+every_ms = 250
+id_only = true
+page = "part"
+note = "only with AMS_CURRENT_STREAM. Parts 0 to 2: the largest peaks from 100 Hz to 50 kHz, part 3: bands"
+[log_noise_spectrum.fields]
+part              = { at = "0.0", type = "u2" }
+sequence          = { at = "0.4", type = "u4" }
+frequency         = { at = "1", type = "u16", unit = "Hz", note = "0 is no further peak", on = [0, 1, 2] }
+level_50a         = { at = "3", type = "u16", scale = 0.1, unit = "mV", on = [0, 1, 2] }
+level_800a        = { at = "5", type = "u16", scale = 0.1, unit = "mV", on = [0, 1, 2] }
+verdict           = { at = "7.0", type = "u2", note = "0 unknown, 1 real current, 2 pickup", on = [0, 1, 2] }
+out_of_range_50a  = { at = "7.4", on = [0, 1, 2] }
+out_of_range_800a = { at = "7.5", on = [0, 1, 2] }
+to_1khz_50a       = { at = "1", type = "u8", note = "0.01 mV x 10^((value - 1) / 40), 0 is less, also the next five", on = 3 }
+to_10khz_50a      = { at = "2", type = "u8", on = 3 }
+to_50khz_50a      = { at = "3", type = "u8", on = 3 }
+to_1khz_800a      = { at = "4", type = "u8", on = 3 }
+to_10khz_800a     = { at = "5", type = "u8", on = 3 }
+to_50khz_800a     = { at = "6", type = "u8", on = 3 }
+stream_starts     = { at = "7", type = "u8", on = 3 }
+
+[log_task]
+id = 0x6C8
+from = "AMS"
+to = "LOGGER"
+every_ms = 100
+id_only = true
+note = "one task each time"
+[log_task.fields]
+task           = { at = "0", type = "u8", note = "0 error, 1 current, 2 cell chips, 3 CAN, 4 estimator, 5 fan, 6 IMD, 7 AIR, 8 command line, 9 idle, 10 interrupts" }
+not_a_number   = { at = "1.0" }
+divided_by_0   = { at = "1.1" }
+too_large      = { at = "1.2" }
+processor_time = { at = "2", type = "u16", scale = 0.1, unit = "%" }
+longest        = { at = "4", type = "u16", scale = 0.01, unit = "ms" }
+stack_free     = { at = "6", type = "u16", unit = "words" }
+
+[log_can_errors]
+id = 0x6C9
+from = "AMS"
+to = "LOGGER"
+every_ms = 1000
+id_only = true
+note = "since the last frame"
+[log_can_errors.fields]
+sequence       = { at = "0", type = "u8" }
+stuff          = { at = "1", type = "u8" }
+form           = { at = "2", type = "u8" }
+acknowledge    = { at = "3", type = "u8" }
+bit            = { at = "4", type = "u8" }
+crc            = { at = "5", type = "u8" }
+transmit_count = { at = "6", type = "u8", note = "error counter of the chip" }
+receive_count  = { at = "7", type = "u8", note = "error counter of the chip" }
+
+[log_waits]
+id = 0x6CA
+from = "AMS"
+to = "LOGGER"
+every_ms = 100
+id_only = true
+page = "about"
+note = "a page each time. Counts from the start"
+[log_waits.fields]
+about          = { at = "0", type = "u8", note = "0 task, 1 interrupts, 2 mutex, 3 queue, 4 critical sections" }
+number         = { at = "1", type = "u8", note = "task as in 0x6C8, mutex or queue" }
+late           = { at = "2", type = "u16", on = 0 }
+skipped        = { at = "4", type = "u16", note = "periods", on = 0 }
+longest_cycle  = { at = "6", type = "u16", scale = 0.01, unit = "ms", on = 0 }
+processor_time = { at = "2", type = "u16", scale = 0.1, unit = "%", on = 1 }
+longest        = { at = "4", type = "u16", scale = 0.01, unit = "ms", on = 1 }
+per_second     = { at = "6", type = "u16", on = 1 }
+longest_wait   = { at = "2", type = "u16", scale = 0.01, unit = "ms", on = 2 }
+waited         = { at = "4", type = "u8", note = "task, 255 is none", on = 2 }
+held           = { at = "5", type = "u8", note = "task, 255 is none", on = 2 }
+waits          = { at = "6", type = "u8", on = 2 }
+time_outs      = { at = "7", type = "u8", on = 2 }
+most_used      = { at = "2", type = "u16", on = 3 }
+size           = { at = "4", type = "u16", on = 3 }
+lost           = { at = "6", type = "u16", on = 3 }
+longest_off    = { at = "2", type = "u16", unit = "us", on = 4 }
+code           = { at = "4", type = "u32", note = "address of the code that started it", on = 4 }
+
+[ecu_feedback]
+id = 0x6F0
+from = "ECU"
+id_only = true
+note = "what the ECU received from the AMS"
+[ecu_feedback.fields]
+version           = { at = "0", type = "u8", note = "1" }
+last_sequence     = { at = "1", type = "u8", note = "of 0x680" }
+last_snapshot     = { at = "2", type = "u8", note = "of 0x6AD" }
+ams_fresh         = { at = "3.0" }
+authority_valid   = { at = "3.1" }
+snapshot_complete = { at = "3.2" }
+raw_log_overflow  = { at = "3.3" }
+logger_crashed    = { at = "3.4" }
+side_task_stopped = { at = "3.5" }
+receive_drops     = { at = "4", type = "u16" }
+uptime            = { at = "6", type = "u16" }
 
 [ecu_pedals]
 id = 0x700

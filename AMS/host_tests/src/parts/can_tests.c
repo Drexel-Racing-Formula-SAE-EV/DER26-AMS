@@ -57,7 +57,7 @@ static void test_can_telemetry_pacing_and_snapshot(void)
         uint32_t meta_index =
             HOST_ECU_COMPACT_FRAME_COUNT +
             ((phase == 0u) ? HOST_ECU_PHASE0_FRAME_COUNT : 13u);
-        CHECK(tx_log[meta_index].stdid == AMS_LOGGER_CAN_ID_SNAPSHOT_META);
+        CHECK(tx_log[meta_index].stdid == CAN_ID_LOG_SNAPSHOT);
         CHECK(tx_log[meta_index].data[1] == 7u);
         CHECK(tx_log[meta_index].data[2] == phase);
         CHECK(tx_log[meta_index].data[3] == CAN_TELEMETRY_PHASE_COUNT);
@@ -70,8 +70,8 @@ static void test_can_telemetry_pacing_and_snapshot(void)
 
         for(uint32_t frame = meta_index + 1u; frame < tx_count; frame++)
         {
-            if((tx_log[frame].stdid == AMS_LOGGER_CAN_ID_CELL_DETAIL) ||
-               (tx_log[frame].stdid == AMS_LOGGER_CAN_ID_TEMP_DETAIL))
+            if((tx_log[frame].stdid == CAN_ID_LOG_CELLS) ||
+               (tx_log[frame].stdid == CAN_ID_LOG_TEMPS))
             {
                 CHECK(ams_logger_phase_from_tag(tx_log[frame].data[0]) == phase);
                 CHECK(ams_logger_seq5_from_tag(tx_log[frame].data[0]) == (7u & 0x1Fu));
@@ -114,7 +114,7 @@ static void test_can_telemetry_pacing_and_snapshot(void)
                                      &view,
                                      9u) == HAL_OK);
     CHECK(tx_count == HOST_ECU_COMPACT_FRAME_COUNT);
-    CHECK(tx_log[2].stdid == AMS_ECU_CAN_ID_THERMAL);
+    CHECK(tx_log[2].stdid == CAN_ID_THERMAL);
     CHECK(tx_log[2].data[6] == 10u);
     CHECK(tx_log[2].data[7] == 0u);
     CHECK(app.temp_warning == true);
@@ -155,7 +155,7 @@ static void test_can_tx_pump_handoff_and_mailbox_fsm(void)
 
     /* Mailbox completion settles LOADED exactly once. */
     ams_can_tx_frame_t f = {0};
-    f.id = AMS_ECU_CAN_ID_STATUS;
+    f.id = CAN_ID_STATUS;
     f.ide = CAN_ID_STD;
     f.dlc = 8u;
     f.tx_class = AMS_CAN_TX_CLASS_PROTECTED_REQUIRED;
@@ -345,53 +345,53 @@ static void test_logger_can_contract_packets(void){
     CHECK(send_logger_telemetry(&app.board.canbus, &app) == HAL_OK);
     CHECK(tx_count == HOST_LOGGER_FRAME_COUNT);
 
-    CHECK(tx_log[0].ide == CAN_ID_STD && tx_log[0].stdid == AMS_LOGGER_CAN_ID_HEARTBEAT);
+    CHECK(tx_log[0].ide == CAN_ID_STD && tx_log[0].stdid == CAN_ID_LOG_HEARTBEAT);
     CHECK(tx_log[0].data[0] == AMS_LOGGER_PROTOCOL_VERSION);
     CHECK(tx_log[0].data[2] == STATE_DISCARGE);
     CHECK((tx_log[0].data[3] & (1u << AMS_LOGGER_HEARTBEAT_FLAG_BMS_OK)) != 0u);
     CHECK((tx_log[0].data[4] & (1u << AMS_LOGGER_VALID_FLAG_CURRENT_VALID)) != 0u);
     CHECK(word_at(0,3) == 12u);
 
-    CHECK(tx_log[1].stdid == AMS_LOGGER_CAN_ID_FAULT_REASONS);
-    CHECK(tx_log[2].stdid == AMS_LOGGER_CAN_ID_PACK_ELECTRICAL);
+    CHECK(tx_log[1].stdid == CAN_ID_LOG_FAULT_REASONS);
+    CHECK(tx_log[2].stdid == CAN_ID_LOG_PACK);
     CHECK((int16_t)word_at(2,1) == -123);
-    CHECK(tx_log[3].stdid == AMS_LOGGER_CAN_ID_TEMP_FAN);
+    CHECK(tx_log[3].stdid == CAN_ID_LOG_TEMP);
     CHECK(tx_log[3].data[6] == 75u);
-    CHECK(tx_log[8].stdid == AMS_LOGGER_CAN_ID_6830_LINK);
+    CHECK(tx_log[8].stdid == CAN_ID_LOG_CELL_CHIPS);
     CHECK(tx_log[8].data[0] == HAL_TIMEOUT);
     CHECK(tx_log[8].data[1] == HAL_BUSY);
     CHECK(word_at(8,2) == 0x0004u);
     CHECK(word_at(8,3) == 0x0008u);
-    CHECK(tx_log[10].stdid == AMS_LOGGER_CAN_ID_2950_LINK);
+    CHECK(tx_log[10].stdid == CAN_ID_LOG_PACK_MONITOR);
     CHECK(tx_log[10].data[0] == HAL_ERROR);
     CHECK(tx_log[10].data[1] == HAL_TIMEOUT);
     CHECK(word_at(10,2) == 0x0001u);
-    CHECK(tx_log[11].stdid == AMS_LOGGER_CAN_ID_TASK_HEALTH);
+    CHECK(tx_log[11].stdid == CAN_ID_LOG_TASKS);
     CHECK(word_at(11,1) == app.heartbeat.stale_mask);
     CHECK(word_at(11,2) == app.heartbeat.seen_mask);
-    CHECK(tx_log[12].stdid == AMS_LOGGER_CAN_ID_CAN_DIAG);
+    CHECK(tx_log[12].stdid == CAN_ID_LOG_CAN);
     CHECK(((uint32_t)tx_log[12].data[0] << 24 | (uint32_t)tx_log[12].data[1] << 16 | (uint32_t)tx_log[12].data[2] << 8 | tx_log[12].data[3]) == app.can_error_code);
 
-    CHECK(tx_log[13].stdid == AMS_LOGGER_CAN_ID_TX_SCHED_DIAG);
+    CHECK(tx_log[13].stdid == CAN_ID_LOG_CAN_SEND);
     CHECK(word_at(13, 0) == sat_u16_u32(app.board.canbus.tx_scheduler.protected_deadline_miss));
     CHECK(word_at(13, 1) == sat_u16_u32(app.board.canbus.tx_scheduler.detail_superseded));
     CHECK(word_at(13, 2) == sat_u16_u32(app.board.canbus.tx_scheduler.detail_discarded_on_recovery));
 
-    CHECK(tx_log[14].stdid == AMS_LOGGER_CAN_ID_SAFETY_DIAG);
+    CHECK(tx_log[14].stdid == CAN_ID_LOG_SAFETY);
     CHECK(((uint32_t)tx_log[14].data[0] << 24 | (uint32_t)tx_log[14].data[1] << 16 | (uint32_t)tx_log[14].data[2] << 8 | tx_log[14].data[3]) == app.reset_flags);
     CHECK(tx_log[14].data[4] == AMS_PANIC_ERROR_HANDLER);
     CHECK(tx_log[14].data[5] == 2u);
     CHECK(tx_log[14].data[6] == 9u);
     CHECK((tx_log[14].data[7] & (1u << AMS_LOGGER_SAFETY_FLAG_BMS_STATE)) != 0u);
 
-    CHECK(tx_log[15].stdid == AMS_LOGGER_CAN_ID_WATCHDOG_DIAG);
+    CHECK(tx_log[15].stdid == CAN_ID_LOG_WATCHDOG);
     CHECK((tx_log[15].data[0] & (1u << AMS_LOGGER_WATCHDOG_FLAG_RUNTIME_ENABLED)) != 0u);
     CHECK((tx_log[15].data[0] & (1u << AMS_LOGGER_WATCHDOG_FLAG_HW_STARTED)) != 0u);
     CHECK(tx_log[15].data[1] == AMS_WATCHDOG_BLOCK_HARD_FAULT);
     CHECK(word_at(15,1) == 42u);
     CHECK(word_at(15,2) == 3u);
 
-    CHECK(tx_log[16].stdid == AMS_LOGGER_CAN_ID_ADBMS_DIAG);
+    CHECK(tx_log[16].stdid == CAN_ID_LOG_CELL_CHIP_CHECKS);
     CHECK(word_at(16,0) == 0x0123u);
     CHECK(tx_log[16].data[2] == 4u);
     CHECK(tx_log[16].data[3] == 5u);
@@ -403,7 +403,7 @@ static void test_logger_can_contract_packets(void){
     CHECK((tx_log[16].data[6] & (1u << AMS_LOGGER_ADBMS_DIAG_FLAG_BALANCE_WRITE_FAULT)) != 0u);
     CHECK((tx_log[16].data[7] & 0x07u) == 0x07u);
 
-    CHECK(tx_log[17].stdid == AMS_LOGGER_CAN_ID_CURRENT_ADC);
+    CHECK(tx_log[17].stdid == CAN_ID_LOG_CURRENT_ADC);
     CHECK(word_at(17,0) == 0x0ABCu);
     CHECK(word_at(17,1) == 0x0123u);
     CHECK(tx_log[17].data[4] == CURRENT_SENSOR_RANGE_800A);
@@ -413,7 +413,7 @@ static void test_logger_can_contract_packets(void){
     CHECK((tx_log[17].data[6] & (1u << AMS_LOGGER_CURRENT_ADC_FLAG_LAST_READ_OK)) != 0u);
     CHECK((tx_log[17].data[6] & (1u << AMS_LOGGER_CURRENT_ADC_FLAG_CURRENT_VALID)) != 0u);
 
-    CHECK(tx_log[18].stdid == AMS_LOGGER_CAN_ID_CHARGER_DETAIL);
+    CHECK(tx_log[18].stdid == CAN_ID_LOG_CHARGER_DETAIL);
     CHECK((int16_t)word_at(18,0) == -42);
     CHECK(word_at(18,1) == CHARGER_DISABLE_REASON_TX_FAIL);
     CHECK(tx_log[18].data[4] == HAL_TIMEOUT);
@@ -421,19 +421,19 @@ static void test_logger_can_contract_packets(void){
     CHECK(tx_log[18].data[6] == 10u);
     CHECK(tx_log[18].data[7] == 2u);
 
-    CHECK(tx_log[19].stdid == AMS_LOGGER_CAN_ID_RTOS_DIAG);
+    CHECK(tx_log[19].stdid == CAN_ID_LOG_RTOS_MEMORY);
     CHECK(word_at(19,0) == (app.rtos_heap_free_bytes / 16u));
     CHECK(word_at(19,1) == (app.rtos_heap_min_ever_free_bytes / 16u));
     CHECK(word_at(19,2) == app.rtos_stack_warn_mask);
 
 #if AMS_ENABLE_APM_2950
-    CHECK(tx_log[20].stdid == AMS_LOGGER_CAN_ID_APM_SAMPLE);
+    CHECK(tx_log[20].stdid == CAN_ID_LOG_PACK_MONITOR_SAMPLE);
     CHECK((int16_t)word_at(20,0) == 1234);
     CHECK((int16_t)word_at(20,1) == -456);
     CHECK(word_at(20,2) == 3215u);
     CHECK(word_at(20,3) == 3208u);
 
-    CHECK(tx_log[21].stdid == AMS_LOGGER_CAN_ID_APM_HEALTH);
+    CHECK(tx_log[21].stdid == CAN_ID_LOG_PACK_MONITOR_HEALTH);
     CHECK(tx_log[21].data[0] == 0xFFu);
     CHECK(tx_log[21].data[1] == 7u);
     CHECK(tx_log[21].data[2] == 3u);
@@ -441,7 +441,7 @@ static void test_logger_can_contract_packets(void){
     CHECK(word_at(21,2) == 0x1234u);
     CHECK(word_at(21,3) == 345u);
 
-    CHECK(tx_log[22].stdid == AMS_LOGGER_CAN_ID_APM_RAW);
+    CHECK(tx_log[22].stdid == CAN_ID_LOG_PACK_MONITOR_RAW);
     CHECK(((int32_t)((uint32_t)tx_log[22].data[0] << 24u |
                      (uint32_t)tx_log[22].data[1] << 16u |
                      (uint32_t)tx_log[22].data[2] << 8u |
@@ -454,33 +454,33 @@ static void test_logger_can_contract_packets(void){
     uint32_t detail_base = 20u + (AMS_ENABLE_APM_2950 ? 3u : 0u);
     uint32_t last_cell_frame = detail_base +
         (((uint32_t)NSMBS - 1u) * 5u) + 4u;
-    CHECK(tx_log[last_cell_frame].stdid == AMS_LOGGER_CAN_ID_CELL_DETAIL);
+    CHECK(tx_log[last_cell_frame].stdid == CAN_ID_LOG_CELLS);
     CHECK(tx_log[last_cell_frame].data[0] == (NSMBS - 1u));
     CHECK(tx_log[last_cell_frame].data[1] == 12u);
     CHECK(word_at(last_cell_frame,3) == 4014u);
 
     uint32_t invalid_temp_frame = detail_base + (5u * NSMBS) + 1u;
-    CHECK(tx_log[invalid_temp_frame].stdid == AMS_LOGGER_CAN_ID_TEMP_DETAIL);
+    CHECK(tx_log[invalid_temp_frame].stdid == CAN_ID_LOG_TEMPS);
     CHECK(tx_log[invalid_temp_frame].data[0] == 0u);
     CHECK(tx_log[invalid_temp_frame].data[1] == 3u);
     CHECK(word_at(invalid_temp_frame,3) == AMS_LOGGER_TEMP_INVALID_DECI_C);
 
     uint32_t last_temp_frame = detail_base + (5u * NSMBS) +
         (((uint32_t)NSMBS - 1u) * 8u) + 7u;
-    CHECK(tx_log[last_temp_frame].stdid == AMS_LOGGER_CAN_ID_TEMP_DETAIL);
+    CHECK(tx_log[last_temp_frame].stdid == CAN_ID_LOG_TEMPS);
     CHECK(tx_log[last_temp_frame].data[0] == (NSMBS - 1u));
     CHECK(tx_log[last_temp_frame].data[1] == 21u);
     CHECK((int16_t)word_at(last_temp_frame,3) == 444);
 
     uint32_t voltage_pec_last = detail_base + (13u * NSMBS) +
         (((uint32_t)NSMBS - 1u) * 4u) + 1u;
-    CHECK(tx_log[voltage_pec_last].stdid == AMS_LOGGER_CAN_ID_VOLTAGE_PEC);
+    CHECK(tx_log[voltage_pec_last].stdid == CAN_ID_LOG_CELL_CHECKSUMS);
     CHECK(tx_log[voltage_pec_last].data[0] == (NSMBS - 1u));
     CHECK(((uint16_t)tx_log[voltage_pec_last].data[1] << 8 | tx_log[voltage_pec_last].data[2]) == 0x0101u);
     CHECK(tx_log[voltage_pec_last].data[3] == 2u);
 
     uint32_t temp_mask_b_seg0 = detail_base + (13u * NSMBS) + 3u;
-    CHECK(tx_log[temp_mask_b_seg0].stdid == AMS_LOGGER_CAN_ID_TEMP_MASKS_B);
+    CHECK(tx_log[temp_mask_b_seg0].stdid == CAN_ID_LOG_TEMP_BAD_MASKS);
     CHECK(tx_log[temp_mask_b_seg0].data[0] == 0u);
     CHECK(tx_log[temp_mask_b_seg0].data[4] == 0u);
     CHECK(tx_log[temp_mask_b_seg0].data[5] == 0u);
