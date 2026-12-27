@@ -11,6 +11,7 @@ the ECU log that the AMS was built with it.
 |---|---|---|
 | Cell, temperature or current readings missing | Limit 0 A after 0.25 s, BMS_OK off after about 0.4 s | Last limit for 1 s, then 0 A. BMS_OK off after 5 s |
 | Two cell chips reset, or one twice in 10 s | BMS_OK off for about 1.2 s | The chain restarts with BMS_OK on, for up to 5 s |
+| Oldest thermistor reading for a limit | 1 s | 2 s, so a short dropout does not end in 0 A once the readings are back |
 | CAN lost | BMS_OK off after 1 s, latched after 2 s | BMS_OK stays on. The ECU cuts torque |
 | Thermistors missing in a segment | More than 2 of 24 | More than 12 of 24 |
 | No battery estimate | 0 A | 35 A while every cell is above 3.3 V, every working thermistor is below 45 C and the readings are under 1 s old |
