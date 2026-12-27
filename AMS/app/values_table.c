@@ -5,6 +5,7 @@
 
 #include "app/diagnostics/ams_event_log.h"
 #include "logic/faults/ams_safety.h"
+#include "shared/can/ams_ecu_messages.h"
 #include "shared/diag/chip_supply.h"
 
 extern app_data_t app;
@@ -19,7 +20,7 @@ static der_held_t held[AMS_HOLDS];
 static bool may_hold(void) { return !app.bms_state && !app.air_state; }
 
 /* ---- Values that are not one variable. ---- */
-enum { COMMIT, UPTIME, STATE, LIMIT_BY, SUPPLY, CHIP_TEMP, CAN_TX_ERRORS, CAN_RX_ERRORS, CAN_WAITING, ANSWERED, DROPPED, STARTS, HELD };
+enum { COMMIT, UPTIME, STATE, LIMIT_BY, SUPPLY, CHIP_TEMP, CAN_TX_ERRORS, CAN_RX_ERRORS, CAN_WAITING, ANSWERED, DROPPED, STARTS, HELD, MESSAGE_LIST };
 
 static uint32_t waiting(const canbus_device_t *canbus)
 {
@@ -59,6 +60,7 @@ static uint32_t special(uint8_t which)
         case DROPPED: return ams_values.dropped;
         case STARTS: return ams_fault_log_get()->boot_sequence;
         case HELD: return held[AMS_HOLD_FAN].on ? 1u : 0u;
+        case MESSAGE_LIST: return CAN_MESSAGES_HASH;
         default: return 0u;
     }
 }
@@ -80,6 +82,7 @@ static const der_value_t table[] = {
     DER_CALL("uptime", "s", 0.001f, DER_U32, special, UPTIME),
     DER_CALL("starts", "", 1.0f, DER_U32, special, STARTS),
     DER_CALL("held", "", 1.0f, DER_U8, special, HELD),              /* bit n: held value n, bench only */
+    DER_CALL("message_list", "hex", 1.0f, DER_U32, special, MESSAGE_LIST),
     DER_CALL("state", "", 1.0f, DER_U8, special, STATE),            /* state_t: 3 is driving */
     DER_VALUE("bms_ok", "", 1.0f, app.bms_state),
     DER_VALUE("bms_ok_blockers", "hex", 1.0f, app.bms_supervisor_blockers),     /* AMS_BMS_BLOCK_TABLE */
