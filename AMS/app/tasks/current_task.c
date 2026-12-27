@@ -10,6 +10,7 @@
 #include "app/tasks/current_task.h"
 #include "drivers/chip_supply.h"
 #include "drivers/current_stream.h"
+#include "logic/current/fault_snapshot.h"
 #include "shared/can/ams_ecu_messages.h"
 
 #include <math.h>
@@ -291,6 +292,39 @@ static float current_task_fault_current(const app_data_t *app_data,
 }
 #endif
 
+#if AMS_CURRENT_STREAM
+/* logic/current/fault_snapshot.h: for the log only. Seen at most one cycle late, so the
+ * event is always inside the 20 ms that are kept. */
+static void current_task_snapshot(const app_data_t *app_data, uint32_t now)
+{
+    static bool bms_before, limit_before, warning_before;
+    taskENTER_CRITICAL();
+    const bool bms = app_data->bms_state;
+    const bool warning = app_data->current_overcurrent_warning;
+    const bool limit = (app_data->power_can_snapshot.valid != 0u) && (app_data->power_state.backup_active == 0u) &&
+                       (app_data->power_can_snapshot.discharge_current_a[1] > 0.0f);
+    taskEXIT_CRITICAL();
+    const uint8_t why = (uint8_t)(((bms_before && !bms) ? FAULT_SNAPSHOT_BMS_OK : 0u) |
+                                  ((limit_before && !limit) ? FAULT_SNAPSHOT_LIMIT : 0u) |
+                                  ((!warning_before && warning) ? FAULT_SNAPSHOT_OVERCURRENT : 0u));
+    bms_before = bms;
+    limit_before = limit;
+    warning_before = warning;
+
+    fault_snapshot_scale_t scale = {0};
+    if(why != 0u)
+    {
+        float unused;
+        const current_sensor_t *const s = &app_data->board.current_sensor;
+        current_sensor_line(s, false, &scale.zero[0], &unused);
+        current_sensor_line(s, true, &scale.zero[1], &scale.a_per_count_50a);
+    }
+    uint32_t end = 0u;
+    const volatile uint32_t *const ring = current_stream_ring(&end);
+    fault_snapshot_run(ring, CURRENT_STREAM_PAIRS, end, now, why, &scale);
+}
+#endif
+
 #if AMS_VEHICLE_60S
 #if AMS_CURRENT_STREAM
 static uint16_t current_task_deci(float a, float most)
@@ -421,6 +455,9 @@ void current_task_fn(void *argument)
             set_bms(0);
         }
 
+#if AMS_CURRENT_STREAM
+        current_task_snapshot(app_data, sample_tick);
+#endif
         ams_heartbeat_kick(app_data, AMS_HEARTBEAT_CURRENT, osKernelGetTickCount());
         (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(CURRENT_TASK_PERIOD_MS));
     }

@@ -58,6 +58,9 @@ WHEELS_UP_60S_FPS = (AMS_PROTECTED_FPS + 50 + ((AMS_DETAIL_FRAMES_PER_SNAPSHOT -
 # 0x7D3 replies to a laptop, three for each 10 Hz cycle of the CAN task. Not in the limits below:
 # there are none unless a laptop asks, and they go out behind all other messages.
 VALUES_FPS = 3 * 10
+# 0x6CB the pack current around a fault, with AMS_CURRENT_STREAM: 40 s after an event, behind all
+# other messages. Not in the 10 % for the AMS's steady traffic, but it must fit on the whole bus.
+SNAPSHOT_FPS = 50
 
 # Whole-vehicle planning load: six ECU-required CM200 broadcasts at 100 Hz,
 # the ECU 100 Hz command, plus optional A6 at 100 Hz and A0-A2/AE at 10 Hz.
@@ -101,11 +104,12 @@ for bitrate in BITRATES:
 
 print(f"  1000 kbps: 60S wheels-up AMS with 0x68C ~= {load(WHEELS_UP_60S_FPS, 1_000_000)*100:.2f}%")
 print(f"  1000 kbps: while a laptop asks for values + {load(VALUES_FPS, 1_000_000)*100:.2f}% (not in the limits)")
+print(f"  1000 kbps: for 40 s after a fault + {load(SNAPSHOT_FPS, 1_000_000)*100:.2f}% (only in the whole bus)")
 ams_1m_fps = max(AMS_BASE_FPS + AMS_TUNING_FPS, WHEELS_UP_60S_FPS)
 whole_opt_1m_fps = (ams_1m_fps + CM200_REQUIRED_FPS + ECU_COMMAND_FPS +
                      CM200_OPTIONAL_LOGGING_FPS)
 ams_1m = load(ams_1m_fps, 1_000_000)
-whole_opt_1m = load(whole_opt_1m_fps, 1_000_000)
+whole_opt_1m = load(whole_opt_1m_fps + SNAPSHOT_FPS, 1_000_000)
 if ams_1m > AMS_1M_LOAD_LIMIT:
     raise SystemExit(
         f"FAIL AMS 1-Mbit/s planning load {ams_1m:.3f} > {AMS_1M_LOAD_LIMIT:.3f}")

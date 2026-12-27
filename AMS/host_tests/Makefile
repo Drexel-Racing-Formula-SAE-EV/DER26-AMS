@@ -1227,3 +1227,11 @@ charge-only-ci: power-limit-temp-test charger-only-test charge-review-test ssa-d
 .PHONY: derflash-test
 derflash-test:
 	$(PYTHON) "$(REPO_ROOT)/Tools/flash/test_derflash.py"
+
+# The pack current around a fault, from the sample ring to the CAN frames
+charge-only-ci: fault-snapshot-test
+.PHONY: fault-snapshot-test
+fault-snapshot-test: | make-build-dir
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) \
+		unit/fault_snapshot_test.c $(AMS_ROOT)/logic/current/fault_snapshot.c -lm -o $(BUILD_DIR)/fault_snapshot_test
+	$(BUILD_DIR)/fault_snapshot_test

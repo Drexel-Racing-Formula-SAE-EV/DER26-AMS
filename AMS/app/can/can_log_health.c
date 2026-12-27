@@ -17,6 +17,7 @@
 #include "drivers/task_wait.h"
 #include "drivers/timeline.h"
 #include "logic/cells/ams_cell_info.h"
+#include "logic/current/fault_snapshot.h"
 #include "logic/faults/run_stats.h"
 
 #include <math.h>
@@ -463,6 +464,22 @@ void canbus_send_spectrum(canbus_device_t *canbus, const app_data_t *data)
     const uint32_t starts = data->board.current_sensor.stream_starts;
     noise_spectrum_encode(&s, part, (uint8_t)runs, (uint8_t)((starts > 255u) ? 255u : starts), payload);
     if(canbus_tx_aux(canbus, AMS_SPECTRUM_CAN_ID, payload)) part++;
+}
+
+/* 0x6CB, same rules: one frame for every 20 ms since the last call. */
+void canbus_send_snapshot(canbus_device_t *canbus, uint32_t now)
+{
+    static uint32_t due;
+    uint8_t payload[8];
+    if((uint32_t)(now - due) > (FAULT_SNAPSHOT_CATCH_UP * FAULT_SNAPSHOT_FRAME_MS))
+    {
+        due = now - (FAULT_SNAPSHOT_CATCH_UP * FAULT_SNAPSHOT_FRAME_MS);
+    }
+    for(; (uint32_t)(now - due) >= FAULT_SNAPSHOT_FRAME_MS; due += FAULT_SNAPSHOT_FRAME_MS)
+    {
+        if(!fault_snapshot_frame(payload) || !canbus_tx_aux(canbus, FAULT_SNAPSHOT_CAN_ID, payload)) return;
+        fault_snapshot_sent();
+    }
 }
 #endif
 

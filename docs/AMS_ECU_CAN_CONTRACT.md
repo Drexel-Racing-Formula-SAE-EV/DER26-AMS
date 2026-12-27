@@ -379,6 +379,32 @@ Part 3 is the total noise as RMS in the bands to 1 kHz, 1 to 10 kHz and 10 to 50
 bytes 1-3 on the 50 A channel, bytes 4-6 on the 800 A channel. A value v is
 0.01 mV x 10^((v - 1) / 40), 0: less. Byte 7: starts of the sample stream, 1 is normal.
 
+## Frame 0x6CB: Pack current around a fault
+
+Only with `AMS_CURRENT_STREAM`, for the log only. When BMS_OK drops, the current limit is
+lost or an overcurrent warning starts, the AMS keeps the last 20 ms and the last second of
+the pack current. It sends them at 50 frames a second behind all other messages, about
+40 s. An event in that time is only counted. Big-endian.
+
+Byte 0 counts the frames from 0 to 255. Each 0 starts a new block with a header:
+
+| Byte | Block 0, 2, 4, ... | Block 1, 3, 5, ... |
+|---:|---|---|
+| 1 | bits 4-7: block, bits 0-3: number of the snapshot since the start | same |
+| 2-3 | why: bit 0 BMS_OK dropped, bit 1 limit lost, bit 2 overcurrent warning; byte 3: events before this one without a snapshot | 800 A channel: reading at 0 A, 1/16 count |
+| 4-5 | pairs in the last second, 2000 if it is complete | 50 A channel: the same |
+| 6-7 | byte 6: readings after the last pair of the second; byte 7: 1, the version | A per count of the 50 A channel, 0.000001 A; the 800 A channel has 16 times as much |
+
+The current is (reading at 0 A - reading) x A per count, discharge is positive. The other
+frames have 7 bytes of data each, 1785 in a block:
+
+1. 2000 pairs of 3 bytes, oldest first, 10 us apart: 12 bits of the 800 A channel, then
+   12 bits of the 50 A channel. The event is somewhere in these 20 ms.
+2. The last second, oldest first, 0.5 ms apart: 16 bits for each channel, 1/16 count. The
+   filter looks 2 ms to both sides, so its last pair is 2 ms older than the last reading.
+
+`Tools/logs/decode_can_log.py` of the ECU writes both as CSV files.
+
 ## Frame 0x6C8: Processor time and math errors of a task
 
 For the log only. One task every 100 ms, so each about once a second. Big-endian.

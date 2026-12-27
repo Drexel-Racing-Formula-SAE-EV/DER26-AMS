@@ -1212,6 +1212,15 @@ static float current_sensor_count_to_a(const current_sensor_t *dev, float count,
     return -a;  /* discharge is positive, as in current_sensor_convert() */
 }
 
+_Static_assert(CURRENT_SENSOR_50A_CHANNEL_IS_HIGH == 0u, "fault_snapshot.h has the 50 A channel in the upper half");
+void current_sensor_line(const current_sensor_t *dev, bool range_50a, float *zero, float *a_per_count)
+{
+    const float at_0 = current_sensor_count_to_a(dev, 0.0f, range_50a);
+    const float at_end = current_sensor_count_to_a(dev, CURRENT_ADC_MAX_COUNT, range_50a);
+    *a_per_count = (at_0 - at_end) / CURRENT_ADC_MAX_COUNT;
+    *zero = (*a_per_count > 0.0f) ? (at_0 / *a_per_count) : 0.0f;
+}
+
 /* The last 20 ms. The 50 A channel only if it was in its range all the time. A
  * channel that failed between two readings is still in there: then no average. */
 void current_sensor_average(current_sensor_t *dev)
