@@ -244,6 +244,11 @@ void TIM7_IRQHandler(void)
 
 /* USER CODE BEGIN 1 */
 #if AMS_ENABLE_CLI
+static void wake_cli(const cli_device_t *cli)
+{
+    if(cli->msg_pending) task_wake_isr(app.cli_task);
+}
+
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
     cli_device_t *cli = &app.board.cli;
@@ -255,11 +260,13 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 
 #if AMS_CLI_UART_DMA
     cli_uart_dma_rx_event(cli);
+    wake_cli(cli);
     return;
 #endif
     /* RX ISR only receives bytes and re-arms RX. All CLI output happens from
      * the CLI task through cli_printline(). */
     cli_uart_rx_complete(cli);
+    wake_cli(cli);
 }
 
 #if AMS_CLI_UART_DMA
@@ -267,7 +274,11 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart,uint16_t size)
 {
     (void)size;
     cli_device_t *cli=&app.board.cli;
-    if(huart && cli->huart && huart==cli->huart) cli_uart_dma_rx_event(cli);
+    if(huart && cli->huart && huart==cli->huart)
+    {
+        cli_uart_dma_rx_event(cli);
+        wake_cli(cli);
+    }
 }
 void DMA1_Stream1_IRQHandler(void)
 {
@@ -303,6 +314,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     cli->rx_dma_recover_pending=true;
     cli->index=0;cli->rx_discard_line=true;
     cli_uart_note_error(cli,HAL_UART_GetError(huart));
+    task_wake_isr(app.cli_task);
     return;
 #endif
     error_code = HAL_UART_GetError(huart);

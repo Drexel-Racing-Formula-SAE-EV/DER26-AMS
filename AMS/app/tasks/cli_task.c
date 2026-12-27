@@ -181,7 +181,6 @@ void cli_task_fn(void *arg)
 	cli_printline(local_cli, "Type 'help' for list of commands");
 
     uint32_t last_transport_failures=0u;
-	TickType_t last_cycle = xTaskGetTickCount();
 	for(;;)
 	{
 
@@ -251,7 +250,14 @@ void cli_task_fn(void *arg)
             last_transport_failures=after;
             local_cli->can_session=false;
 		}
-		(void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / CLI_FREQ));
+		else
+		{
+            /* Until a line, a UART error or an applied STOP wakes it. Another line may wait
+             * already, so this comes only after a pass without one. */
+            const bool busy=local_cli->stop_requested || local_cli->stop_ack_pending ||
+                local_cli->tx_used!=0u;
+            (void)task_wait_wake(pdMS_TO_TICKS(busy ? (1000u / CLI_FREQ) : CLI_IDLE_MS));
+		}
 	}
 }
 

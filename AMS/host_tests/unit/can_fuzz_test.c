@@ -47,6 +47,7 @@ HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CA
 #include "drivers/can/canbus.c"
 #include "drivers/can/canbus_tx.c"
 #include "drivers/can/canbus_rx.c"
+void task_wake_isr(TaskHandle_t task) { (void)task; }
 #include "drivers/can/canbus_errors.c"
 
 /* The bootloader command restarts the chip: here it only counts. */

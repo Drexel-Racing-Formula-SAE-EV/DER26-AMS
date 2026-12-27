@@ -19,6 +19,7 @@
 #include "drivers/call_stack.h"
 #include "drivers/late_timer.h"
 #include "drivers/lock_wait.h"
+#include "drivers/task_wait.h"
 #include "drivers/timeline.h"
 #include "app/update/timeline_flash.h"
 #include "logic/current/noise_spectrum.h"
@@ -77,7 +78,8 @@
     (AMS_ENABLE_FLIGHT_RECORDER ? AMS_BUILD_FEATURE_FLIGHT_RECORDER : 0u))
 
 #define ERR_FREQ 20
-#define CLI_FREQ 20
+#define CLI_FREQ 20           /* while output or a STOP is under way */
+#define CLI_IDLE_MS 250u      /* otherwise a typed line wakes it; this is only the UART self-check */
 #define AIR_FREQ 2 /* legacy control-sense path; future monitor uses its period macro */
 #define CURRENT_FREQ 50
 

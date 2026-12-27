@@ -20,12 +20,14 @@
 TASK(steady); TASK(slow); TASK(owner); TASK(waiter); TASK(sleeper); TASK(judge);
 #define START(name, priority) name = xTaskCreateStatic(name##_fn, #name, STACK, NULL, (priority), name##_stack, &name##_tcb)
 
-/* The first line of every interrupt handler of the board. */
+/* The first and the last line of every interrupt handler of the board. */
 #if defined(KERNEL_TEST_AMS)
 #include "app/diagnostics/ams_perf.h"
 #define IRQ_ENTER() ams_perf_irq_enter()
+#define IRQ_EXIT() ams_perf_irq_exit()
 #else
 #define IRQ_ENTER() timeline_irq_enter()
+#define IRQ_EXIT() timeline_irq_exit()
 #endif
 TaskHandle_t late_timer_suspect(void) { return NULL; }
 void late_timer_save(const late_place_t *place, TaskHandle_t task) { (void)place; (void)task; }
@@ -103,6 +105,15 @@ void test_irq_low(void)
 {
     IRQ_ENTER();
     low_runs++;
+    if((low_runs % 2u) == 0u)                       /* the way of task_wait.h */
+    {
+        task_wake_isr(NULL);                        /* a task that has not started */
+        task_wake_isr(sleeper);
+        NVIC_SetPendingIRQ((IRQn_Type)31);
+        __DSB(); __ISB();
+        IRQ_EXIT();
+        return;
+    }
     BaseType_t woken = pdFALSE;
     vTaskNotifyGiveFromISR(sleeper, &woken);
     NVIC_SetPendingIRQ((IRQn_Type)31);              /* breaks in here */
