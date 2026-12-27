@@ -7,7 +7,7 @@
  *   - the last 20 ms: every reading of both channels, 100,000 pairs a second,
  *   - the last second: 2,000 pairs a second, filtered, in 1/16 count.
  * Both go out as 0x6CB at 50 frames a second, about 40 s. Until then a new event is only
- * counted. docs/AMS_ECU_CAN_CONTRACT.md has the bytes, Tools/logs/fault_snapshot.py of
+ * counted. docs/ams/AMS_ECU_CAN_CONTRACT.md has the bytes, Tools/logs/fault_snapshot.py of
  * the ECU writes the CSV files.
  *
  * The filter has 400 steps: half of a 800 Hz ripple comes through, less than 0.3 % of

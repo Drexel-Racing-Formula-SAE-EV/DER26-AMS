@@ -3,7 +3,7 @@
  * Author: Mahad Faisal* (2026)
  *
  * Battery simulator (AMS_HIL_REPLACE_ADBMS): cells and temperatures come over CAN
- * instead of from the cell chips. In no build of ci/stm32/. The car code asks
+ * instead of from the cell chips. In no build of ci/ams/. The car code asks
  * if(AMS_HIL_REPLACE_ADBMS) and has nothing of this in the image.
  */
 #ifndef ADBMS_SIM_H_

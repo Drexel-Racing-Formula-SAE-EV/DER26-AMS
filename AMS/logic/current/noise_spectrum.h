@@ -47,7 +47,7 @@ typedef struct
 void noise_spectrum_run(const volatile uint32_t *ring, uint32_t size, uint32_t end,
                         noise_spectrum_t *out);
 
-/* 0x6C7, one frame per part. docs/AMS_ECU_CAN_CONTRACT.md */
+/* 0x6C7, one frame per part. docs/ams/AMS_ECU_CAN_CONTRACT.md */
 void noise_spectrum_encode(const noise_spectrum_t *s, uint8_t part, uint8_t sequence,
                            uint8_t stream_starts, uint8_t payload[8]);
 #endif

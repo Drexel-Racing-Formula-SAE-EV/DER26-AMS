@@ -3,7 +3,7 @@
  * Author: Mahad Faisal* (2026)
  *
  * Two log-only CAN frames: what blocks BMS_OK and why the current limit is low
- * (0x6C3), and how noisy the readings are (0x6C4). Nothing acts on them. docs/AMS_ECU_CAN_CONTRACT.md has the bytes.
+ * (0x6C3), and how noisy the readings are (0x6C4). Nothing acts on them. docs/ams/AMS_ECU_CAN_CONTRACT.md has the bytes.
  * 0x6C5 is the last crash, shared/log/crash_log.h. 0x6C6 has the supplies and
  * temperatures of the cell chips and of the processor.
  */

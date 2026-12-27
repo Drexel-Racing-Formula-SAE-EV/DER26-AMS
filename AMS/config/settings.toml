@@ -14,7 +14,7 @@
 #
 # Not in here: the size of the pack and the cell (config/ams_pack_config.h), CAN IDs
 # and the time-outs of messages, pins, registers, task rates, priorities and stacks,
-# the estimator model, and the *_VALIDATED flags of ci/stm32/presets.
+# the estimator model, and the *_VALIDATED flags of ci/ams/presets.
 
 [cell_voltage]
 high_warn        = { value = 4.15, unit = "V", range = [4.0, 4.2], scale = 1000, as = "unsigned", c = "CELL_OV_WARN_MV" }
