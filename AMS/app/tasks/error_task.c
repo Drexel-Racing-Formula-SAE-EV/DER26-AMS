@@ -15,6 +15,7 @@
 #include "main.h"
 #include "app/tasks/error_task.h"
 #include "logic/faults/ams_safety.h"
+#include "app/diagnostics/ams_event_log.h"
 #include "app/diagnostics/ams_rtos_diag.h"
 #include "app/diagnostics/ams_flight_recorder.h"
 
@@ -789,6 +790,7 @@ void error_task_fn(void *arg)
     {
         entry = osKernelGetTickCount();
         error_task_update(data, entry);
+        if(!AMS_CHARGER_ONLY_BUILD) ams_event_log_sample(data, entry);
         can_dfu_app_poll(data);
         (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / ERR_FREQ));
     }

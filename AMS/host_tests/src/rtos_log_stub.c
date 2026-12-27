@@ -26,4 +26,5 @@ void timeline_flash_poll(bool bms_ok) { (void)bms_ok; }
 
 /* Values for a laptop: rig/values_test.py tests the real one. */
 #include "app/values_table.h"
+der_values_t ams_values;
 void ams_values_answer(canbus_device_t *canbus, uint32_t now_ms) { (void)canbus; (void)now_ms; }
