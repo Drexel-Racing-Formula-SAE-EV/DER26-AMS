@@ -451,6 +451,10 @@ the AMS table.
 | `0x7D2`, `0x7D3` | laptop, AMS | request, reply |
 
 - Read only. The AMS sends nothing extra unless a laptop asks.
+- On the same messages a laptop gets the lists of the board: the last 64 starts and ends of what kept BMS_OK
+  low or changed the current limit (`der events`), and the last crash (`der crash`). No message ID was added.
+- A build with `DER_BENCH_HOLDS=1` (not possible for drive-60s) lets a laptop hold the fans at a value, only
+  while BMS_OK is low and the relays are open. See `Tools/live/README.md` in DER26-ECU.
 - Requests have their own receive buffer (FIFO1). When it is full, requests are lost and nothing else.
 - The CAN task answers up to three every 100 ms, behind all other messages and only while less than
   half of that queue is used. This adds 0.4 % of the bus.

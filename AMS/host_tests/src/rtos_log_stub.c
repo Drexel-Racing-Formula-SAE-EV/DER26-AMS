@@ -28,6 +28,7 @@ void timeline_flash_poll(bool bms_ok) { (void)bms_ok; }
 
 /* Values for a laptop: rig/values_test.py tests the real one. */
 #include "app/values_table.h"
+der_values_t ams_values;
 void ams_values_answer(canbus_device_t *canbus, uint32_t now_ms) { (void)canbus; (void)now_ms; }
 /* The estimator, or the command line after a STOP. */
 __attribute__((weak)) BaseType_t xTaskGenericNotify(TaskHandle_t task, UBaseType_t slot, uint32_t value, eNotifyAction action, uint32_t *was)

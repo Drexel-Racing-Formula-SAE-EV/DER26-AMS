@@ -60,7 +60,8 @@ ACCUMULATOR_SRC := $(addprefix $(AMS_ROOT)/logic/cells/,accumulator.c accumulato
 ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c adbms_recovery.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
-SYSTEM_SRC := src/rtos_log_stub.c $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC)
+VALUES_SRC := $(AMS_ROOT)/shared/values/values.c $(AMS_ROOT)/app/diagnostics/ams_event_log.c
+SYSTEM_SRC := src/rtos_log_stub.c $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC) $(VALUES_SRC)
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c
 POWER_SRC := \
@@ -1189,6 +1190,9 @@ values-test: | make-build-dir
 	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) \
 		unit/values_test.c $(AMS_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test
 	$(BUILD_DIR)/values_test
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) -DDER_BENCH_HOLDS=1 \
+		unit/values_test.c $(AMS_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test_bench
+	$(BUILD_DIR)/values_test_bench
 
 # A laptop that asks as fast as it can changes nothing in any fault scenario
 .PHONY: values-rig-test

@@ -48,6 +48,13 @@
 #ifndef AMS_BENCH_INTERRUPTS_OFF
 #define AMS_BENCH_INTERRUPTS_OFF 0
 #endif
+/* Bench only: a laptop can hold the values of `der hold`, shared/values/values.h. */
+#ifndef DER_BENCH_HOLDS
+#define DER_BENCH_HOLDS 0
+#endif
+#if (DER_BENCH_HOLDS != 0 && DER_BENCH_HOLDS != 1) || (DER_BENCH_HOLDS && AMS_DRIVE_60S)
+#error "DER_BENCH_HOLDS is 0 or 1 and not for the driving build"
+#endif
 #if (AMS_BENCH_INTERRUPTS_OFF != 0 && AMS_BENCH_INTERRUPTS_OFF != 1) || (AMS_BENCH_INTERRUPTS_OFF && AMS_DRIVE_60S)
 #error "AMS_BENCH_INTERRUPTS_OFF is 0 or 1 and not for the driving build"
 #endif
