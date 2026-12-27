@@ -12,7 +12,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARD = "AMS" if (ROOT / "AMS").is_dir() else "ECU"
+BOARDS = [board for board in ("AMS", "ECU") if (ROOT / board).is_dir()]
 BITS = {"bit": 1, "crc": 8} | {f"{s}{n}": n for s, n in (*(("u", n) for n in (2, 3, 4, 5, 6, 7, 8, 16, 24, 32)), ("i", 8), ("i", 16), ("i", 32))}
 
 
@@ -177,7 +177,7 @@ def main():
     messages = load()
     old = 0
     for path, new in ((ROOT / "can/ams_ecu.dbc", dbc(messages)), (ROOT / "can/MESSAGES.md", listing(messages)),
-                      (ROOT / BOARD / "shared/can/ams_ecu_messages.h", c_header(messages))):
+                      *((ROOT / board / "shared/can/ams_ecu_messages.h", c_header(messages)) for board in BOARDS)):
         if sys.argv[1:] != ["check"]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(new, encoding="utf-8", newline="\n")

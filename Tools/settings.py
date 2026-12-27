@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The settings file of this board: check it and write the C header.
+"""The settings file of each board in this repo: check it and write the C header.
 The same file in DER26-AMS and DER26-ECU.
 
   settings.py                      check ranges and rules, write config/<board>_settings.h
   settings.py check                the same check, and fail if the header is not up to date
   settings.py list [word]          all settings, or those with this word, for every build
-  settings.py pair OTHER_REPO      the rules between the two boards
+  settings.py pair [OTHER_REPO]    the rules between the two boards. With both in this repo, give nothing
 """
 import re
 import sys
@@ -19,12 +19,16 @@ NUMBERS = ("value", "test", *OWN)
 KEYS = {*NUMBERS, "unit", "range", "scale", "as", "c", "note", "override"}
 
 
-def board_of(repo):
-    return "AMS" if (repo / "AMS").is_dir() else "ECU"
+def boards_in(repo):
+    """Board to (settings, rules), for every board that has its folder in this repo."""
+    found = {board: load(repo, board) for board in ("AMS", "ECU") if (repo / board).is_dir()}
+    if not found:
+        raise SystemExit(f"no AMS or ECU folder in {repo}")
+    return found
 
 
-def load(repo):
-    groups = tomllib.loads((repo / board_of(repo) / "config/settings.toml").read_text(encoding="utf-8"))
+def load(repo, board):
+    groups = tomllib.loads((repo / board / "config/settings.toml").read_text(encoding="utf-8"))
     rules = groups.pop("rules")
     return {f"{g}.{n}": item for g, items in groups.items() for n, item in items.items()}, rules
 
@@ -112,31 +116,46 @@ def header(settings, board):
 
 
 def main():
-    board = board_of(ROOT)
-    settings, rules = load(ROOT)
+    boards = boards_in(ROOT)
     command = sys.argv[1] if len(sys.argv) > 1 else "write"
     if command == "list":
         word = sys.argv[2] if len(sys.argv) > 2 else ""
-        for name, item in settings.items():
-            if word in name + item["c"] + item.get("note", ""):
-                print(f"{name:36} " + "  ".join(f"{b} {value(item, b)}" for b in BUILDS) + f"  {item.get('unit', '')}  {item['c']}")
+        for settings, _ in boards.values():
+            for name, item in settings.items():
+                if word in name + item["c"] + item.get("note", ""):
+                    print(f"{name:36} " + "  ".join(f"{b} {value(item, b)}" for b in BUILDS) + f"  {item.get('unit', '')}  {item['c']}")
         return 0
-    bad = check(settings, rules)
+    failed = [one_board(board, *boards[board], command) for board in boards]
     if command == "pair":
-        other = Path(sys.argv[2]).resolve()
-        boards = {board: (settings, rules), board_of(other): load(other)}
-        for rule in boards["ECU"][1]["with_other_board"]:
-            for build in BUILDS[:4]:
-                ok, text = holds(rule, lambda n: value(boards[n.split(".")[0].upper()][0][n.split(".", 1)[1]], build))
-                if not ok:
-                    bad.append(f"rule broken in the {build} build: {rule}  ({text})")
+        if len(sys.argv) > 2:
+            boards = boards_in(Path(sys.argv[2]).resolve()) | boards
+        if len(boards) != 2:
+            raise SystemExit("pair needs both boards: give the folder of the other repo")
+        bad = pair(boards)
+        print("\n".join([*bad, f"AMS and ECU together, {len(bad)} problems"]))
+        failed.append(bool(bad))
+    return int(any(failed))
+
+
+def pair(boards):
+    bad = []
+    for rule in boards["ECU"][1]["with_other_board"]:
+        for build in BUILDS[:4]:
+            ok, text = holds(rule, lambda n: value(boards[n.split(".")[0].upper()][0][n.split(".", 1)[1]], build))
+            if not ok:
+                bad.append(f"rule broken in the {build} build: {rule}  ({text})")
+    return bad
+
+
+def one_board(board, settings, rules, command):
+    bad = check(settings, rules)
     path = ROOT / board / f"config/{board.lower()}_settings.h"
     if not bad and command == "write":
         path.write_text(header(settings, board), encoding="utf-8")
     if not bad and command == "check" and path.read_text(encoding="utf-8") != header(settings, board):
         bad.append(f"{path.name} is not up to date: run python3 Tools/settings.py")
     print("\n".join([*bad, f"{len(settings)} settings of the {board}, {len(bad)} problems"]))
-    return int(bool(bad))
+    return bool(bad)
 
 
 if __name__ == "__main__":
