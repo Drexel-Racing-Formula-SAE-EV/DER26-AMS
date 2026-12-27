@@ -801,62 +801,6 @@ bool ams_can_tx_token_requires_abort(const ams_can_tx_scheduler_t *sched,
         (token->frame_index < sched->protected_active.frame_count);
 }
 
-bool ams_can_tx_generation_has_loaded(const ams_can_tx_scheduler_t *sched,
-                                      ams_can_tx_stream_t stream,
-                                      uint32_t generation)
-{
-    if(sched == NULL)
-    {
-        return false;
-    }
-
-    const ams_can_tx_frame_state_t *state = NULL;
-    uint16_t count = 0u;
-    switch(stream)
-    {
-    case AMS_CAN_TX_STREAM_CRITICAL:
-        if(sched->critical_active.valid &&
-           (sched->critical_active.generation == generation))
-        {
-            state = sched->critical_active.state;
-            count = sched->critical_active.frame_count;
-        }
-        break;
-    case AMS_CAN_TX_STREAM_PROTECTED:
-        if(sched->protected_active.valid &&
-           (sched->protected_active.generation == generation))
-        {
-            state = sched->protected_active.state;
-            count = sched->protected_active.frame_count;
-        }
-        break;
-    case AMS_CAN_TX_STREAM_DETAIL:
-        if(sched->detail[sched->active_slot].valid &&
-           (sched->detail[sched->active_slot].generation == generation))
-        {
-            state = sched->detail[sched->active_slot].state;
-            count = sched->detail[sched->active_slot].frame_count;
-        }
-        break;
-    default:
-        break;
-    }
-
-    if(state == NULL)
-    {
-        return false;
-    }
-    for(uint16_t i = 0u; i < count; i++)
-    {
-        if((state[i] == AMS_CAN_TX_FRAME_LOADED) ||
-           (state[i] == AMS_CAN_TX_FRAME_ABORT_REQUESTED))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 static void protected_reset_to_pending(ams_can_tx_protected_generation_t *gen)
 {
     if((gen == NULL) || !gen->valid)

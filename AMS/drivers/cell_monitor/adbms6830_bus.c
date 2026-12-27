@@ -1141,10 +1141,6 @@ static cell_result_t adbms6830_cmd_checked_owned(adbms6830_driver_t* dev, uint8_
 }
 
 // Tx/Rx Utility
-void adbms6830_wr48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* tx_data)
-{
-    (void)adbms6830_wr48_checked(dev, cmd, tx_data);
-}
 
 /* Recursive bus ownership covers the complete checked operation. */
 static cell_result_t adbms6830_wr48_checked_owned(adbms6830_driver_t *dev, uint8_t cmd[CMDSZ], uint8_t *tx_data);

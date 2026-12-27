@@ -532,62 +532,6 @@ void adbms6830_parse_aux_gpio(adbms6830_driver_t *dev, uint8_t *data)
 }
 
 /* ---------------------------------------------------------------------------
- * adbms6830_read_temp_raw
- *
- * Select temperature sensor <sensor_num> (0â€“23) via its ADG728 mux, trigger
- * a single AUX conversion, read back the GPIO voltage, and store the raw
- * 16-bit ADC code into dev->ics[ic_idx].temp.raw[sensor_num].
- *
- * The ADG728 mapping is:
- *   sensor  0â€“7  â†’ U2 (0x4C), output on GPIO1 â†’ a_codes[0]
- *   sensor  8â€“15 â†’ U3 (0x4D), output on GPIO2 â†’ a_codes[1]
- *   sensor 16â€“23 â†’ U4 (0x4E), output on GPIO3 â†’ a_codes[2]
- *
- * @param ic_idx     Index of the target IC in dev->ics[]
- * @param sensor_num Temperature sensor index (0â€“23)
- * @param out_raw    Pointer to receive the raw ADC code (may be NULL)
- * @return  0 on success, -1 if arguments are out of range
- * ------------------------------------------------------------------------- */
-int adbms6830_read_temp_raw(adbms6830_driver_t *dev,
-                            uint8_t ic_idx,
-                            uint8_t sensor_num,
-                            int16_t *out_raw)
-{
-    uint32_t sensor_bit;
-
-    if(!adbms6830_topology_valid(dev) ||
-       (ic_idx >= (uint8_t)dev->num_ics) ||
-       (sensor_num >= ADBMS6830_TEMP_SENSOR_COUNT) ||
-       (out_raw == NULL))
-    {
-        return -1;
-    }
-
-    if(mux_set_channel(dev, sensor_num) != 0)
-    {
-        return -1;
-    }
-    if(adbms6830_wait_cooperative(dev, 3000u) != CELL_OK)
-    {
-        return -1;
-    }
-
-    if(mux_read_gpio_voltage(dev, sensor_num) != 0)
-    {
-        return -1;
-    }
-
-    sensor_bit = (uint32_t)(1UL << sensor_num);
-    if((dev->last_temp_updated_mask[ic_idx] & sensor_bit) == 0u)
-    {
-        return -1;
-    }
-
-    *out_raw = dev->ics[ic_idx].temp.raw[sensor_num];
-    return 0;
-}
-
-/* ---------------------------------------------------------------------------
  * mux_read_gpio_voltage
  *
  * Full cycle for a single temperature sensor:

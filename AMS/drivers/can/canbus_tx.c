@@ -1050,21 +1050,6 @@ bool canbus_tx_note_recovered_for_sequence(canbus_device_t *dev,
     return true;
 }
 
-bool canbus_tx_note_recovered(canbus_device_t *dev)
-{
-    uint32_t sequence;
-
-    if((dev == NULL) || (dev->hcan == NULL))
-    {
-        return false;
-    }
-
-    taskENTER_CRITICAL();
-    sequence = dev->busoff_event_sequence;
-    taskEXIT_CRITICAL();
-    return canbus_tx_note_recovered_for_sequence(dev, sequence);
-}
-
 void canbus_tx_resume_after_refresh(canbus_device_t *dev)
 {
     if((dev == NULL) || (dev->hcan == NULL)) return;

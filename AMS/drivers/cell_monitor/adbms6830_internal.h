@@ -39,7 +39,6 @@ cell_result_t adbms6830_spi_write_read(adbms6830_driver_t *dev, uint8_t* tx_Data
 
 // Tx/Rx Utility
 void adbms6830_cmd(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ]);
-void adbms6830_wr48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* tx_data);
 void adbms6830_rd48(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ], uint8_t* rx_data);
 cell_result_t adbms6830_cmd_checked(adbms6830_driver_t* dev, uint8_t cmd[CMDSZ]);
 cell_result_t adbms6830_adcv_checked(adbms6830_driver_t *dev, RD rd, CONT cont, DCP dcp, RSTF rstf, OW_C_S owcs);

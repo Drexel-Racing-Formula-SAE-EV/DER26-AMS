@@ -28,6 +28,6 @@ Record the ELF/build identity, UART/CAN evidence and observed physical behavior 
 
 ## Evidence included in the supplied archive
 
-- [Historical r2 evidence](../../history/60s-v0.5.59/README.md): earlier CI and native target-branch syntax checks. Earlier 60S and vehicle evidence is historical; no current legacy vehicle CI result is claimed.
+- Historical r2 evidence (in git, `661f439:docs/history/60s-v0.5.59/README.md`): earlier CI and native target-branch syntax checks. Earlier 60S and vehicle evidence is historical; no current legacy vehicle CI result is claimed.
 
 Current hardware qualification starts with profile 4 UART smoke, then deliberate fault and watchdog-reset evidence on the isolated LV fixture. Charger and vehicle CAN testing are outside the current bench scope. See the [AMS README](../CHARGER_60S_BENCH.md) for charger firmware limitations.

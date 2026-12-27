@@ -314,13 +314,6 @@ typedef struct
                 [RX_DATA];
 } adbms6830_cadc_debug_t;
 
-typedef enum
-{
-  ADBMS6830_TIMING_C_ADC = 0,
-  ADBMS6830_TIMING_S_ADC,
-  ADBMS6830_TIMING_AUX_ADC
-} adbms6830_timing_kind_t;
-
 /* Every CFGB write is classified by intent.  This makes the discharge-timer
  * policy auditable and prevents a generic balance/configuration path from
  * silently arming DCTO. */
@@ -352,19 +345,6 @@ typedef struct
 
 typedef struct
 {
-  adbms6830_timing_kind_t kind;
-  cell_result_t wake_status;
-  cell_result_t command_status;
-  cell_result_t poll_status;
-  cell_result_t overall_status;
-  uint32_t elapsed_us;
-  uint32_t poll_clock_bytes;
-  bool observed_busy;
-  bool complete;
-} adbms6830_timing_result_t;
-
-typedef struct
-{
   cell_result_t write_cfga_status;
   cell_result_t write_cfgb_status;
   cell_result_t readback_status;
@@ -390,46 +370,6 @@ typedef struct
   uint16_t status_fault_mask;
   uint16_t cadc_valid_ic_mask;
 } adbms6830_recovery_debug_t;
-
-typedef enum
-{
-  ADBMS6830_RAW_CFGA = 0,
-  ADBMS6830_RAW_CFGB,
-  ADBMS6830_RAW_CVA,
-  ADBMS6830_RAW_CVB,
-  ADBMS6830_RAW_CVC,
-  ADBMS6830_RAW_CVD,
-  ADBMS6830_RAW_CVE,
-  ADBMS6830_RAW_CVF,
-  ADBMS6830_RAW_SVA,
-  ADBMS6830_RAW_SVB,
-  ADBMS6830_RAW_SVC,
-  ADBMS6830_RAW_SVD,
-  ADBMS6830_RAW_SVE,
-  ADBMS6830_RAW_SVF,
-  ADBMS6830_RAW_AUXA,
-  ADBMS6830_RAW_AUXB,
-  ADBMS6830_RAW_AUXC,
-  ADBMS6830_RAW_AUXD,
-  ADBMS6830_RAW_STATA,
-  ADBMS6830_RAW_STATB,
-  ADBMS6830_RAW_STATC,
-  ADBMS6830_RAW_STATD,
-  ADBMS6830_RAW_STATE,
-  ADBMS6830_RAW_COMM,
-  ADBMS6830_RAW_PWMA,
-  ADBMS6830_RAW_PWMB
-} adbms6830_raw_register_t;
-
-typedef struct
-{
-  adbms6830_raw_register_t reg;
-  cell_result_t status;
-  uint16_t pec_pass_mask;
-  uint16_t pec_fail_mask;
-  uint16_t counter_mismatch_mask;
-  uint8_t packet[ADBMS6830_MAX_TRACKED_ICS][RX_DATA];
-} adbms6830_raw_read_t;
 
 typedef struct
 {

@@ -66,27 +66,11 @@ cell_result_t adbms6830_capture_cs_comparison(adbms6830_driver_t *dev);
 cell_result_t adbms6830_capture_s_adc(adbms6830_driver_t *dev);
 /* Standalone C-ADC capture with PLCADC completion polling. */
 cell_result_t adbms6830_capture_c_adc(adbms6830_driver_t *dev);
-/* Profile one C, S or AUX conversion using the corresponding polling command. */
-cell_result_t adbms6830_profile_conversion_timing(
-    adbms6830_driver_t *dev,
-    adbms6830_timing_kind_t kind,
-    adbms6830_timing_result_t *result);
 /* One safe configuration write/readback cycle. The caller must ensure all
  * discharge/PWM shadows are zero before using this service diagnostic. */
 cell_result_t adbms6830_config_write_readback_cycle(
     adbms6830_driver_t *dev,
     adbms6830_config_cycle_result_t *result);
-/* Re-establish identity, configuration, references and one C-ADC image after
- * an externally imposed idle/disconnect interval. Application safety latches
- * and readiness are not modified by this diagnostic sequence. */
-cell_result_t adbms6830_recovery_check(adbms6830_driver_t *dev);
-/* Read one named register group without decoding it. */
-cell_result_t adbms6830_read_raw_register(adbms6830_driver_t *dev,
-                                              adbms6830_raw_register_t reg,
-                                              adbms6830_raw_read_t *result);
-const char *adbms6830_raw_register_name(adbms6830_raw_register_t reg);
-const char *adbms6830_timing_kind_name(adbms6830_timing_kind_t kind);
-cell_result_t adbms6830_run_aux_gpio_diagnostic(adbms6830_driver_t *dev);
 void adbms6830_resync_command_counter_tracking(adbms6830_driver_t *dev);
 
 /* Pure helpers shared by the live ADG728 path and software-only validation.

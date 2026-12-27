@@ -1291,18 +1291,3 @@ bool current_sensor_read_adc(current_sensor_t *dev)
     return ok;
 }
 #endif
-
-float current_sensor_current_read(current_sensor_t *dev)
-{
-    if(dev == NULL)
-    {
-        return 0.0f;
-    }
-
-    if(current_sensor_read_adc(dev))
-    {
-        return current_sensor_convert(dev);
-    }
-
-    return dev->current;
-}

@@ -1093,7 +1093,6 @@ void ams_heartbeat_init(app_data_t *data, uint32_t now);
 void ams_heartbeat_kick(app_data_t *data, ams_heartbeat_id_t id, uint32_t now);
 uint16_t ams_heartbeat_update(app_data_t *data, uint32_t now);
 uint32_t ams_heartbeat_timeout_ms(ams_heartbeat_id_t id);
-const char *ams_heartbeat_name(ams_heartbeat_id_t id);
 const char *ams_adbms_state_str(ams_adbms_state_t state);
 const char *ams_adbms_state_reason_str(ams_adbms_state_reason_t reason);
 void ams_adbms_transition_state(app_data_t *data,

@@ -55,26 +55,6 @@ void temperature_fault_init(temperature_fault_state_t *state)
     state->latched_reason = TEMPERATURE_FAULT_REASON_NONE;
 }
 
-void temperature_fault_reset_latch(temperature_fault_state_t *state)
-{
-    if(state == NULL)
-    {
-        return;
-    }
-
-    state->latched = false;
-    state->latched_reason = TEMPERATURE_FAULT_REASON_NONE;
-    if(state->confirmed)
-    {
-        state->confirmed = false;
-        state->reason = TEMPERATURE_FAULT_REASON_NONE;
-    }
-    state->pending = false;
-    state->pending_reason = TEMPERATURE_FAULT_REASON_NONE;
-    state->pending_ms = 0u;
-    state->threshold_deci_c = 0;
-}
-
 void temperature_fault_update(temperature_fault_state_t *state, const accumulator_t *acc)
 {
     temperature_fault_update_with_period(state, acc, TEMP_FAULT_DEFAULT_SAMPLE_MS);
