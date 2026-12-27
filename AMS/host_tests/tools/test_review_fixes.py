@@ -106,8 +106,9 @@ class ReviewFixTests(unittest.TestCase):
             re.compile(r"if\(AMS_ENABLE_CLI\) cli_device_init\(", re.S),
         )
         irq = (self.root / "board/Core/Src/stm32f7xx_it.c").read_text()
-        self.assertIn("#if AMS_ENABLE_CLI\nvoid HAL_UART_RxCpltCallback", irq)
-        self.assertIn("#endif /* AMS_ENABLE_CLI */", irq)
+        block = irq[irq.rindex("#if AMS_ENABLE_CLI\n"):irq.index("#endif /* AMS_ENABLE_CLI */")]
+        self.assertIn("void HAL_UART_RxCpltCallback", block)
+        self.assertEqual(irq.count("void HAL_UART_RxCpltCallback"), 1)
 
     def test_service_cli_cannot_exist_without_cli_transport(self):
         compiler = shutil.which("gcc")
