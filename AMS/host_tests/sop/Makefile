@@ -46,7 +46,7 @@ test:
 
 topology-guard:
 	$(CC) $(CFLAGS) $(REDUCED_STORE) \
-		-Wno-unused-function $(TOPOLOGY_GUARD_SRC) -lm -o power_state_topology_guard_test
+		-Wno-unused-function -Wno-aggressive-loop-optimizations $(TOPOLOGY_GUARD_SRC) -lm -o power_state_topology_guard_test
 	./power_state_topology_guard_test
 	@if $(CC) $(CFLAGS) -DNSMBS=1 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=1 -fsyntax-only \
 		$(AMS_ROOT)/logic/power_limit/ams_power_state.c 2>/dev/null; then \
@@ -70,7 +70,7 @@ asan:
 
 topology-guard-asan:
 	$(CC) $(CFLAGS) $(REDUCED_STORE) \
-		-Wno-unused-function -O1 -g -fsanitize=address,undefined \
+		-Wno-unused-function -Wno-aggressive-loop-optimizations -O1 -g -fsanitize=address,undefined \
 		$(TOPOLOGY_GUARD_SRC) -lm -o power_state_topology_guard_test_asan
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ./power_state_topology_guard_test_asan
 

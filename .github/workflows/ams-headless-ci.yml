@@ -5,8 +5,6 @@ on:
   push:
     branches:
       - main
-      - develop
-      - charging-gimmick
       - "feature/**"
   workflow_dispatch:
 
@@ -66,7 +64,7 @@ jobs:
         working-directory: AMS/host_tests
         run: |
           make clean
-          make CC=gcc charge-only-ci cell-recordings
+          make CC=gcc ci cell-recordings
 
   memory-checkers:
     name: Memory checkers

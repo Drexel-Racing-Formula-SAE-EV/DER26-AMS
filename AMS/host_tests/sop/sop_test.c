@@ -1470,6 +1470,8 @@ static bool test_power_state_integration(void)
     TEST_ASSERT(state.can_snapshot.limp_latched);
     TEST_ASSERT(state.can_snapshot.discharge_current_a[0] <= 35.01f);
 
+    const float held_a = state.can_snapshot.discharge_current_a[0];
+
     measurement.temp_usable_mask[AMS_SOP_SEGMENTS - 1u] &= ~(1u << 23u);
     measurement.sequence++;
     measurement.publication_tick = 1250u;
@@ -1480,6 +1482,14 @@ static bool test_power_state_integration(void)
     TEST_ASSERT(state.fuse_heat.tick_ms == 1250u && state.fuse_heat.valid);
     ams_power_state_fuse_heat_missed(&state, 1350u);
     TEST_ASSERT(state.fuse_heat.tick_ms == 1350u && !state.fuse_heat.valid);
+    /* A short sensor gap keeps the last limit (unit/power_hold_test.c), a longer one gives 0 A. */
+    TEST_ASSERT(state.can_snapshot.valid && state.limit_held);
+    TEST_ASSERT(state.can_snapshot.discharge_current_a[0] == held_a);
+    measurement.sequence++;
+    measurement.publication_tick = 1201u + AMS_POWER_LIMIT_HOLD_MS;
+    measurement.voltage_complete_tick = 1201u + AMS_POWER_LIMIT_HOLD_MS;
+    TEST_ASSERT(!ams_power_state_update(&state, &measurement, &estimator,
+                                        &policy, 1201u + AMS_POWER_LIMIT_HOLD_MS, 0.1f));
     TEST_ASSERT(!state.can_snapshot.valid);
     TEST_ASSERT(state.can_snapshot.discharge_current_a[1] == 0.0f);
 

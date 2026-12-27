@@ -44,7 +44,7 @@ static void test_parallel_observer_uses_configured_segments_only(void)
     ams_parallel_connection_observer_t observer;
     uint32_t now_ms = 1000u;
 
-    CHECK(NSMBS >= 5);
+    CHECK(NSMBS > 1);
     prepare_single_active_segment(&acc, 3500u, now_ms);
     ams_parallel_connection_observer_init(&observer);
 

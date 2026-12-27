@@ -8,17 +8,17 @@ Run the self-contained firmware CI from:
 
 ```bash
 cd AMS/host_tests
-make firmware-ci
+make ci
 ```
 
 This covers the current unit/system suites and architecture/profile/static-analysis gates that do not require external repositories.
 
-For additional sanitizer/stress qualification:
+For the memory checkers:
 
 ```bash
-make firmware-asan
+make asan
 make ubsan
-make stress
+make clang-analyze
 ```
 
 Focused targets are documented in [`../AMS/host_tests/README.md`](../AMS/host_tests/README.md) and [`../AMS/host_tests/docs/TEST_MATRIX.md`](../AMS/host_tests/docs/TEST_MATRIX.md).

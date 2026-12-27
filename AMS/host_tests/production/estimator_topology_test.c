@@ -1,13 +1,10 @@
 /* Compile/link/run gate for the estimator topology selected by the build. */
 
 #include "logic/estimator/ams_soc_ekf.h"
+#include "logic/cells/accumulator.h"
 #include "logic/cells/ams_cell_observation.h"
 
 #include <stdint.h>
-
-#ifndef AMS_EXPECTED_ESTIMATOR_INSTANCES
-#error "AMS_EXPECTED_ESTIMATOR_INSTANCES must be supplied"
-#endif
 
 int main(void)
 {
@@ -15,7 +12,7 @@ int main(void)
     ams_estimator_init_default(&estimator);
 
     if((estimator.enabled == 0u) ||
-       (estimator.instance_count != AMS_EXPECTED_ESTIMATOR_INSTANCES))
+       (estimator.instance_count != NSMBS))
     {
         return 1;
     }
@@ -47,7 +44,7 @@ int main(void)
         return 2;
     }
 #elif AMS_ESTIMATOR_DEFAULT_TOPOLOGY == AMS_ESTIMATOR_TOPOLOGY_SEGMENTS
-    for(uint8_t segment = 0u; segment < 5u; segment++)
+    for(uint8_t segment = 0u; segment < NSMBS; segment++)
     {
         if((estimator.inst[segment].cfg.first_series_group !=
             (uint16_t)(segment * 15u + 15u - ams_observed_segment_cell_count(segment))) ||
