@@ -1,6 +1,6 @@
 # AMS documentation
 
-Start with the [main README](../README.md) for the folder map, build and flash commands.
+Start with the [main README](../../README.md) for the folder map, build and flash commands.
 
 ## How it works
 
@@ -28,7 +28,7 @@ Start with the [main README](../README.md) for the folder map, build and flash c
 - [60S charger and profile 4 bench](bench/CHARGER_60S_BENCH.md)
 - [Bench command line and crash capture](bench/BENCH_CLI_RELIABILITY_NOTES.md)
 - [ECU and AMS on a low-voltage CAN bench](bench/ECU_CAN_LV_BENCH.md)
-- [Host test quickstart](../AMS/host_tests/docs/QUICKSTART.md)
+- [Host test quickstart](../../AMS/host_tests/docs/QUICKSTART.md)
 - Older fixtures: [one SMB](bench/ONE_SMB_BENCH.md), [SPI link only](bench/SPI_LINK_ONLY_BENCH.md), [onboard 6822](bench/ONBOARD_6822_BRINGUP.md), [five-SMB ring](bench/BENCH_5_SMB_RING_TEST.md)
 - [Bench evidence](bench/evidence/README.md)
 

@@ -11,7 +11,7 @@ The firmware. Our code is in `app/`, `logic/`, `drivers/`, `config/` and `shared
 
 ## `sim/`
 
-Everything that simulates the pack or checks the battery math, described in [`sim/README.md`](../sim/README.md). `plant/` is the shared battery model, `mil/`, `hil/` and `sil/` are the three test setups, and `models/` holds the separate fuse, power-limit and thermistor models. None of it is built into the firmware.
+Everything that simulates the pack or checks the battery math, described in [`sim/README.md`](../../sim/README.md). `plant/` is the shared battery model, `mil/`, `hil/` and `sil/` are the three test setups, and `models/` holds the separate fuse, power-limit and thermistor models. None of it is built into the firmware.
 
 ## `Tools/`
 

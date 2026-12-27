@@ -1,6 +1,6 @@
 # DER26 AMS v0.5.60 â€” 60S charger, 250 kbps
 
-> Charger and bench builds (profiles 4 and 6) only. For the car build, see the [main README](../../README.md).
+> Charger and bench builds (profiles 4 and 6) only. For the car build, see the [main README](../../../README.md).
 
 Standalone STM32F767 charging firmware based on the supplied dev-defactoMain v0.5.57-r11 (commit 3a9d44e63685d16a1a28394b7f82a544867000f6), not the older 75S charging archive. The defective segment and its SMB are physically removed. Four healthy 15S6P segments remain.
 
@@ -33,7 +33,7 @@ Import the `AMS/board` directory as an Existing Project. Project name: `DER26-AM
 - `CHARGER LV 60S 250k Debug/Release`: profile 4, diagnostic only, BMS_OK compile-time inhibited.
 - `CHARGER 60S 250k Debug/Release`: profile 6, supervised charging, inhibited on boot.
 
-Clean the selected configuration before building; output directories are separate. The board needs the bootloader first, see [Flash](../../README.md#flash). Debug builds use `-Og`: `-O0` does not fit the application slot. No ECU is required. The old vehicle configurations are not included in the active CubeIDE project. The headless build defaults to profile 4; select `AMS_BUILD_PROFILE=6` explicitly for the charge build.
+Clean the selected configuration before building; output directories are separate. The board needs the bootloader first, see [Flash](../../../README.md#flash). Debug builds use `-Og`: `-O0` does not fit the application slot. No ECU is required. The old vehicle configurations are not included in the active CubeIDE project. The headless build defaults to profile 4; select `AMS_BUILD_PROFILE=6` explicitly for the charge build.
 
 ## Switch between car and charger over USB
 

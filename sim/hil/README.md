@@ -69,7 +69,7 @@ Thermal results are comparative screening only. Pack geometry, inter-group
 conduction, busbar heat, enclosure convection, and fan airflow are not
 calibrated.
 
-See `docs/history/hil/HIL_REFACTOR_WORK_PLAN.md` for completion status and
-`docs/history/hil/HIL_REFACTOR_VALIDATION_REPORT.md` for executed evidence and tool-dependent
+See `docs/ams/history/hil/HIL_REFACTOR_WORK_PLAN.md` for completion status and
+`docs/ams/history/hil/HIL_REFACTOR_VALIDATION_REPORT.md` for executed evidence and tool-dependent
 checks. `docs/ATOMIC_CAN_IMAGE_PROTOCOL.md` defines coherent publication, and
 `docs/HARDWARE_QUALIFICATION_PLAN.md` is the remaining bench gate.

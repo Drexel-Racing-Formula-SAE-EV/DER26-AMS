@@ -2,7 +2,7 @@
 
 Battery management firmware (accumulator management system) for the Drexel Electric Racing DER26 car. It runs on an STM32F767 with FreeRTOS, measures every cell, estimates charge and safe current, and decides when `BMS_OK` may be high.
 
-**Newest release: r18**, preset `wheels-up-60s`. That is a wheels-off-the-ground build for the 60S pack. It is not a driving build. The [driving build](docs/DRIVING_BUILD_60S.md), preset `drive-60s`, is locked until its checks are proven.
+**Newest release: r18**, preset `wheels-up-60s`. That is a wheels-off-the-ground build for the 60S pack. It is not a driving build. The [driving build](docs/ams/DRIVING_BUILD_60S.md), preset `drive-60s`, is locked until its checks are proven.
 
 ## Folder map
 
@@ -23,7 +23,7 @@ sim/            everything that simulates the pack or checks the battery math
   models/         separate fuse, power-limit and thermistor models used as a second opinion
 Tools/          things you run by hand: flash/, bench/, log_replay/ and dashboard_logger/
 ci/             build scripts, release presets and repo checks
-docs/           guides and contracts; old notes are in docs/history
+docs/           guides and contracts; old notes are in docs/ams/history
 ```
 
 ## Where to look
@@ -40,7 +40,7 @@ docs/           guides and contracts; old notes are in docs/history
 | Charge estimate | `logic/estimator/` |
 | Allowed discharge and charge current | `logic/power_limit/` |
 | Battery health | `logic/health/` |
-| CAN messages to the ECU | `app/can/can_ecu_frames.c`, `app/tasks/canbus_task.c`, `docs/AMS_ECU_CAN_CONTRACT.md` |
+| CAN messages to the ECU | `app/can/can_ecu_frames.c`, `app/tasks/canbus_task.c`, `docs/ams/AMS_ECU_CAN_CONTRACT.md` |
 | Pack size, layout and cell capacity | `config/ams_pack_config.h` |
 
 ## Build
@@ -85,7 +85,7 @@ make ci                 # what CI runs
 make ams-fault-rig      # real AMS tasks on simulated cells, sensors and CAN
 ```
 
-More: [documentation index](docs/README.md), [code organization](docs/CODE_ORGANIZATION.md), [attribution](docs/ATTRIBUTION.md).
+More: [documentation index](docs/ams/README.md), [code organization](docs/ams/CODE_ORGANIZATION.md), [attribution](docs/ams/ATTRIBUTION.md).
 
 ---
 

@@ -83,7 +83,7 @@ target_flags+=("-DAMS_BENCH_INTERRUPTS_OFF=${AMS_BENCH_INTERRUPTS_OFF:-0}")
 target_flags+=("-DDER_BENCH_HOLDS=${DER_BENCH_HOLDS:-0}")
 [[ "${DER_BENCH_HOLDS:-0}" != 1 ]] || AMS_BUILD_PROFILE_NAME+="-holds"
 
-# Test and data-logging car, docs/TEST_RELAXED.md.
+# Test and data-logging car, docs/ams/TEST_RELAXED.md.
 if [[ -v AMS_TEST_RELAXED ]]; then
   if [[ "$AMS_VEHICLE_60S" != 1 || ! "$AMS_TEST_RELAXED" =~ ^[01]$ ]]; then
     echo "AMS_TEST_RELAXED requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
@@ -179,7 +179,7 @@ if [[ "$AMS_DRIVE_60S" == 1 && "$AMS_DRIVE_TEST" == 0 ]]; then
     [[ "${!name:-0}" == 1 ]] || missing+=("$name")
   done
   if (( ${#missing[@]} )); then
-    echo "The driving build is locked. Still to prove (docs/DRIVING_BUILD_60S.md):" >&2
+    echo "The driving build is locked. Still to prove (docs/ams/DRIVING_BUILD_60S.md):" >&2
     printf '  %s\n' "${missing[@]}" >&2
     exit 1
   fi

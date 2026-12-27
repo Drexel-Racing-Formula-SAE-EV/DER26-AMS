@@ -41,7 +41,7 @@ does not run or require the ESP32 HIL target.
 
 The final package records the exact command results. MATLAB execution is not listed
 as locally passed because MATLAB/Octave is not installed in this environment. See
-`docs/history/mil/TEST_EVIDENCE_2026-08-29.md` for the production-acquisition candidate evidence and
+`docs/ams/history/mil/TEST_EVIDENCE_2026-08-29.md` for the production-acquisition candidate evidence and
 the licensed-MATLAB reference results supplied from the workstation.
 
 
@@ -76,7 +76,7 @@ follow-ons:
 
 The synchronized production source marker remains `DER26-AMS-v0.5.17-20260903`; v2.6.12 changes only MiL scenario/scoring/summary semantics and does not modify production C.
 These are development-candidate changes on that source line, not a vehicle-release claim.
-See `docs/history/mil/C1_ESTIMATOR_ACQUISITION_FINDINGS_2026-08-28.md`.
+See `docs/ams/history/mil/C1_ESTIMATOR_ACQUISITION_FINDINGS_2026-08-28.md`.
 
 ## Release-grade evidence still blocked on
 

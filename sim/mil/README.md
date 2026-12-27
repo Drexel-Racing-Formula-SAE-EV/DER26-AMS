@@ -128,7 +128,7 @@ normal clean-data convergence gate. Passive logger protocol v4 now carries the f
 production covariance, exact innovation sigma, repair count, and 1 Hz acquisition
 diagnostics so those states survive into immutable raw CAN logs. The acquisition
 basis/current thresholds and temperature confidence floors remain provisional until
-hardware/log correlation. See `docs/history/mil/C1_ESTIMATOR_ACQUISITION_FINDINGS_2026-08-28.md`.
+hardware/log correlation. See `docs/ams/history/mil/C1_ESTIMATOR_ACQUISITION_FINDINGS_2026-08-28.md`.
 
 ## Qualification boundary and known blockers
 

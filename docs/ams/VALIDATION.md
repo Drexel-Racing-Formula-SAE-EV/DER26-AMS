@@ -21,7 +21,7 @@ make ubsan
 make clang-analyze
 ```
 
-Focused targets are documented in [`../AMS/host_tests/README.md`](../AMS/host_tests/README.md) and [`../AMS/host_tests/docs/TEST_MATRIX.md`](../AMS/host_tests/docs/TEST_MATRIX.md).
+Focused targets are documented in [`../AMS/host_tests/README.md`](../../AMS/host_tests/README.md) and [`../AMS/host_tests/docs/TEST_MATRIX.md`](../../AMS/host_tests/docs/TEST_MATRIX.md).
 
 ## Repository/target-build checks
 
