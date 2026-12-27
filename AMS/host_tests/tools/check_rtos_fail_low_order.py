@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Verify fatal RTOS hooks fail BMS_OK low before diagnostic bookkeeping."""
 from pathlib import Path
 import re

@@ -1,6 +1,8 @@
 function report = validate_dynamic_profile( ...
     test, result, pack_cfg, acceptance_cfg)
 %VALIDATE_DYNAMIC_PROFILE Compare a normalized dynamic holdout against output.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 4
     acceptance_cfg = [];

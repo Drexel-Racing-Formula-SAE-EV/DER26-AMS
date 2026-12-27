@@ -4,6 +4,7 @@
  * This probe is intentionally not a pass/fail test. It shows whether the 30 s
  * discharge result is controlled by the electrothermal model or by a static
  * current-path ceiling at representative operating points.
+ * Author: Mahad Faisal* (2026)
  */
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/power_limit/ams_sop.h"

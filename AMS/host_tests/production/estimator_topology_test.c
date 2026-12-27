@@ -1,4 +1,5 @@
-/* Compile/link/run gate for the estimator topology selected by the build. */
+/* Compile/link/run gate for the estimator topology selected by the build.
+ * Author: Mahad Faisal* (2026) */
 
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/cells/accumulator.h"

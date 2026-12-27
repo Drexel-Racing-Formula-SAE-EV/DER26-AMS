@@ -3,6 +3,8 @@ function profile = resolve_profile(cfg, sim_cfg, cell_cfg, pack_cfg)
 %
 % MiL-local profiles are intentionally simple current/ambient vectors. They
 % exercise the existing battery plant without adding a second plant model.
+%
+% Author: Mahad Faisal* (2026)
 if ~isfield(cfg,'profile') || isempty(cfg.profile)
     profile = hil.load_profile(sim_cfg,cell_cfg,pack_cfg);
     return;

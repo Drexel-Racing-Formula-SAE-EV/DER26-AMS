@@ -3,6 +3,8 @@ function truth = build_truth_bus(plant, params)
 %
 % Nothing downstream of the AMS measurement adapter is permitted to consume
 % this bus. It exists only for MiL scoring/oracle calculations.
+%
+% Author: Mahad Faisal* (2026)
 required = {'Vp1_group','Vp2_group','T_core_group','T_surf_group'};
 for k = 1:numel(required)
     if ~isfield(plant, required{k})

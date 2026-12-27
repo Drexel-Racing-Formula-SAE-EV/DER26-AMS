@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 from pathlib import Path
 import shlex
 import shutil

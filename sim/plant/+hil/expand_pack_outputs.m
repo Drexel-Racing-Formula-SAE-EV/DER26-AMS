@@ -1,5 +1,7 @@
 function output = expand_pack_outputs(physical, pack_cfg)
 %EXPAND_PACK_OUTPUTS Apply explicit topology/sensor mappings and summaries.
+%
+% Author: Mahad Faisal* (2026)
 
 Ns = double(pack_cfg.series_groups);
 Nsegments = double(pack_cfg.segment_count);

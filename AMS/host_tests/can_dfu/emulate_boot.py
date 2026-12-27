@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Run the real ARM bootloader binary (unicorn) against the real ECU sender.
 usage: emulate_boot.py AMS-first-install.bin AMS-image.bin sender.so   (two different builds)"""
 import ctypes, random, struct, sys

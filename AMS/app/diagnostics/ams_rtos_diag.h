@@ -1,3 +1,4 @@
+/* ams_rtos_diag.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_RTOS_DIAG_H_
 #define AMS_RTOS_DIAG_H_
 

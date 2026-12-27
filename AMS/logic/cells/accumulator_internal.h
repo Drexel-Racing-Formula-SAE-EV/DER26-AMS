@@ -1,4 +1,4 @@
-/* Shared by accumulator.c and accumulator_stats.c only. */
+/* Shared by accumulator.c and accumulator_stats.c only. Author: Mahad Faisal* (2026) */
 #ifndef ACCUMULATOR_INTERNAL_H_
 #define ACCUMULATOR_INTERNAL_H_
 

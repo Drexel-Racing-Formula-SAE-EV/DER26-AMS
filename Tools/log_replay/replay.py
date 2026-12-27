@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Replay an ECU SD card CAN log through the real AMS estimator code.
 
   python replay.py CAN000.BIN                 raw log from the card

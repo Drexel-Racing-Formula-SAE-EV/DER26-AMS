@@ -1,3 +1,4 @@
+/* ams_spi_session.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_SPI_SESSION_H
 #define AMS_SPI_SESSION_H
 

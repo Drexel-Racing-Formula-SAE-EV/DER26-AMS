@@ -8,6 +8,7 @@
  * enable the car are held off. After every reset it listens for BOOT_WINDOW_MS
  * before starting the application, which is what makes a crashing application
  * recoverable without a debugger.
+ * Author: Mahad Faisal* (2026)
  */
 #include "stm32f767xx.h"
 #include "boot_core.h"

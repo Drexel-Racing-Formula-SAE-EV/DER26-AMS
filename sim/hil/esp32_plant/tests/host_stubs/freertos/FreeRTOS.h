@@ -1,3 +1,4 @@
+/* FreeRTOS.h. Author: Mahad Faisal* (2026) */
 #ifndef HOST_STUB_FREERTOS_H_
 #define HOST_STUB_FREERTOS_H_
 

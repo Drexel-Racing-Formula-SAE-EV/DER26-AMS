@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Pin the exact bundled FreeRTOS source without guessing its marketing version."""
 from __future__ import annotations
 

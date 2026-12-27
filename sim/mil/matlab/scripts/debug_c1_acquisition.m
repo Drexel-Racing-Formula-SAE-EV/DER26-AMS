@@ -2,6 +2,8 @@
 %
 % Intended after the 2026-08-28 rest-OCV acquisition correction. Production
 % algorithms are disabled here so this isolates the independent reference.
+%
+% Author: Mahad Faisal* (2026)
 
 clear functions;
 rehash;

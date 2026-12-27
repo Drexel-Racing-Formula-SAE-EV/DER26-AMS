@@ -1,5 +1,7 @@
 function digest = file_sha256(file_path)
 %FILE_SHA256 Compute a SHA-256 digest without loading the whole file.
+%
+% Author: Mahad Faisal* (2026)
 
 file_path = char(file_path);
 fid = fopen(file_path, 'rb');

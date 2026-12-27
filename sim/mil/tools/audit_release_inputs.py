@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Audit frozen-input readiness without treating known blockers as test failures."""
 from __future__ import annotations
 

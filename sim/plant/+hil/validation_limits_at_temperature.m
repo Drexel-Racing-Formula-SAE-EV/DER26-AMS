@@ -1,6 +1,8 @@
 function limits = validation_limits_at_temperature( ...
     acceptance_cfg, test_class, temperature_C)
 %VALIDATION_LIMITS_AT_TEMPERATURE Resolve one frozen limit set.
+%
+% Author: Mahad Faisal* (2026)
 
 [acceptance_cfg, ~] = hil.validate_configuration(acceptance_cfg);
 test_class = lower(char(test_class));

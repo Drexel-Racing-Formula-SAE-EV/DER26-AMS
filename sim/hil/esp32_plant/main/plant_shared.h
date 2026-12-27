@@ -13,6 +13,7 @@
  *   0x200 measurement  V_pack, I_pack, T_surf, counter
  *   0x201 truth/debug  SoC_true, T_core, counter, plant_step[23:0]
  *   0x202 AMS summary  V_min, V_max, T_max, T_avg
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef MAIN_PLANT_SHARED_H_

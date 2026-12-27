@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Run focused initialization and calibration policy characterization."""
 
 from __future__ import annotations

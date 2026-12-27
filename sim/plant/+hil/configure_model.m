@@ -1,5 +1,7 @@
 function artifact = configure_model(cell_cfg, pack_cfg, sim_cfg, params, varargin)
 %CONFIGURE_MODEL Materialize a topology-specific model from the clean template.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('OutputDirectory', '', @(x) ischar(x) || isstring(x));

@@ -1,5 +1,6 @@
 /* shared/values: every type, names, lists, held values, the limit of requests, and random requests
- * never change a value. Built twice: as in the car, and with DER_BENCH_HOLDS. */
+ * never change a value. Built twice: as in the car, and with DER_BENCH_HOLDS.
+ * Author: Mahad Faisal* (2026) */
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>

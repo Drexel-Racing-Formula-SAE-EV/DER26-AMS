@@ -1,3 +1,4 @@
+/* aux_ready_test.c. Author: Mahad Faisal* (2026) */
 #define main unused_wake_fixture_main
 #include "adbms_wake_policy_test.c"
 #undef main

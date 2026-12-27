@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 REPO_ROOT := $(abspath ../..)
 .PHONY: help static profile-assets soh-profile-contracts acquisition-math acquisition-policy production-acquisition-policy covariance-sop-policy traceability audit host-runners estimator-runner sop-runner soh-runner ams-unit fuse-oracle fuse-smoke check clean
 help:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Math-level regression for the fixed-basis relaxation acquisition.
 
 This does not execute MATLAB and is not qualification evidence. It verifies the

@@ -1,3 +1,4 @@
+/* startup.c. Author: Mahad Faisal* (2026) */
 #include "mailbox.h"
 
 extern uint32_t __bss_start__, __bss_end__, __stack_top;

@@ -1,5 +1,7 @@
 function report = validate_codegen_parity(reference, candidate, varargin)
 %VALIDATE_CODEGEN_PARITY Compare generated-C/Simulink output to a reference.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('ScalarTolerance', 2e-4, @(x) isnumeric(x) && isscalar(x));

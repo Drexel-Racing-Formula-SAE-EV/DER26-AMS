@@ -1,5 +1,7 @@
 function files = export_report(result, output_directory)
 %EXPORT_REPORT Export one simulation result as MAT, CSV, JSON, and plots.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 2 || isempty(output_directory)
     if isfield(result, 'simulation_configuration') && ...

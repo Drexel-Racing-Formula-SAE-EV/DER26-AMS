@@ -1,4 +1,5 @@
-/* Real 6830 leaf paths + real DMA transport; synthetic MMIO/IRQ/packet engine. */
+/* Real 6830 leaf paths + real DMA transport; synthetic MMIO/IRQ/packet engine.
+ * Author: Mahad Faisal* (2026) */
 #define main unused_wake_fixture_main
 #include "adbms_wake_policy_test.c"
 #undef main

@@ -1,3 +1,4 @@
+/* fuse_oracle_test.c. Author: Mahad Faisal* (2026) */
 #include "fuse_reference_oracle.h"
 #include "logic/current/ams_fuse_observer.h"
 #include "logic/power_limit/ams_sop.h"

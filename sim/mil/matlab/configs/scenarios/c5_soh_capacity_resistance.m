@@ -30,6 +30,8 @@ function cfg = c5_soh_capacity_resistance()
 %   300 s rest                        -> capacity window #1
 %   charge ramp in 4 A steps          -> no >=5 A R0 step gate
 %   300 s rest at ~98%%               -> capacity window #2
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c5_soh_capacity_resistance';
 cfg.description='C5: balanced knee-to-knee production SoH with localized R0 excitation';
 cfg.initial_soc=0.98;cfg.stop_time_s='profile';

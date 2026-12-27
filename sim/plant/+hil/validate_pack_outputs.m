@@ -1,5 +1,7 @@
 function report = validate_pack_outputs(result, pack_cfg, varargin)
 %VALIDATE_PACK_OUTPUTS Check pack image dimensions and conservation identities.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('AbsoluteTolerance', 2e-4, ...

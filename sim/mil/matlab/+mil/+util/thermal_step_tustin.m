@@ -1,6 +1,8 @@
 function [core_next, surface_next] = thermal_step_tustin(core, surface, ...
     heat_W, ambient_C, dt_s, Cc, Cs, Rcs, Rsa)
 %THERMAL_STEP_TUSTIN Independent trapezoidal two-node thermal update.
+%
+% Author: Mahad Faisal* (2026)
 a = 1 ./ (Rcs .* Cc);
 b = 1 ./ (Rcs .* Cs);
 c = 1 ./ (Rsa .* Cs);

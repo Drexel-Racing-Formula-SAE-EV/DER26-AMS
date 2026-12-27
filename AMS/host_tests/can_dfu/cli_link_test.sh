@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # usage: cli_link_test.sh <DER26-ECU checkout>   (two shared objects: both boards have an app.h)
 set -euo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; A="$H/../.."; E="$1"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT

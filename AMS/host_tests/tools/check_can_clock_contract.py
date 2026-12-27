@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Verify validated DER26 CAN timing and HSE-derived clock contract on AMS."""
 from pathlib import Path
 import re

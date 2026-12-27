@@ -1,4 +1,5 @@
-/* Real current-window arithmetic and real CAN encoders, no MiL campaign. */
+/* Real current-window arithmetic and real CAN encoders, no MiL campaign.
+ * Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>

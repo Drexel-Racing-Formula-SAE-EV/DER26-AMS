@@ -1,5 +1,7 @@
 function files = export_parameter_summary(params, output_directory)
 %EXPORT_PARAMETER_SUMMARY Export reviewable ECM tables from a parameter package.
+%
+% Author: Mahad Faisal* (2026)
 
 hil.ensure_directory(output_directory);
 soc = double(params.soc_common(:));

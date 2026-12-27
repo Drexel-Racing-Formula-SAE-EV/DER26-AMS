@@ -1,3 +1,4 @@
+/* ams_runtime_manifest.c - see ams_runtime_manifest.h. Author: Mahad Faisal* (2026) */
 #include "app/diagnostics/ams_runtime_manifest.h"
 
 #include <stddef.h>

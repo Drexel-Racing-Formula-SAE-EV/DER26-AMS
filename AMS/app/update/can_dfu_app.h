@@ -1,5 +1,6 @@
 /* can_dfu_app.h - application side of the bootloader (AMS_CAN_BOOT=1):
- * entering it, confirming a new image, firmware status and CLI over CAN. */
+ * entering it, confirming a new image, firmware status and CLI over CAN.
+ * Author: Mahad Faisal* (2026) */
 #ifndef CAN_DFU_APP_H
 #define CAN_DFU_APP_H
 #include <stdbool.h>

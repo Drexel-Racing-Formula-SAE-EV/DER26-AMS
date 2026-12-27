@@ -1,5 +1,7 @@
 function [meas, log] = apply_sensor_faults(meas, faults, time_s, pack_cfg)
 %APPLY_SENSOR_FAULTS Deterministic measurement-bus fault injection.
+%
+% Author: Mahad Faisal* (2026)
 log = struct('type',{},'start_s',{},'end_s',{},'target',{},'value',{});
 if isempty(faults)
     return;

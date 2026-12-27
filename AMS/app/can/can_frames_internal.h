@@ -1,4 +1,5 @@
-/* Shared by app/tasks/canbus_task.c and the files in app/can/ only: measurement view, helpers and send functions. */
+/* Shared by app/tasks/canbus_task.c and the files in app/can/ only: measurement view, helpers and send functions.
+ * Author: Mahad Faisal* (2026) */
 #ifndef APP_CAN_CAN_FRAMES_INTERNAL_H_
 #define APP_CAN_CAN_FRAMES_INTERNAL_H_
 

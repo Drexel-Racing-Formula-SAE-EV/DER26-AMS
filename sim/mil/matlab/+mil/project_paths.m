@@ -1,5 +1,7 @@
 function paths = project_paths()
 %PROJECT_PATHS Resolve repository-relative DER26 MiL paths.
+%
+% Author: Mahad Faisal* (2026)
 package_dir = fileparts(mfilename('fullpath'));
 matlab_root = fileparts(package_dir);
 paths = struct();

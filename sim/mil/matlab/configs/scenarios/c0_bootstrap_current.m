@@ -1,5 +1,7 @@
 function cfg = c0_bootstrap_current()
 %C0_BOOTSTRAP_CURRENT Bootstrap/precharge/sign and invalid-H qualification.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c0_bootstrap_current';
 cfg.description='C0: stable zero, precharge, +/-0.5 A sign, and invalid H-channel injection';
 cfg.initial_soc=0.60;cfg.stop_time_s='profile';

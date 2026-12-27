@@ -1,6 +1,8 @@
 function profile = resolve_profile_inputs( ...
     cell_cfg, pack_cfg, sim_cfg, params, profile)
 %RESOLVE_PROFILE_INPUTS Freeze bias/power semantics to a pack-current trace.
+%
+% Author: Mahad Faisal* (2026)
 
 if isfield(profile, 'inputs_resolved') && logical(profile.inputs_resolved)
     return;

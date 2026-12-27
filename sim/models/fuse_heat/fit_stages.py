@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Fit the four heat stages of the fuse model to the melt curve.
 
     fit_stages.py            print the table for AMS/logic/current/ams_fuse_heat.c

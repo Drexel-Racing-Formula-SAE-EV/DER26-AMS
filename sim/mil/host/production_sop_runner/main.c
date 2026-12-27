@@ -2,6 +2,7 @@
  * Links the checked-in ams_sop.c and estimator LUTs directly on the host.
  * It executes the pure finite-horizon production solve; publication slew and
  * mission/fuse supervisory overlays are qualified separately.
+ * Author: Mahad Faisal* (2026)
  */
 #include "logic/power_limit/ams_sop.h"
 

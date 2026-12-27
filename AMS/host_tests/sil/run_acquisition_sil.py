@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Run real driver/accumulator against deterministic HAL/time fault fixtures.
 No RTOS, analogue plant, CPU-time or electrical qualification is implied.
 """

@@ -1,3 +1,4 @@
+/* ams_thermal_observer.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_THERMAL_OBSERVER_H
 #define AMS_THERMAL_OBSERVER_H
 #include <stdbool.h>

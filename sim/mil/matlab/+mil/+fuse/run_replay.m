@@ -3,6 +3,8 @@ function result = run_replay(truth,cfg,varargin)
 %
 % The trace uses hidden plant current only because this result is an oracle/
 % model-consistency evidence track. It does not feed any estimator.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();
 p.addParameter('KeepFiles',false,@(x)islogical(x)&&isscalar(x));
 p.addParameter('WorkingDirectory','',@(x)ischar(x)||isstring(x));

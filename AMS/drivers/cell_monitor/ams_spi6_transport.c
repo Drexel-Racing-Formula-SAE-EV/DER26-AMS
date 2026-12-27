@@ -1,7 +1,7 @@
 /* Exclusive SPI6 DMA2 stream 5 TX / stream 6 RX, channel 1 (RM0410).
  * Called under the existing recursive SPI mutex, including CS ownership.
  * No HAL SPI DMA callbacks: their completion paths can poll in interrupt context.
- * DMA IRQ only records flags and releases a static semaphore. */
+ * DMA IRQ only records flags and releases a static semaphore. Author: Mahad Faisal* (2026) */
 #include "drivers/cell_monitor/ams_spi6_transport.h"
 #if AMS_ADBMS_SPI_DMA
 #include "FreeRTOS.h"

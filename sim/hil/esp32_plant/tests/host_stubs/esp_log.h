@@ -1,3 +1,4 @@
+/* esp_log.h. Author: Mahad Faisal* (2026) */
 #ifndef HOST_STUB_ESP_LOG_H_
 #define HOST_STUB_ESP_LOG_H_
 

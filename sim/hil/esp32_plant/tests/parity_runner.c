@@ -1,3 +1,4 @@
+/* parity_runner.c. Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdlib.h>
 

@@ -1,3 +1,4 @@
+/* ams_pack_config.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_PACK_CONFIG_H
 #define AMS_PACK_CONFIG_H
 #define AMS_PACK_SEGMENTS 4

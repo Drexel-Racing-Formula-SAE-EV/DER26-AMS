@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """End-to-end USB updates with the real binaries: derflash.py <-> bootloader (both
 boards), and derflash.py <-> ECU relay code <-> CAN <-> AMS bootloader.
 usage: emulate_usb.py AMS-first-install.bin AMS-image.bin DER26-ECU-first-install.bin DER26-ECU-image.bin DER26-ECU.elf derflash.py"""

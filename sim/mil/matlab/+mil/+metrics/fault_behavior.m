@@ -1,5 +1,7 @@
 function report = fault_behavior(meas,cfg)
 %FAULT_BEHAVIOR Check deterministic fail-closed expectations at measurement boundary.
+%
+% Author: Mahad Faisal* (2026)
 report=struct('checks',struct([]),'pass',true,'note', ...
     'Checks measurement-boundary behavior only; firmware authority parity is a separate production-C test.');
 checks=repmat(struct( ...

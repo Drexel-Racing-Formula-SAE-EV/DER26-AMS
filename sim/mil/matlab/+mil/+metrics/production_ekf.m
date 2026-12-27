@@ -11,6 +11,8 @@ function report = production_ekf(prod,truth,acceptance)
 % the actual three-state NEES, computed only where the production covariance
 % is finite and positive definite. Production NIS uses the exact prior scalar
 % innovation variance exported by the C estimator.
+%
+% Author: Mahad Faisal* (2026)
 S=size(prod.soc,2);report=struct();
 segment_template=struct( ...
     'pass',false, ...

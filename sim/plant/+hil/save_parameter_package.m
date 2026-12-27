@@ -1,5 +1,7 @@
 function [mat_file, manifest_file] = save_parameter_package(params, output_dir)
 %SAVE_PARAMETER_PACKAGE Save flattened model variables plus the full package.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 2 || isempty(output_dir)
     paths = hil.project_paths();

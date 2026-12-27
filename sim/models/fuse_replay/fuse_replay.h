@@ -1,3 +1,4 @@
+/* fuse_replay.h. Author: Mahad Faisal* (2026) */
 #ifndef DER26_FUSE_REPLAY_H
 #define DER26_FUSE_REPLAY_H
 

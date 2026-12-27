@@ -1,5 +1,7 @@
 function result = metrics(error_values)
 %METRICS Standard error metrics used by pulse and dynamic validation.
+%
+% Author: Mahad Faisal* (2026)
 
 error_values = double(error_values(:));
 error_values = error_values(isfinite(error_values));

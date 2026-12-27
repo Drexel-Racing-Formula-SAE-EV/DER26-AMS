@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # Structure checks of each board in this repo. What only one board needs is in
 # ci/ams/check_structure.sh and ci/ecu/check_structure.sh.
 set -euo pipefail

@@ -1,5 +1,7 @@
 function paths = setup_mil()
 %SETUP_MIL Add the DER26 MiL and reusable battery-plant packages to MATLAB.
+%
+% Author: Mahad Faisal* (2026)
 script_dir = fileparts(mfilename('fullpath'));
 matlab_root = fileparts(script_dir);
 mil_root = fileparts(matlab_root);

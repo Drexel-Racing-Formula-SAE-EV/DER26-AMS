@@ -1,5 +1,7 @@
 function report = ekf(ref, truth, acceptance)
 %EKF Score five-segment estimator accuracy and statistical consistency.
+%
+% Author: Mahad Faisal* (2026)
 S = size(ref.soc,2);
 report = struct();
 report.NEES = nan(size(ref.soc));

@@ -1,5 +1,7 @@
 function params = build_parameter_package(cell_cfg, values, source_manifest)
 %BUILD_PARAMETER_PACKAGE Create the reviewed parameter artifact contract.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 3
     source_manifest = struct();

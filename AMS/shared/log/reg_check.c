@@ -1,4 +1,5 @@
-/* reg_check.c - see reg_check.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* reg_check.c - see reg_check.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/log/reg_check.h"
 
 #include <stddef.h>

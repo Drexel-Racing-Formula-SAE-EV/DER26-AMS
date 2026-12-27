@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Execute extracted production POST functions with ADC-gated diagnostic flags.
 Extraction keeps the sequencing/matcher implementation authoritative; only the
 transport and ASIC flag behavior are substituted. This is not silicon validation.

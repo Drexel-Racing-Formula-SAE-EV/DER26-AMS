@@ -1,5 +1,6 @@
 /* Production EKF numerical/topology checks and native CPU scaling probe.
- * Native times are not Cortex-M7 WCET. No HAL or estimator algorithm mock. */
+ * Native times are not Cortex-M7 WCET. No HAL or estimator algorithm mock.
+ * Author: Mahad Faisal* (2026) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

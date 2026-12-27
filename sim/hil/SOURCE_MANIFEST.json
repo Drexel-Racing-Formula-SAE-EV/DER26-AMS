@@ -15,7 +15,7 @@
     },
     {
       "path": "AMS/logic/cells/accumulator_internal.h",
-      "sha256": "d7ac7ba8c6bd7b7b8c72dc9fbb18e9e9edb730e2ba881aabbf49501d120e2ed0"
+      "sha256": "a65957e3de4748ff68cac918b68c2108a5d5e4f8803401c8cb4a3966f265c32d"
     },
     {
       "path": "AMS/logic/cells/accumulator_stats.c",
@@ -23,7 +23,7 @@
     },
     {
       "path": "AMS/app/tasks/cli_task.c",
-      "sha256": "c5e50894a2dd9ac9b5e35fe794400ea0deed9f5c53ce6812f923d9a03385eae5"
+      "sha256": "d961383efbc54ca0e1602a6fdafe779d3789544808b13dfe7c694e1a8232eb30"
     },
     {
       "path": "AMS/app/cli/cli_adbms.c",
@@ -63,7 +63,7 @@
     },
     {
       "path": "AMS/app/cli/cli_internal.h",
-      "sha256": "fd643c359aa6f3d5afbe31fcccd759fd25eee7ad83e9fd5f65fadbb1274c43c6"
+      "sha256": "24abd32ebf89f3eb6463a513dfb7c720ec55079eedd79271795f2cd6b46f39fe"
     },
     {
       "path": "AMS/app/cli/cli_spi.c",
@@ -75,7 +75,7 @@
     },
     {
       "path": "AMS/app/cli/cli_status.c",
-      "sha256": "b8c839fe09deb8f972980d83f0664a3c4c7696c85664e0b872efa72be42ae584"
+      "sha256": "56a082b9f0af6adb1509ce16e5cf39a44a42833a08a150f41eb93bed45cce9c5"
     },
     {
       "path": "AMS/app/cli/cli_system.c",
@@ -87,31 +87,31 @@
     },
     {
       "path": "AMS/host_tests/src/ams_host_test_runner.c",
-      "sha256": "3a29064b8d735a327fbeae73e8fad13437f23972c01c85d228cd51db53446850"
+      "sha256": "23772ab59c597b7dd30f99079b2d69117d41f50ad4cb0fba4ea25fb4762d7321"
     },
     {
       "path": "AMS/host_tests/src/parts/build_variant_tests.c",
-      "sha256": "05ecda1d13ff4e5e945087cf04cbc7256a0b4ec6cc27f1fd194b691fe6d6e7a0"
+      "sha256": "42fa3d96e5e1a4aaa88c9cd0d22b21340cc982b427d35d9118d49e451f3f81fc"
     },
     {
       "path": "AMS/host_tests/src/parts/can_recovery_tests.c",
-      "sha256": "2ada4b1f71921a9b0860952651afff2d94996a1df39988c5621a936a5f14a012"
+      "sha256": "f408307977384c0c7201dbe86af49b0b56df8ab6ee7daaadf93624b9c623dc47"
     },
     {
       "path": "AMS/host_tests/src/parts/can_rx_tests.c",
-      "sha256": "bd201135c1a9827a39a08e3ebcf0af88a0299e52f4b6847e17b07681e7dc53b3"
+      "sha256": "6d63e2d50cae8bf9561ccb5bb7f802a29cbd7f860e6bf5a07b4c7047aa2002ac"
     },
     {
       "path": "AMS/host_tests/src/parts/can_tests.c",
-      "sha256": "7531a6fdc463473518117645a48baaaa5d0427d1c9e3743096d27f46f150a575"
+      "sha256": "d210cd97daa4b2d78ca331d0e08c3cc2d916065a1d3cfaf1d27f582ce95b3d45"
     },
     {
       "path": "AMS/host_tests/src/parts/cell_monitor_resilience_tests.c",
-      "sha256": "598b3fb101b0e190a43a4634cb60f8484e7c79e3211227a3b77875b3d5203902"
+      "sha256": "4926e4bb0334e86d87dd0059957b8baf7f4ee63df96c399a682503250f42a700"
     },
     {
       "path": "AMS/host_tests/src/parts/cells_tests.c",
-      "sha256": "f2a42077504468d53b64fbe8c4713793a382193d425206d6383c17206f246fa3"
+      "sha256": "e0d3681f397104ffc133d1b47f46d273978e468077940c284831744aef1806b0"
     },
     {
       "path": "AMS/host_tests/src/parts/charger_diagnostics_tests.c",
@@ -119,11 +119,11 @@
     },
     {
       "path": "AMS/host_tests/src/parts/charger_tests.c",
-      "sha256": "0d1ba56f59c1bec419c6308a29a0bb714f04d51e964f246554cc8b9d7d3eea24"
+      "sha256": "3e071d8d41467833044d3c42418f66637aa17ebe4450d5f03d385268fdd72eef"
     },
     {
       "path": "AMS/host_tests/src/parts/cli_tests.c",
-      "sha256": "47e06c4cfb937bfb2d3f3116c238fbd412b3a1b8d3e9eb34f9f4a67320f9346a"
+      "sha256": "a51137f157d9c1c742c13cdef739e9b0086ae69ab6aff4f140e472b00af31e6c"
     },
     {
       "path": "AMS/host_tests/src/parts/contactor_tests.c",
@@ -131,15 +131,15 @@
     },
     {
       "path": "AMS/host_tests/src/parts/current_tests.c",
-      "sha256": "cf8affc24ad09e8731e73ce96a5eeb0581392c3f83a9f45e3ed4b389cf54f3ca"
+      "sha256": "75d89a0911d95af95766180fdc2a53910ae86afb8ac9d2ca0a86193bede55970"
     },
     {
       "path": "AMS/host_tests/src/parts/estimator_tests.c",
-      "sha256": "b0839bb05a943286b854533b78b0d7835119f1ad322c2d6e26b3311a881e7e3a"
+      "sha256": "6321d08381e66a383416e531d46760e5417d9f416c7e12a17fdd57c7cdaceb5e"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cell_monitor.c",
-      "sha256": "68a83cefbb17f69e037e3812c3e0513166010b95eed42eebf5f50a57b4f6c659"
+      "sha256": "5d5885cb67882c2e603f97ab14fd22ee8edd1ec8540c6c1029d99068966c832e"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_cli.c",
@@ -147,7 +147,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_hal.c",
-      "sha256": "6dc7e121e2c7320b537237d4ee5a5a6d6b912e222b45cbe2eb44152be1094044"
+      "sha256": "67206feed79eed6a8d496eb3a48b4c0265601e3887011d83162884322fbf2180"
     },
     {
       "path": "AMS/host_tests/src/parts/fakes_pack_monitor_adc.c",
@@ -159,7 +159,7 @@
     },
     {
       "path": "AMS/host_tests/src/parts/helpers.c",
-      "sha256": "9f40805bc97a3bc70953fbc992f84f53c29e852839de2637f98d0853665f47a3"
+      "sha256": "fa212529458b2d5d1c7075262938de62be1503a960e0be9a723b13a908e356fc"
     },
     {
       "path": "AMS/host_tests/src/parts/production_gate_tests.c",
@@ -167,27 +167,27 @@
     },
     {
       "path": "AMS/host_tests/src/parts/safety_tests.c",
-      "sha256": "c4a95d5bacae82f87632ace2e8868f955311aaa9d3c9c2514695a5ad4bfbcf28"
+      "sha256": "6cf7f888963948af78df11e9a7424638fa03690efa99256a53b1b30871ff2929"
     },
     {
       "path": "AMS/host_tests/src/parts/system_helpers.c",
-      "sha256": "440658379f0c3709b97d4bef09879767ff191e537ef85e6bf24fa0a08b4648f0"
+      "sha256": "c242b51912daea32a603dad5af5bfc45a2393267d9b6527a8a82d588a1f81cc3"
     },
     {
       "path": "AMS/host_tests/src/parts/system_recovery_tests.c",
-      "sha256": "4df2a8547747cffbb48ec2db213dcc67091d223bf8209f492bd4611693e1f62f"
+      "sha256": "9d3fdba387f43cce10bfb88814a9ad2ae1779d3ff1700421d14c59e132b2e18a"
     },
     {
       "path": "AMS/host_tests/src/parts/system_stress_tests.c",
-      "sha256": "8d9afcd8ecfb92632248a4f9c2eae95a7739b4ac0cf1481af29eb03769e1f556"
+      "sha256": "1ea570d53c1806ef01c9b717a2119bcf27afe56c567cd3150d076390820ef3b4"
     },
     {
       "path": "AMS/host_tests/src/parts/system_tests.c",
-      "sha256": "246d84f128b5e2781a95abc3f1af81b9ce7064fa182d3d95c13e09344a3e2d1c"
+      "sha256": "4123b46549d4060b83f027655be3d88a5ee9a3a4d0e50926763cf291594b0446"
     },
     {
       "path": "AMS/host_tests/src/parts/temperature_tests.c",
-      "sha256": "f3d8ce1e8b9d3d14b5dc7ba6d63c8dd43e9b14f08848466a86d2b1e979eb754c"
+      "sha256": "6c05349572c6e420e72d31f8b984a63c51378f21bd562275ae4b8fd85b6023ff"
     },
     {
       "path": "AMS/host_tests/src/parts/wheels_up_tests.c",
@@ -207,11 +207,11 @@
     },
     {
       "path": "sim/hil/README.md",
-      "sha256": "bd1675054f032962d93645d487d7718a0b57ca7a55421305b5130d103b52b317"
+      "sha256": "da64a536e66a8e02bde52645c7f7baad3e173cf47c28250c0701d6b7405f9b72"
     },
     {
       "path": "sim/hil/esp32_plant/components/CAN/mcp2515_driver.c",
-      "sha256": "4836117c794c7af98cf46dcea777e21b5172232371b4cd2d822c36d61b458e62"
+      "sha256": "dfa19111f72f808a66f638c94b1b857d780f6657438705d3cbc5252843abadd8"
     },
     {
       "path": "sim/hil/esp32_plant/components/CAN/mcp2515_driver.h",
@@ -219,15 +219,15 @@
     },
     {
       "path": "sim/hil/esp32_plant/components/CAN/mcp2515_tx_status.h",
-      "sha256": "785140fb342a1b4962f7900224c86108a851be50d3a0deb384a07e8f4fdf56e4"
+      "sha256": "1171f0eda4d9ccc7c83c53f0e7b259e76c6d7169b6deb948b3b5b27ef0ee15fe"
     },
     {
       "path": "sim/hil/esp32_plant/main/main.c",
-      "sha256": "b7a4dfac80607e103ded616a9d38c060f29e7cd88fcd7d7b447dd7a1110fb42a"
+      "sha256": "fc64ce5b76ab45838f0ca39c168e3530ef4807fdfa52bd773e97ad0098c359ba"
     },
     {
       "path": "sim/hil/esp32_plant/main/plant_shared.h",
-      "sha256": "199a06fd288644236e852d721449233df034af49f2f8c4afc96f40e89c3c1564"
+      "sha256": "75da0d60772cda1faf13b264a8160a1c44873f4f28d3ffd65fbe843aefffc783"
     },
     {
       "path": "sim/hil/esp32_plant/README.md",
@@ -235,107 +235,107 @@
     },
     {
       "path": "sim/hil/esp32_plant/tests/Makefile",
-      "sha256": "ca6cf3043c00f76d1c9a490a453a3e9ce1b6b5c72dab7d1bd4c8ad552901783b"
+      "sha256": "911a515b5c6609efa24fee6b22c0ef60a2740e194897024e17512b0eae1e48dc"
     },
     {
       "path": "sim/hil/esp32_plant/tests/mcp2515_driver_host_test.c",
-      "sha256": "e778437d545e99f6b7e3a0e94dc7c0ce845d29500ffc87cc84c56f8f2ec80242"
+      "sha256": "654081e3ff2749c3fdac5259e77d493b6c850e934482c3c988620a7507b83e65"
     },
     {
       "path": "sim/hil/esp32_plant/tests/mcp2515_tx_status_test.c",
-      "sha256": "1372aedd1a3161faf1ca888d4a8ba52cbd7b77855661aea177acd49f78c1dcd4"
+      "sha256": "b07a545c0c8b8ec768bb18a8d66ab5ee27df6e8858dbf288bdf9b191c455ad2e"
     },
     {
       "path": "sim/plant/+hil/dataset_normalization_options.m",
-      "sha256": "d4996a6292be99ef250087a8feffbe416aa376e69e948033944ec6e12753ea55"
+      "sha256": "72d9d50d93c42ec8aba9d417ed2b7e333bc592f3a16b9501e9b9437fc5bd60dd"
     },
     {
       "path": "sim/plant/+hil/configure_model.m",
-      "sha256": "b5d9983c47922806e88a5f24913f127b0a95bdd19e91b37488305114fe9a9907"
+      "sha256": "5cb39ab17f3615cab9e5de6fa0fcfba92328e0b7d747c4811cbc27985ad318c3"
     },
     {
       "path": "sim/plant/+hil/codegen_chart_script.m",
-      "sha256": "b053bab1af3d0a7284555f020b6e96524787de811d55efe72e5b8def415176fb"
+      "sha256": "62089471b32ed61f50ebd88b7471b60c59552076910aeb5f23f5592c4dec952c"
     },
     {
       "path": "sim/plant/+hil/export_codegen_parity_case.m",
-      "sha256": "f829ba94bca4eaa4474bd01ac7571e4b3eb7fa82446f7e4a9803ea8641ef6921"
+      "sha256": "b54c2dc3a76754093983112bd779b83045bdabc9e265b9165abf363776d3d88f"
     },
     {
       "path": "sim/plant/+hil/export_validation_report.m",
-      "sha256": "bd9971ea0f9c77a20b2c86f718733bd5347e5681f607d58852a1942135c1f300"
+      "sha256": "7874c9219fb68f0a8ef56e7d0f6f731948cb922090a84516b28185e9390be17c"
     },
     {
       "path": "sim/plant/+hil/fit_r1c1.m",
-      "sha256": "812debedcdaf922461294a1a0667f8787199a2add7e4bec24c421acf0818fbc0"
+      "sha256": "84a96d209391abb97254c154bc09200669fdf8d71209e254d98c550003ce7aac"
     },
     {
       "path": "sim/plant/+hil/fit_r2c2.m",
-      "sha256": "59350ab275282cb28526881735b44bdee9a82a6fee490f2dcc4189879b373a98"
+      "sha256": "e395c77df4305b1cdc98667c8b182bb1ae15a5025db33ff04272eb8649bc8c0a"
     },
     {
       "path": "sim/plant/+hil/generate_code.m",
-      "sha256": "fa1ad05e0ac19be8b01e4fe0394ee9e914d59efbdaeb2fe96c30ffb0612c6387"
+      "sha256": "d6ac4eae5fbe64e4c126ab647bc532cfe84aefb5edf57470ea18ceb7a4e89ee6"
     },
     {
       "path": "sim/plant/+hil/normalize_dataset.m",
-      "sha256": "2ff248b9b2e89d0bcc3f16a8ac9f17d32f4df963cbd9585b2cc9347f848b33d2"
+      "sha256": "d51aa4feda854580d4ae784259374a3aaa7a337b1c6350cc759317c2f8dfe81b"
     },
     {
       "path": "sim/plant/+hil/package_codegen_for_esp32.m",
-      "sha256": "aef188c4fb359f928975e4a2c911a516988d2dfe394708b274f861525f07d824"
+      "sha256": "0e42c0a013a7b11b806bdf9e7528b6b58dede1c4e785f21521db1206c8e8282b"
     },
     {
       "path": "sim/plant/+hil/validate_all.m",
-      "sha256": "de6c00fce9d415671f5023d37cdd6618f718574f441a333dc8f6284ae3a9e9f6"
+      "sha256": "696796fed46184c3dfdc62710a6bfa24da14a5271e3405526c34be6c32a82b45"
     },
     {
       "path": "sim/plant/+hil/validate_configuration.m",
-      "sha256": "8fa6fbe32847b225d5c24d5e466ba882f1412080f61c9606d0d4a2e3f521338d"
+      "sha256": "21264eeb5b4b0383358d4d2a585d12e23712481d8284fd5efbd6fc0fe0ad7fe2"
     },
     {
       "path": "sim/plant/+hil/validate_dataset.m",
-      "sha256": "672eaacb72922005d6daaddd48d5a169923b04251a5806c9f7a3e29b68abedd3"
+      "sha256": "69902ae80ab4c8ff29f2e318c241b567211050186559940f4f624c6f60500c94"
     },
     {
       "path": "sim/plant/+hil/validate_dynamic_profile.m",
-      "sha256": "1317b342827c8c417bbef8fc43633d3754e3bfe47ebbbe48439df63a00eb77fe"
+      "sha256": "31f8526e2ba1db455f5f88a8ddcb7e945ff31b3d22c4bdc84d2336b802ae52af"
     },
     {
       "path": "sim/plant/+hil/validate_hppc.m",
-      "sha256": "f4e56696770b7aa69c89e602296389654c761c16ccf398f70510029669c0d479"
+      "sha256": "fa35d3b56056219bb56d70725813518929c8f938c2ea1ea64879ec0e23e825e6"
     },
     {
       "path": "sim/plant/+hil/write_esp32_interface_files.m",
-      "sha256": "d0efb00fb3792c1054a28822b59bb49be600a4d45b62ce529ddf4b73be33b302"
+      "sha256": "2c41c63a2fecd0600fac178b57df8fadb76dc984ae2a338a60573d7ff7dfe012"
     },
     {
       "path": "sim/plant/adapters/load_p42a_hcgt.m",
-      "sha256": "310a0ddd1a08b42dadacff927a890ec15061ddfbadfabcb678dd9ee03d129934"
+      "sha256": "5c4fbb800361ac3c3cb3a3a871953742b5bb980d62df69ebeabf68afbefac37e"
     },
     {
       "path": "sim/plant/configs/acceptances/p42a.m",
-      "sha256": "453ce72b9cc530a2c8c1ad17f340aceb2265e8befd089fe7acdf0925008ee7ed"
+      "sha256": "3445c93ac6fc83f11651ea899472f8d0f6bb8e3b08dfbe256cec702611e04ff3"
     },
     {
       "path": "sim/plant/configs/cells/p42a.m",
-      "sha256": "1e00aee5e0e1c325d5b80b245b919debe8d22e288981d76ec90832787ff461a4"
+      "sha256": "909b7383ad4b7aeb61c6e32a3510df3e9ecf7e4bc318d33ba9e7eeb5b133bcbd"
     },
     {
       "path": "sim/plant/configs/datasets/p42a_published_hcgt.m",
-      "sha256": "8f73982fc00f020f2613ab0026eea70f8d10bf78ed58634bd3518340b71a173c"
+      "sha256": "008e4a6db2f63d8e83a1fd1b3c49b461bf0f26221ca61431e592d48df8437f98"
     },
     {
       "path": "sim/plant/scripts/run_all_tests.m",
-      "sha256": "a48c40261fa5fb5694c0a85fc83f1b925b608f8892e32dadd9d8eac8e67bce16"
+      "sha256": "5d63911cf4c4e31bedb627e90d698f2001db98c4950d152a2ee8e3749e9bbe28"
     },
     {
       "path": "sim/plant/scripts/generate_esp32_plant.m",
-      "sha256": "6acc5a838aeb25743f6831d3caa208f05cb96cf5a40c4a3e63b7d08e39a29101"
+      "sha256": "283b0694b44924b9f613074fe8f4912a15065c0539e0e56b2714935ef67817b9"
     },
     {
       "path": "sim/plant/scripts/validate_p42a_75s6p.m",
-      "sha256": "383864ae92d1c1195e2a434e56a497819c88ed818f507dcad4b4d15a39362c7b"
+      "sha256": "8b0b3b88dddfac79e5ef04cbeb9246578c14699ca452f7fb91ff6824eacd1c62"
     },
     {
       "path": "sim/plant/README.md",
@@ -343,19 +343,19 @@
     },
     {
       "path": "sim/plant/tests/run_static_checks.py",
-      "sha256": "14794a3bdfeda2c905d3def07b63b6a0a5429329a25aa42694166d0e8b723c8d"
+      "sha256": "9ea17598ff35e02c0a7f971be6d9c2ed53f386a58e92b11ec1acb3dd1b8d515f"
     },
     {
       "path": "sim/plant/tools/qualify_generated_plant.py",
-      "sha256": "1705c22528756f763baa12ba83a19be2fd654006d46aa50044d711d3ea6f8469"
+      "sha256": "419aec6394e7d102dc929279855d7f7e39d1698c1745eef613d17fb61093d0cb"
     },
     {
       "path": "sim/hil/tools/run_toolchain_qualification.py",
-      "sha256": "34fbefca27f7f0882480de6e29cb1d4660d1ec5625a4f88e3ce4839c812b6d37"
+      "sha256": "69a5c1a8c600af49a5c9fc77e9af0f6b716454a806b00a6f12e4906e09ade024"
     },
     {
       "path": "sim/hil/tools/write_source_manifest.py",
-      "sha256": "fb103a2ea6e09be1c99368fe858bb47b7b127998229fde0e0ca739f613c49a2c"
+      "sha256": "640a13076fc1f8afaf98455d1332bb9a42626128ff705ef8bc40a3e7ef4550a0"
     }
   ],
   "generated_utc": "2026-12-26T02:23:54.320698+00:00",

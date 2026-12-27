@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 # The CAN messages between the AMS and the ECU, 0x680 to 0x68C and 0x6F0, and what they send for a
 # logger on the bus: the AMS 0x690 to 0x6CB, the ECU 0x700 to 0x71F. The same file in both repos.
 # After a change: python3 Tools/can_messages.py writes the DBC, the list and the C code.

@@ -1,4 +1,6 @@
 % Build the configured P42A/DER26 model without refitting reviewed parameters.
+%
+% Author: Mahad Faisal* (2026)
 setup_hil
 cell_configuration = hil.config.cell('p42a');
 pack_configuration = hil.config.pack('der26_75s6p');

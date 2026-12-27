@@ -5,6 +5,8 @@ function values = parse_int16_c_array(file_path, array_name)
 % initializer body. MATLAB regexp behavior on very large generated headers can
 % be brittle across releases; locate the declaration and closing initializer
 % explicitly, then parse the comma-separated integer body.
+%
+% Author: Mahad Faisal* (2026)
 
 file_path = char(file_path);
 array_name = char(array_name);

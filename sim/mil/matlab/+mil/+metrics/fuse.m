@@ -1,5 +1,7 @@
 function report = fuse(replay,acceptance)
 %FUSE Enforce conservative production/reference fuse-model relationships.
+%
+% Author: Mahad Faisal* (2026)
 state_nonconservative=max(0,replay.reference_utilization-replay.production_utilization);
 cap_nonconservative=max(0,replay.production_cap_A-replay.reference_cap_A);
 charge_cap_nonconservative=max(0,replay.production_charge_cap_A- ...

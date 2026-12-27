@@ -1,3 +1,4 @@
+/* fuse_reference_oracle.c - see fuse_reference_oracle.h. Author: Mahad Faisal* (2026) */
 #include "fuse_reference_oracle.h"
 
 #include <float.h>

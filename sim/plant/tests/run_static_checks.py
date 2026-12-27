@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Repository-level checks available without MATLAB or ESP-IDF."""
 
 from __future__ import annotations

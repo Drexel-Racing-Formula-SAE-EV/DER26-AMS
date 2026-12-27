@@ -1,5 +1,6 @@
 /**
  * @file ams_watchdog.c
+ * @author Mahad Faisal* (2026)
  * @brief The independent watchdog: start, feed, runtime enable, task check-in and block reasons.
  */
 

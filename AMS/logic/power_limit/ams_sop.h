@@ -6,6 +6,7 @@
  * HAL/FreeRTOS.  It consumes coherent DADEKF and measurement states and solves
  * the largest constant-current pulse that satisfies every cell, SOC, thermal,
  * current-path, and model-domain constraint.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef INC_SOP_AMS_SOP_H_

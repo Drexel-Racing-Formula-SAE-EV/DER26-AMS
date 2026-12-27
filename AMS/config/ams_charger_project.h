@@ -1,4 +1,4 @@
-/* Standalone four-segment charger, not a vehicle release. */
+/* Standalone four-segment charger, not a vehicle release. Author: Mahad Faisal* (2026) */
 #ifndef AMS_CHARGER_PROJECT_H
 #define AMS_CHARGER_PROJECT_H
 #include "config/ams_pack_config.h"

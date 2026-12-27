@@ -1,5 +1,7 @@
 function report = validate_hppc(test, result, pack_cfg, acceptance_cfg)
 %VALIDATE_HPPC Report pulse onset, loaded, and relaxation errors.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 4
     acceptance_cfg = [];

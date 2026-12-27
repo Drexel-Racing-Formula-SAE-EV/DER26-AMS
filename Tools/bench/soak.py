@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Collect passive Profile 4 telemetry over the AMS UART."""
 import argparse
 from datetime import datetime, timezone

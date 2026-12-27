@@ -1,4 +1,5 @@
-/* Cortex-M7 board of the emulator: 4 MB each at 0 and at 0x20000000. */
+/* Cortex-M7 board of the emulator: 4 MB each at 0 and at 0x20000000.
+ * Author: Mahad Faisal* (2026) */
 ENTRY(Reset_Handler)
 MEMORY
 {

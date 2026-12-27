@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Independent Python/C differential checks for the EAC14-80 observer."""
 
 from __future__ import annotations

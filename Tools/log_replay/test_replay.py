@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Test replay.py on a log made by the real AMS firmware: the fault rig runs
 every task and records its CAN frames while a pack model discharges.
 usage: test_replay.py <ams_rig>"""

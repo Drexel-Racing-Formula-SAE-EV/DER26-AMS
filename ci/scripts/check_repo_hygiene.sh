@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # The same for both boards: no build output in the repo.
 set -euo pipefail
 

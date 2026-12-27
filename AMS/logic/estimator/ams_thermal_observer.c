@@ -1,3 +1,4 @@
+/* ams_thermal_observer.c - see ams_thermal_observer.h. Author: Mahad Faisal* (2026) */
 #include "logic/estimator/ams_thermal_observer.h"
 #include <math.h>
 #include <stddef.h>

@@ -1,5 +1,7 @@
 function cfg = candidate_template()
 %CANDIDATE_TEMPLATE Copy, rename, justify, and freeze before holdout use.
+%
+% Author: Mahad Faisal* (2026)
 
 cfg = struct();
 cfg.schema_version = 1;

@@ -1,5 +1,7 @@
 function catalog = scenario_catalog()
 %SCENARIO_CATALOG Load deterministic scenario metadata without running plants.
+%
+% Author: Mahad Faisal* (2026)
 paths=mil.project_paths();files=dir(fullfile(paths.scenarios,'*.m'));
 catalog=struct('id',{},'tier',{},'description',{},'requirements',{},'file',{});
 for k=1:numel(files)

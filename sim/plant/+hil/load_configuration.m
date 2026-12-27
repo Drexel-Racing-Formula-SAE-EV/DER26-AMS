@@ -1,5 +1,7 @@
 function cfg = load_configuration(kind, name)
 %LOAD_CONFIGURATION Load one named project configuration.
+%
+% Author: Mahad Faisal* (2026)
 
 kind = lower(char(kind));
 name = lower(char(name));

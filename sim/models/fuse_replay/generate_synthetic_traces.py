@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Generate deterministic fuse-observer characterization traces.
 
 The current value on each row is treated as the measurement for the interval

@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 CC ?= cc
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror
 LDLIBS ?= -lm

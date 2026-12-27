@@ -1,5 +1,7 @@
 function report = thermal_scenarios(cell_cfg, pack_cfg, sim_cfg, params)
 %THERMAL_SCENARIOS Run cooling, hot-ambient, heat-soak, and weak-group screens.
+%
+% Author: Mahad Faisal* (2026)
 
 base_profile = hil.load_profile(sim_cfg, cell_cfg, pack_cfg);
 load_end_time_s = base_profile.time_s(end);

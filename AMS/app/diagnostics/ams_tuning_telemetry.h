@@ -1,4 +1,4 @@
-/* Passive, immutable DADEKF/SoP/fuse tuning snapshot transport. */
+/* Passive, immutable DADEKF/SoP/fuse tuning snapshot transport. Author: Mahad Faisal* (2026) */
 #ifndef INC_EXT_DRIVERS_AMS_TUNING_TELEMETRY_H_
 #define INC_EXT_DRIVERS_AMS_TUNING_TELEMETRY_H_
 

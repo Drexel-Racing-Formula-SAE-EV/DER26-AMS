@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """The messages between the AMS and the ECU, and from both for a logger: from can/messages.toml to the DBC, the list
 and the C code. The same file in DER26-AMS and DER26-ECU.
 
@@ -65,7 +66,8 @@ def pages(f):
 
 
 def c_header(messages):
-    out = ["/* Written by Tools/can_messages.py from can/messages.toml. Do not change it here.", " *",
+    out = ["/* Written by Tools/can_messages.py from can/messages.toml. Do not change it here.",
+           " * Author: Mahad Faisal* (2026)", " *",
            " * One struct for each message, with the raw numbers of the message. _pack writes the",
            " * eight bytes, unused bits are 0. _unpack reads them and checks nothing.",
            " * A message with only its id is for a log: its fields are in can/MESSAGES.md. */",

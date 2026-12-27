@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Targeted guard against reintroducing unbounded authored hardware waits."""
 from __future__ import annotations
 

@@ -1,4 +1,5 @@
-/* Shared by app/tasks/cli_task.c and the files in app/cli/ only: task state, helpers and command handlers. */
+/* Shared by app/tasks/cli_task.c and the files in app/cli/ only: task state, helpers and command handlers.
+ * Author: Mahad Faisal* (2026) */
 #ifndef APP_CLI_CLI_INTERNAL_H_
 #define APP_CLI_CLI_INTERNAL_H_
 

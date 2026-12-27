@@ -1,5 +1,6 @@
 /* The CAN/USB update service is tested in can_dfu/. Tests of the rest of the
- * application link these empty entry points unless they build the real one. */
+ * application link these empty entry points unless they build the real one.
+ * Author: Mahad Faisal* (2026) */
 #include "app/update/can_dfu_app.h"
 
 __attribute__((weak)) void can_dfu_app_poll(app_data_t *data) { (void)data; }

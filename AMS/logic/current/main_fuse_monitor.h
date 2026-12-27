@@ -5,6 +5,7 @@
  * reviewed AIR command/auxiliary-contact feedback and independent pack/load
  * bus voltage samples.  In current hardware those inputs are unavailable, so
  * the monitor remains explicitly unavailable and cannot assert fuse_fault.
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef INC_EXT_DRIVERS_MAIN_FUSE_MONITOR_H_
 #define INC_EXT_DRIVERS_MAIN_FUSE_MONITOR_H_

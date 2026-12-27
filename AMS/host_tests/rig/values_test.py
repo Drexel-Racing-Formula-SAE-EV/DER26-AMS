@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """A laptop that asks for values as fast as it can changes nothing: every fault scenario, chip reset
 and random mix of faults runs with and without the requests (RIG_ASK), and must end the same.
 usage: values_test.py <ams_rig> [random runs]"""

@@ -1,5 +1,7 @@
 function [r0, report] = fit_r0(r0_records, cell_cfg)
 %FIT_R0 Fit R0(SoC, temperature) from normalized resistance records.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 if ~istable(r0_records) || isempty(r0_records)

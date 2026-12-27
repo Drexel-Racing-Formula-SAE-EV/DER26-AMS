@@ -1,3 +1,4 @@
+/* can_tx_scheduler.c - see can_tx_scheduler.h. Author: Mahad Faisal* (2026) */
 #include "drivers/can/can_tx_scheduler.h"
 
 #include <string.h>

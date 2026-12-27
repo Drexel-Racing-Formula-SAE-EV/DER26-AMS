@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """compare.py RECORDING NEW: same bytes to the cell chips, in the same order, at the same time?
 
 The bytes and the order have to be the same. A time may be up to 3 us off: reading the

@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Differential verification for the embedded SoP solver.
 
 The Python side reads the generated HIL calibration.  The shared library side

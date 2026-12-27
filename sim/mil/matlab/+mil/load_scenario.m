@@ -1,5 +1,7 @@
 function cfg = load_scenario(name)
 %LOAD_SCENARIO Load and validate one named MiL scenario function.
+%
+% Author: Mahad Faisal* (2026)
 arguments
     name (1,1) string
 end

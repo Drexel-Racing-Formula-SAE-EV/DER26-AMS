@@ -1,5 +1,7 @@
 function profile = load_current_profile(profile_cfg, sim_cfg, cell_cfg, pack_cfg)
 %LOAD_CURRENT_PROFILE Load, normalize, resample, repeat, and explicitly scale.
+%
+% Author: Mahad Faisal* (2026)
 
 kind = lower(char(profile_cfg.kind));
 switch kind

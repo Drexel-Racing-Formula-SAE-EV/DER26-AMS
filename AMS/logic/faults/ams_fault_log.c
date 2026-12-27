@@ -1,5 +1,6 @@
 /**
  * @file ams_fault_log.c
+ * @author Mahad Faisal* (2026)
  * @brief The retained fault log: CRC, recovery, init, events, snapshot, clear and event names.
  */
 

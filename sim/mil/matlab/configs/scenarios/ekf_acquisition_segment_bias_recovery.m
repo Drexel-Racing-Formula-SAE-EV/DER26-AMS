@@ -5,6 +5,8 @@ function cfg = ekf_acquisition_segment_bias_recovery()
 % fixed-basis decision. Qualification requires consensus rejection, healthy
 % peer isolation, and later clean reacquisition. The normal clean-data 60 s
 % convergence gate is intentionally not relaxed for this fault case.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();
 cfg.id='ekf_acquisition_segment_bias_recovery';
 cfg.description=['Production acquisition: reject coherent segment-1 voltage ', ...

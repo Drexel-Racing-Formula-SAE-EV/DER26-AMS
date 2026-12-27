@@ -11,7 +11,8 @@
  * with RIG_SOC: RIG_AMB = air temperature, the cells then warm up with the
  * current; RIG_R = resistance against the table; RIG_PULL="A,s,A,s" = current
  * and seconds of the pull and of the pause, never above the limit
- * RIG_TRUTH=file: its true state of charge */
+ * RIG_TRUTH=file: its true state of charge
+ * Author: Mahad Faisal* (2026) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

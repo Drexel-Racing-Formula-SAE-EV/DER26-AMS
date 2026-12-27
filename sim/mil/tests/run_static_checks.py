@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static integrity checks for the DER26 AMS MiL verification layer.
 
 These checks intentionally do not pretend to execute MATLAB. They guard the

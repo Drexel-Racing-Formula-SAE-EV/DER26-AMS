@@ -1,4 +1,5 @@
-/* run_stats.c - see run_stats.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* run_stats.c - see run_stats.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/log/run_stats.h"
 
 void can_errors_note(can_errors_t *e, uint32_t lec)

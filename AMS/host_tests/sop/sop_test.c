@@ -1,3 +1,4 @@
+/* sop_test.c. Author: Mahad Faisal* (2026) */
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/health/ams_soh.h"
 #include "logic/power_limit/ams_power_can.h"

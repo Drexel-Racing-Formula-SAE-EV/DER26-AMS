@@ -54,6 +54,7 @@
  * IMPORTANT: 0x200 voltage scaling is now 10 mV/bit, not 1 mV/bit.
  * The old 1 mV scale would saturate above 65.535 V and cannot represent a
  * 75s accumulator. Update the receiver decode to V_pack = raw * 0.01f.
+ * Author: Mahad Faisal* (2026)
  */
 
 #include "freertos/FreeRTOS.h"

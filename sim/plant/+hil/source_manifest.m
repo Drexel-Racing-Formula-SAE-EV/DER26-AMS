@@ -1,5 +1,7 @@
 function manifest = source_manifest(cell_cfg, dataset_cfg, dataset)
 %SOURCE_MANIFEST Build auditable source metadata for a parameter artifact.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 3
     dataset = struct();

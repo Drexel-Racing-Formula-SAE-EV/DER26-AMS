@@ -1,4 +1,5 @@
-/* DER26 AMS MiL production SoH runner: direct ams_soh.c host execution. */
+/* DER26 AMS MiL production SoH runner: direct ams_soh.c host execution.
+ * Author: Mahad Faisal* (2026) */
 #include "logic/health/ams_soh.h"
 #include <errno.h>
 #include <math.h>

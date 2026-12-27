@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 # DER26 AMS reusable host-side test harness
 #
 # Intended location:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static policy regression for retryable constrained shadow acquisition.
 
 The numerical behavior is exercised in MATLAB. This guard prevents the reference

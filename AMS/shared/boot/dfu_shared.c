@@ -1,4 +1,4 @@
-/* IDENTICAL COPY in DER26-AMS and DER26-ECU. See dfu_shared.h. */
+/* IDENTICAL COPY in DER26-AMS and DER26-ECU. See dfu_shared.h. Author: Mahad Faisal* (2026) */
 #include "dfu_shared.h"
 
 /* CRC-32 (zlib). Nibble table: small, and fast enough. */

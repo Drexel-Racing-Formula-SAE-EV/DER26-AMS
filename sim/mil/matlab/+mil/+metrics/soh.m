@@ -1,5 +1,7 @@
 function report = soh(estimate,truth_soh)
 %SOH Score capacity/resistance estimates against plant-defined truth.
+%
+% Author: Mahad Faisal* (2026)
 report=struct();
 if isfield(estimate,'capacity_soh') && isfinite(estimate.capacity_soh)
     report.capacity_error_vs_weakest = estimate.capacity_soh - truth_soh.capacity_pack_weakest;

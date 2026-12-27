@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # Build every preset of each board in this repo and pack the files of a GitHub release.
 #   ci/scripts/package_release.sh VERSION [output directory]
 # The presets are in ci/ams/presets and ci/ecu/presets. .github/workflows/release.yml runs

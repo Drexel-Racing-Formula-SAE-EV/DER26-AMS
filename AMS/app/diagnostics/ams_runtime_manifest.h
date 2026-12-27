@@ -3,6 +3,7 @@
  *
  * Compact, fixed-width runtime identity for DER26 incident evidence.  This is
  * diagnostic provenance only: it never grants measurement or BMS authority.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef INC_DIAGNOSTICS_AMS_RUNTIME_MANIFEST_H_

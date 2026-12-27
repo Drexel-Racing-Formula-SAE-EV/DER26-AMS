@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Compile the SSA regression suite for WASI and run it without device access."""
 import argparse
 from pathlib import Path

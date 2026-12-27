@@ -1,5 +1,7 @@
 function path_out = ensure_directory(path_in)
 %ENSURE_DIRECTORY Create a directory when it does not already exist.
+%
+% Author: Mahad Faisal* (2026)
 
 path_out = char(path_in);
 if isempty(path_out)

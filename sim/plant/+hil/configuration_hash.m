@@ -1,5 +1,7 @@
 function digest = configuration_hash(varargin)
 %CONFIGURATION_HASH Return a deterministic SHA-256 hash for MATLAB values.
+%
+% Author: Mahad Faisal* (2026)
 
 canonical = cell(size(varargin));
 for index = 1:nargin

@@ -1,5 +1,7 @@
 function summary = summarize_result(result)
 %SUMMARIZE_RESULT Compact release/report-friendly scenario result.
+%
+% Author: Mahad Faisal* (2026)
 summary=struct();
 summary.schema_version=8;
 summary.scenario_id=result.scenario_id;

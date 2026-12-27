@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static contract gate for DER26 AMS v0.5 ADBMS6830 hardening.
 
 This intentionally checks cross-translation-unit invariants that a local

@@ -5,6 +5,7 @@
  *   START (0x212), all cell/temp triplets (0x210/0x211), COMMIT (0x212).
  * The receiver must not publish staged values until every expected channel is
  * present and the canonical image CRC matches.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef AMS_HIL_IMAGE_PROTOCOL_H_

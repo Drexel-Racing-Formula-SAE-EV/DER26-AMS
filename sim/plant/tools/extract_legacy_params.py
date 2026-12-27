@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Reconstruct the reviewed P42A parameter source from generated-C constants.
 
 This is a migration bridge, not a replacement for the external raw CDT/HCGT

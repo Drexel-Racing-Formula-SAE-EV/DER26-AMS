@@ -1,5 +1,7 @@
 function cfg = p42a_published_hcgt()
 %P42A_PUBLISHED_HCGT Published P42A CDT/HCGT dataset adapter settings.
+%
+% Author: Mahad Faisal* (2026)
 
 paths = hil.project_paths();
 cfg = struct();

@@ -1,5 +1,7 @@
 function cfg = structural_12s2p()
 %STRUCTURAL_12S2P Deliberately different topology used as a regression test.
+%
+% Author: Mahad Faisal* (2026)
 
 Ns = 12;
 Np = 2;

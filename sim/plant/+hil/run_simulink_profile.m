@@ -1,6 +1,8 @@
 function result = run_simulink_profile( ...
     cell_cfg, pack_cfg, sim_cfg, params, profile, varargin)
 %RUN_SIMULINK_PROFILE Configure and execute the generated-model template.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('ModelArtifact', struct(), @isstruct);

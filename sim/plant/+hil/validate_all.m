@@ -4,6 +4,8 @@ function report = validate_all(varargin)
 % The legacy report.passed field means that all executed/required framework
 % gates passed. It does not mean that generated C, ESP-IDF, or hardware were
 % qualified. Use qualification_complete and the gate status table instead.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('OutputDirectory', '', @(x) ischar(x) || isstring(x));

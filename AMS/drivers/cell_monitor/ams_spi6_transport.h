@@ -1,3 +1,4 @@
+/* ams_spi6_transport.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_SPI6_TRANSPORT_H
 #define AMS_SPI6_TRANSPORT_H
 #include <stdbool.h>

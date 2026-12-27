@@ -1,3 +1,4 @@
+/* hil_image_protocol_test.c. Author: Mahad Faisal* (2026) */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

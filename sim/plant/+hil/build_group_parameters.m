@@ -1,5 +1,7 @@
 function group = build_group_parameters(cell_cfg, pack_cfg)
 %BUILD_GROUP_PARAMETERS Create repeatable bounded per-group variation.
+%
+% Author: Mahad Faisal* (2026)
 
 Ns = double(pack_cfg.series_groups);
 mode = lower(char(pack_cfg.imbalance_model.mode));

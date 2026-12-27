@@ -1,5 +1,7 @@
 function cfg = us06_25c()
 %US06_25C Embedded US06 pack-current trace at 25 degC.
+%
+% Author: Mahad Faisal* (2026)
 
 paths = hil.project_paths();
 cfg = struct();

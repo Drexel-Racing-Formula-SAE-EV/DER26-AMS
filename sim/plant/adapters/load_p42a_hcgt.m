@@ -6,6 +6,8 @@ function dataset = load_p42a_hcgt(dataset_cfg, cell_cfg)
 % SoC for a pulse that occurred later in the sequence. Chamber temperature
 % is ambient evidence only; this adapter does not claim a measured cell
 % surface-temperature channel.
+%
+% Author: Mahad Faisal* (2026)
 
 root = resolve_root(dataset_cfg);
 source_files = {};

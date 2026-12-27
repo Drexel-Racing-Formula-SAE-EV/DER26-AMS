@@ -1,5 +1,7 @@
 function cfg = la92_25c()
 %LA92_25C Embedded LA92 pack-current trace at 25 degC.
+%
+% Author: Mahad Faisal* (2026)
 
 cfg = us06_25c();
 paths = hil.project_paths();

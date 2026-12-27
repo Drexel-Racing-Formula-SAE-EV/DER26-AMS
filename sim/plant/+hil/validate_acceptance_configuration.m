@@ -1,5 +1,7 @@
 function report = validate_acceptance_configuration(acceptance_cfg)
 %VALIDATE_ACCEPTANCE_CONFIGURATION Exercise PASS/FAIL semantics without data.
+%
+% Author: Mahad Faisal* (2026)
 
 [acceptance_cfg, ~] = hil.validate_configuration(acceptance_cfg);
 limits = hil.validation_limits_at_temperature( ...

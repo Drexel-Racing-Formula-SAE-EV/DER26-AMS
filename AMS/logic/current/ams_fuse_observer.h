@@ -6,6 +6,7 @@
  * than guaranteed-minimum data, so this observer remains subtractive and its
  * authority must stay evidence-gated until Eaton/vehicle characterization is
  * available.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef INC_SOP_AMS_FUSE_OBSERVER_H_

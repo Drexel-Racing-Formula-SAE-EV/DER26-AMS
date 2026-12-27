@@ -1,5 +1,7 @@
 function exe = sop_runner_path(varargin)
 %SOP_RUNNER_PATH Locate/build direct checked-in SoP C host runner.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();
 p.addParameter('BuildIfMissing',true,@(x)islogical(x)&&isscalar(x));
 p.parse(varargin{:});

@@ -1,3 +1,4 @@
+/* ams_ecu_can_bench_project.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_ECU_CAN_BENCH_PROJECT_H
 #define AMS_ECU_CAN_BENCH_PROJECT_H
 

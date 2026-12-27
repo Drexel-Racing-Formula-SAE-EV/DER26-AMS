@@ -1,4 +1,4 @@
-/* Shared by the adbms_*.c files of this folder only. */
+/* Shared by the adbms_*.c files of this folder only. Author: Mahad Faisal* (2026) */
 #ifndef ADBMS_TASK_INTERNAL_H_
 #define ADBMS_TASK_INTERNAL_H_
 

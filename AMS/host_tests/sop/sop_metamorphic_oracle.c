@@ -6,6 +6,7 @@
  * nested horizons, monotonic response to stricter constraints, and fail-zero
  * behavior for invalid inputs. It is structural verification, not physical
  * calibration or an independent electrothermal trajectory oracle.
+ * Author: Mahad Faisal* (2026)
  */
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/power_limit/ams_sop.h"

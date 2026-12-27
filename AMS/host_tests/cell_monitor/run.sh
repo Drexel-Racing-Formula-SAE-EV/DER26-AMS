@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # The library test, then what the AMS sends to the cell chips against recordings/, for the car and charger builds.
 #   cell_monitor/run.sh          compare
 #   cell_monitor/run.sh write    write new recordings: only for a change that is wanted

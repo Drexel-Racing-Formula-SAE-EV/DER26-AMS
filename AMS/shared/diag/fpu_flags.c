@@ -1,4 +1,5 @@
-/* fpu_flags.c - see fpu_flags.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* fpu_flags.c - see fpu_flags.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/fpu_flags.h"
 
 #include <stddef.h>

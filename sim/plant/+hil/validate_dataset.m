@@ -1,6 +1,8 @@
 function report = validate_dataset( ...
     cell_cfg, pack_cfg, dataset_cfg, params, acceptance_cfg)
 %VALIDATE_DATASET Execute normalized cell tests through the reference plant.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 5 || isempty(acceptance_cfg)
     acceptance_name = cell_cfg.id;

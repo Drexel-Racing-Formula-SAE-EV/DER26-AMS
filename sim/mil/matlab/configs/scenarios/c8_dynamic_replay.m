@@ -1,5 +1,7 @@
 function cfg = c8_dynamic_replay()
 %C8_DYNAMIC_REPLAY Checked-in dynamic replay canonical case.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c8_dynamic_replay';
 cfg.description='C8: 600 s checked-in US06 dynamic estimator/SoP/fuse replay';
 cfg.initial_soc=0.70;cfg.stop_time_s=600;

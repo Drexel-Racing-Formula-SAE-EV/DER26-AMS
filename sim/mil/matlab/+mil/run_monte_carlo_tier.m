@@ -1,5 +1,7 @@
 function campaign = run_monte_carlo_tier(base_scenario,tier,varargin)
 %RUN_MONTE_CARLO_TIER Run the compressed 32/256/1000 seeded campaign sizes.
+%
+% Author: Mahad Faisal* (2026)
 switch lower(string(tier))
     case "pr",count=32;
     case "nightly",count=256;

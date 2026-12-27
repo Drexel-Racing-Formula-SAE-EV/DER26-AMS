@@ -1,4 +1,4 @@
-/* Auto-generated drive profiles, 25C, pack current, 0.01 A units. */
+/* Auto-generated drive profiles, 25C, pack current, 0.01 A units. Author: Mahad Faisal* (2026) */
 
 #ifndef MAIN_DRIVE_PROFILES_H_
 #define MAIN_DRIVE_PROFILES_H_

@@ -1,6 +1,8 @@
 function destination = package_codegen_for_esp32( ...
     generated_directory, model_name, pack_cfg, model_artifact, destination)
 %PACKAGE_CODEGEN_FOR_ESP32 Create a self-contained ESP-IDF component.
+%
+% Author: Mahad Faisal* (2026)
 
 [pack_cfg, ~] = hil.validate_configuration(pack_cfg);
 paths = hil.project_paths();

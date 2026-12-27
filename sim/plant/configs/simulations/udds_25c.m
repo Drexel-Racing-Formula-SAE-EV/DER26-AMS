@@ -1,5 +1,7 @@
 function cfg = udds_25c()
 %UDDS_25C Embedded UDDS pack-current trace at 25 degC.
+%
+% Author: Mahad Faisal* (2026)
 
 cfg = us06_25c();
 paths = hil.project_paths();

@@ -1,5 +1,7 @@
 function artifact = generate_code(cell_cfg, pack_cfg, sim_cfg, params, varargin)
 %GENERATE_CODE Configure, validate, and package an ERT plant for ESP32.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('OutputDirectory', '', @(x) ischar(x) || isstring(x));

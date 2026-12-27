@@ -1,5 +1,7 @@
 function campaign = sop_campaign(truth,params,pack_cfg,cfg,fuse_replay)
 %SOP_CAMPAIGN Evaluate distributed truth-based SoP at configured checkpoints.
+%
+% Author: Mahad Faisal* (2026)
 if nargin < 5,fuse_replay=struct([]);end
 times = double(cfg.checkpoint_times_s(:));
 if isempty(times)

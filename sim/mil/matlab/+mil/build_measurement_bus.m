@@ -3,6 +3,8 @@ function meas = build_measurement_bus(truth, sensor_cfg, pack_cfg)
 %
 % The adapter adds independent measurement effects after the physical plant.
 % Faults are therefore measurement faults rather than changes to hidden truth.
+%
+% Author: Mahad Faisal* (2026)
 N = numel(truth.time_s);
 Ns = size(truth.group_voltage_V,2);
 Nt = size(truth.temp_sensor_C,2);

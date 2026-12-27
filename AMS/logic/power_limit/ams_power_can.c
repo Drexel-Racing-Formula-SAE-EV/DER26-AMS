@@ -1,3 +1,4 @@
+/* ams_power_can.c - see ams_power_can.h. Author: Mahad Faisal* (2026) */
 #include "logic/power_limit/ams_power_can.h"
 
 #include <math.h>

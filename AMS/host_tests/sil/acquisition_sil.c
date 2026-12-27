@@ -1,5 +1,6 @@
 /* Exercise the production 6830 driver + accumulator, replacing only HAL/time.
- * Simulated wire time is deterministic; this is not target WCET evidence. */
+ * Simulated wire time is deterministic; this is not target WCET evidence.
+ * Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

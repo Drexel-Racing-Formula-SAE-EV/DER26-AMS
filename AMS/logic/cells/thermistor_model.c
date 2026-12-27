@@ -2,6 +2,7 @@
  * thermistor_model.c
  *
  * Shared DER26 thermistor conversion for Vishay NTCLE350E4103FHB0.
+ * Author: Mahad Faisal* (2026)
  */
 #include "logic/cells/thermistor_model.h"
 

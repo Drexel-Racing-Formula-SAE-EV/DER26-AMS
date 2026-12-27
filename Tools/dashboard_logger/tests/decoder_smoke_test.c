@@ -1,3 +1,4 @@
+/* decoder_smoke_test.c. Author: Mahad Faisal* (2026) */
 #include "ams_can_decode.h"
 
 #include <stdio.h>

@@ -1,5 +1,5 @@
 /* Compile the real ESP32 dashboard translation unit against host stubs and
- * expose its static JSON renderer for structural validation. */
+ * expose its static JSON renderer for structural validation. Author: Mahad Faisal* (2026) */
 
 #include "esp_test_stubs.h"
 #include "../main/ams_can_decode.h"

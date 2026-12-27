@@ -1,3 +1,4 @@
+/* ams_spi6_board.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_SPI6_BOARD_H
 #define AMS_SPI6_BOARD_H
 

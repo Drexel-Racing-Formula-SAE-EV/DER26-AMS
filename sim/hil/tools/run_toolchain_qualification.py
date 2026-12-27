@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Qualify staged generated C, build it in ESP-IDF, then optionally promote."""
 
 from __future__ import annotations

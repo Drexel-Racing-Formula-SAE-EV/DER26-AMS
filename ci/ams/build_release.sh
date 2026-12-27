@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # Build a flashable release with the settings saved in ci/ams/presets.
 #   ci/ams/build_release.sh [preset] [output directory]
 # Commit first: the image records the commit it was built from.

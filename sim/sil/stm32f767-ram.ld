@@ -1,4 +1,5 @@
-/* Simulation image. Every loadable byte must reside in the STM32 SRAM range. */
+/* Simulation image. Every loadable byte must reside in the STM32 SRAM range.
+ * Author: Mahad Faisal* (2026) */
 ENTRY(sil_reset)
 
 MEMORY

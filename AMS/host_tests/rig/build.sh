@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # Build the AMS rig: rig/build.sh [output]. RIG_BUILD=drive builds the driving
 # profile as drive-60s-TEST, with the release flags set for this test only. RIG_BUILD=first: the
 # same as drive-60s-first-TEST, with both fuse flags at 0. RIG_RELAXED=1: with

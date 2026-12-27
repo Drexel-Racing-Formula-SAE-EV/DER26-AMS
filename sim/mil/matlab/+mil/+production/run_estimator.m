@@ -3,6 +3,8 @@ function result = run_estimator(meas, initial_soc, varargin)
 %
 % This is parity execution, not an independent oracle. The host executable
 % links ams_soc_ekf.c and ams_estimator_lut.c directly from AMS/logic/estimator.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();
 p.addParameter('KeepFiles',false,@(x)islogical(x)&&isscalar(x));
 p.addParameter('WorkingDirectory','',@(x)ischar(x)||isstring(x));

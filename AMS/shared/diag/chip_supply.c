@@ -1,4 +1,5 @@
-/* chip_supply.c - see chip_supply.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* chip_supply.c - see chip_supply.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/chip_supply.h"
 
 #include <stddef.h>

@@ -1,4 +1,5 @@
-/* The chip header of the board, with a cycle counter that the emulator has. */
+/* The chip header of the board, with a cycle counter that the emulator has.
+ * Author: Mahad Faisal* (2026) */
 #ifndef KERNEL_TEST_MAIN_H
 #define KERNEL_TEST_MAIN_H
 #include "stm32f7xx.h"

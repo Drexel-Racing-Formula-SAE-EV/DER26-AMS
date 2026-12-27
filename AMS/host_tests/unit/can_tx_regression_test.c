@@ -1,6 +1,7 @@
 /* Focused September 2026 CAN fixes. Register-backed mock, real transport and
  * scheduler. The mock holds completions until IRQ dispatch and uses the same
- * cached-TSR callback order as the bundled HAL. No battery/MiL scenarios. */
+ * cached-TSR callback order as the bundled HAL. No battery/MiL scenarios.
+ * Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

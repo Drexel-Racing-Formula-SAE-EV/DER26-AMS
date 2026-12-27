@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Fail if a file includes something from a layer it should not use.
 
     check_layers.py <firmware root>     the folder that holds app/, logic/, drivers/ ...

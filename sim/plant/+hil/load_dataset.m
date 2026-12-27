@@ -1,5 +1,7 @@
 function dataset = load_dataset(dataset_cfg, cell_cfg)
 %LOAD_DATASET Run a configured adapter and return normalized data.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 2
     cell_cfg = struct();

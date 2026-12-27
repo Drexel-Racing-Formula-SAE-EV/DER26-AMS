@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 CC ?= gcc
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -pedantic -O2
 BUILD_DIR := build

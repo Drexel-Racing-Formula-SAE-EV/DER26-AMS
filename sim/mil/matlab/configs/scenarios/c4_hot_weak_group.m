@@ -1,5 +1,7 @@
 function cfg = c4_hot_weak_group()
 %C4_HOT_WEAK_GROUP Hot weak-group electrothermal canonical case.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c4_hot_weak_group';
 cfg.description='C4: 600 s hot dynamic profile with weak/high-R/poor-cooling group';
 cfg.initial_soc=0.60;cfg.initial_temperature_C=40;cfg.ambient_temperature_C=40;

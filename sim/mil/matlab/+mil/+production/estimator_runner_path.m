@@ -6,6 +6,8 @@ function exe = estimator_runner_path(varargin)
 % schema while the wrapper expects newer production telemetry. Therefore the
 % checked-in local runner is rebuilt on first use and whenever its source signature changes.
 % Set DER26_MIL_ESTIMATOR_RUNNER to use an explicitly managed external runner.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();
 p.addParameter('BuildIfMissing',true,@(x)islogical(x)&&isscalar(x));
 p.parse(varargin{:});

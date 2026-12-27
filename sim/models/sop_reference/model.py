@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Independent desktop oracle for the DER26 robust finite-horizon SoP solver.
 
 The embedded implementation reads its calibration through

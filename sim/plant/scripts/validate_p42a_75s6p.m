@@ -1,4 +1,6 @@
 % Run the full reusable-framework validation suite.
+%
+% Author: Mahad Faisal* (2026)
 setup_hil
 validation_report = hil.validate_all( ...
     'RunDataset', true, 'RequireDataset', true, 'RunSimulink', 'auto');

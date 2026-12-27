@@ -1,3 +1,4 @@
+/* adbms_temp_ack_decoder_unit_test.c. Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>

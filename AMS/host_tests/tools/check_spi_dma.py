@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Native syntax and wire-rate SIL; not an ARM link or DMA electrical model."""
 from pathlib import Path
 import subprocess, shlex

@@ -1,5 +1,7 @@
 function profile = synthetic_hppc(sim_cfg)
 %SYNTHETIC_HPPC Reproduce the embedded 60-second repeating pulse sequence.
+%
+% Author: Mahad Faisal* (2026)
 
 sample_time_s = double(sim_cfg.sample_time_s);
 if isnumeric(sim_cfg.stop_time_s)

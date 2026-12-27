@@ -1,5 +1,7 @@
 function cfg = hppc_validation()
 %HPPC_VALIDATION Synthetic pulse profile for electrical regression.
+%
+% Author: Mahad Faisal* (2026)
 
 paths = hil.project_paths();
 cfg = struct();

@@ -1,4 +1,4 @@
-/* Mission arbitration and non-authoritative readiness diagnostics. */
+/* Mission arbitration and non-authoritative readiness diagnostics. Author: Mahad Faisal* (2026) */
 
 #ifndef INC_SOP_AMS_POWER_STRATEGY_H_
 #define INC_SOP_AMS_POWER_STRATEGY_H_

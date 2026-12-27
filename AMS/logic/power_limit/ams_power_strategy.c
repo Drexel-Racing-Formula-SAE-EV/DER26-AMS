@@ -1,3 +1,4 @@
+/* ams_power_strategy.c - see ams_power_strategy.h. Author: Mahad Faisal* (2026) */
 #include "logic/power_limit/ams_power_strategy.h"
 
 #include "config/ams_build_profile.h"

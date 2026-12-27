@@ -1,4 +1,5 @@
-/* can_dfu_app.c - see can_dfu_app.h and AMS/shared/boot/dfu_shared.h. */
+/* can_dfu_app.c - see can_dfu_app.h and AMS/shared/boot/dfu_shared.h.
+ * Author: Mahad Faisal* (2026) */
 #include "app/update/can_dfu_app.h"
 #include "shared/diag/task_wait.h"
 

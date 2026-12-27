@@ -9,6 +9,8 @@
 %   - retryable 20 s fixed-basis relaxation acquisition (10 s / 35 s basis),
 %   - segment consensus before re-anchoring,
 %   - conservative covariance reset and adaptive-R reset on anchor.
+%
+% Author: Mahad Faisal* (2026)
 
 clear functions;
 rehash;

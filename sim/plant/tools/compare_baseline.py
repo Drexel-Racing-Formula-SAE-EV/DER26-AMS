@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Compare two host-runner CSV files against the frozen generated-C oracle."""
 
 from __future__ import annotations

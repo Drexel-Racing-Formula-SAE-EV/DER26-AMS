@@ -1,5 +1,7 @@
 function initial = build_initial_parameters(cell_cfg, dataset)
 %BUILD_INITIAL_PARAMETERS Build OCV/R0 plus conservative RC/thermal priors.
+%
+% Author: Mahad Faisal* (2026)
 
 [ocv, ocv_report] = hil.build_ocv_lut(dataset.ocv_tests, cell_cfg);
 [r0, r0_report] = hil.fit_r0(dataset.r0_records, cell_cfg);

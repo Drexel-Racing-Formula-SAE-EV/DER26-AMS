@@ -1,6 +1,7 @@
 /* dfu_link.h - framing on the USB serial port. IDENTICAL COPY in both repos.
  *
  *   A5 type length payload[length] crc32(type..payload), little endian
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef DFU_LINK_H
 #define DFU_LINK_H

@@ -1,3 +1,4 @@
+/* ams_perf.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_PERF_H
 #define AMS_PERF_H
 #include <stdint.h>

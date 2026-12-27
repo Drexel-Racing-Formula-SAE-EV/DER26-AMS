@@ -1,3 +1,4 @@
+/* main.c. Author: Mahad Faisal* (2026) */
 #include "ams_can_decode.h"
 #include "mcp2515_driver.h"
 

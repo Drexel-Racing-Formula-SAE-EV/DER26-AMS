@@ -1,3 +1,4 @@
+/* mcp2515_tx_status.h. Author: Mahad Faisal* (2026) */
 #ifndef COMPONENTS_CAN_MCP2515_TX_STATUS_H_
 #define COMPONENTS_CAN_MCP2515_TX_STATUS_H_
 

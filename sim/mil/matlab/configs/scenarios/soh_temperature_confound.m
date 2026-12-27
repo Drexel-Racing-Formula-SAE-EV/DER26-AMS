@@ -1,5 +1,7 @@
 function cfg = soh_temperature_confound()
 %SOH_TEMPERATURE_CONFOUND Temperature change without irreversible aging.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='soh_temperature_confound';
 cfg.description='Temperature-only resistance increase must not become permanent aging';
 cfg.initial_soc=0.80;cfg.initial_temperature_C=5;cfg.ambient_temperature_C=40;

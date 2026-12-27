@@ -1,4 +1,6 @@
 % One-command MATLAB/Simulink test entry point.
+%
+% Author: Mahad Faisal* (2026)
 setup_hil
 validation_report = hil.validate_all( ...
     'RunThermal', true, 'RunDataset', 'auto', 'RunSimulink', 'auto');

@@ -1,4 +1,4 @@
-/* dfu_link.c - see dfu_link.h. IDENTICAL COPY in both repos. */
+/* dfu_link.c - see dfu_link.h. IDENTICAL COPY in both repos. Author: Mahad Faisal* (2026) */
 #include "dfu_link.h"
 #include "dfu_shared.h"
 #include <string.h>

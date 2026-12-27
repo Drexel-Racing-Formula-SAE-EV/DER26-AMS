@@ -1,6 +1,8 @@
 function acceptance = evaluate_validation_acceptance( ...
     report, acceptance_cfg, test_class)
 %EVALUATE_VALIDATION_ACCEPTANCE Apply frozen numerical qualification gates.
+%
+% Author: Mahad Faisal* (2026)
 
 limits = hil.validation_limits_at_temperature( ...
     acceptance_cfg, test_class, report.test_temperature_C);

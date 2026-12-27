@@ -1,5 +1,7 @@
 function [params, build_report] = build_parameters(cell_cfg, varargin)
 %BUILD_PARAMETERS Load the reviewed snapshot or refit from normalized data.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('DatasetConfiguration', struct(), @isstruct);

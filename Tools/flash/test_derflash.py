@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """derflash.py against a fake serial port with an ECU and an AMS behind it. No hardware.
 IDENTICAL COPY in DER26-AMS and DER26-ECU."""
 import contextlib, io, pathlib, struct, sys, tempfile, types, unittest, zlib

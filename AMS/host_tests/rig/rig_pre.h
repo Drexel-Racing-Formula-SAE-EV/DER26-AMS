@@ -1,5 +1,6 @@
 /* Forced into every file: Cortex instructions become nothing, the microsecond
- * timer reads simulated time. Peripheral registers are plain mapped memory. */
+ * timer reads simulated time. Peripheral registers are plain mapped memory.
+ * Author: Mahad Faisal* (2026) */
 #ifndef RIG_PRE_H
 #define RIG_PRE_H
 __asm__(".macro dmb x\n.endm\n.macro dsb x\n.endm\n.macro isb x\n.endm\n.macro cpsid x\n.endm\n.macro cpsie x\n.endm\n.macro wfi\n.endm\n"

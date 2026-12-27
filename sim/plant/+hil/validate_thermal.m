@@ -1,5 +1,7 @@
 function report = validate_thermal(result, pack_cfg)
 %VALIDATE_THERMAL Check numerical behavior and label screening limitations.
+%
+% Author: Mahad Faisal* (2026)
 
 temperature_floor = min(result.T_ambient) - 1e-6;
 temperature_ceiling = max(result.T_ambient) + 200;

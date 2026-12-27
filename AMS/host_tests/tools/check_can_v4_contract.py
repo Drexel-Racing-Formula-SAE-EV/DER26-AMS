@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static DER26-CAN-V4 AMS contract gate."""
 from pathlib import Path
 import re

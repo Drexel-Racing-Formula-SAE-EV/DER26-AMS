@@ -5,6 +5,7 @@
  * The CSV adapter intentionally mirrors the production estimator-task boundary:
  * invalid or incoherent AMS measurement epochs invalidate the live estimator
  * state rather than feeding fabricated measurements to the EKF.
+ * Author: Mahad Faisal* (2026)
  */
 
 #include "logic/estimator/ams_soc_ekf.h"

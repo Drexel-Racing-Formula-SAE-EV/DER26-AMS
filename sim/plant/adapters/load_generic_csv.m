@@ -1,5 +1,7 @@
 function dataset = load_generic_csv(dataset_cfg, ~)
 %LOAD_GENERIC_CSV Load pulse/dynamic, OCV, and R0 CSV contracts.
+%
+% Author: Mahad Faisal* (2026)
 
 if isfield(dataset_cfg, 'fit_files')
     fit_files = configured_files(dataset_cfg, 'fit_files', '', '');

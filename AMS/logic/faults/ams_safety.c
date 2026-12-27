@@ -1,5 +1,6 @@
 /**
  * @file ams_safety.c
+ * @author Mahad Faisal* (2026)
  * @brief Panic handling, forcing BMS_OK low, CPU faults, reset cause and the panic record.
  */
 

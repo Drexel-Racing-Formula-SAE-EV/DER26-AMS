@@ -1,6 +1,6 @@
 /* Bootloader + ECU sender co-simulation: frame loss, power loss at every
  * flash operation, failing flash, rollback, early crashes, event log, serial framing, wrong images; single-
- * and dual-bank layouts. */
+ * and dual-bank layouts. Author: Mahad Faisal* (2026) */
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>

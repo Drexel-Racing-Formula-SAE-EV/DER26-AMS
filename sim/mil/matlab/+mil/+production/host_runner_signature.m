@@ -7,6 +7,8 @@ function signature = host_runner_signature(files)
 % byte count, byte sum and a position-weighted byte sum. A changed checked-in
 % runner/source file therefore forces a rebuild even if an old executable has
 % a newer filesystem timestamp after an overlay extraction.
+%
+% Author: Mahad Faisal* (2026)
 if ischar(files)||isstring(files),files=cellstr(files);end
 parts=cell(numel(files),1);
 for k=1:numel(files)

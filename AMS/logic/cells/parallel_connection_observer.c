@@ -1,3 +1,4 @@
+/* parallel_connection_observer.c - see parallel_connection_observer.h. Author: Mahad Faisal* (2026) */
 #include "logic/cells/parallel_connection_observer.h"
 
 #include <stddef.h>

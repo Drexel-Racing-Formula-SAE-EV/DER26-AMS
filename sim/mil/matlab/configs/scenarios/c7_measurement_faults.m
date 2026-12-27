@@ -1,5 +1,7 @@
 function cfg = c7_measurement_faults()
 %C7_MEASUREMENT_FAULTS Stale/dropout/frozen/timing canonical case.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c7_measurement_faults';
 cfg.description='C7: stale/dropout/frozen-value/timestamp/sequence fault campaign';
 cfg.initial_soc=0.50;cfg.stop_time_s=180;cfg.sensor.timestamp_jitter_std_s=0.005;

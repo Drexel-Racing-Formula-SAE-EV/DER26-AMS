@@ -1,5 +1,7 @@
 function pack_cfg = derive_pack(cell_cfg, pack_cfg)
 %DERIVE_PACK Add cross-checked values derived from cell and topology inputs.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 [pack_cfg, ~] = hil.validate_configuration(pack_cfg);

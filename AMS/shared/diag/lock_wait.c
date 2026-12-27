@@ -1,4 +1,5 @@
-/* lock_wait.c - see lock_wait.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* lock_wait.c - see lock_wait.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/lock_wait.h"
 
 #include "main.h"

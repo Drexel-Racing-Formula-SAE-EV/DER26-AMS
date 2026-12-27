@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """DER26-CAN-V4 conservative utilization planning gate.
 
 This is intentionally conservative and is not a substitute for CANalyzer or

@@ -1,3 +1,4 @@
+/* mcp2515_driver.c - see mcp2515_driver.h. Author: Mahad Faisal* (2026) */
 #include "mcp2515_driver.h"
 
 #include "driver/spi_master.h"

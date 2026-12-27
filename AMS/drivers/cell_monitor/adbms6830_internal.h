@@ -1,3 +1,4 @@
+/* adbms6830_internal.h. Author: Mahad Faisal* (2026) */
 #ifndef ADBMS6830_INTERNAL_H
 #define ADBMS6830_INTERNAL_H
 

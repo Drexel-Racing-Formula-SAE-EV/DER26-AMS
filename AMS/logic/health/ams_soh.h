@@ -5,6 +5,7 @@
  * independently stable rest anchors with sufficient SOC excursion. Resistance
  * health aggregates the DADEKF outer-loop R0 observations. No heuristic ageing
  * drift is applied when the pack is unobservable.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef INC_SOH_AMS_SOH_H_

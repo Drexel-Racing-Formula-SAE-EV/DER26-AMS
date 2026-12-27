@@ -4,6 +4,7 @@
  * This module intentionally includes no production AMS headers and calls no
  * production functions.  Curve points are duplicated from the reviewed source
  * evidence so numerical agreement can be checked without circular execution.
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef DER26_FUSE_REFERENCE_ORACLE_H
 #define DER26_FUSE_REFERENCE_ORACLE_H

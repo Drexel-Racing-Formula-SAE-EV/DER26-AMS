@@ -13,6 +13,7 @@
  *   0x08180000  384K  AMS image loaded by ST-LINK for `ams flash`
  * AMS only:
  *   0x08180000  256K  timelines, AMS/app/update/timeline_flash.h
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef DFU_SHARED_H
 #define DFU_SHARED_H

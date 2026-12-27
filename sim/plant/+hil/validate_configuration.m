@@ -1,5 +1,7 @@
 function [cfg, report] = validate_configuration(cfg)
 %VALIDATE_CONFIGURATION Validate one configuration contract.
+%
+% Author: Mahad Faisal* (2026)
 
 if ~isstruct(cfg) || ~isscalar(cfg)
     error('hil:config:InvalidType', 'Configuration must be one scalar struct.');

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Pack an application for the DER26 bootloader (format: dfu_shared.h).
 IDENTICAL COPY in DER26-AMS and DER26-ECU.
 

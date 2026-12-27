@@ -1,5 +1,7 @@
 function options = dataset_normalization_options(dataset_cfg, varargin)
 %DATASET_NORMALIZATION_OPTIONS Convert declared source units to SI scales.
+%
+% Author: Mahad Faisal* (2026)
 
 parser = inputParser();
 parser.addParameter('AllowMissingCurrent', false, ...

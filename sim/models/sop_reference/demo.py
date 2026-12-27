@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Print the nominal DER26 predictive power envelope."""
 
 from model import Calibration, nominal_input, solve

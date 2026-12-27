@@ -1,3 +1,4 @@
+/* plant_model_manifest.h. Author: Mahad Faisal* (2026) */
 #ifndef PLANT_MODEL_MANIFEST_H_
 #define PLANT_MODEL_MANIFEST_H_
 

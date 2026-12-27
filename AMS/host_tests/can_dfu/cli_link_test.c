@@ -1,5 +1,5 @@
 /* `ams cli` over CAN: the real AMS and ECU link code and the real AMS TX queue,
- * over a bus that loses ECU frames. Run by cli_link_test.sh. */
+ * over a bus that loses ECU frames. Run by cli_link_test.sh. Author: Mahad Faisal* (2026) */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """The settings file of each board in this repo: check it and write the C header.
 The same file in DER26-AMS and DER26-ECU.
 
@@ -91,6 +92,7 @@ def header(settings, board):
     when = {"wheels_up": f"{board}_WHEELS_UP_60S", "drive": f"{board}_DRIVE_60S",
             "bench": f"!({board}_WHEELS_UP_60S || {board}_DRIVE_60S)", "test": f"{board}_TEST_RELAXED"}
     out = ["/* Written by Tools/settings.py from config/settings.toml. Change it there.",
+           " * Author: Mahad Faisal* (2026)",
            f" * Included by {board.lower()}_config.h, after the switches of the build. */",
            f"#ifndef {board}_SETTINGS_H", f"#define {board}_SETTINGS_H",
            f"#ifndef {board}_TEST_RELAXED", '#error "Include the config header of the board instead"', "#endif"]

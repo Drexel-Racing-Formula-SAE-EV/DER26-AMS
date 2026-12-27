@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static arithmetic regression for production-capacity SoH qualification profiles.
 
 MATLAB remains authoritative for plant/estimator execution. This test protects the

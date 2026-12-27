@@ -9,6 +9,8 @@ function cfg = soh_capacity_only()
 % injected truth is architecture-observable. The profile uses the same
 % knee-to-knee confidence logic as C5, scaled to the 20.16 Ah faded pack:
 % 1600 s at +40 A transfers 17.7778 Ah, taking 98 %% -> ~9.82 %% SoC.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='soh_capacity_only';
 cfg.description='Independent aggregate 20% capacity-fade knee-to-knee case';
 cfg.initial_soc=0.98;cfg.stop_time_s='profile';

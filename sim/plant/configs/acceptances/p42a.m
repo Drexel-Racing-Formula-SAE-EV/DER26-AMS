@@ -5,6 +5,8 @@ function cfg = p42a()
 % not cell safety limits and not a claim of hardware correlation. Tighten or
 % revise them only through a reviewed configuration change, never after
 % inspecting the holdout being judged.
+%
+% Author: Mahad Faisal* (2026)
 
 cfg = struct();
 cfg.schema_version = 1;

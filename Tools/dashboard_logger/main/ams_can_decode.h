@@ -3,6 +3,7 @@
  *
  * Pure decoder for the DER26 AMS dashboard/logger CAN contract. This file has
  * no ESP-IDF dependency so the decoder can be host-tested with GCC.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef AMS_CAN_DECODE_H_

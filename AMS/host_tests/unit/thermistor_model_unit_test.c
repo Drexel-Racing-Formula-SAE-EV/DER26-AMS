@@ -1,4 +1,4 @@
-/* Host unit tests for the shared DER26 NTCLE350E4103FHB0 model. */
+/* Host unit tests for the shared DER26 NTCLE350E4103FHB0 model. Author: Mahad Faisal* (2026) */
 #include "logic/cells/thermistor_model.h"
 
 #include <math.h>

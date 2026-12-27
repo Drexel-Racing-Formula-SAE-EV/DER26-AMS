@@ -1,3 +1,4 @@
+/* ams_soh.c - see ams_soh.h. Author: Mahad Faisal* (2026) */
 #include "logic/health/ams_soh.h"
 
 #include <math.h>

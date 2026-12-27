@@ -1,3 +1,4 @@
+/* uart_dma_test.c. Author: Mahad Faisal* (2026) */
 #include "app/app.h"
 #include <assert.h>
 #include <stdio.h>

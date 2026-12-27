@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Focused regressions for release identity and CAN IRQ contract checks."""
 import os
 from pathlib import Path

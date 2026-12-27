@@ -1,3 +1,4 @@
+/* ams_fuse_observer.c - see ams_fuse_observer.h. Author: Mahad Faisal* (2026) */
 #include "logic/current/ams_fuse_observer.h"
 
 #include <math.h>

@@ -1,3 +1,4 @@
+/* semphr.h. Author: Mahad Faisal* (2026) */
 #ifndef HOST_STUB_SEMPHR_H_
 #define HOST_STUB_SEMPHR_H_
 

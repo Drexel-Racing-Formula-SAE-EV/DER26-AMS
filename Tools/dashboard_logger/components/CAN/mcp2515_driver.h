@@ -10,6 +10,7 @@
  *
  * The AMS firmware currently configures CAN1 for 250 kbit/s, so this driver is
  * configured for 250 kbit/s with an 8 MHz MCP2515 crystal.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef COMPONENTS_CAN_MCP2515_DRIVER_H_

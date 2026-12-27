@@ -1,3 +1,4 @@
+/* esp_err.h. Author: Mahad Faisal* (2026) */
 #ifndef HOST_STUB_ESP_ERR_H_
 #define HOST_STUB_ESP_ERR_H_
 

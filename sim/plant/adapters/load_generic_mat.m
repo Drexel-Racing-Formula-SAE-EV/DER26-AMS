@@ -1,5 +1,7 @@
 function dataset = load_generic_mat(dataset_cfg, ~)
 %LOAD_GENERIC_MAT Load normalized or raw tests from a MAT file.
+%
+% Author: Mahad Faisal* (2026)
 
 if isfield(dataset_cfg, 'file')
     file_path = dataset_cfg.file;

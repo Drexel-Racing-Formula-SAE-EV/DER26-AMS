@@ -1,4 +1,5 @@
-/* interrupts_off.c - see interrupts_off.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* interrupts_off.c - see interrupts_off.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/interrupts_off.h"
 
 #if (defined(ECU_BENCH_INTERRUPTS_OFF) && ECU_BENCH_INTERRUPTS_OFF) || \

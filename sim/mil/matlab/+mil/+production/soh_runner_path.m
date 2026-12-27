@@ -1,5 +1,7 @@
 function exe = soh_runner_path(varargin)
 %SOH_RUNNER_PATH Locate/build direct checked-in ams_soh.c host runner.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();
 p.addParameter('BuildIfMissing',true,@(x)islogical(x)&&isscalar(x));
 p.parse(varargin{:});

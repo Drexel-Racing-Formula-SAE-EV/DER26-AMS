@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static contract regression for the production startup acquisition candidate.
 
 Numerical behavior is exercised by AMS host unit tests and MATLAB directed

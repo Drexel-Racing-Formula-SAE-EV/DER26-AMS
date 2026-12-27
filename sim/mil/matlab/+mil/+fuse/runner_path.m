@@ -1,5 +1,7 @@
 function exe = runner_path()
 %RUNNER_PATH Build/locate the checked-in production/reference fuse replay tool.
+%
+% Author: Mahad Faisal* (2026)
 paths=mil.project_paths();
 exe=fullfile(paths.fuse_replay,'fuse_replay');
 if ispc,exe=[exe '.exe'];end

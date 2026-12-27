@@ -1,3 +1,4 @@
+/* baseline_runner.c. Author: Mahad Faisal* (2026) */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

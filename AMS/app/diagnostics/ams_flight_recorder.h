@@ -4,6 +4,7 @@
  * Portable, allocation-free pre/post-fault recorder for DER26 AMS.
  * Stage A intentionally uses ordinary SRAM. Retained .noinit placement is a
  * later opt-in once RAM/map and torn-write recovery are target validated.
+ * Author: Mahad Faisal* (2026)
  */
 
 #ifndef INC_DIAGNOSTICS_AMS_FLIGHT_RECORDER_H_

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Static contract guard for production covariance and unacquired SoP authority."""
 from pathlib import Path
 

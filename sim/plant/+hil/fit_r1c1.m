@@ -1,5 +1,7 @@
 function fit = fit_r1c1(normalized_tests, cell_cfg)
 %FIT_R1C1 Fit the fast polarization branch from pulse relaxation.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 options = cell_cfg.parameter_fit_options;

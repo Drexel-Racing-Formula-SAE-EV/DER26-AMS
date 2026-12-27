@@ -1,5 +1,7 @@
 function campaign = run_campaign(scenarios,varargin)
 %RUN_CAMPAIGN Run a deterministic set of named MiL scenarios.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();
 p.addParameter('OutputDirectory','',@(x)ischar(x)||isstring(x));
 p.addParameter('RunSoP',[],@(x)isempty(x)||(islogical(x)&&isscalar(x)));

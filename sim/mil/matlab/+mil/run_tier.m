@@ -1,5 +1,7 @@
 function campaign = run_tier(tier,varargin)
 %RUN_TIER Execute cumulative PR/nightly/release deterministic inventory.
+%
+% Author: Mahad Faisal* (2026)
 tier=lower(string(tier));ranks=struct('pr',1,'nightly',2,'release',3);
 if ~isfield(ranks,char(tier)),error('mil:campaign:Tier','Unknown campaign tier %s.',tier);end
 catalog=mil.scenario_catalog();names={};

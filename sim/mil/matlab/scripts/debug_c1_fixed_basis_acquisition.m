@@ -13,6 +13,8 @@
 % policy. Positive controls use an explicit 25 s initial rest; fault cases that
 % require a second clean acquisition window extend rest only as needed to prove
 % retry. Boot-under-load and warm-restart cases test deferred acquisition separately.
+%
+% Author: Mahad Faisal* (2026)
 
 clear functions;
 rehash;

@@ -1,4 +1,5 @@
-/* crash_log.c - see crash_log.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* crash_log.c - see crash_log.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/log/crash_log.h"
 
 #include <stddef.h>

@@ -1,3 +1,4 @@
+/* fuse_replay_main.c. Author: Mahad Faisal* (2026) */
 #include "fuse_replay.h"
 
 #include <errno.h>

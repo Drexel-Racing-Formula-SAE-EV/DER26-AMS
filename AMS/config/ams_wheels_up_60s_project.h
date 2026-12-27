@@ -1,3 +1,4 @@
+/* ams_wheels_up_60s_project.h. Author: Mahad Faisal* (2026) */
 #ifndef AMS_WHEELS_UP_60S_PROJECT_H
 #define AMS_WHEELS_UP_60S_PROJECT_H
 #include "config/ams_pack_config.h"

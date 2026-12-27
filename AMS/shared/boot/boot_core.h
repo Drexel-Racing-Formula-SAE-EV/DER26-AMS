@@ -1,4 +1,5 @@
-/* boot_core.h - hardware-independent bootloader logic (host tested). */
+/* boot_core.h - hardware-independent bootloader logic (host tested).
+ * Author: Mahad Faisal* (2026) */
 #ifndef BOOT_CORE_H
 #define BOOT_CORE_H
 #include "dfu_shared.h"

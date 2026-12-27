@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Enough of an STM32F767 (unicorn) to run the DER26 bootloader binary."""
 import struct
 from unicorn import *

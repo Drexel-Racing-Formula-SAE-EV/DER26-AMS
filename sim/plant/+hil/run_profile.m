@@ -1,5 +1,7 @@
 function result = run_profile(cell_cfg, pack_cfg, sim_cfg, params)
 %RUN_PROFILE Execute the configured Simulink or MATLAB reference engine.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 [pack_cfg, ~] = hil.validate_configuration(pack_cfg);

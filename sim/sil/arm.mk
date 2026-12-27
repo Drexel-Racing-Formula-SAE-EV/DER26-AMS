@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 # Include from each board's host_tests Makefile. SIL links test shims only.
 SIL_COMMON ?= ../../sim/sil
 SIL_CC ?= arm-none-eabi-gcc

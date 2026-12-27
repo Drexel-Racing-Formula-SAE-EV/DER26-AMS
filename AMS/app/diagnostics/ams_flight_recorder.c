@@ -1,3 +1,4 @@
+/* ams_flight_recorder.c - see ams_flight_recorder.h. Author: Mahad Faisal* (2026) */
 #include "app/diagnostics/ams_flight_recorder.h"
 
 #include <stddef.h>

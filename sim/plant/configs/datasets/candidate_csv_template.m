@@ -1,5 +1,7 @@
 function cfg = candidate_csv_template()
 %CANDIDATE_CSV_TEMPLATE Copy and replace before candidate-cell fitting.
+%
+% Author: Mahad Faisal* (2026)
 
 paths = hil.project_paths();
 cfg = struct();

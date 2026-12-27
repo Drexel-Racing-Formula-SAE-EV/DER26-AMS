@@ -1,3 +1,4 @@
+/* mcp2515_driver_host_test.c. Author: Mahad Faisal* (2026) */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>

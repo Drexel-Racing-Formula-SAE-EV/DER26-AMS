@@ -1,4 +1,5 @@
-/* Execute actual transport logic against fake MMIO and scheduler/IRQ events. */
+/* Execute actual transport logic against fake MMIO and scheduler/IRQ events.
+ * Author: Mahad Faisal* (2026) */
 #include <assert.h>
 #include <stdio.h>
 #include "drivers/cell_monitor/ams_spi6_transport.h"

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Generate deterministic DER26 MiL requirement-to-scenario traceability."""
 from __future__ import annotations
 

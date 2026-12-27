@@ -1,5 +1,7 @@
 function cfg = der26_75s6p()
 %DER26_75S6P Current DER accumulator topology and HIL sensor image.
+%
+% Author: Mahad Faisal* (2026)
 
 Ns = 75;
 Np = 6;

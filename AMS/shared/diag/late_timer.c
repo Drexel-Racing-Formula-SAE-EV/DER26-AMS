@@ -1,4 +1,5 @@
-/* late_timer.c - see late_timer.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* late_timer.c - see late_timer.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/late_timer.h"
 
 #include <stddef.h>

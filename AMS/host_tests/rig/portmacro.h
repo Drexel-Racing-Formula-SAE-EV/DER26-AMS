@@ -1,4 +1,4 @@
-/* Host stand-in for the ARM_CM7 port layer (rig only). */
+/* Host stand-in for the ARM_CM7 port layer (rig only). Author: Mahad Faisal* (2026) */
 #ifndef PORTMACRO_H
 #define PORTMACRO_H
 #include <stdint.h>

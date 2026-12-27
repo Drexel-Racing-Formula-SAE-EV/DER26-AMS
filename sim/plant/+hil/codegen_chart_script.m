@@ -5,6 +5,8 @@ function script = codegen_chart_script(pack_cfg)
 % state. "parameter_distributed" can be inspected as an output-level proxy in
 % Simulink, but hil.generate_code blocks that mode. Use hil.run_reference for
 % independently evolved per-group states.
+%
+% Author: Mahad Faisal* (2026)
 
 [pack_cfg, ~] = hil.validate_configuration(pack_cfg);
 Ns = double(pack_cfg.series_groups);

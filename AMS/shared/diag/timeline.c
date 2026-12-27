@@ -1,4 +1,5 @@
-/* timeline.c - see timeline.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* timeline.c - see timeline.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/timeline.h"
 
 #include <stddef.h>

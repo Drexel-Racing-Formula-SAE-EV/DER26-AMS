@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Count the build switches (#if) in the code of the car. The number may only go down.
 
     check_switches.py <firmware root>          the folder that holds app/, logic/, drivers/

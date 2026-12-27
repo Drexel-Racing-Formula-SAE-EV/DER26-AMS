@@ -1,5 +1,5 @@
 /* DER26 bootloader: first 32 KB. RAM is the top 4 KB (SRAM2 end) only, so the
- * AMS application's .noinit records in the main RAM survive. */
+ * AMS application's .noinit records in the main RAM survive. Author: Mahad Faisal* (2026) */
 ENTRY(Reset_Handler)
 _estack = ORIGIN(RAM) + LENGTH(RAM);
 MEMORY

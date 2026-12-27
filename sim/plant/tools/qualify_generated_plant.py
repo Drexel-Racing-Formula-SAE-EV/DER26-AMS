@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Compile, parity-check, and optionally promote a staged generated plant."""
 
 from __future__ import annotations

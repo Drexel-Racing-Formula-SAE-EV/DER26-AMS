@@ -1,5 +1,7 @@
 function report = validate_thermal_physics(cell_cfg, pack_cfg, sim_cfg, params)
 %VALIDATE_THERMAL_PHYSICS Guard zero-heat, lag, relaxation, and monotonicity.
+%
+% Author: Mahad Faisal* (2026)
 
 pack_cfg.imbalance_model.mode = 'uniform';
 sim_cfg.engine = 'reference';

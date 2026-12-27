@@ -1,5 +1,7 @@
 function [ocv, report] = build_ocv_lut(ocv_tests, cell_cfg)
 %BUILD_OCV_LUT Build OCV(SoC, temperature) from normalized capacity curves.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 soc_axis = double(cell_cfg.ocv_soc_breakpoints(:));

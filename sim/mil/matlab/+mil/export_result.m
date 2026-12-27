@@ -1,5 +1,7 @@
 function artifacts = export_result(result,output_directory)
 %EXPORT_RESULT Save reproducible MiL evidence without huge hidden-truth CSV dumps.
+%
+% Author: Mahad Faisal* (2026)
 out=char(output_directory);if ~isfolder(out),mkdir(out);end
 artifacts=struct();
 artifacts.mat=fullfile(out,'result.mat');save(artifacts.mat,'result','-v7.3');

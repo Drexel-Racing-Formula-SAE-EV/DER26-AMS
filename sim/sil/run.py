@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Execute the RAM-only AMS and ECU Cortex-M7 SIL ELFs in Renode."""
 
 import argparse

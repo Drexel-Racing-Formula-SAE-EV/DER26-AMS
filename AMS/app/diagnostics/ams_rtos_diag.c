@@ -1,3 +1,4 @@
+/* ams_rtos_diag.c - see ams_rtos_diag.h. Author: Mahad Faisal* (2026) */
 #include "app/diagnostics/ams_rtos_diag.h"
 
 #include <stdbool.h>

@@ -1,3 +1,4 @@
+/* headroom_test.c. Author: Mahad Faisal* (2026) */
 #include <math.h>
 /* Runs the real scan-task and current-task code: one bad reading must not drop
  * BMS_OK, a lost measurement must, inside 0.5 s. */

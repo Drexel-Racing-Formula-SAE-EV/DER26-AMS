@@ -1,4 +1,4 @@
-/* Host tests: no timeline, and the periodic wait as osDelay(). */
+/* Host tests: no timeline, and the periodic wait as osDelay(). Author: Mahad Faisal* (2026) */
 #include "FreeRTOS.h"
 #include "task.h"
 #include "cmsis_os.h"

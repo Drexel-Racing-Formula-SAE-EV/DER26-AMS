@@ -1,5 +1,7 @@
 function cfg = c2_low_soc_sop()
 %C2_LOW_SOC_SOP Low-SoC discharge/UV boundary canonical case.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c2_low_soc_sop';
 cfg.description='C2: low-SoC discharge ramps toward voltage/current boundaries';
 cfg.initial_soc=0.08;cfg.stop_time_s='profile';

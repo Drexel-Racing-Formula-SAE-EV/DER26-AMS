@@ -5,6 +5,7 @@
  * Configured for 250 kbit/s with an 8 MHz MCP2515 crystal to match AMS CAN1.
  *
  * Uses standard 11-bit identifiers only. TX uses TXB0. RX polls RXB0/RXB1.
+ * Author: Mahad Faisal* (2026)
  */
 
 #include "mcp2515_driver.h"

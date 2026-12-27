@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Regenerate the checked-in HIL source/provenance manifest."""
 
 from __future__ import annotations

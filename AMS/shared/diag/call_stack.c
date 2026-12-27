@@ -1,4 +1,5 @@
-/* call_stack.c - see call_stack.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
+/* call_stack.c - see call_stack.h. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+ * Author: Mahad Faisal* (2026) */
 #include "shared/diag/call_stack.h"
 
 #include <stdbool.h>

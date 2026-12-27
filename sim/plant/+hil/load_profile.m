@@ -1,5 +1,7 @@
 function profile = load_profile(sim_cfg, cell_cfg, pack_cfg)
 %LOAD_PROFILE Resolve the configured profile loader.
+%
+% Author: Mahad Faisal* (2026)
 
 paths = hil.project_paths();
 old_path = path;

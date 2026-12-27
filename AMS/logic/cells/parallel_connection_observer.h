@@ -6,6 +6,7 @@
  * The ADBMS6830 measures the complete parallel group, so this observer cannot
  * identify an individual bond and must never be presented as deterministic
  * wire-bond protection.
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef INC_EXT_DRIVERS_PARALLEL_CONNECTION_OBSERVER_H_
 #define INC_EXT_DRIVERS_PARALLEL_CONNECTION_OBSERVER_H_

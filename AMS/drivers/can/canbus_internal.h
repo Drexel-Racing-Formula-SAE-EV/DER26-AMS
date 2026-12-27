@@ -1,4 +1,4 @@
-/* Shared by the canbus*.c files only. */
+/* Shared by the canbus*.c files only. Author: Mahad Faisal* (2026) */
 #ifndef DRIVERS_CAN_CANBUS_INTERNAL_H_
 #define DRIVERS_CAN_CANBUS_INTERNAL_H_
 

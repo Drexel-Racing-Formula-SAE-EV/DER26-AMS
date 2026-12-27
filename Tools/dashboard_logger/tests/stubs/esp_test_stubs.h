@@ -1,3 +1,4 @@
+/* esp_test_stubs.h. Author: Mahad Faisal* (2026) */
 #ifndef DER26_ESP_TEST_STUBS_H
 #define DER26_ESP_TEST_STUBS_H
 

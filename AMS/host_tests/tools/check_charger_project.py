@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Check standalone charger project identity/timing and forbidden overrides."""
 from pathlib import Path
 import subprocess

@@ -1,3 +1,4 @@
+/* ams_can_decode.c - see ams_can_decode.h. Author: Mahad Faisal* (2026) */
 #include "ams_can_decode.h"
 
 #include <string.h>

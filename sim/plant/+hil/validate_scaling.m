@@ -1,5 +1,7 @@
 function report = validate_scaling(cell_cfg, pack_cfg, sim_cfg, params)
 %VALIDATE_SCALING Guard Ns/Np, coulomb counting, and sample-time semantics.
+%
+% Author: Mahad Faisal* (2026)
 
 pack_cfg.imbalance_model.mode = 'uniform';
 sim_cfg.engine = 'reference';

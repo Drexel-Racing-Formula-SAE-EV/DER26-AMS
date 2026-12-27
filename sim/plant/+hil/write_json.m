@@ -1,5 +1,7 @@
 function write_json(file_path, value)
 %WRITE_JSON Write indented JSON with checked file handling.
+%
+% Author: Mahad Faisal* (2026)
 
 file_path = char(file_path);
 hil.ensure_directory(fileparts(file_path));

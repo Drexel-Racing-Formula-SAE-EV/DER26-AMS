@@ -1,3 +1,4 @@
+/* spi_master.h. Author: Mahad Faisal* (2026) */
 #ifndef HOST_STUB_DRIVER_SPI_MASTER_H_
 #define HOST_STUB_DRIVER_SPI_MASTER_H_
 

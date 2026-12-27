@@ -1,4 +1,5 @@
 /* Written by Tools/settings.py from config/settings.toml. Change it there.
+ * Author: Mahad Faisal* (2026)
  * Included by ams_config.h, after the switches of the build. */
 #ifndef AMS_SETTINGS_H
 #define AMS_SETTINGS_H

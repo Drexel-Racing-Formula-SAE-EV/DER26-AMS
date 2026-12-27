@@ -1,3 +1,4 @@
+/* perf_test.c. Author: Mahad Faisal* (2026) */
 #include <assert.h>
 #include <stdio.h>
 #include "app/diagnostics/ams_perf.h"

@@ -4,6 +4,8 @@ function cfg = default_config()
 % Measurement-noise values here are DEVELOPMENT priors, not hardware
 % qualification claims. Qualification configurations must replace them with
 % measured sensor/ADBMS statistics and freeze the resulting configuration.
+%
+% Author: Mahad Faisal* (2026)
 
 cfg = struct();
 cfg.schema_version = 1;

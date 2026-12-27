@@ -1,5 +1,6 @@
 /* Passive DWT accounting. Task context excludes instrumented IRQ bodies.
- * PendSV/SVC entry/exit and profiler overhead are not fully separated. */
+ * PendSV/SVC entry/exit and profiler overhead are not fully separated.
+ * Author: Mahad Faisal* (2026) */
 #include "app/diagnostics/ams_perf.h"
 #include "main.h"
 #include <string.h>

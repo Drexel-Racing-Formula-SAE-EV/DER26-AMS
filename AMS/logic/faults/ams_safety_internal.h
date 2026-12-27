@@ -1,4 +1,5 @@
-/* Private to logic/faults/: what ams_safety.c, ams_fault_log.c and ams_watchdog.c share. */
+/* Private to logic/faults/: what ams_safety.c, ams_fault_log.c and ams_watchdog.c share.
+ * Author: Mahad Faisal* (2026) */
 #ifndef AMS_SAFETY_INTERNAL_H_
 #define AMS_SAFETY_INTERNAL_H_
 

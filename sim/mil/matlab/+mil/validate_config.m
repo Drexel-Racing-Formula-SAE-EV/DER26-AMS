@@ -1,5 +1,7 @@
 function validate_config(cfg)
 %VALIDATE_CONFIG Fail early on malformed or unsafe MiL configuration.
+%
+% Author: Mahad Faisal* (2026)
 required = {'schema_version','id','seed','cell_id','pack_id','simulation_id', ...
     'plant','sensor','reference_ekf','sop_oracle','fuse','acceptance'};
 for k = 1:numel(required)

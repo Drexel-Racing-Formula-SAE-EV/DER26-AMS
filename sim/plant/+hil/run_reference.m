@@ -1,5 +1,7 @@
 function result = run_reference(cell_cfg, pack_cfg, sim_cfg, params, profile)
 %RUN_REFERENCE Generic discrete electrothermal 2RC pack reference plant.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 [pack_cfg, ~] = hil.validate_configuration(pack_cfg);

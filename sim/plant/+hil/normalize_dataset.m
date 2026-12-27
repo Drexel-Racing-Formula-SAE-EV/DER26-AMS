@@ -2,6 +2,8 @@ function [tests, report] = normalize_dataset(raw, options)
 %NORMALIZE_DATASET Convert external records to the internal cell-test contract.
 %
 % Positive current is always discharge after normalization.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 2
     options = struct();

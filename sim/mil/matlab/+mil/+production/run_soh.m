@@ -1,6 +1,8 @@
 function result = run_soh(meas,prod_ekf,varargin)
 %RUN_SOH Execute production ams_soh.c against the MiL measurement/estimator stream.
 % Hidden plant truth is not consumed by this function.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();p.addParameter('KeepFiles',false,@(x)islogical(x)&&isscalar(x));p.addParameter('WorkingDirectory','',@(x)ischar(x)||isstring(x));p.parse(varargin{:});opt=p.Results;
 N=numel(meas.time_s);S=size(prod_ekf.soc,2);if S~=5,error('mil:production:SohTopology','Expected five segments.');end
 if strlength(string(opt.WorkingDirectory))==0,work=tempname();mkdir(work);cleanup_dir=onCleanup(@()cleanup_work(work,opt.KeepFiles)); %#ok<NASGU>

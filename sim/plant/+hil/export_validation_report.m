@@ -1,5 +1,7 @@
 function files = export_validation_report(report, output_directory)
 %EXPORT_VALIDATION_REPORT Write machine-readable JSON and a concise Markdown report.
+%
+% Author: Mahad Faisal* (2026)
 
 hil.ensure_directory(output_directory);
 json_file = fullfile(output_directory, 'validation_report.json');

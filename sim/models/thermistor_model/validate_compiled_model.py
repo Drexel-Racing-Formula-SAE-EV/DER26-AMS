@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Compile and independently validate the DER26 thermistor C implementation.
 
 This validator reads the original Vishay CSV, builds the production C module as

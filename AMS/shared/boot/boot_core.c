@@ -6,6 +6,7 @@
  *    given up, so a set magic plus a good CRC means a complete image;
  *  - the application slot is erased only while staging or backup holds a
  *    complete image that boot_core_select() can install again.
+ * Author: Mahad Faisal* (2026)
  */
 #include "boot_core.h"
 #include <string.h>

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Run the AMS fault scenarios and random mixes. usage: run_rig.py <ams_rig> [random runs]
 D  BMS_OK stays high   R  BMS_OK drops, comes back by itself   L  drops and stays latched"""
 import concurrent.futures as cf, os, subprocess, sys

@@ -2,6 +2,8 @@ function report = sop(production,oracle,acceptance)
 %SOP Compare production limits to truth-based oracle with asymmetric safety cost.
 % production and oracle are matrices [checkpoint x horizon]. Positive values
 % are discharge magnitudes; pass charge magnitudes separately if desired.
+%
+% Author: Mahad Faisal* (2026)
 prod = double(production);
 ref = double(oracle);
 if ~isequal(size(prod),size(ref))

@@ -1,5 +1,7 @@
 function cfg = p42a()
 %P42A Molicel P42A cell identity and fitting contract.
+%
+% Author: Mahad Faisal* (2026)
 
 cfg = struct();
 cfg.schema_version = 1;

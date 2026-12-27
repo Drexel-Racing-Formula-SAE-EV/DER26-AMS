@@ -1,3 +1,4 @@
+/* current_window_test.c. Author: Mahad Faisal* (2026) */
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>

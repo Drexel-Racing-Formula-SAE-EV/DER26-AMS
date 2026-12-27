@@ -1,3 +1,4 @@
+/* plant_model_adapter.c - see plant_model_adapter.h. Author: Mahad Faisal* (2026) */
 #include "plant_model_adapter.h"
 
 #include <math.h>

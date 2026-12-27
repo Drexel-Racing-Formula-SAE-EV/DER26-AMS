@@ -1,4 +1,6 @@
 % Generate a staged ERT component; parity-gated promotion is a separate step.
+%
+% Author: Mahad Faisal* (2026)
 script_directory = fileparts(mfilename('fullpath'));
 setup_hil
 cell_configuration = hil.config.cell('p42a');

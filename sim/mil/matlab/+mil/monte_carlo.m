@@ -1,5 +1,7 @@
 function campaign = monte_carlo(base_scenario,count,varargin)
 %MONTE_CARLO Reproducible uncertainty campaign around one named scenario.
+%
+% Author: Mahad Faisal* (2026)
 p=inputParser();p.addParameter('OutputDirectory','',@(x)ischar(x)||isstring(x));
 p.addParameter('RunSoP',[],@(x)isempty(x)||(islogical(x)&&isscalar(x)));p.parse(varargin{:});opt=p.Results;
 if count<1||mod(count,1)~=0,error('mil:mc:Count','count must be positive integer.');end

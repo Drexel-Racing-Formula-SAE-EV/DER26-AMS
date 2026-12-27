@@ -2,7 +2,8 @@
  * the address and undefined-behaviour checkers. Real code: the receive
  * interrupt, the queue, the reader in the CAN task, and the two bootloader
  * messages (the command and the CLI line). The random numbers start from a
- * fixed seed, so a failure repeats: can_fuzz_test [seed] [seconds] */
+ * fixed seed, so a failure repeats: can_fuzz_test [seed] [seconds]
+ * Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

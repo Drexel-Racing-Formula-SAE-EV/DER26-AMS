@@ -1,3 +1,4 @@
+/* plant_model_host_test.c. Author: Mahad Faisal* (2026) */
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>

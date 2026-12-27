@@ -4,6 +4,8 @@ function [soc,in_range] = soc_from_ocv(params,ocv_V,temperature_C)
 % This helper is used only by the independent MiL reference acquisition
 % path. It consumes measured terminal voltage after current/polarization
 % compensation; it never consumes hidden plant SoC truth.
+%
+% Author: Mahad Faisal* (2026)
 
 soc_bp = double(params.soc_ocv_common(:));
 temp_bp = double(params.temp_bp_ocv(:));

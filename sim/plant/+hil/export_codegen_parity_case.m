@@ -1,6 +1,8 @@
 function files = export_codegen_parity_case( ...
     result, profile, output_directory, identity)
 %EXPORT_CODEGEN_PARITY_CASE Export input and full expected output CSV files.
+%
+% Author: Mahad Faisal* (2026)
 
 if nargin < 4
     identity = struct();

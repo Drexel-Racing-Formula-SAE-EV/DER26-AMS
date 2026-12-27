@@ -1,5 +1,7 @@
 function fit = fit_r2c2(normalized_tests, fast_fit, cell_cfg)
 %FIT_R2C2 Fit one scalar slow branch after subtracting the fast branch.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 options = cell_cfg.parameter_fit_options;

@@ -1,5 +1,7 @@
 function cfg = c1_hppc_bad_init()
 %C1_HPPC_BAD_INIT HPPC estimator convergence/R0 canonical case.
+%
+% Author: Mahad Faisal* (2026)
 cfg=mil.default_config();cfg.id='c1_hppc_bad_init';
 cfg.description='C1: 120 s HPPC with +20 percentage-point initial SoC error and fixed-basis relaxation acquisition';
 cfg.simulation_id='hppc_validation';cfg.initial_soc=0.60;cfg.stop_time_s=120;

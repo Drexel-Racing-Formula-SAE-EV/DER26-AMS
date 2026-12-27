@@ -3,6 +3,7 @@
  * app.c is linked with section garbage collection so only set_bms() and its
  * direct dependencies are retained; this tests the real implementation rather
  * than the broader SIL harness shim.
+ * Author: Mahad Faisal* (2026)
  */
 #include <stdbool.h>
 #include <stdint.h>

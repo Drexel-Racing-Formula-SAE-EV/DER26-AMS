@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 AMS_ROOT ?= ../..
 REPO_ROOT := $(abspath $(AMS_ROOT)/..)
 TOOL_DIR := $(REPO_ROOT)/sim/models/fuse_replay

@@ -5,6 +5,8 @@ function out = current_sensor_model(true_current_A, cfg, seed)
 % (5 V midpoint outputs, 100k/150k divider, 12-bit ADC, range hysteresis and
 % cross-channel plausibility) while allowing controlled bias/gain/noise/fault
 % injection. It is not a claim about unmeasured sensor transfer tolerances.
+%
+% Author: Mahad Faisal* (2026)
 
 Itrue = double(true_current_A(:));
 N = numel(Itrue);

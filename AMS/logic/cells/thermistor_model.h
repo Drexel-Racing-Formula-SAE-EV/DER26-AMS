@@ -6,6 +6,7 @@
  * Production conversion uses the manufacturer R/T LUT generated from the
  * Vishay NTC R/T Calculator CSV.  The full extended Steinhart-Hart equations
  * remain available as an independent reference and as the HIL inverse model.
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef INC_EXT_DRIVERS_THERMISTOR_MODEL_H_
 #define INC_EXT_DRIVERS_THERMISTOR_MODEL_H_

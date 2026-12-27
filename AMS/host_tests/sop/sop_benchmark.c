@@ -1,3 +1,4 @@
+/* sop_benchmark.c. Author: Mahad Faisal* (2026) */
 #define _POSIX_C_SOURCE 200809L
 
 #include "logic/estimator/ams_estimator_lut.h"

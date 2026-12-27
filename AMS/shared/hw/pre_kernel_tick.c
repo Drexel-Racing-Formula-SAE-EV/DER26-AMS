@@ -15,6 +15,7 @@
  * unchanged. Timestamps taken pre-kernel are at most the pre-kernel duration
  * "ahead"; post-start ages computed from them wrap large, i.e. they read as
  * expired, which is the conservative direction.
+ * Author: Mahad Faisal* (2026)
  */
 #include "main.h"
 #include "FreeRTOS.h"

@@ -1,3 +1,4 @@
+/* mcp2515_driver.h. Author: Mahad Faisal* (2026) */
 #ifndef HOST_STUB_MCP2515_DRIVER_H_
 #define HOST_STUB_MCP2515_DRIVER_H_
 

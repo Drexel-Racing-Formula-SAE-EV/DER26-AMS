@@ -1,3 +1,4 @@
+/* main_fuse_monitor.c - see main_fuse_monitor.h. Author: Mahad Faisal* (2026) */
 #include "logic/current/main_fuse_monitor.h"
 
 #include <stddef.h>

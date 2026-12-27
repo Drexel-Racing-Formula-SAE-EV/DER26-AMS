@@ -1,5 +1,7 @@
 function report = validate_parameters(cell_cfg, params)
 %VALIDATE_PARAMETERS Check axes, dimensions, finiteness, and physical signs.
+%
+% Author: Mahad Faisal* (2026)
 
 [cell_cfg, ~] = hil.validate_configuration(cell_cfg);
 expected_ecm = [numel(cell_cfg.soc_breakpoints), ...

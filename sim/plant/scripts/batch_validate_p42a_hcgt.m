@@ -1,4 +1,6 @@
 % Compatibility entry point for normalized P42A HCGT validation.
+%
+% Author: Mahad Faisal* (2026)
 setup_hil
 cell_configuration = hil.config.cell('p42a');
 pack_configuration = hil.config.pack('der26_75s6p');

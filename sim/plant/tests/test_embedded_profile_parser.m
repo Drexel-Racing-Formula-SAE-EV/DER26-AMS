@@ -1,5 +1,7 @@
 function test_embedded_profile_parser()
 %TEST_EMBEDDED_PROFILE_PARSER Verify all checked-in drive-cycle C arrays.
+%
+% Author: Mahad Faisal* (2026)
 paths = hil.project_paths();
 header = fullfile(paths.esp32_plant,'main','drive_profiles.h');
 cases = { ...

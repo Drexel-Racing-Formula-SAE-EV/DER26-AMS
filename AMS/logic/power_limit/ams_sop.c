@@ -1,3 +1,4 @@
+/* ams_sop.c - see ams_sop.h. Author: Mahad Faisal* (2026) */
 #include "logic/power_limit/ams_sop.h"
 
 #include "config/ams_build_profile.h"

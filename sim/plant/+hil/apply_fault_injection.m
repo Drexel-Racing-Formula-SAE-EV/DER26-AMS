@@ -1,5 +1,7 @@
 function output = apply_fault_injection(output, fault, time_s, pack_cfg)
 %APPLY_FAULT_INJECTION Apply configured logical sensor/image faults.
+%
+% Author: Mahad Faisal* (2026)
 
 if ~isfield(fault, 'enabled') || ~logical(fault.enabled)
     return;

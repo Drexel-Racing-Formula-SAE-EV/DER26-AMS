@@ -1,4 +1,4 @@
-/* Production integration boundary for DADEKF -> SoH -> SoP -> CAN. */
+/* Production integration boundary for DADEKF -> SoH -> SoP -> CAN. Author: Mahad Faisal* (2026) */
 
 #ifndef INC_SOP_AMS_POWER_STATE_H_
 #define INC_SOP_AMS_POWER_STATE_H_
