@@ -162,8 +162,10 @@ void ams_sop_default_config(ams_sop_config_t *cfg)
     cfg->max_measurement_age_ms = 250.0f;
     /* The 24 thermistors are sampled three at a time across eight 10 Hz mux
      * positions. One second admits a complete healthy scan plus scheduler
-     * quantization while still rejecting materially stale thermal state. */
-    cfg->max_temperature_age_ms = 1000.0f;
+     * quantization while still rejecting materially stale thermal state. The test
+     * car adds the 1 s its limit is held: after a dropout of the cell chips the
+     * oldest thermistor is only read again one scan of all of them later. */
+    cfg->max_temperature_age_ms = AMS_TEST_RELAXED ? 2000.0f : 1000.0f;
     cfg->default_capacity_soh_lower = 0.80f;
     cfg->default_resistance_soh_upper = 1.25f;
 

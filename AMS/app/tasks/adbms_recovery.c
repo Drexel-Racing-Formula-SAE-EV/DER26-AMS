@@ -86,6 +86,7 @@ static void chip_reset_found(app_data_t *data, uint16_t mask)
             ((uint32_t)(now - r->reset_tick[ic]) < AMS_CHIP_RECOVERY_REPEAT_MS));
         r->reset_seen[ic] = true;
         r->reset_tick[ic] = now;
+        r->temps_before[ic] = data->acc.usable_temp_mask[ic];
         drop_chip_data(data, ic);
     }
 
@@ -184,6 +185,23 @@ bool adbms_task_chip_recovery_step(app_data_t *data)
     return r->settings_ok;
 }
 
+/* A dead thermistor must not keep a chip that is back from being done, so only the ones
+ * that worked before the reset are waited for. All of them: the hottest can be the last
+ * one read again, and ending sooner would restart the time of an over-temperature. */
+static bool thermistors_back(const accumulator_t *acc, const ams_chip_recovery_t *r)
+{
+    for(uint8_t seg = 0u; seg < NSMBS; seg++)
+    {
+        const uint32_t usable = acc->usable_temp_mask[seg];
+        if(!ams_temperature_coverage_ok(usable) ||
+           (((r->chip_mask & (1u << seg)) != 0u) && ((r->temps_before[seg] & ~usable) != 0u)))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* After the temperature statistics. True: the chip still needs a reading. */
 bool adbms_task_chip_recovery_pending(app_data_t *data)
 {
@@ -192,7 +210,7 @@ bool adbms_task_chip_recovery_pending(app_data_t *data)
 
     if(!r->active) return false;
     if(!r->settings_ok || !data->adbms_last_voltage_scan_ok || !acc->voltage_full_updated ||
-       !acc->temp_full_usable)
+       !thermistors_back(acc, r))
     {
         return true;
     }

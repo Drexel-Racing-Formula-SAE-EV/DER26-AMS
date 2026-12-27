@@ -390,7 +390,10 @@ static void build_sop_input(ams_power_state_t *state,
         out->vp2_v = instance->vp2_V;
         out->r0_ohm = instance->r0_ohm;
         out->core_temp_c = instance->t_core_C;
-        out->surface_max_temp_c = segment_max_temp_c[segment];
+        /* No reading at all, as after a chip reset, is a missing measurement and not
+         * a wrong number: measurement_valid is 0 then and the last limit is held. */
+        out->surface_max_temp_c = (segment_max_temp_c[segment] == -INFINITY) ?
+            instance->t_core_C : segment_max_temp_c[segment];
         out->p_soc = instance->p_soc;
         out->p_vp1 = instance->p_vp1;
         out->p_vp2 = instance->p_vp2;
