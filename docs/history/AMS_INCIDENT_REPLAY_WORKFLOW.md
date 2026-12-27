@@ -96,7 +96,7 @@ it is not reconstructed from assumptions.
 
 ## Estimator replay
 
-To run the raw CAN log of an incident through the real estimator code, use [`Tools/log_replay`](../Tools/log_replay/README.md).
+To run the raw CAN log of an incident through the real estimator code, use [`Tools/log_replay`](../../Tools/log_replay/README.md).
 
 ## Current scope
 

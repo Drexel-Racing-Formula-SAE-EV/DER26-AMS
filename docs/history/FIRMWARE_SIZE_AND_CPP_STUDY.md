@@ -28,7 +28,7 @@ The bundled driver and middleware trees hold about 73% of the physical lines in 
 
 The flat images each use about 11.4% of the configured 2 MiB flash. RAM reservations sum initialized data, zero-initialized data, retained sections, reserved heap/stack space and any allocated DMA data. They are roughly 34% of the configured 512 KiB total across RAM regions. These figures describe linker allocations. Establish runtime stack and heap margins from the existing RTOS diagnostics. Keep the symbolized ELF with crash evidence.
 
-Local references include [the linker script](../AMS/board/STM32F767ZITX_FLASH.ld), [the headless build](../ci/stm32/build_ams_headless_gcc.sh) and the [Profile 4](../AMS/build/Release.YsPGRO/BUILD_PROVENANCE.txt) and [Profile 6](../AMS/build/Release.1gZq6j/BUILD_PROVENANCE.txt) manifests. The target memory configuration agrees with [ST's STM32F767ZI product data](https://www.st.com/en/microcontrollers-microprocessors/stm32f767zi.html).
+Local references include [the linker script](../../AMS/board/STM32F767ZITX_FLASH.ld), [the headless build](../../ci/stm32/build_ams_headless_gcc.sh) and the Profile 4 (local file, not kept) and Profile 6 (local file, not kept) manifests. The target memory configuration agrees with [ST's STM32F767ZI product data](https://www.st.com/en/microcontrollers-microprocessors/stm32f767zi.html).
 
 ## Where to cut
 
@@ -45,7 +45,7 @@ Map values count retained input-section contributions. GNU ld pooled roughly 42.
 
 The control paths worth preserving through every cut are the supervisor's fail-low decision, STOP cancellation and inhibit, strict `cfgchk`, open-wire restoration and freshness, current and temperature authority, and retained crash evidence. Build both profiles, keep the host policy checks, and exercise the UART and acquisition on the isolated Profile 4 fixture before calling a change qualified.
 
-Relevant source includes the [CLI task](../AMS/app/tasks/cli_task.c) and [CLI commands](../AMS/app/cli/), [ADBMS6830 driver](../AMS/drivers/cell_monitor), [charger build constraints](../AMS/config/ams_charger_project.h), [application state](../AMS/app/app.h), and [RTOS measurements](../AMS/app/diagnostics/ams_rtos_diag.c).
+Relevant source includes the [CLI task](../../AMS/app/tasks/cli_task.c) and [CLI commands](../../AMS/app/cli), [ADBMS6830 driver](../../AMS/drivers/cell_monitor), [charger build constraints](../../AMS/config/ams_charger_project.h), [application state](../../AMS/app/app.h), and [RTOS measurements](../../AMS/app/diagnostics/ams_rtos_diag.c).
 
 ## C versus C++ on this target
 
