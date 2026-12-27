@@ -27,7 +27,7 @@ It writes `<log>_replay.csv`, one row per cell scan: SoC, core temperature, R0, 
 
 - **Rate.** The AMS steps at 10 Hz but logs one scan in five. The replay steps at 2 Hz with the exact charge between scans, so it corrects a fifth as often and will not match the AMS digit for digit. On simulated logs the difference is under 0.1 %.
 - **Scan time.** The log does not say when the cells were read. The tool finds it for each minute by matching voltage steps to current steps. With steady current it uses the nearest minute, or 50 ms. `--scan-age-ms` overrides it. An error of a few 10 ms under changing current turns into a wrong R0 and up to 2 % SoC.
-- **Current.** 0.1 A steps. Only "calibrated" is logged, not the record: the uncertainty comes from `ci/stm32/presets/wheels-up-60s.env`, not from the image that was in the car.
+- **Current.** 0.1 A steps. Only "calibrated" is logged, not the record: the uncertainty comes from `ci/ams/presets/wheels-up-60s.env`, not from the image that was in the car.
 - **Holes in the current.** After more than 100 ms without samples the charge is unknown. The firmware's own handling runs: the step is flagged, SoC holds and the voltages pull it back. Nothing is filled in, so judge the estimator on the part before the first gap.
 - **Lost scans with good current.** Bridged every 0.5 s with the firmware's "no voltage" step. These rows have `voltages` 0 and are not valid.
 - **Not in the log.** Core temperature and SoC of segments 2 to 4 from the AMS, balancing (taken as off) and per-cell read times. A cell not read in that scan is left out, as in the firmware.

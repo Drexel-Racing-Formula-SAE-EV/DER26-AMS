@@ -12,7 +12,7 @@ import argparse, bisect, collections, csv, math, pathlib, re, struct, subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
 AMS = HERE.parents[1] / "AMS"
-PRESET = HERE.parents[1] / "ci/stm32/presets/wheels-up-60s.env"
+PRESET = HERE.parents[1] / "ci/ams/presets/wheels-up-60s.env"
 
 # ECU docs/ECU_SD_CAN_DATA_LOGGER.md
 HEADER_SIZE, RECORD = 32, struct.Struct("<IIIBB8sH")

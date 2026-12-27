@@ -40,7 +40,7 @@ Clean the selected configuration before building; output directories are separat
 The board needs the bootloader (`AMS-first-install.bin`, once by ST-LINK). Then no ST-LINK is needed:
 
 ```sh
-bash ci/stm32/build_release.sh charger-60s out/charger
+bash ci/ams/build_release.sh charger-60s out/charger
 python Tools/flash/derflash.py out/charger/AMS-image.bin --port COM3
 ```
 
@@ -53,7 +53,7 @@ From the repository root with ARM GCC, Python 3, and Bash available:
 ```sh
 AMS_BUILD_PROFILE=4 AMS_BUILD_TYPE=Release \
 AMS_FLIGHT_RECORDER_RETAINED=1 SOURCE_DATE_EPOCH=1796256000 \
-bash ci/stm32/build_ams_headless_gcc.sh
+bash ci/ams/build_ams_headless_gcc.sh
 ```
 
 The example uses the [recorded Release build](evidence/BENCH_PROFILE4_RELEASE.md) settings. Set `PYTHON3` to your Python executable if Git Bash resolves `python3` to a Windows Store alias. Keep the HEX, exact symbolized ELF, provenance, and checksums from the unique artifact directory printed by the script. The retained recorder defaults to off unless explicitly selected.

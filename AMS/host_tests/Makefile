@@ -600,7 +600,7 @@ drive-60s-test:
 	@for flag in $(DRIVE_60S_FLAGS); do \
 		! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -U$$flag production/drive_60s_profile_test.c 2>/dev/null || \
 			{ echo "ERROR: the driving build compiles without $$flag"; exit 1; }; \
-		grep -q "^$$flag=0$$" $(REPO_ROOT)/ci/stm32/presets/drive-60s.env || \
+		grep -q "^$$flag=0$$" $(REPO_ROOT)/ci/ams/presets/drive-60s.env || \
 			echo "note: $$flag is set in the driving preset"; \
 	done
 	@! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_ENABLE_CLI=1 -DAMS_ENABLE_SERVICE_CLI=1 production/drive_60s_profile_test.c 2>/dev/null || \

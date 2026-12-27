@@ -1,6 +1,6 @@
 # Driving build for the 60S pack
 
-`bash ci/stm32/build_release.sh drive-60s out` builds it. It is locked until every VALIDATED and REVIEWED flag in `ci/stm32/presets/drive-60s.env` is 1. The build names the ones still at 0. The ECU has a matching `drive-60s` preset.
+`bash ci/ams/build_release.sh drive-60s out` builds it. It is locked until every VALIDATED and REVIEWED flag in `ci/ams/presets/drive-60s.env` is 1. The build names the ones still at 0. The ECU has a matching `drive-60s` preset.
 
 With `AMS_FUSE_FIRST_DRIVE_REVIEWED=1` it is the first-drive build, `drive-60s-first`, see below.
 
@@ -101,4 +101,4 @@ In the fault rig, 3 A standing current with the contactors closing at 25 s gives
 
 ## Test build
 
-`AMS_DRIVE_TEST=1 AMS_BUILD_PROFILE=drive-60s bash ci/stm32/build_ams_headless_gcc.sh` sets every flag to check that the code compiles. Add `AMS_FUSE_FIRST_DRIVE_REVIEWED=1` for the first-drive build. It is named `drive-60s-TEST` or `drive-60s-first-TEST`, can never turn BMS_OK on, and leaves no image. `build_release.sh` refuses it.
+`AMS_DRIVE_TEST=1 AMS_BUILD_PROFILE=drive-60s bash ci/ams/build_ams_headless_gcc.sh` sets every flag to check that the code compiles. Add `AMS_FUSE_FIRST_DRIVE_REVIEWED=1` for the first-drive build. It is named `drive-60s-TEST` or `drive-60s-first-TEST`, can never turn BMS_OK on, and leaves no image. `build_release.sh` refuses it.

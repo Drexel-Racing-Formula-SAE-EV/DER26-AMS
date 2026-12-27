@@ -48,7 +48,7 @@ docs/           guides and contracts; old notes are in docs/history
 Needs bash, Python 3 and `arm-none-eabi-gcc` (releases use 13.2.1). Commit first, because the image records its commit.
 
 ```sh
-bash ci/stm32/build_release.sh wheels-up-60s out
+bash ci/ams/build_release.sh wheels-up-60s out
 ```
 
 To publish a release, tag a commit on `main` that passed CI: `git tag v1.0.0 && git push origin v1.0.0`. GitHub builds every preset and attaches the images, the CAN list and checksums to a release of that name.

@@ -13,7 +13,7 @@ Rebuild the AMS bench image from the repository root using the headless script:
 ```bash
 AMS_BUILD_PROFILE=4 AMS_ECU_CAN_BENCH=1 AMS_BUILD_TYPE=Release \
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
-  ./ci/stm32/build_ams_headless_gcc.sh
+  ./ci/ams/build_ams_headless_gcc.sh
 ```
 
 Use the ELF in the printed artifact directory. `BUILD_PROVENANCE.txt` should list `ecu_can_bench=1` and `can_bitrate_kbps=1000`.

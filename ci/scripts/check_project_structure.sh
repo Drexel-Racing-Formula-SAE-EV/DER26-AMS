@@ -1,35 +1,16 @@
 #!/usr/bin/env bash
+# Structure checks of each board in this repo. What only one board needs is in
+# ci/ams/check_structure.sh and ci/ecu/check_structure.sh.
 set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-required_paths=(
-  "AMS/app"
-  "AMS/logic"
-  "AMS/drivers"
-  "AMS/config"
-  "AMS/shared/boot"
-  "AMS/shared/hw"
-  "AMS/board/Core"
-  "AMS/board/Drivers"
-  "AMS/board/Middlewares"
-  "AMS/host_tests/Makefile"
-  "AMS/app/app.h"
-  "AMS/app/app.c"
-  "AMS/logic/estimator/ams_soc_ekf.h"
-  "AMS/logic/estimator/ams_soc_ekf.c"
-  "AMS/logic/estimator/ams_estimator_lut.c"
-  "AMS/board/STM32F767ZITX_FLASH.ld"
-  "AMS/board/Core/Startup/startup_stm32f767zitx.s"
-)
-
-for path in "${required_paths[@]}"; do
-  if [[ ! -e "$path" ]]; then
-    echo "Missing required path: $path"
-    exit 1
-  fi
+for board in AMS ECU; do
+  [[ -d "$board" ]] || continue
+  echo "== $board"
+  bash "ci/${board,,}/check_structure.sh"
+  python3 ci/scripts/check_layers.py "$board"
+  python3 ci/scripts/check_switches.py "$board"
 done
-
-python3 ci/scripts/check_layers.py AMS
-python3 ci/scripts/check_switches.py AMS
 python3 Tools/settings.py check
 python3 Tools/can_messages.py check
 

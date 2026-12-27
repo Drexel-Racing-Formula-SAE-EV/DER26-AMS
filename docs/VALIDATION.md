@@ -25,7 +25,7 @@ Focused targets are documented in [`../AMS/host_tests/README.md`](../AMS/host_te
 
 ## Repository/target-build checks
 
-`ci/scripts/` verifies the expected project structure and rejects generated artifacts. `ci/stm32/build_ams_headless_gcc.sh` provides an ARM-GCC target build independent of an IDE workspace.
+`ci/scripts/` verifies the expected project structure and rejects generated artifacts. `ci/ams/build_ams_headless_gcc.sh` provides an ARM-GCC target build independent of an IDE workspace.
 
 ## Target bench qualification
 

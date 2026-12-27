@@ -18,7 +18,7 @@ fault log (`CURRENT_STREAM`). It never causes a fault.
 The processor's own supply voltage and temperature need the same converter. They are read
 before the ring starts; after that only the supply dips are counted.
 
-Build: `AMS_CURRENT_STREAM=1 bash ci/stm32/build_release.sh wheels-up-60s OUT`
+Build: `AMS_CURRENT_STREAM=1 bash ci/ams/build_release.sh wheels-up-60s OUT`
 
 Once a second a spectrum of the last 20 ms goes to the log (`0x6C7`): the three largest
 peaks, each with its verdict, and the noise in three bands. Real current gives 16 times

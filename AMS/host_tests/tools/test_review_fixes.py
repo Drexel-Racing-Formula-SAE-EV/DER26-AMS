@@ -127,7 +127,7 @@ class ReviewFixTests(unittest.TestCase):
                       result.stderr)
 
     def test_release_build_requires_source_date_epoch(self):
-        script = AMS.parent / "ci/stm32/build_ams_headless_gcc.sh"
+        script = AMS.parent / "ci/ams/build_ams_headless_gcc.sh"
         env = dict(os.environ)
         env["AMS_BUILD_TYPE"] = "Release"
         env.pop("SOURCE_DATE_EPOCH", None)

@@ -6,7 +6,7 @@
 Each layer may include itself and the layers listed for it in ALLOWED.
 logic/ and shared/log/ must also stay free of ST, FreeRTOS and CubeMX headers, so
 they run on a PC.
-Known exceptions are in layer_exceptions.txt next to this file. The list may only
+Known exceptions are in ci/<board>/layer_exceptions.txt. The list may only
 shrink: a line that is no longer needed also fails the check.
 """
 import re
@@ -30,7 +30,7 @@ VENDOR = ("board/Drivers/", "board/Middlewares/")
 INCLUDE = re.compile(r'^\s*#\s*include\s*["<]([^">]+)[">]', re.M)
 
 root = Path(sys.argv[1]).resolve()
-listing = Path(__file__).with_name("layer_exceptions.txt")
+listing = Path(__file__).resolve().parents[1] / root.name.lower() / "layer_exceptions.txt"
 exceptions = {
     line.split("#")[0].strip()
     for line in listing.read_text().splitlines()

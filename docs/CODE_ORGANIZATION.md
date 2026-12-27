@@ -11,7 +11,7 @@ The firmware in `AMS/` is split into layers. ST HAL, CMSIS and FreeRTOS code sta
 | `shared/` | files kept identical in DER26-AMS and DER26-ECU. `shared/log/` has no hardware access, so `logic/` may use it | `config/` |
 | `config/` | pack size, build profile, task rates | nothing else |
 
-`ci/scripts/check_layers.py` checks this table. Older includes that still break it are listed in `ci/scripts/layer_exceptions.txt`. That list only gets shorter.
+`ci/scripts/check_layers.py` checks this table. Older includes that still break it are listed in `ci/ams/layer_exceptions.txt`. That list only gets shorter.
 
 ## Where new code goes
 

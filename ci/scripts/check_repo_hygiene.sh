@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
+# The same for both boards: no build output in the repo.
 set -euo pipefail
 
 echo "Checking for forbidden generated artifacts..."
 
 forbidden_dirs=(
-  "AMS/Debug"
-  "AMS/Release"
-  "AMS/build"
-  "AMS/host_tests/build"
-  "sim/hil/esp32_plant/build"
-  "sim/plant/slprj"
-  "ci_artifacts"
+  {AMS,ECU}/build
+  {AMS,ECU}/board/{Debug,Release}
+  {AMS,ECU}/host_tests/build
+  AMS/{Debug,Release}
+  sim/hil/esp32_plant/build
+  sim/plant/slprj
+  build
+  ci_artifacts
 )
 
 for path in "${forbidden_dirs[@]}"; do
@@ -34,6 +36,7 @@ bad_files=$(
     -o -name "*.su" \
     -o -name "*.plist" \
     -o -name "*.slxc" \
+    -o -name "*.log" \
     -o -name "*.tmp" \
     -o -name "*.bak" \
     -o -name "*.orig" \
