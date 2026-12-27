@@ -438,3 +438,21 @@ documented in `AMS_LOGGER_CAN_CONTRACT_V1.md` and
 These frames are never required for BMS_OK, charger control, ADBMS operation, or
 ECU torque permission. A congested bus suppresses detail traffic after a compact
 bundle failure so compact safety/status traffic retains priority.
+
+## Values for a laptop: `0x7D0` to `0x7D3`
+
+A laptop with a USB CAN adapter can ask for values by name: `der list`, `der get` and `der watch` in
+DER26-ECU, `Tools/live`. `shared/values/values.h` describes the messages, `app/values_table.c` holds
+the AMS table.
+
+| Message | From | To |
+|---|---|---|
+| `0x7D0`, `0x7D1` | laptop, ECU | request, reply |
+| `0x7D2`, `0x7D3` | laptop, AMS | request, reply |
+
+- Read only. The AMS sends nothing extra unless a laptop asks.
+- Requests have their own receive buffer (FIFO1). When it is full, requests are lost and nothing else.
+- The CAN task answers up to three every 100 ms, behind all other messages and only while less than
+  half of that queue is used. This adds 0.4 % of the bus.
+- Nothing here sets a fault or changes a limit, BMS_OK or a contactor. `make values-rig-test` runs
+  every fault scenario with and without 1,000 requests a second.

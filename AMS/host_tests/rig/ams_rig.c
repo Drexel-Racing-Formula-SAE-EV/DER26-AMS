@@ -27,6 +27,7 @@
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/faults/ams_safety.h"
 #include "app/update/can_dfu_app.h"
+#include "app/values_table.h"
 #include "drivers/chip_supply.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
@@ -182,7 +183,7 @@ static void can_step(void)
   if(boff && Flt.can_dead) boff_since = now; if(boff && now - boff_since > 1500u) { boff = false; dead_since = now; can_sync(); }
   for(int i = 0; i < 3; i++) if(abrq[i] && on_wire != i) { if(c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) can_done(i, false); abrq[i] = false; }
   if(on_wire < 0 && !boff) { int b = -1; for(int i = 0; i < 3; i++) if((c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) && (b < 0 || c->sTxMailBox[i].TIR < c->sTxMailBox[b].TIR)) b = i;
-    if(b >= 0) { on_wire = b; wire_end = now + 130u + (uint64_t)(chance(Flt.busload + .1) ? 130u * (1u + (unsigned)(rand() % (Flt.busload > .5 ? 12 : 3))) : 0u); } }
+    if(b >= 0) { on_wire = b; wire_end = now + 130u + (uint64_t)((c->sTxMailBox[b].TIR >> CAN_TI0R_STID_Pos) != 0x7D3 && chance(Flt.busload + .1) ? 130u * (1u + (unsigned)(rand() % (Flt.busload > .5 ? 12 : 3))) : 0u); } }
   if((c->IER & CAN_IT_TX_MAILBOX_EMPTY) && (tsr & (CAN_TSR_RQCP0 | CAN_TSR_RQCP1 | CAN_TSR_RQCP2)) && !crit) canbus_irq_handler(&hcan1); }
 HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *h) { h->State = HAL_CAN_STATE_LISTENING; return HAL_OK; }
 HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *h) { h->State = HAL_CAN_STATE_READY; for(int i = 0; i < 3; i++) h->Instance->sTxMailBox[i].TIR = 0; tsr = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2; on_wire = -1; can_sync(); return HAL_OK; }
@@ -190,7 +191,16 @@ HAL_CAN_StateTypeDef HAL_CAN_GetState(const CAN_HandleTypeDef *h) { return h->St
 HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *h, uint32_t n) { h->Instance->IER |= n; can_sync(); return HAL_OK; } HAL_StatusTypeDef HAL_CAN_DeactivateNotification(CAN_HandleTypeDef *h, uint32_t n) { h->Instance->IER &= ~n; return HAL_OK; }
 HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *h, const CAN_FilterTypeDef *f) { (void)h; (void)f; return HAL_OK; } uint32_t HAL_CAN_GetTxMailboxesFreeLevel(const CAN_HandleTypeDef *h) { (void)h; can_sync(); return (uint32_t)__builtin_popcount(tsr & (CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2)); }
 HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *h, const CAN_TxHeaderTypeDef *x, const uint8_t d[], uint32_t *m) { (void)h; (void)x; (void)d; (void)m; abort(); }
-HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxHeaderTypeDef *r, uint8_t d[]) { (void)h; (void)f; (void)r; (void)d; return HAL_ERROR; }
+/* RIG_ASK=1: a laptop sends a request in every millisecond, half of them nonsense. Three wait in
+ * FIFO1. Its own random numbers, so that the rest of the run is the same with and without it. */
+static bool asking; static uint8_t ask_fifo[3][8]; static unsigned ask_n, answers, answers_in_s;
+static uint32_t ask_random(void) { static uint32_t r = 7u; r = r * 1664525u + 1013904223u; return r >> 8; }
+static void ask_ms(void)
+{ if(!asking || hcan1.State != HAL_CAN_STATE_LISTENING || Flt.can_dead || Flt.can_short || Nz.can_short) return; if(ask_n == 3u) { CAN1->RF1R |= CAN_RF1R_FOVR1; return; }
+  uint8_t *d = ask_fifo[ask_n++]; for(int i = 0; i < 8; i++) d[i] = (uint8_t)ask_random(); if(ask_random() & 1u) { static const uint8_t op[] = {1, 2, 3, 3, 3, 5}; d[0] = op[ask_random() % 6u]; d[1] %= 80u; d[2] = 0; d[3] %= 8u; } }
+uint32_t HAL_CAN_GetRxFifoFillLevel(const CAN_HandleTypeDef *h, uint32_t f) { (void)h; return f == CAN_RX_FIFO1 ? ask_n : 0u; }
+HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxHeaderTypeDef *r, uint8_t d[])
+{ (void)h; if(f != CAN_RX_FIFO1 || !ask_n) return HAL_ERROR; memset(r, 0, sizeof *r); r->StdId = 0x7D2; r->DLC = 8; memcpy(d, ask_fifo[0], 8); memmove(ask_fifo[0], ask_fifo[1], 16); ask_n--; CAN1->RF1R &= ~CAN_RF1R_FOVR1; return HAL_OK; }
 
 /* ----------------------------------------------------- what the ECU sees */
 static struct { uint32_t n, at, max_gap; uint8_t d[8]; } rxd[16]; static int bad_rules; static double hist[60][64], ihist[128]; static unsigned hi, ihi;
@@ -207,6 +217,7 @@ static unsigned averages; static double mean_square, true_square; static unsigne
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
+  if(id == 0x7D3) { static uint32_t second; if(MS - second >= 1000u) { second = MS; answers_in_s = 0; } answers++; if(++answers_in_s > 101u || !asking) rule("too many replies, or without a request"); if((d[0] & 0x7Fu) > 5u || (d[0] & 0x7Fu) == 4u || !(d[0] & 0x80u)) rule("wrong reply"); }
   if(id == 0x6C1) { info_n++; memcpy(info, d, 8); }
   if(id == 0x6C2) { if(event_n && blocked < event_at && (uint8_t)(d[0] - event[0]) > 1) rule("0x6C2 missed a step"); event_n++; event_at = MS; memcpy(event, d, 8); }
   static uint32_t any_at, back_at; if(MS - any_at > 100u) back_at = MS; any_at = MS;   /* after a dead bus the queue comes at once */
@@ -281,7 +292,7 @@ static void plant_ms(void)
   static uint32_t bus_ok; if(Flt.can_dead || Flt.can_short || Flt.can_noack || !bus_ok) bus_ok = t;
   if(t - bus_ok > 2000u && t - rxd[0].at > 1000u && !app.board.canbus.tx_latched_inhibit) rule("no status 2 s after the CAN bus came back"); }
 static uint64_t hw_next(void) { uint64_t n = next_ms; if(on_wire >= 0 && wire_end < n) n = wire_end; if(hcan1.State == HAL_CAN_STATE_LISTENING && now + 20u < n) for(int i = 0; i < 3; i++) if(on_wire < 0 && !boff && (hcan1.Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)) n = now + 20u; return n; }
-static void hw_run(void) { static bool in; if(in) return; in = true; can_step(); while(next_ms <= now) { next_ms += 1000u; plant_ms(); ring_ms(); can_step(); } in = false; }
+static void hw_run(void) { static bool in; if(in) return; in = true; can_step(); while(next_ms <= now) { next_ms += 1000u; plant_ms(); ring_ms(); ask_ms(); can_step(); } in = false; }
 
 /* ------------------------------------------------------------- scenarios */
 #define S(n) static void n(uint32_t t)
@@ -388,7 +399,7 @@ int main(int argc, char **argv)
   htim1.Instance = TIM1; htim2.Instance = TIM2; htim3.Instance = TIM3; htim4.Instance = TIM4; htim5.Instance = TIM5; for(int i = 0; i < N; i++) chip_reset(i); now = 200000; next_ms = now + 1000; plant_ms();
   if(getenv("RIG_END")) T_END = (uint32_t)atoi(getenv("RIG_END")); if(getenv("RIG_CMDLOSS")) Flt.cmdloss = atof(getenv("RIG_CMDLOSS"));
   if(argc > 3) Flt.pec = atof(argv[3]); if(argc > 4) srand((unsigned)atoi(argv[4]));
-  if(getenv("RIG_FRAMES")) rec = fopen(getenv("RIG_FRAMES"), "wb");
+  asking = getenv("RIG_ASK") != NULL; if(getenv("RIG_FRAMES")) rec = fopen(getenv("RIG_FRAMES"), "wb");
   if(argc > 1 && strcmp(argv[1], "40") == 0) zero_a = getenv("RIG_ZERO") ? atof(getenv("RIG_ZERO")) : 2;
   if(mmap((void *)0x08000000u, 0x200000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; } memset((void *)CRASH_LOG_BASE, 0xFF, CRASH_LOG_SIZE); RCC->CSR |= RCC_CSR_IWDGRSTF; ams_safety_record_reset_cause(); ams_safety_store_last_crash(NULL);   /* the last run ended in a watchdog reset */
   app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.balance.muted, app.acc.balance.off_checked); } running = true;
@@ -400,6 +411,8 @@ int main(int argc, char **argv)
   if(supply_bad) rule("0x6C6 has wrong values"); for(int i = 0; i < 5; i++) if(MS - blocked > 11000u && supply_ok[i] < 5) rule("0x6C6 does not report every chip");;
   if(why_n < 5 || noise_n < 5) rule("0x6C3 or 0x6C4 not sent"); if(last_n != (ams_safety_last_crash() ? 21u : 0u) && MS - blocked > 11000u) rule("0x6C5 not sent three times"); if(!xmode && !rmode && n == 2 && noise_bad < 100) rule("0x6C4 does not count bad replies");
   if(!xmode && bms_drops && MS - blocked > 2000u && !why_seen) rule("BMS_OK dropped and 0x6C3 gave no reason");
+  if(asking && MS - blocked > 11000u && (answers < 100u || ams_values.dropped == 0u)) rule("no replies to the requests");
+  if(!xmode && n == 0) for(unsigned i = 0; i < ams_values.count; i++) { const char *s = ams_values.table[i].name; for(unsigned k = 0; k < i; k++) if(!strcmp(s, ams_values.table[k].name)) rule("two values have the same name"); if(strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789_") != strlen(s)) rule("a name of a value has odd characters"); }
   if(event_n < 2) rule("0x6C2 not sent"); const ams_chip_reset_event_t *e = &app.chip_recovery.event;
   if(MS - blocked > 2000u && (event[0] != e->sequence || event[1] != e->chip_mask || (event[3] << 8 | event[4]) != e->duration_ms || event[5] != e->quiet_count || event[6] != e->full_count)) rule("0x6C2 is not the last event");
   if(rmode && rn == 13 && (!e->full_count || e->quiet_count || e->bms_dropped || bms_rise < (START_AT + 300u) * 1000ull)) rule("reset during start-up: no full start-up");

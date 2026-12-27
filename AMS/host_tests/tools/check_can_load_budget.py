@@ -55,6 +55,9 @@ AMS_BASE_FPS = (AMS_PROTECTED_FPS + AMS_DETAIL_FPS + AMS_CRITICAL_FPS +
 WHEELS_UP_60S_FPS = (AMS_PROTECTED_FPS + 50 + ((AMS_DETAIL_FRAMES_PER_SNAPSHOT - 20) *
                      AMS_DETAIL_SNAPSHOT_HZ) + AMS_CRITICAL_FPS + AMS_CELL_INFO_FPS + AMS_CHIP_RESET_FPS +
                      AMS_PROBLEM_LOG_FPS + (10 * 10) + (40 * 2) + (27 * 5) + (4 * 1))
+# 0x7D3 replies to a laptop, three for each 10 Hz cycle of the CAN task. Not in the limits below:
+# there are none unless a laptop asks, and they go out behind all other messages.
+VALUES_FPS = 3 * 10
 
 # Whole-vehicle planning load: six ECU-required CM200 broadcasts at 100 Hz,
 # the ECU 100 Hz command, plus optional A6 at 100 Hz and A0-A2/AE at 10 Hz.
@@ -97,6 +100,7 @@ for bitrate in BITRATES:
     print(f"  {suffix}: + optional CM200 logging ~= {whole_opt*100:.2f}%")
 
 print(f"  1000 kbps: 60S wheels-up AMS with 0x68C ~= {load(WHEELS_UP_60S_FPS, 1_000_000)*100:.2f}%")
+print(f"  1000 kbps: while a laptop asks for values + {load(VALUES_FPS, 1_000_000)*100:.2f}% (not in the limits)")
 ams_1m_fps = max(AMS_BASE_FPS + AMS_TUNING_FPS, WHEELS_UP_60S_FPS)
 whole_opt_1m_fps = (ams_1m_fps + CM200_REQUIRED_FPS + ECU_COMMAND_FPS +
                      CM200_OPTIONAL_LOGGING_FPS)

@@ -23,3 +23,7 @@ void timeline_add(uint32_t what, uint32_t who, uint32_t more) { (void)what; (voi
 timeline_irq_t timeline_irq_time(void) { return (timeline_irq_t){0}; }
 bool timeline_freeze(timeline_reason_t reason, uint8_t who) { (void)reason; (void)who; return false; }
 void timeline_flash_poll(bool bms_ok) { (void)bms_ok; }
+
+/* Values for a laptop: rig/values_test.py tests the real one. */
+#include "app/values_table.h"
+void ams_values_answer(canbus_device_t *canbus, uint32_t now_ms) { (void)canbus; (void)now_ms; }

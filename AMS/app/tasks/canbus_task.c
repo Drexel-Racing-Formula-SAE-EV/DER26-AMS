@@ -17,6 +17,7 @@
 #include "drivers/charger.h"
 #include "app/app.h"
 #include "app/can/can_frames_internal.h"
+#include "app/values_table.h"
 
 void canbus_task_fn(void *arg);
 
@@ -523,6 +524,7 @@ void canbus_task_fn(void *arg)
             if(!AMS_CHARGER_ONLY_BUILD) can_link_publish(data);
             if(AMS_DFU_SERIAL) can_dfu_serial_poll(data);
         }
+        if(!AMS_CHARGER_ONLY_BUILD) ams_values_answer(canbus, entry);
         ams_heartbeat_kick(data, AMS_HEARTBEAT_CAN, entry);
         canbus_wait_next_period(data, entry, &last_cycle);
     }

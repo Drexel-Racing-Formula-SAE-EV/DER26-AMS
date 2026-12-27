@@ -23,7 +23,7 @@ D="$D -DAMS_CURRENT_CALIBRATION_REVISION=\"rig\" ${RIG_DEFS:-}"
 F="$A/board/Middlewares/Third_Party/FreeRTOS/Source"; H="$A/board/Drivers"
 I="-I$here -I$here/../include -I$A -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$H/CMSIS/DSP/Include -I$H/CMSIS/DSP/PrivateInclude -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/shared/boot"
 cd "$A"
-src="$(find app drivers logic board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE "${skip}ams_spi6_transport|drivers/call_stack")"
+src="$(find app drivers logic shared/values board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE "${skip}ams_spi6_transport|drivers/call_stack")"
 for f in $src "${RIG_MAIN:-$here/ams_rig.c}"; do echo "$f"; done | xargs -P 4 -I{} sh -c 'gcc -std=gnu11 -g -O2 -w -no-pie -fno-pie -include rig_pre.h '"$(printf '%s' "$D" | sed 's/"/\\"/g')"' '"$I"' -c "{}" -o "'"$obj"'/$(echo "{}" | tr / _).o"'
 # The rig maps fake chip memory at 0x08000000 and 0x40000000-0x60100000. Linked at the
 # usual 0x400000 the heap can start inside one of them, and MAP_FIXED then wipes it
