@@ -166,9 +166,9 @@ standard names. */
 #define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 1
 
 /* USER CODE BEGIN Defines */
-#define configRECORD_STACK_HIGH_ADDRESS          1  /* drivers/call_stack.c */
+#define configRECORD_STACK_HIGH_ADDRESS          1  /* shared/diag/call_stack.c */
 #include "app/diagnostics/ams_perf.h"
-/* drivers/timeline.h; the numbers are timeline_what_t. */
+/* shared/diag/timeline.h; the numbers are timeline_what_t. */
 extern uint32_t timeline_task(const char *name);
 extern void timeline_add(uint32_t what, uint32_t who, uint32_t more);
 #define traceTASK_CREATE(tcb) ((tcb)->uxTaskNumber = timeline_task((tcb)->pcTaskName))

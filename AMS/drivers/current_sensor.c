@@ -9,7 +9,7 @@
 #include "drivers/current_sensor.h"
 #include "board/stm32f767z.h"
 #include "config/ams_build_profile.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 #include "drivers/current_stream.h"
 #include <math.h>
 

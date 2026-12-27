@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #include "FreeRTOS.h"
-#include "drivers/timeline.h"
+#include "shared/diag/timeline.h"
 #include "stm32f7xx.h"
 #include "task.h"
 

@@ -5,7 +5,7 @@
 
 #include "app/diagnostics/ams_event_log.h"
 #include "logic/faults/ams_safety.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 
 extern app_data_t app;
 

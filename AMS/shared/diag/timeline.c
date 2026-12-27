@@ -1,5 +1,5 @@
 /* timeline.c - see timeline.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/timeline.h"
+#include "shared/diag/timeline.h"
 
 #include <stddef.h>
 #include <string.h>

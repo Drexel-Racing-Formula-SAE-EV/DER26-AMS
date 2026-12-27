@@ -10,14 +10,14 @@
 #include "app/diagnostics/ams_perf.h"
 #include "app/tasks/error_task.h"
 #include "drivers/can/ams_can_logger.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 #include "drivers/current_stream.h"
-#include "drivers/fpu_flags.h"
-#include "drivers/interrupts_off.h"
-#include "drivers/task_wait.h"
-#include "drivers/timeline.h"
+#include "shared/diag/fpu_flags.h"
+#include "shared/diag/interrupts_off.h"
+#include "shared/diag/task_wait.h"
+#include "shared/diag/timeline.h"
 #include "logic/cells/ams_cell_info.h"
-#include "logic/faults/run_stats.h"
+#include "shared/log/run_stats.h"
 
 #include <math.h>
 #include <string.h>

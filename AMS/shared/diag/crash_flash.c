@@ -4,7 +4,7 @@
  *
  * Start-up only: the core stalls while the flash works, up to 1 s per sector.
  */
-#include "logic/faults/crash_log.h"
+#include "shared/log/crash_log.h"
 
 #include <stddef.h>
 

@@ -1,5 +1,5 @@
 #include "app/update/can_dfu_app.h"
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 /**
  * @file error_task.c
  * @author Mahad Faisal* (current implementation, 2026)

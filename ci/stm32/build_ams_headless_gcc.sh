@@ -76,7 +76,7 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
   fi
 done
 
-# Bench only: the longest critical section, drivers/interrupts_off.h.
+# Bench only: the longest critical section, shared/diag/interrupts_off.h.
 target_flags+=("-DAMS_BENCH_INTERRUPTS_OFF=${AMS_BENCH_INTERRUPTS_OFF:-0}")
 
 # Bench only: `der hold`, shared/values/values.h.
@@ -368,7 +368,7 @@ SOURCES=()
 # Our code and the CubeMX files.
 while IFS= read -r src; do
   SOURCES+=("$src")
-done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared/hw" "$AMS_DIR/shared/values" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
+done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR"/shared/{hw,values,diag,log} "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
 PROJECT_SOURCE_COUNT="${#SOURCES[@]}"
 
 while IFS= read -r src; do

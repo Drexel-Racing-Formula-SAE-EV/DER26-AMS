@@ -12,7 +12,7 @@ AMS/            the firmware
   logic/          the decisions: cells, current, contactors, faults, estimator, power_limit, health
   drivers/        chips and buses: cell and pack monitors, current sensor, CAN, IMD, fans, charger
   config/         pack size, build profile and task rates
-  shared/         same files as in DER26-ECU: CAN bootloader and small MCU helpers
+  shared/         same files as in DER26-ECU: CAN bootloader MCU helpers, crash and timing records
   board/          STM32CubeIDE project, pins and startup, plus ST and FreeRTOS code
   host_tests/     tests that run on a PC, including the fault simulator
 sim/            everything that simulates the pack or checks the battery math

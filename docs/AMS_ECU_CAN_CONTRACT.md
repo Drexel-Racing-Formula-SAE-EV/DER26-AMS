@@ -337,13 +337,13 @@ not sent if there never was one. Words are big-endian.
 | 6 | 0 | assert line, task whose stack overflowed, or fault address |
 
 Parts 7 to 13 come first and say which functions led to the crash, found on the stack
-with CmBacktrace (`drivers/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
+with CmBacktrace (`shared/diag/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
 newest first, 0: none. Bits 0-22: place; bit 23: code in the fast RAM at 0, else in the
 flash at `0x08000000`. `Tools/logs/read_crash.py` of the ECU turns them into lines of code.
 
 A panic sets BMS_OK low, saves the record in RAM and resets the board at once. The
 third within 60 s waits for the watchdog instead. The next start copies a new
-record to the crash log in flash (`0x08010000`, 64 KB, `logic/faults/crash_log.h`)
+record to the crash log in flash (`0x08010000`, 64 KB, `shared/log/crash_log.h`)
 before the scheduler runs. `fault crashes` lists the last 20.
 
 ## Frame 0x6C6: Supplies and chip temperatures

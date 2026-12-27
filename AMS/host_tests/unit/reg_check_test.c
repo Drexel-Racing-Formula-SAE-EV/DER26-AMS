@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "logic/faults/reg_check.h"
+#include "shared/log/reg_check.h"
 
 static uint32_t reg[6];
 static unsigned reports;

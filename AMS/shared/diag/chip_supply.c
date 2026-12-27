@@ -1,5 +1,5 @@
 /* chip_supply.c - see chip_supply.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 
 #include <stddef.h>
 

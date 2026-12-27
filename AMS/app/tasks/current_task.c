@@ -1,4 +1,4 @@
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 /*
  * currentt_task.c
  *
@@ -8,7 +8,7 @@
  */
 
 #include "app/tasks/current_task.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 #include "drivers/current_stream.h"
 #include "shared/can/ams_ecu_messages.h"
 

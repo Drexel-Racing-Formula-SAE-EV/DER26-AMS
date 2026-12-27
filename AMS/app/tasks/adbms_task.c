@@ -1,5 +1,5 @@
 #include "config/ams_task_schedule.h"
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 /*
  * adbms_task.h
  *

@@ -1,5 +1,5 @@
 /* task_wait.c - see task_wait.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 
 #include <stddef.h>
 

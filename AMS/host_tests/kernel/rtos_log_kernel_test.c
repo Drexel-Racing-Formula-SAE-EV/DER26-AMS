@@ -7,11 +7,11 @@
 #include "kernel_test.h"
 
 #include "cmsis_os2.h"
-#include "drivers/interrupts_off.h"
-#include "drivers/late_timer.h"
-#include "drivers/lock_wait.h"
-#include "drivers/task_wait.h"
-#include "drivers/timeline.h"
+#include "shared/diag/interrupts_off.h"
+#include "shared/diag/late_timer.h"
+#include "shared/diag/lock_wait.h"
+#include "shared/diag/task_wait.h"
+#include "shared/diag/timeline.h"
 #include "queue.h"
 #include "semphr.h"
 
