@@ -38,4 +38,4 @@ Start with the [main README](../README.md) for the folder map, build and flash c
 - [Changelog](CHANGELOG.md)
 - [Attribution](ATTRIBUTION.md)
 - [FreeRTOS source record](FREERTOS_PROVENANCE.md)
-- [History](history/README.md): old reviews, patches and plans
+- [History](history/README.md): simulation reports and older notes

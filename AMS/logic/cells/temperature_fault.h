@@ -78,7 +78,6 @@ typedef struct
 } temperature_fault_state_t;
 
 void temperature_fault_init(temperature_fault_state_t *state);
-void temperature_fault_reset_latch(temperature_fault_state_t *state);
 void temperature_fault_update(temperature_fault_state_t *state, const accumulator_t *acc);
 void temperature_fault_update_with_period(temperature_fault_state_t *state,
                                           const accumulator_t *acc,

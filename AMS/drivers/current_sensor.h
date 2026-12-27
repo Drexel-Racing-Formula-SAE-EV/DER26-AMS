@@ -153,7 +153,6 @@ void current_sensor_init(current_sensor_t *dev,
                          ADC_HandleTypeDef *hadc_high,
                          uint32_t channel_low,
                          uint32_t channel_high);
-float current_sensor_current_read(current_sensor_t *dev);
 float current_sensor_convert(current_sensor_t *dev);
 bool current_sensor_read_adc(current_sensor_t *dev);
 #if AMS_CURRENT_STREAM

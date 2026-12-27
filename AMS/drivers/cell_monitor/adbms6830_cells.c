@@ -57,11 +57,6 @@ uint16_t adbms6830_monitored_cell_mask(const adbms6830_driver_t *dev)
            (uint16_t)((1UL << dev->monitored_cell_count) - 1UL);
 }
 
-void adbms6830_adcv(adbms6830_driver_t *dev, RD rd, CONT cont, DCP dcp, RSTF rstf, OW_C_S owcs)
-{
-    (void)adbms6830_adcv_checked(dev, rd, cont, dcp, rstf, owcs);
-}
-
 cell_result_t adbms6830_adcv_checked(adbms6830_driver_t *dev,
                                                 RD rd,
                                                 CONT cont,
@@ -1341,114 +1336,6 @@ cell_result_t adbms6830_capture_c_adc(adbms6830_driver_t *dev)
     if(dev->spi_debug.enabled)
     {
         dev->spi_debug.last_op = ADBMS6830_SPI_OP_C_ADC_DUMP;
-        dev->spi_debug.last_status = first_error;
-    }
-    return first_error;
-}
-
-const char *adbms6830_timing_kind_name(adbms6830_timing_kind_t kind)
-{
-    switch(kind)
-    {
-    case ADBMS6830_TIMING_C_ADC:   return "C-ADC";
-    case ADBMS6830_TIMING_S_ADC:   return "S-ADC";
-    case ADBMS6830_TIMING_AUX_ADC: return "AUX";
-    default:                       return "unknown";
-    }
-}
-
-cell_result_t adbms6830_profile_conversion_timing(
-    adbms6830_driver_t *dev,
-    adbms6830_timing_kind_t kind,
-    adbms6830_timing_result_t *result)
-{
-    uint8_t command[2] = {0u, 0u};
-    const uint8_t *poll_command = NULL;
-    cell_result_t first_error = CELL_OK;
-
-    if(!adbms6830_topology_valid(dev) || (result == NULL))
-    {
-        return CELL_ERROR;
-    }
-
-    memset(result, 0, sizeof(*result));
-    result->kind = kind;
-    result->wake_status = CELL_ERROR;
-    result->command_status = CELL_ERROR;
-    result->poll_status = CELL_ERROR;
-    result->overall_status = CELL_ERROR;
-
-    switch(kind)
-    {
-    case ADBMS6830_TIMING_C_ADC:
-        command[0] = 0x02u | (uint8_t)RD_OFF;
-        command[1] = ((uint8_t)SINGLE << 7u) |
-                     ((uint8_t)DCP_OFF << 4u) |
-                     ((uint8_t)RSTF_OFF << 2u) |
-                     ((uint8_t)OW_OFF_ALL_CH & 0x03u) |
-                     0x60u;
-        poll_command = adbms6830_PLCADC;
-        break;
-
-    case ADBMS6830_TIMING_S_ADC:
-        command[0] = 0x01u;
-        command[1] = ((uint8_t)SINGLE << 7u) |
-                     ((uint8_t)DCP_OFF << 4u) |
-                     ((uint8_t)OW_OFF_ALL_CH & 0x03u) |
-                     0x68u;
-        poll_command = adbms6830_PLSADC;
-        break;
-
-    case ADBMS6830_TIMING_AUX_ADC:
-        command[0] = ADAX_CMD_BYTE0;
-        command[1] = ADAX_CMD_BYTE1;
-        poll_command = adbms6830_PLAUX1;
-        break;
-
-    default:
-        return CELL_ERROR;
-    }
-
-    if(dev->spi_debug.enabled)
-    {
-        dev->spi_debug.last_op = ADBMS6830_SPI_OP_CONVERSION_TIMING;
-    }
-
-    result->wake_status = adbms6830_wakeup_checked(dev);
-    if(result->wake_status == CELL_OK)
-    {
-        result->command_status = adbms6830_cmd_checked(dev, command);
-    }
-    if(result->command_status == CELL_OK)
-    {
-        result->poll_status = adbms6830_poll_conversion_checked(
-            dev,
-            poll_command,
-            ADBMS6830_CONVERSION_POLL_TIMEOUT_US,
-            &result->elapsed_us,
-            &result->poll_clock_bytes,
-            &result->observed_busy,
-            &result->complete);
-    }
-
-    if(result->wake_status != CELL_OK)
-    {
-        first_error = result->wake_status;
-    }
-    else if(result->command_status != CELL_OK)
-    {
-        first_error = result->command_status;
-    }
-    else if(result->poll_status != CELL_OK)
-    {
-        first_error = result->poll_status;
-    }
-
-    result->overall_status = first_error;
-    adbms6830_diag_note_status(dev, ADBMS6830_SPI_OP_CONVERSION_TIMING, first_error);
-    if(dev->spi_debug.enabled)
-    {
-        dev->spi_debug.last_op = ADBMS6830_SPI_OP_CONVERSION_TIMING;
         dev->spi_debug.last_status = first_error;
     }
     return first_error;

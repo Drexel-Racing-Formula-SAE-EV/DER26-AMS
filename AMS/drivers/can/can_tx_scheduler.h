@@ -212,9 +212,6 @@ void ams_can_tx_mark_complete(ams_can_tx_scheduler_t *sched,
                               bool completed_on_wire,
                               uint32_t completion_tick);
 
-bool ams_can_tx_generation_has_loaded(const ams_can_tx_scheduler_t *sched,
-                                      ams_can_tx_stream_t stream,
-                                      uint32_t generation);
 bool ams_can_tx_token_requires_abort(const ams_can_tx_scheduler_t *sched,
                                      const ams_can_tx_token_t *token);
 

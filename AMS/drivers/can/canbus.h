@@ -259,9 +259,6 @@ bool canbus_tx_fast(canbus_device_t *dev, uint32_t id, const uint8_t data[8]);
 bool canbus_tx_aux(canbus_device_t *dev, uint32_t id, const uint8_t data[8]);
 void canbus_irq_handler(CAN_HandleTypeDef *hcan);
 void canbus_tx_note_busoff(canbus_device_t *dev);
-/* Returns false until hardware bus-off and old mailbox ownership have settled.
- * On success, TX stays suspended for a fresh task-side publication. */
-bool canbus_tx_note_recovered(canbus_device_t *dev);
 /* CAN task only, after fresh charger/protected state is rebuilt; this resumes
  * transport but does not itself establish CAN safety authority. */
 void canbus_tx_resume_after_refresh(canbus_device_t *dev);

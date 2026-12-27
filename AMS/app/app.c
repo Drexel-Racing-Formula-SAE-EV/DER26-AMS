@@ -134,22 +134,6 @@ uint32_t ams_heartbeat_timeout_ms(ams_heartbeat_id_t id)
 	}
 }
 
-const char *ams_heartbeat_name(ams_heartbeat_id_t id)
-{
-	switch(id)
-	{
-	case AMS_HEARTBEAT_ADBMS:   return "adbms";
-	case AMS_HEARTBEAT_CURRENT: return "current";
-	case AMS_HEARTBEAT_TEMP:    return "temp";
-	case AMS_HEARTBEAT_CAN:     return "can";
-	case AMS_HEARTBEAT_LOGGER:  return "logger";
-	case AMS_HEARTBEAT_IMD:     return "imd";
-	case AMS_HEARTBEAT_FAN:     return "fan";
-	case AMS_HEARTBEAT_ESTIMATOR: return "estimator";
-	default:                    return "unknown";
-	}
-}
-
 const char *ams_adbms_state_str(ams_adbms_state_t state)
 {
     switch(state)

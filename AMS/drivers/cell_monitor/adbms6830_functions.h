@@ -25,10 +25,7 @@ cell_result_t adBms6830_init(adbms6830_driver_t* dev,
                     void *board);
 
 void adbms6830_reset_cfg(adbms6830_driver_t *dev);
-void adbms6830_srst(adbms6830_driver_t *dev);
-void adbms6830_wrcfga(adbms6830_driver_t *dev);
 cell_result_t adbms6830_wrcfga_checked(adbms6830_driver_t *dev);
-void adbms6830_wrcfgb(adbms6830_driver_t *dev);
 cell_result_t adbms6830_wrcfgb_checked(adbms6830_driver_t *dev);
 cell_result_t adbms6830_wrcfgb_checked_reason(
     adbms6830_driver_t *dev,
@@ -37,9 +34,6 @@ void adbms6830_disable_discharge_timer_shadow(adbms6830_driver_t *dev);
 cell_result_t adbms6830_wrpwma_checked(adbms6830_driver_t *dev);
 cell_result_t adbms6830_wrpwmb_checked(adbms6830_driver_t *dev);
 cell_result_t adbms6830_write_pwm_checked(adbms6830_driver_t *dev);
-void adbms6830_rdcfga(adbms6830_driver_t *dev);
-void adbms6830_rdcfgb(adbms6830_driver_t *dev);
-void adbms6830_adcv(adbms6830_driver_t *dev, RD rd, CONT cont, DCP dcp, RSTF rstf, OW_C_S owcs);
 
 cell_result_t adbms6830_wakeup_checked(adbms6830_driver_t* dev);
 cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev);
@@ -109,10 +103,6 @@ void adbms6830_note_external_counter_increments(adbms6830_driver_t *dev,
                                                  uint8_t increment_count);
 
 int mux_read_gpio_voltage(adbms6830_driver_t *dev, uint8_t sensor_num);
-int adbms6830_read_temp_raw(adbms6830_driver_t *dev,
-                            uint8_t ic_idx,
-                            uint8_t sensor_num,
-                            int16_t *out_raw);
 int mux_set_channel(adbms6830_driver_t *dev, uint8_t sensor_num);
 
 #endif /* INC_EXT_DRIVERS_ADBMS6830_FUNCTIONS_H_ */

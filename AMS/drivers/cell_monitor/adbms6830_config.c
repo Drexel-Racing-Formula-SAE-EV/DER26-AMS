@@ -607,11 +607,6 @@ void adbms6830_reset_cfg(adbms6830_driver_t *dev)
     dev->filter_ready_after_ms = 60u; /* 21 Hz: ~52 ms to 0.1%; keep explicit margin. */
 }
 
-void adbms6830_wrcfga(adbms6830_driver_t *dev)
-{
-	(void)adbms6830_wrcfga_checked(dev);
-}
-
 cell_result_t adbms6830_wrcfga_checked(adbms6830_driver_t *dev)
 {
 	if(!adbms6830_topology_valid(dev))
@@ -752,11 +747,6 @@ void adbms6830_disable_discharge_timer_shadow(adbms6830_driver_t *dev)
     }
     adbms6830_pack_cfgb(dev);
     cell_unlock(dev);
-}
-
-void adbms6830_wrcfgb(adbms6830_driver_t *dev)
-{
-	(void)adbms6830_wrcfgb_checked(dev);
 }
 
 cell_result_t adbms6830_wrcfgb_checked(adbms6830_driver_t *dev)
@@ -947,24 +937,6 @@ cell_result_t adbms6830_write_pwm_checked(adbms6830_driver_t *dev)
 	return adbms6830_wrpwmb_checked(dev);
 }
 
-void adbms6830_rdcfga(adbms6830_driver_t *dev)
-{
-	if((adbms6830_rd48_checked(dev, adbms6830_RDCFGA, shared_buf) == CELL_OK) &&
-	   adbms6830_last_read_integrity_ok(dev))
-	{
-		adbms6830_parse_cfga(dev, shared_buf);
-	}
-}
-
-void adbms6830_rdcfgb(adbms6830_driver_t *dev)
-{
-	if((adbms6830_rd48_checked(dev, adbms6830_RDCFGB, shared_buf) == CELL_OK) &&
-	   adbms6830_last_read_integrity_ok(dev))
-	{
-		adbms6830_parse_cfgb(dev, shared_buf);
-	}
-}
-
 void adbms6830_pack_cfga(adbms6830_driver_t *dev)
 {
 	if(!adbms6830_topology_valid(dev))
@@ -1056,15 +1028,6 @@ void adbms6830_parse_cfgb(adbms6830_driver_t* dev, uint8_t *data)
 	    ic[curr_ic].rx_cfgb.dcto   = ((ic[curr_ic].configb.rx_data[3] & 0x3F));
 	    ic[curr_ic].rx_cfgb.dcc = ((ic[curr_ic].configb.rx_data[4]) | ((ic[curr_ic].configb.rx_data[5] & 0xFF) << 8));
 	  }
-}
-
-void adbms6830_srst(adbms6830_driver_t *dev)
-{
-	if(dev != NULL)
-	{
-		dev->continuous_c_running = false;
-	}
-	adbms6830_cmd(dev, adbms6830_SRST);
 }
 
 static cell_result_t adbms6830_verify_mute_state(adbms6830_driver_t *dev,
@@ -1258,100 +1221,6 @@ cell_result_t adbms6830_config_write_readback_cycle(
     if(dev->spi_debug.enabled)
     {
         dev->spi_debug.last_op = ADBMS6830_SPI_OP_CONFIG_STRESS;
-        dev->spi_debug.last_status = first_error;
-    }
-    return first_error;
-}
-
-cell_result_t adbms6830_recovery_check(adbms6830_driver_t *dev)
-{
-    adbms6830_recovery_debug_t *dbg;
-    adbms6830_config_cycle_result_t config_result;
-    const adbms6830_diag_health_t *health;
-    cell_result_t first_error = CELL_OK;
-    uint16_t monitored_mask;
-
-    if(!adbms6830_topology_valid(dev))
-    {
-        return CELL_ERROR;
-    }
-
-    dbg = &dev->recovery_debug;
-    memset(dbg, 0, sizeof(*dbg));
-    dbg->wake_status = CELL_ERROR;
-    dbg->sid_status = CELL_ERROR;
-    dbg->write_cfga_status = CELL_ERROR;
-    dbg->write_cfgb_status = CELL_ERROR;
-    dbg->config_status = CELL_ERROR;
-    dbg->diagnostic_status = CELL_ERROR;
-    dbg->cadc_status = CELL_ERROR;
-    dbg->overall_status = CELL_ERROR;
-
-    if(dev->spi_debug.enabled)
-    {
-        dev->spi_debug.last_op = ADBMS6830_SPI_OP_RECOVERY;
-    }
-
-    dbg->wake_status = adbms6830_wakeup_checked(dev);
-    if(dbg->wake_status != CELL_OK)
-    {
-        first_error = dbg->wake_status;
-    }
-
-    dbg->sid_status = adbms6830_read_sid(dev);
-    if((dbg->sid_status != CELL_OK) && (first_error == CELL_OK))
-    {
-        first_error = dbg->sid_status;
-    }
-
-    memset(&config_result, 0, sizeof(config_result));
-    dbg->config_status = adbms6830_config_write_readback_cycle(dev, &config_result);
-    dbg->write_cfga_status = config_result.write_cfga_status;
-    dbg->write_cfgb_status = config_result.write_cfgb_status;
-    if((dbg->config_status != CELL_OK) && (first_error == CELL_OK))
-    {
-        first_error = dbg->config_status;
-    }
-
-    dbg->diagnostic_status = adbms6830_refresh_diagnostics(dev);
-    if((dbg->diagnostic_status != CELL_OK) && (first_error == CELL_OK))
-    {
-        first_error = dbg->diagnostic_status;
-    }
-
-    dbg->cadc_status = adbms6830_capture_c_adc(dev);
-    if((dbg->cadc_status != CELL_OK) && (first_error == CELL_OK))
-    {
-        first_error = dbg->cadc_status;
-    }
-
-    health = adbms6830_diag_health_get(dev);
-    if(health != NULL)
-    {
-        dbg->sid_valid_mask = health->sid_valid_ic_mask;
-        dbg->config_mismatch_mask = health->config_mismatch_mask;
-        dbg->reference_fault_mask =
-            (uint16_t)(health->reference_invalid_ic_mask |
-                       health->reference_fault_ic_mask);
-        dbg->status_fault_mask =
-            (uint16_t)(health->status_invalid_ic_mask |
-                       health->status_fault_ic_mask);
-    }
-
-    monitored_mask = adbms6830_monitored_cell_mask(dev);
-    for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
-    {
-        if((dev->last_cell_updated_mask[ic] & monitored_mask) == monitored_mask)
-        {
-            dbg->cadc_valid_ic_mask |= (uint16_t)(1u << ic);
-        }
-    }
-
-    dbg->overall_status = first_error;
-    adbms6830_diag_note_status(dev, ADBMS6830_SPI_OP_RECOVERY, first_error);
-    if(dev->spi_debug.enabled)
-    {
-        dev->spi_debug.last_op = ADBMS6830_SPI_OP_RECOVERY;
         dev->spi_debug.last_status = first_error;
     }
     return first_error;
