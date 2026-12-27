@@ -1,5 +1,7 @@
 /**
  * @file canbus.h
+ * @author Mahad Faisal* (current implementation, 2026)
+ * @note First version by Brendan Hoag
  * @brief DER26 AMS bxCAN transport, RX buffering, and asynchronous TX service.
  */
 #ifndef __CANBUS_H_
