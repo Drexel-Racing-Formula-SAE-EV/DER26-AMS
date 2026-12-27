@@ -745,7 +745,10 @@ void error_task_update(app_data_t *data, uint32_t now)
     if(can_drop)
         ams_fault_log_event_at(can_drop_tick, AMS_FAULT_LOG_BMS_CAN_ISR_DROP, can_drop_reason, 0u, 0u);
     if(log_stop)
+    {
         ams_fault_log_event(AMS_FAULT_LOG_BMS_STOP, 0u, stop_count, 0u);
+        if(data->cli_task != NULL) (void)xTaskNotifyGive(data->cli_task);   /* says so */
+    }
     if(supervisor_drop)
         ams_fault_log_event(AMS_FAULT_LOG_BMS_SUPERVISOR_DROP, 0u, blockers, 0u);
 

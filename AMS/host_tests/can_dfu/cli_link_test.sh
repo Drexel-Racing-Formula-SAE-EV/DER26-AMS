@@ -56,7 +56,7 @@ $common
 #define AMS_ENABLE_IWDG 1
 typedef struct { volatile bool stop_requested, report_cancel; } cli_device_t;
 typedef struct { ams_can_tx_scheduler_t tx_scheduler; uint32_t tx_complete_count; } canbus_device_t;
-typedef struct { struct { cli_device_t cli; canbus_device_t canbus; } board; bool current_valid, task_heartbeat_fault; float current; struct { uint32_t boot_tick, safety_stale_mask; } heartbeat; } app_data_t;
+typedef struct { struct { cli_device_t cli; canbus_device_t canbus; } board; void *cli_task; bool current_valid, task_heartbeat_fault; float current; struct { uint32_t boot_tick, safety_stale_mask; } heartbeat; } app_data_t;
 bool canbus_tx_aux(canbus_device_t *, uint32_t, const uint8_t *);
 int cli_printline(cli_device_t *, char *);
 static inline bool cli_stop_line(const char *s) { (void)s; return false; }
@@ -65,6 +65,7 @@ static inline bool cli_stop_line(const char *s) { (void)s; return false; }
 #define osDelay(n) task_delay(n)
 void task_delay(uint32_t n);
 C
+echo "#define task_wake_isr(task) ((void)(task))" > "$T/a/drivers/task_wait.h"
 for f in main.h logic/faults/ams_safety.h app/cli.h; do : > "$T/a/$f"; done
 cp "$A/drivers/can/can_tx_scheduler.h" "$T/a/drivers/can/"; cp "$A/app/update/can_dfu_app.h" "$T/a/app/update/"
 # flash addresses become a RAM array; the two register-level functions are dropped

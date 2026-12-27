@@ -99,6 +99,8 @@ void vPortEnterCritical(void) { crit++; can_sync(); } void vPortExitCritical(voi
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }
 uint32_t crash_image_crc(void) { return 0; }
+/* No interrupt here wakes a task of task_wait.h. */
+void vTaskGenericNotifyGiveFromISR(TaskHandle_t t, UBaseType_t slot, BaseType_t *woken) { (void)t; (void)slot; (void)woken; abort(); }
 static bool stack_low; UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { return stack_low && (h == app.cli_task || h == app.fan_task) ? 20 : 2000; }
 static uint64_t us_base;
 uint32_t rig_us(TIM_HandleTypeDef *h) { (void)h; now++; tick_regs(); preempt(); return (uint32_t)(now - us_base) & 0xFFFFu; }

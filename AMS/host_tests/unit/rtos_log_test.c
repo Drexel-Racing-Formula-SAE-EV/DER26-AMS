@@ -42,6 +42,21 @@ static TickType_t xTaskPeriodicDelay(TickType_t *last, TickType_t period)
     ticks += period - (gone - (periods * period));
     return periods;
 }
+typedef long BaseType_t;
+#define pdTRUE 1
+#define pdFALSE 0
+static uint32_t wakes, yields;
+static uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t longest)
+{
+    assert(clear == pdTRUE);
+    const uint32_t count = wakes;
+    if(count == 0u) ticks += longest;
+    wakes = 0u;
+    return count;
+}
+static void vTaskNotifyGiveFromISR(TaskHandle_t task, BaseType_t *woken)
+{ assert(task != NULL); *woken = (wakes++ == 0u) ? pdTRUE : pdFALSE; }
+#define portYIELD() ((void)yields++)
 static osStatus_t reply[2];
 static uint32_t asked[2];
 static unsigned asks;
@@ -154,6 +169,18 @@ static void test_wait(void)
     for(uint32_t i = 0u; i < 5u; i++) { ticks += gap[i]; task_wait_count(&counted, 10u); }
     assert(task_wait_get(current, &w) && w.late == 2u && w.skipped == 4u);
     assert(task_wait_get((TaskHandle_t)0x10, &w) && w.late == 2u);
+    /* sleeps until it is woken: a wake before the wait counts, two are one */
+    current = (TaskHandle_t)0x30;
+    task_wake_isr(NULL);
+    assert(wakes == 0u && yields == 0u);
+    TickType_t since = ticks;
+    assert(!task_wait_wake(50u) && ticks == since + 50u);
+    task_wake_isr(current); task_wake_isr(current);
+    assert(yields == 1u);
+    since = ticks; cpu += 7000u;
+    assert(task_wait_wake(50u) && ticks == since);
+    assert(!task_wait_wake(50u) && ticks == since + 50u);
+    assert(task_wait_get(current, &w) && w.late == 0u && w.longest_job == 7000u);
     /* more tasks than lines: they still wait */
     for(uintptr_t i = 1u; i < 40u; i++)
     {

@@ -66,6 +66,22 @@ void task_wait_count(TickType_t *last, TickType_t period)
     *last = now;
 }
 
+bool task_wait_wake(TickType_t longest)
+{
+    job_ends(own_line());
+    return ulTaskNotifyTake(pdTRUE, longest) != 0u;
+}
+
+void task_wake_isr(TaskHandle_t task)
+{
+    BaseType_t switch_now = pdFALSE;
+    if(task == NULL) return;
+    vTaskNotifyGiveFromISR(task, &switch_now);
+    /* Not portYIELD_FROM_ISR(): that also reports the end of the interrupt, and the
+     * interrupt handlers here do that themselves. */
+    if(switch_now != pdFALSE) portYIELD();
+}
+
 bool task_wait_get(TaskHandle_t task, task_wait_t *out)
 {
     for(uint32_t i = 0u; (i < TASKS) && (task != NULL); i++)
