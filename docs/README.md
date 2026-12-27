@@ -19,7 +19,7 @@ Start with the [main README](../README.md) for the folder map, build and flash c
 - [AMS to ECU CAN](AMS_ECU_CAN_CONTRACT.md)
 - [Logger CAN](AMS_LOGGER_CAN_CONTRACT_V1.md)
 - [Tuning CAN and SD](AMS_TUNING_CAN_SD_CONTRACT.md)
-- [Flight recorder](AMS_FLIGHT_RECORDER_CONTRACT.md) and [incident replay](AMS_INCIDENT_REPLAY_WORKFLOW.md)
+- [Flight recorder](AMS_FLIGHT_RECORDER_CONTRACT.md)
 - [Runtime manifest](AMS_RUNTIME_MANIFEST_CONTRACT.md)
 - [Hardware transaction time limits](AMS_HARDWARE_TRANSACTION_CONTRACT.md)
 
@@ -38,6 +38,4 @@ Start with the [main README](../README.md) for the folder map, build and flash c
 - [Changelog](CHANGELOG.md)
 - [Attribution](ATTRIBUTION.md)
 - [FreeRTOS source record](FREERTOS_PROVENANCE.md)
-- [SPI6 redesign plan](AMS_SPI6_REDESIGN_PLAN.md)
-- [Firmware size and C++ study](FIRMWARE_SIZE_AND_CPP_STUDY.md)
 - [History](history/README.md): old reviews, patches and plans

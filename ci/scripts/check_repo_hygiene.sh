@@ -47,4 +47,12 @@ if [[ -n "$bad_files" ]]; then
   exit 1
 fi
 
+# PC test programs have no file ending, so look at what is inside.
+programs=$(git ls-files -z | xargs -0 -r sh -c 'for f; do [ -f "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] && echo "$f"; done; true' sh)
+if [[ -n "$programs" ]]; then
+  echo "Compiled programs are committed:"
+  echo "$programs"
+  exit 1
+fi
+
 echo "Repo hygiene check passed."

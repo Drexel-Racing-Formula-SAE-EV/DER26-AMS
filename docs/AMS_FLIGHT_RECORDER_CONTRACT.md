@@ -168,4 +168,4 @@ retained fault log established before `app_create()`. A service current-zero
 identity change rebuilds the runtime manifest and starts a fresh recorder
 evidence epoch so one dump cannot silently mix two calibration identities.
 
-See the [runtime manifest contract](AMS_RUNTIME_MANIFEST_CONTRACT.md) and [incident workflow](AMS_INCIDENT_REPLAY_WORKFLOW.md).
+See the [runtime manifest contract](AMS_RUNTIME_MANIFEST_CONTRACT.md).

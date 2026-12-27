@@ -70,4 +70,6 @@ __pycache__/
 AMS/host_tests/fuse/fuse_heat_test
 AMS/host_tests/fuse/fuse_oracle_test
 AMS/host_tests/sop/sop_benchmark
+AMS/host_tests/sop/*_asan
+AMS/host_tests/sop/*_test
 sim/models/fuse_replay/fuse_replay
