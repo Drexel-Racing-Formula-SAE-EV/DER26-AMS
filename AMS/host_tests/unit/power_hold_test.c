@@ -133,6 +133,21 @@ static void test_short_dropouts(void)
     CHECK(scan(SCAN_MS) && limit() > climbing && limit() < climbing + 2.1f);
 }
 
+/* A chip that reset has no thermistor and no cell for a scan or two. */
+static void test_one_chip_without_readings(void)
+{
+    ready();
+    const ams_power_can_snapshot_t good = state.can_snapshot;
+    const uint32_t temps = m.temp_usable_mask[1];
+    m.temp_usable_mask[1] = 0u;
+    CHECK(!bad_scan(SCAN_MS)); is_held(&good);
+    m.temp_usable_mask[1] = temps;
+    CHECK(scan(SCAN_MS) && !state.limit_held);
+    /* A number that is wrong still gives 0 A at once. */
+    est.inst[1].r0_ohm = NAN;
+    CHECK(!bad_scan(SCAN_MS)); is_zero();
+}
+
 static void test_long_dropout(void)
 {
     ready();
@@ -275,6 +290,7 @@ int main(void)
 {
     now = 1000u;
     test_short_dropouts();          puts("PASS one and two bad scans: held, then carries on");
+    test_one_chip_without_readings();
     test_long_dropout();            puts("PASS past the hold time: 0 A, then the slow climb");
     test_alternating();             puts("PASS alternating scans never stretch a hold");
     test_permission_lost();         puts("PASS a direction that is not allowed goes to 0 A at once");

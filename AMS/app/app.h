@@ -467,6 +467,7 @@ typedef struct
 	uint32_t last_valid_tick;
 	bool reset_seen[NSMBS];
 	uint32_t reset_tick[NSMBS];
+	uint32_t temps_before[NSMBS];   /* thermistors that worked before the reset */
 	ams_chip_reset_event_t event;
 } ams_chip_recovery_t;
 

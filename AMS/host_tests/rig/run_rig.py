@@ -26,7 +26,7 @@ wrong = [o for o in out if 'RULE' in o or not (o.startswith('ok') or o.startswit
 print(f'random faults: {runs} runs, {len(wrong)} broke a rule or did not recover'); print(''.join(wrong[:6]), end='')
 
 # Cell chip resets (r0, r1, ...). D and R as above, L: a real fault trips.
-resets = 'DDDR' + 'DDDD' + 'DLLLL' + 'D' if relaxed else 'DDDR' + 'RDRR' + 'LLLLL' + 'D'
+resets = 'DDDR' + 'DDDD' + 'DLLLL' + 'DD' if relaxed else 'DDDR' + 'RDRR' + 'LLLLL' + 'DD'
 def run(i, **env): return subprocess.run([rig, i], capture_output=True, text=True, timeout=300, env={**os.environ, **{k: str(v) for k, v in env.items()}})
 def drop(r): return int(r.stdout.split('first ')[-1].split()[0])
 count = int(run('r-1').stdout); bad += count != len(resets)
