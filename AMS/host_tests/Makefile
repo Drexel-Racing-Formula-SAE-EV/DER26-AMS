@@ -862,3 +862,11 @@ ci: unit charge-only-ci system-test observer-safety-test estimator-topology-test
 	can-clock-contract-gate adbms-v05-contract-gate testday-hardware-map-gate \
 	headroom-test spi6-dma-test therm-phase-test perf-test diag-scheduler-test diag-budget-test temp-pipeline-test \
 	thermal-integration-test stage4-test acquisition-sil wheels-up-sil-build
+
+# The pack current around a fault, from the sample ring to the CAN frames
+charge-only-ci: fault-snapshot-test
+.PHONY: fault-snapshot-test
+fault-snapshot-test: | make-build-dir
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) \
+		unit/fault_snapshot_test.c $(AMS_ROOT)/logic/current/fault_snapshot.c -lm -o $(BUILD_DIR)/fault_snapshot_test
+	$(BUILD_DIR)/fault_snapshot_test

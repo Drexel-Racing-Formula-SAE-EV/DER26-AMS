@@ -868,6 +868,9 @@ BO_ 1738 log_waits: 8 AMS
  SG_ longest_off m4 : 23|16@0+ (1,0) [0|65535] "us" LOGGER
  SG_ code m4 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
 
+BO_ 1739 log_fault_snapshot: 8 AMS
+ SG_ frame : 7|8@0+ (1,0) [0|255] "" LOGGER
+
 BO_ 1776 ecu_feedback: 8 ECU
  SG_ version : 7|8@0+ (1,0) [0|255] "" AMS
  SG_ last_sequence : 15|8@0+ (1,0) [0|255] "" AMS
@@ -1345,6 +1348,8 @@ CM_ SG_ 1738 skipped "periods";
 CM_ SG_ 1738 waited "task, 255 is none";
 CM_ SG_ 1738 held "task, 255 is none";
 CM_ SG_ 1738 code "address of the code that started it";
+CM_ BO_ 1739 "only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it";
+CM_ SG_ 1739 frame "0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them";
 CM_ BO_ 1776 "what the ECU received from the AMS";
 CM_ SG_ 1776 version "1";
 CM_ SG_ 1776 last_sequence "of 0x680";
@@ -1457,6 +1462,7 @@ BA_ "GenMsgCycleTime" BO_ 1735 250;
 BA_ "GenMsgCycleTime" BO_ 1736 100;
 BA_ "GenMsgCycleTime" BO_ 1737 1000;
 BA_ "GenMsgCycleTime" BO_ 1738 100;
+BA_ "GenMsgCycleTime" BO_ 1739 20;
 BA_ "GenMsgCycleTime" BO_ 1792 10;
 BA_ "GenMsgCycleTime" BO_ 1793 10;
 BA_ "GenMsgCycleTime" BO_ 1794 10;

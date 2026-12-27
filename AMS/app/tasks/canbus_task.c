@@ -474,6 +474,7 @@ void canbus_task_fn(void *arg)
         canbus_send_rtos(canbus, data, entry);
 #if AMS_CURRENT_STREAM
         canbus_send_spectrum(canbus, data);
+        canbus_send_snapshot(canbus, entry);
 #endif
         canbus_send_crash(canbus, entry - can_task_start_tick, entry);
 #endif

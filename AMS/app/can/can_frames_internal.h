@@ -97,6 +97,7 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
 void canbus_send_rtos(canbus_device_t *canbus, const app_data_t *data, uint32_t now);
 #if AMS_CURRENT_STREAM
 void canbus_send_spectrum(canbus_device_t *canbus, const app_data_t *data);
+void canbus_send_snapshot(canbus_device_t *canbus, uint32_t now);
 #endif
 /* now: since the start of the task. */
 void canbus_send_crash(canbus_device_t *canbus, uint32_t now, uint32_t tick);

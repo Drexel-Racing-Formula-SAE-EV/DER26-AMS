@@ -24,9 +24,15 @@ Once a second a spectrum of the last 20 ms goes to the log (`0x6C7`): the three 
 peaks, each with its verdict, and the noise in three bands. Real current gives 16 times
 more voltage on the 50 A channel than on the 800 A channel, pickup about the same.
 
+When BMS_OK drops, the current limit is lost or an overcurrent warning starts, the last
+20 ms of readings and the last second at 2,000 values a second go to the log (`0x6CB`),
+one event at a time, in about 40 s. Keep the AMS and the ECU powered that long.
+
 ## On the bench, before it goes into the car
 
 1. Inverter off, 0 A and one known current: the readings with and without the switch agree
    within 1 count. The ring samples for 112 clocks, the polled reading for 480, and the
    input has about 60 kOhm. If they differ, use 80,000 readings and 144 clocks.
 2. `0x68C` byte 2 bit 1 is set, and the fault log has one `CURRENT_STREAM` line with 1.
+3. Drop BMS_OK once and wait 40 s. `decode_can_log.py` writes `*_ams_fault_1_20ms.csv`
+   without gaps, and its currents agree with `0x68C`.

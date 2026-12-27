@@ -159,6 +159,8 @@ bool current_sensor_read_adc(current_sensor_t *dev);
 #if AMS_CURRENT_STREAM
 /* After current_sensor_convert(): average_a and rms_a. */
 void current_sensor_average(current_sensor_t *dev);
+/* A = (zero - count) x a_per_count of one channel, as the average uses it. */
+void current_sensor_line(const current_sensor_t *dev, bool range_50a, float *zero, float *a_per_count);
 #endif
 void current_sensor_set_reference_voltages(current_sensor_t *dev,
                                            float adc_vref_v,

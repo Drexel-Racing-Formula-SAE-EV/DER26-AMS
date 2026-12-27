@@ -1181,6 +1181,14 @@ From the AMS, every 100 ms. A page each time. Counts from the start.
 | 4 | 2 | longest_off | u16 | us |
 | 4 | 4 | code | u32 | address of the code that started it |
 
+## 0x6CB log_fault_snapshot
+
+From the AMS, every 20 ms. Only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0 | frame | u8 | 0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them |
+
 ## 0x6F0 ecu_feedback
 
 From the ECU. What the ECU received from the AMS.

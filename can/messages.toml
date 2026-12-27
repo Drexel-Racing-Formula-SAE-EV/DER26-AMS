@@ -1,5 +1,5 @@
 # The CAN messages between the AMS and the ECU, 0x680 to 0x68C and 0x6F0, and what they send for a
-# logger on the bus: the AMS 0x690 to 0x6CA, the ECU 0x700 to 0x71F. The same file in both repos.
+# logger on the bus: the AMS 0x690 to 0x6CB, the ECU 0x700 to 0x71F. The same file in both repos.
 # After a change: python3 Tools/can_messages.py writes the DBC, the list and the C code.
 #
 # at      byte, or byte.bit for something smaller than a byte. Bytes go high byte first.
@@ -1274,6 +1274,16 @@ size           = { at = "4", type = "u16", on = 3 }
 lost           = { at = "6", type = "u16", on = 3 }
 longest_off    = { at = "2", type = "u16", unit = "us", on = 4 }
 code           = { at = "4", type = "u32", note = "address of the code that started it", on = 4 }
+
+[log_fault_snapshot]
+id = 0x6CB
+from = "AMS"
+to = "LOGGER"
+every_ms = 20
+id_only = true
+note = "only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it"
+[log_fault_snapshot.fields]
+frame = { at = "0", type = "u8", note = "0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them" }
 
 [ecu_feedback]
 id = 0x6F0

@@ -36,11 +36,11 @@ typedef struct
 /* The arithmetic: `end` is the place after the newest pair. ADC1 is in the low half. */
 void current_stream_reduce(const volatile uint32_t *ring, uint32_t end, current_stream_t *out);
 
+bool current_stream_running(void);
 #if AMS_CURRENT_STREAM
 /* Channels of ADC1 and ADC2. The caller must not use these converters until the
  * stream is stopped. */
 void current_stream_start(uint32_t adc1_channel, uint32_t adc2_channel);
-bool current_stream_running(void);
 /* Gives the converters back for polling, as they were. */
 void current_stream_stop(void);
 /* False: not running, too slow, overrun, or its setup changed. */
