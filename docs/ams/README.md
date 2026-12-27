@@ -11,6 +11,7 @@ Start with the [main README](../../README.md) for the folder map, build and flas
 - [CAN scheduler and recovery](CAN_SCHEDULER_RECOVERY.md)
 - [Contactor monitoring](AIR_CONTACTOR_MONITORING.md)
 - [Fuse heat model](FUSE_HEAT_MODEL.md): the new model, watching only for now
+- [Energy budget for the endurance race](RACE_ENERGY.md): display for the pit, off by default
 - [Validation strategy](VALIDATION.md)
 - [Driving build for the 60S pack](DRIVING_BUILD_60S.md): what differs from wheels-up and what is still to prove
 

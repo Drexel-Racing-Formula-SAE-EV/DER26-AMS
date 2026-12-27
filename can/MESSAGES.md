@@ -1189,6 +1189,31 @@ From the AMS, every 20 ms. Only with AMS_CURRENT_STREAM, for 40 s after a fault:
 |---|---|---|---|
 | 0 | frame | u8 | 0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them |
 
+## 0x6CC log_race_energy
+
+From the AMS, every 500 ms. Only with AMS_RACE_ENERGY, for Tools/race_budget. Energy since the start of the AMS, at the pack.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0.0 | state | u4 | 0 waiting, 1 counting, 2 stale, 3 broken until the next start |
+| 0.4 | sequence | u4 | the 0x6CD with the same one is from the same moment |
+| 1 | running | u16 | s, since the first complete reading. A jump is a restart |
+| 3 | discharged | u24 | 0.01 Wh |
+| 6 | returned | u16 | 0.1 Wh |
+
+## 0x6CD log_race_charge
+
+From the AMS, every 500 ms. Only with AMS_RACE_ENERGY, the charge to 0x6CC.
+
+| At | Field | Type | Unit and meaning |
+|---|---|---|---|
+| 0.0 | reason | u4 | of broken: 1 BMS_OK was high too early, 2 no good reading for 10 s, 3 other calibration, 4 bad count |
+| 0.4 | sequence | u4 |  |
+| 1 | estimated | u8 | s, time with missing readings, counted too high on purpose |
+| 2 | calibration | u8 | low byte of AMS_DHAB_CAL_ID |
+| 3 | discharged | u24 | 0.0001 Ah |
+| 6 | returned | u16 | 0.001 Ah |
+
 ## 0x6F0 ecu_feedback
 
 From the ECU. What the ECU received from the AMS.

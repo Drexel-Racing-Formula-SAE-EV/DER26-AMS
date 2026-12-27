@@ -1,6 +1,6 @@
 # Author: Mahad Faisal* (2026)
 # The CAN messages between the AMS and the ECU, 0x680 to 0x68C and 0x6F0, and what they send for a
-# logger on the bus: the AMS 0x690 to 0x6CB, the ECU 0x700 to 0x71F. The same file in both repos.
+# logger on the bus: the AMS 0x690 to 0x6CD, the ECU 0x700 to 0x71F. The same file in both repos.
 # After a change: python3 Tools/can_messages.py writes the DBC, the list and the C code.
 #
 # at      byte, or byte.bit for something smaller than a byte. Bytes go high byte first.
@@ -1285,6 +1285,35 @@ id_only = true
 note = "only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it"
 [log_fault_snapshot.fields]
 frame = { at = "0", type = "u8", note = "0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them" }
+
+[log_race_energy]
+id = 0x6CC
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "only with AMS_RACE_ENERGY, for Tools/race_budget. Energy since the start of the AMS, at the pack"
+[log_race_energy.fields]
+state      = { at = "0.0", type = "u4", note = "0 waiting, 1 counting, 2 stale, 3 broken until the next start" }
+sequence   = { at = "0.4", type = "u4", note = "the 0x6CD with the same one is from the same moment" }
+running    = { at = "1", type = "u16", unit = "s", note = "since the first complete reading. A jump is a restart" }
+discharged = { at = "3", type = "u24", scale = 0.01, unit = "Wh" }
+returned   = { at = "6", type = "u16", scale = 0.1, unit = "Wh" }
+
+[log_race_charge]
+id = 0x6CD
+from = "AMS"
+to = "LOGGER"
+every_ms = 500
+id_only = true
+note = "only with AMS_RACE_ENERGY, the charge to 0x6CC"
+[log_race_charge.fields]
+reason      = { at = "0.0", type = "u4", note = "of broken: 1 BMS_OK was high too early, 2 no good reading for 10 s, 3 other calibration, 4 bad count" }
+sequence    = { at = "0.4", type = "u4" }
+estimated   = { at = "1", type = "u8", unit = "s", note = "time with missing readings, counted too high on purpose" }
+calibration = { at = "2", type = "u8", note = "low byte of AMS_DHAB_CAL_ID" }
+discharged  = { at = "3", type = "u24", scale = 0.0001, unit = "Ah" }
+returned    = { at = "6", type = "u16", scale = 0.001, unit = "Ah" }
 
 [ecu_feedback]
 id = 0x6F0

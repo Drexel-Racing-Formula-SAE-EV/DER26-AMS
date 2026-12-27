@@ -564,7 +564,7 @@ ams-fault-rig: | make-build-dir
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first" 400
 	RIG_RELAXED=1 bash rig/build.sh "$(BUILD_DIR)/ams_rig_relaxed"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_relaxed" 400
-	RIG_RELAXED=1 RIG_DEFS=-DAMS_CURRENT_STREAM=1 bash rig/build.sh "$(BUILD_DIR)/ams_rig_stream"
+	RIG_RELAXED=1 RIG_DEFS="-DAMS_CURRENT_STREAM=1 -DAMS_RACE_ENERGY=1" bash rig/build.sh "$(BUILD_DIR)/ams_rig_stream"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_stream" 400
 	RIG_RELAXED=1 RIG_BUILD=first bash rig/build.sh "$(BUILD_DIR)/ams_rig_first_relaxed"
 	$(PYTHON) rig/run_rig.py "$(BUILD_DIR)/ams_rig_first_relaxed" 400
@@ -609,6 +609,11 @@ drive-60s-test:
 	@! $(CC) $(DRIVE_60S) $(DRIVE_60S_FLAGS:%=-D%=1) -DAMS_ENABLE_AUTO_C_OPEN_WIRE=1 -DAMS_C_OPEN_WIRE_TARGET_VALIDATED=1 production/drive_60s_profile_test.c 2>/dev/null || \
 		{ echo "ERROR: the driving build accepts the automatic open-wire check"; exit 1; }
 	@echo "PASS 60S driving profile: settings, and locked on each of $(words $(DRIVE_60S_FLAGS)) flags"
+
+.PHONY: race-budget-test
+charge-only-ci: race-budget-test
+race-budget-test:
+	$(PYTHON) "$(REPO_ROOT)/Tools/race_budget/test_race_budget.py"
 
 # SD card log replay (Tools/log_replay) on a log recorded from the rig.
 .PHONY: power-hold-test
@@ -758,6 +763,13 @@ cell-info-test: | make-build-dir
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)
 	$(BUILD_DIR)/cell_info_test
+
+.PHONY: race-energy-test
+charge-only-ci: race-energy-test
+race-energy-test: | make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections unit/race_energy_test.c \
+		$(AMS_ROOT)/logic/cells/ams_race_energy.c $(MEASUREMENT_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/race_energy_test $(LDLIBS)
+	$(BUILD_DIR)/race_energy_test
 
 .PHONY: reg-check-test
 reg-check-test: | make-build-dir

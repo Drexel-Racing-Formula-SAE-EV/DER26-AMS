@@ -1,0 +1,13 @@
+# Author: Mahad Faisal* (2026)
+# What the pack can give in the race. Copy this file, fill it in from measured runs and keep it
+# with them. As long as a number is missing the tool shows UNAVAILABLE. Never fill in the nominal
+# capacity. docs/ams/RACE_ENERGY.md says how to measure.
+#
+# evidence = "runs of 2027-04-10 and 04-17, 98 % charge, 24 C, both fans"
+# wh_lower = 0.0        # Wh out of the pack until the first group is empty, the lowest of the runs
+# ah_lower = 0.0        # the same in Ah
+# reserve = 0.10        # part that the race must not use
+# laps = 22
+# calibration = 2       # AMS_DHAB_CAL_ID of those runs
+# min_c = 15.0          # cell temperatures of those runs
+# max_c = 50.0

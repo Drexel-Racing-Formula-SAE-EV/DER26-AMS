@@ -1,6 +1,6 @@
 # AMS to ECU CAN Contract
 
-Bytes, units and scaling of these messages and of the ones for a log (0x690 to 0x6CA, 0x6F0) are in
+Bytes, units and scaling of these messages and of the ones for a log (0x690 to 0x6CD, 0x6F0) are in
 `can/MESSAGES.md`, written from `can/messages.toml` like the DBC file `can/ams_ecu.dbc`. The C code takes
 the ids from there too. This page has the rules for using them.
 
@@ -445,12 +445,17 @@ values count from the start; numbers stop at 65535, and those of 8 bits at 255.
 | 3 queue | 0 CAN receive, 1 CAN log frames, 2 command lines, 3 command output in bytes | most ever used | size | lost, for 1: refused and sent later |
 | 4 critical sections, bench only | 0 | longest, us | code address of the one who started it, high | low |
 
-0x6C8 and 0x6CA are only sent when none of 0x6C3, 0x6C5, 0x6C8 and 0x6CA went out in the
-last 50 ms. So these four take at most 20 frames a second.
+0x6C8, 0x6CA, 0x6CC and 0x6CD are only sent when none of these, 0x6C3 and 0x6C5 went out in
+the last 50 ms. So all six together take at most 20 frames a second.
 
 The ECU writes the same pages about itself into its raw log as `0x6F4`, each once a second:
 mutexes 0 ADC3, 1 SD card; queues 0 torque command, 1 raw CAN log, 2 event rows, 3 text of
 the AMS.
+
+## Frames 0x6CC and 0x6CD: Energy for the race
+
+Only with `AMS_RACE_ENERGY`, for the log and the pit only: neither board acts on them. One
+every 250 ms in turn. Bytes are in `can/MESSAGES.md`, the meaning in `RACE_ENERGY.md`.
 
 ## Passive logger/diagnostic stream 0x690-0x6C0
 

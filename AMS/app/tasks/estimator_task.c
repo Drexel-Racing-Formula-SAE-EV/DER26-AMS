@@ -1203,6 +1203,14 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
     taskENTER_CRITICAL();
     data->weak_cell = weak_cell;
     taskEXIT_CRITICAL();
+    if(AMS_RACE_ENERGY)
+    {
+        ams_race_energy_t race = data->race_energy;
+        ams_race_energy_update(&race, &measurement, data->bms_state);
+        taskENTER_CRITICAL();
+        data->race_energy = race;
+        taskEXIT_CRITICAL();
+    }
     return !data->estimator_fault;
 }
 

@@ -102,6 +102,15 @@ if [[ -v AMS_CURRENT_STREAM ]]; then
   target_flags+=("-DAMS_CURRENT_STREAM=$AMS_CURRENT_STREAM")
 fi
 
+# Energy and charge for pacing in the race, docs/ams/RACE_ENERGY.md. Log only.
+if [[ -v AMS_RACE_ENERGY ]]; then
+  if [[ "$AMS_VEHICLE_60S" != 1 || ! "$AMS_RACE_ENERGY" =~ ^[01]$ ]]; then
+    echo "AMS_RACE_ENERGY requires wheels-up-60s or drive-60s and a value of 0 or 1" >&2
+    exit 2
+  fi
+  target_flags+=("-DAMS_RACE_ENERGY=$AMS_RACE_ENERGY")
+fi
+
 # Measured DHAB calibration record (60S car only). Integers in the units
 # named by each input; compiled in and applied at boot with AIRs open.
 dhab_flags=()
