@@ -1183,7 +1183,14 @@ rtos-log-test: | make-build-dir
 		unit/timeline_flash_test.c -o $(BUILD_DIR)/timeline_flash_test
 	$(BUILD_DIR)/timeline_flash_test
 
-charge-only-ci: cell-info-test crash-log-test reg-check-test rtos-log-test can-load-budget
+# The table of named values that a laptop can read, shared/values
+.PHONY: values-test
+values-test: | make-build-dir
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) \
+		unit/values_test.c $(AMS_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test
+	$(BUILD_DIR)/values_test
+
+charge-only-ci: values-test cell-info-test crash-log-test reg-check-test rtos-log-test can-load-budget
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir
