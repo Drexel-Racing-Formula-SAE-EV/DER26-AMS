@@ -245,7 +245,7 @@ SOURCE_DIRS=(app config drivers logic)
 # source/configuration bytes rather than only a human version string.
 SOURCE_INPUT_TREE_SHA256="$({
   find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
-  printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS.ioc" "$AMS_DIR/board/.cproject"
+  printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS-60S-250.ioc" "$AMS_DIR/board/.cproject"
 } | LC_ALL=C sort -z | while IFS= read -r -d '' file; do
   rel="${file#$ROOT_DIR/}"
   hash="$(sha256sum "$file" | awk '{print $1}')"
@@ -284,7 +284,7 @@ echo "Build artifacts: $BUILD_DIR"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/config/ams_version.h")"
   "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
   echo "linker_script_sha256=$(sha256sum "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" | awk '{print $1}')"
-  echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/board/DER26-AMS.ioc" | awk '{print $1}')"
+  echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/board/DER26-AMS-60S-250.ioc" | awk '{print $1}')"
   echo "cubeide_cproject_sha256=$(sha256sum "$AMS_DIR/board/.cproject" | awk '{print $1}')"
 } > "$BUILD_DIR/BUILD_PROVENANCE.txt"
 

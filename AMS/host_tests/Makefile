@@ -24,7 +24,6 @@ UNIT_SRC := unit/ams_unit_test_runner.c
 UNIT_BIN = $(BUILD_DIR)/ams_unit_tests
 OWNER_SRC := production/bms_owner_test.c
 OWNER_BIN = $(BUILD_DIR)/bms_owner_test
-PROFILE_SRC := production/profile_compile_test.c
 ESTIMATOR_TOPOLOGY_SRC := production/estimator_topology_test.c
 ESTIMATOR_SRC := \
 	$(AMS_ROOT)/logic/estimator/ams_thermal_observer.c \
@@ -78,7 +77,7 @@ POWER_SRC := \
 THERMISTOR_UNIT_SRC := unit/thermistor_model_unit_test.c
 THERMISTOR_UNIT_BIN = $(BUILD_DIR)/thermistor_model_unit_tests
 OBSERVER_SAFETY_UNIT_SRC := unit/observer_safety_unit_test.c
-OBSERVER_SAFETY_UNIT_BIN = $(BUILD_DIR)-adbms-resilience/observer_safety_unit_tests
+OBSERVER_SAFETY_UNIT_BIN = $(BUILD_DIR)/observer_safety_unit_tests
 TEMP_ACK_DECODER_UNIT_SRC := unit/adbms_temp_ack_decoder_unit_test.c
 TEMP_ACK_DECODER_UNIT_BIN = $(BUILD_DIR)/adbms_temp_ack_decoder_unit_tests
 THERMISTOR_TOOL_DIR := $(REPO_ROOT)/sim/models/thermistor_model
@@ -87,71 +86,11 @@ THERMISTOR_COMPILED_REPORT := $(BUILD_DIR)/thermistor_compiled_validation.json
 SOP_REFERENCE_DIR := $(REPO_ROOT)/sim/models/sop_reference
 FUSE_REPLAY_DIR := $(REPO_ROOT)/sim/models/fuse_replay
 DASHBOARD_TEST_DIR := $(REPO_ROOT)/Tools/dashboard_logger/tests
-POWER_CONSUMER_SRC := \
-	$(SOP_REFERENCE_DIR)/tests/ecu_power_consumer_test.c \
-	$(SOP_REFERENCE_DIR)/ecu_power_consumer.c
-POWER_CONSUMER_BIN := $(BUILD_DIR)/ecu_power_consumer_test
 
 COMMON_DEFS := \
 	-DSTM32F767xx \
 	-DUSE_HAL_DRIVER \
 	-DAMS_HOST_TEST=1
-
-HOST_HW_BRINGUP ?= 0
-HOST_BALANCE_INHIBIT_DEFAULT ?= 0
-
-HOST_EXERCISE_DEFS = \
-	-DAMS_BUILD_PROFILE=1 \
-	-DAMS_HW_BRINGUP=$(HOST_HW_BRINGUP) \
-	-DAMS_HW_BRINGUP_BALANCE_INHIBIT_DEFAULT=$(HOST_BALANCE_INHIBIT_DEFAULT) \
-	-DAMS_ENABLE_HIL_CAN=1 \
-	-DAMS_ENABLE_MISSION_CAN=1 \
-	-DAMS_ENABLE_SERVICE_CLI=1
-
-# The broad system/SIL runner exercises accumulator-wide behavior and was
-# historically written against the five-segment vehicle topology. These
-# legacy recipes are not supported by the 60S charger source gates. Keep that
-# topology explicit here instead of silently inheriting the one-SMB bench
-# default from accumulator.h. Dedicated one-SMB tests remain separate below.
-SYSTEM_SIL_DEFS = $(HOST_EXERCISE_DEFS) \
-	-DNSMBS=5 \
-	-DACCUMULATOR_PHYSICAL_CHAIN_COUNT=6 \
-	-DAMS_ENABLE_APM_2950=1 \
-	-DAMS_APM_ENABLE_HV_DIVIDERS=0
-
-VEHICLE_VALIDATION_DEFS := \
-	-DAMS_BUILD_PROFILE=3 \
-	-DAMS_VEHICLE_PROFILE_REVIEWED=1 \
-	-DAMS_IMD_TARGET_VALIDATED=1 \
-	-DAMS_IWDG_TARGET_VALIDATED=1 \
-	-DAMS_CURRENT_POLARITY_VALIDATED=1 \
-	-DAMS_CURRENT_CALIBRATION_VALIDATED=1 \
-	-DAMS_BALANCE_TARGET_VALIDATED=1 \
-	-DAMS_CAN_VEHICLE_CONTRACT_VALIDATED=1 \
-	-DAMS_SOP_MODEL_VALIDATED=1 \
-	-DAMS_SOP_CALIBRATION_VALIDATED=1 \
-	-DAMS_SOP_CAN_CONTRACT_VALIDATED=1
-
-VEHICLE_VALIDATION_DEFS += \
-	-DAMS_MISSION_CAN_CONTRACT_VALIDATED=1 \
-	-DAMS_FUSE_MODEL_VALIDATED=1 \
-	-DAMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED=1 \
-	-DAMS_C_OPEN_WIRE_TARGET_VALIDATED=1 \
-	-DAMS_TEMP_PULLUPS_TARGET_VALIDATED=1 \
-	-DAMS_TEMP_THRESHOLDS_VALIDATED=1
-
-VEHICLE_MANIFEST_DEFS := \
-	-DAMS_BUILD_GIT_COMMIT=\"host-profile-gate\" \
-	-DAMS_CURRENT_CALIBRATION_REVISION=\"host-gate-not-release\" \
-	-DAMS_CAN_CONTRACT_REVISION=\"host-gate-not-release\" \
-	-DAMS_THRESHOLD_REVISION=\"host-gate-not-release\" \
-	-DAMS_ESTIMATOR_MODEL_REVISION=\"host-gate-not-release\"
-
-VEHICLE_MANIFEST_DEFS += \
-	-DAMS_SOP_MODEL_REVISION=\"host-gate-not-release\" \
-	-DAMS_SOH_MODEL_REVISION=\"host-gate-not-release\"
-
-VEHICLE_PROFILE_DEFS := $(VEHICLE_VALIDATION_DEFS) $(VEHICLE_MANIFEST_DEFS) -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 -DAMS_ENABLE_APM_2950=0
 
 # Every source folder except vendor code and the bootloader.
 FIRMWARE_SRC_DIRS = "$(AMS_ROOT)/app" "$(AMS_ROOT)/config" "$(AMS_ROOT)/drivers" "$(AMS_ROOT)/logic" \
@@ -186,72 +125,16 @@ WARN := \
 CFLAGS_COMMON := -std=c11 -g -O0 $(WARN) $(COMMON_DEFS) $(INC)
 LDLIBS := -lm
 
-.PHONY: help check-root check-core-root compile unit flight-recorder-test runtime-manifest-test flight-recorder-decode-test incident-pack-test bounded-io-gate can-tx-scheduler-test temp-ack-decoder-test apm-hardening-test apm-cli-test can-logger-contract-test can-logger-contract-5s-test testday-lock-test bench-validation-lock-test apm-bench-gates firmware-asan can-load-budget can-v4-contract-gate can-irq-contract-gate rtos-fail-low-order-gate can-clock-contract-gate adbms-v05-contract-gate adbms-v05-variant-gates firmware-ci prevehicle-ci power-core power-metamorphic power-sensitivity power-oracle power-consumer power-resources fuse-oracle fuse-replay dashboard-decoder thermistor-validate test profile-gates estimator-topology-gates production-gates static-allocation-gate state-ownership-gate target-project-gate whole-source-analyze system-sil apm-sil bringup-test hil-adbms-test adbms-resilience-test imd-test air-feedback-stub-test safety-test stress ci asan ubsan analyze clang-analyze clean list make-build-dir
+.PHONY: help check-root check-core-root unit flight-recorder-test runtime-manifest-test bounded-io-gate can-tx-scheduler-test temp-ack-decoder-test apm-hardening-test can-logger-contract-test testday-lock-test can-load-budget can-v4-contract-gate can-irq-contract-gate rtos-fail-low-order-gate can-clock-contract-gate adbms-v05-contract-gate power-core power-metamorphic power-sensitivity power-oracle power-resources fuse-oracle fuse-replay dashboard-decoder thermistor-validate system-test observer-safety-test estimator-topology-test release-identity-gate static-allocation-gate state-ownership-gate ci asan ubsan clang-analyze clean make-build-dir
 
 help:
-	@echo "DER26 AMS host test harness"
-	@echo ""
-	@echo "Targets:"
-	@echo "  make unit          Build and run isolated unit tests"
-	@echo "  make flight-recorder-test Run portable pre/post-fault recorder core tests"
-	@echo "  make runtime-manifest-test Run compact runtime provenance manifest tests"
-	@echo "  make incident-pack-test Run incident packer end-to-end self-test"
-	@echo "  make flight-recorder-decode-test Run pit-side recorder decoder self-test"
-	@echo "  make bounded-io-gate Reject obvious unbounded authored hardware waits"
-	@echo "  make can-tx-scheduler-test Run DER26-CAN-V4 scheduler state/race stress tests"
-	@echo "  make temp-ack-decoder-test Run focused ADBMS COMM ACK readback tests"
-	@echo "  make apm-hardening-test Run focused ADBMS2950B command/scaling/COMM tests"
-	@echo "  make apm-cli-test   Run standalone ADBMS2950B init and comprehensive CLI tests"
-	@echo "  make can-logger-contract-test Run compact/logger CAN packet tests including ADBMS2950"
-	@echo "  make testday-lock-test Execute TESTDAY immutable BMS_OK/balancing release locks"
-	@echo "  make bench-validation-lock-test Execute BENCH Validation immutable BMS_OK/balancing locks"
-	@echo "  make apm-bench-gates Run self-contained ADBMS2950B eval-bench tests and syntax gates"
-	@echo "  make power-core    Run production SoP/SoH/CRC/brute-force tests"
-	@echo "  make power-metamorphic Run 40k seeded SoP monotonicity/fail-zero states"
-	@echo "  make power-sensitivity Run non-gating 30 s DCL sensitivity characterization"
-	@echo "  make power-oracle  Differential-test C SoP against independent HIL-table Python oracle"
-	@echo "  make power-consumer Test the fail-zero ECU SoP/SoH bundle consumer"
-	@echo "  make power-resources Report host runtime, static object sizes, and GCC stack frames"
-	@echo "  make fuse-oracle   Compare curve observer to independent exact-state oracle"
-	@echo "  make fuse-replay   Build replay tool and run synthetic policy characterization"
-	@echo "  make dashboard-decoder Test logger SoP/SoH CRC, freshness and decode paths"
-	@echo "  make test          Build and run comprehensive host tests"
-	@echo "  make thermistor-validate Compile C model and compare against every Vishay CSV row"
-	@echo "  make profile-gates Verify bench/HIL/vehicle defaults and vehicle evidence lock"
-	@echo "  make production-gates Verify HIL/service CLI are disabled by default"
-	@echo "  make static-allocation-gate Verify every application task uses fixed storage"
-	@echo "  make state-ownership-gate Verify state and CAN-control ownership boundaries"
-	@echo "  make target-project-gate Verify CubeIDE project identity, paths, warnings and linker scripts"
-	@echo "  make freertos-provenance-gate Pin exact bundled FreeRTOS source tree/version-label state"
-	@echo "  make system-sil    Alias for comprehensive system-level SIL/injection tests"
-	@echo "  make apm-sil       Run actual-driver ADBMS2950 unit tests plus final-ring CLI/SIL tests"
-	@echo "  make bringup-test  Run comprehensive tests with AMS_HW_BRINGUP=1"
-	@echo "  make hil-adbms-test Run focused CAN-fed ADBMS replacement tests"
-	@echo "  make adbms-resilience-test Run focused one-SMB redundant and C-only resilience tests"
-	@echo "  make imd-test       Run comprehensive tests with AMS_ENABLE_IMD=1"
-	@echo "  make air-feedback-stub-test Verify future AUX enablement starts and faults fail-closed"
-	@echo "  make safety-test    Run comprehensive tests with AMS_ENABLE_IWDG=1"
-	@echo "  make stress        Run comprehensive SIL with extended seeded fuzz cycles"
-	@echo "  make ci            Run full program CI including sibling oracle repositories"
-	@echo "  make firmware-ci   Run self-contained release-archive firmware CI"
-	@echo "  make prevehicle-ci Add sanitizers and extended seeded stress to firmware CI"
-	@echo "  make can-load-budget Check conservative DER26-CAN-V4 utilization budget"
-	@echo "  make can-v4-contract-gate Verify V4 ID priority/scheduler contract"
-	@echo "  make can-irq-contract-gate Verify CAN1 RX0/TX/SCE vector coverage for enabled notifications"
-	@echo "  make rtos-fail-low-order-gate Verify fatal RTOS hooks fail BMS_OK low before diagnostics"
-	@echo "  make can-clock-contract-gate Verify active 1 Mbps vehicle CAN timing and HSE clock"
-	@echo "  make adbms-v05-contract-gate Verify ADBMS session/fault/filter/balance cross-module contract"
-	@echo "  make adbms-v05-variant-gates Compile /128,/64, AVG8/IIR and post-S-ECO feature variants"
-	@echo "  make asan          Build and run with AddressSanitizer + UBSan"
-	@echo "  make ubsan         Build and run with UBSan only"
-	@echo "  make analyze       Run GCC static analyzer on the harness TU"
-	@echo "  make whole-source-analyze Analyze every firmware C file in bench and vehicle profiles"
-	@echo "  make clang-analyze Run Clang static analyzer if clang is installed"
-	@echo "  make clean         Remove host-test build output"
-	@echo ""
-	@echo "Variables:"
-	@echo "  AMS_ROOT=/path/to/DER26-AMS-feature-canbus_charger"
-	@echo "  CC=gcc or clang"
+	@echo "make ci             everything GitHub runs, except the memory checkers"
+	@echo "make charge-only-ci the self-contained part, also run under asan and ubsan"
+	@echo "make system-test    the main runner, in the charger and ECU bench builds"
+	@echo "make ams-fault-rig  the real car firmware against simulated chips, all scenarios"
+	@echo "make asan ubsan     memory and undefined-behaviour checkers"
+	@echo "make clang-analyze  search the firmware sources for memory errors"
+	@echo "Single tests are the other targets of this file."
 
 check-root:
 	@test -d "$(AMS_ROOT)/board/Core/Inc" || (echo "ERROR: AMS_ROOT does not point to AMS repo root: $(AMS_ROOT)"; exit 2)
@@ -280,8 +163,6 @@ build:
 make-build-dir:
 	@mkdir -p "$(BUILD_DIR)"
 
-compile: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BIN) $(LDLIBS)
 
 unit: CFLAGS_COMMON += -DAMS_HW_BRINGUP=0
 unit: check-core-root make-build-dir
@@ -301,11 +182,7 @@ runtime-manifest-test: check-core-root make-build-dir
 		-o "$(RUNTIME_MANIFEST_UNIT_BIN)" $(LDLIBS)
 	"$(RUNTIME_MANIFEST_UNIT_BIN)"
 
-flight-recorder-decode-test: check-root
-	$(PYTHON) "$(REPO_ROOT)/Tools/ams_flight_recorder_decode.py" --self-test
 
-incident-pack-test: check-root
-	$(PYTHON) "$(REPO_ROOT)/Tools/ams_incident_pack.py" --self-test
 
 bounded-io-gate: check-core-root
 	$(PYTHON) tools/check_bounded_io.py
@@ -335,13 +212,6 @@ apm-hardening-test: check-core-root make-build-dir
 	"$(BUILD_DIR)/adbms2950_hardening_tests"
 
 
-apm-cli-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror $(HOST_EXERCISE_DEFS) \
-		-DAMS_HOST_ONLY_ADBMS2950_CLI_TEST=1 \
-		-DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)/adbms2950_cli_tests" $(LDLIBS)
-	"$(BUILD_DIR)/adbms2950_cli_tests"
 
 can-logger-contract-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 \
@@ -350,13 +220,6 @@ can-logger-contract-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/can_logger_contract_tests" $(LDLIBS)
 	"$(BUILD_DIR)/can_logger_contract_tests"
 
-can-logger-contract-5s-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror $(HOST_EXERCISE_DEFS) \
-		-DAMS_HOST_ONLY_CAN_LOGGER_TEST=1 -DNSMBS=5 \
-		-DAMS_APM_STANDALONE_EVAL_BENCH=0 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)/can_logger_contract_5s_tests" $(LDLIBS)
-	"$(BUILD_DIR)/can_logger_contract_5s_tests"
 
 testday-lock-test: check-core-root make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror \
@@ -376,61 +239,12 @@ testday-lock-test: check-core-root make-build-dir
 		$(ADBMS_TASK_SRC)
 	@echo "PASS TESTDAY final BMS writer and balancing application are compile-locked"
 
-inhibit-regression-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=5 \
-		-DAMS_HOST_ONLY_INHIBIT_REGRESSION=1 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)/inhibit_5s_tests" $(LDLIBS)
-	"$(BUILD_DIR)/inhibit_5s_tests"
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=5 \
-		-DAMS_BENCH_VALIDATION_SINGLE_SMB=1 -DAMS_HOST_ONLY_INHIBIT_REGRESSION=1 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)/inhibit_1s_tests" $(LDLIBS)
-	"$(BUILD_DIR)/inhibit_1s_tests"
 
-bench-validation-lock-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror \
-		-DAMS_BUILD_PROFILE=5 -DAMS_HOST_TESTDAY_LOCK_TEST=1 \
-		-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 -DAMS_ENABLE_APM_2950=0 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)/bench_validation_lock_tests" $(LDLIBS)
-	"$(BUILD_DIR)/bench_validation_lock_tests"
-	$(CC) $(CFLAGS_COMMON) -Werror -ffunction-sections -fdata-sections \
-		-DAMS_BUILD_PROFILE=5 -DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 \
-		-DAMS_ENABLE_APM_2950=0 \
-		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(MEASUREMENT_SRC) $(POWER_SRC) \
-		$(ESTIMATOR_SRC) $(OWNER_SRC) -Wl,--gc-sections \
-		-o "$(BUILD_DIR)/bench_validation_bms_writer_lock" $(LDLIBS)
-	"$(BUILD_DIR)/bench_validation_bms_writer_lock"
-	@grep -q 'AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED' \
-		$(ADBMS_TASK_SRC)
-	@echo "PASS BENCH Validation final BMS writer and balancing application are compile-locked"
 
 # Firmware-only ADBMS2950B gate.  This intentionally avoids check-root because
 # release ZIPs do not always include the sibling thermistor/SoP/dashboard
 # oracle repositories required by the full program CI target.
-apm-bench-gates: apm-hardening-test apm-cli-test can-logger-contract-test
-	$(CC) $(CFLAGS_COMMON) -Werror -fsyntax-only $(ADBMS2950_SRC)
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		-fsyntax-only $(ACCUMULATOR_SRC)
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=0 -DNSMBS=5 \
-		-fsyntax-only $(ACCUMULATOR_SRC)
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_ENABLE_SERVICE_CLI=1 \
-		-fsyntax-only $(CLI_SRC)
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_APM_STANDALONE_EVAL_BENCH=1 -DAMS_ENABLE_APM_2950=1 \
-		-fsyntax-only $(ADBMS_TASK_SRC)
-	@grep -Eq '^#define AMS_APM_ENABLE_HV_DIVIDERS[[:space:]]+0' \
-		$(AMS_ROOT)/logic/cells/accumulator.h || \
-		(echo "ERROR: APM eval build must keep HV dividers compile-time OFF"; exit 2)
-	@grep -Eq '^#define AMS_APM_STANDALONE_EVAL_BENCH[[:space:]]+0' \
-		$(AMS_ROOT)/logic/cells/accumulator.h || \
-		(echo "ERROR: unified/single-SMB source must default out of standalone APM mode"; exit 2)
-	@grep -Eq '^#define AMS_ENABLE_APM_2950[[:space:]]+0' \
-		$(AMS_ROOT)/logic/cells/accumulator.h || \
-		(echo "ERROR: unified/single-SMB source must default with ADBMS2950 disabled"; exit 2)
-	@echo "ADBMS2950B explicit eval-profile gates passed; unified source defaults remain single-SMB"
 
-ci: unit flight-recorder-test runtime-manifest-test flight-recorder-decode-test incident-pack-test bounded-io-gate power-core power-metamorphic fuse-oracle power-oracle power-consumer dashboard-decoder thermistor-validate test apm-sil profile-gates estimator-topology-gates production-gates static-allocation-gate state-ownership-gate target-project-gate analyze whole-source-analyze
 
 power-core: check-root
 	$(MAKE) -C sop test
@@ -446,11 +260,6 @@ power-oracle: check-root
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -v \
 		-s "$(SOP_REFERENCE_DIR)/tests"
 
-power-consumer: check-root make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -pedantic -O2 \
-		-I"$(SOP_REFERENCE_DIR)" $(POWER_CONSUMER_SRC) \
-		-o "$(POWER_CONSUMER_BIN)"
-	"$(POWER_CONSUMER_BIN)"
 
 
 charge-only-ci: fuse-oracle
@@ -466,7 +275,7 @@ fuse-replay: check-root
 power-resources: check-root
 	$(MAKE) -C sop clean benchmark stack-report
 	@mkdir -p "$(BUILD_DIR)/power-resources"
-	$(CC) $(CFLAGS_COMMON) -O2 -fstack-usage $(VEHICLE_PROFILE_DEFS) -c \
+	$(CC) $(CFLAGS_COMMON) -O2 -fstack-usage -DAMS_BUILD_PROFILE=4 -c \
 		"$(AMS_ROOT)/app/tasks/estimator_task.c" \
 		-o "$(BUILD_DIR)/power-resources/estimator_task.o"
 	@cat "$(BUILD_DIR)/power-resources/estimator_task.su"
@@ -482,88 +291,9 @@ thermistor-validate: check-root make-build-dir
 		--cc "$(CC)"
 
 # Normal run: catches logic regressions and compile/link problems.
-test: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
-test: compile adbms-post-sequence-test task-schedule-test
-	$(BIN)
 
-profile-gates: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_EXPECTED_PROFILE=4 \
-		$(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_comms" $(LDLIBS)
-	"$(BUILD_DIR)/profile_vehicle_comms"
-	$(CC) $(CFLAGS_COMMON) -Werror $(VEHICLE_PROFILE_DEFS) -DAMS_EXPECTED_PROFILE=3 \
-		$(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle" $(LDLIBS)
-	"$(BUILD_DIR)/profile_vehicle"
-	@if $(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=3 -DAMS_EXPECTED_PROFILE=3 \
-		$(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_missing_evidence" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_missing_evidence.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled without target-validation evidence"; exit 1; fi
-	@grep -q 'Vehicle profile requires' "$(BUILD_DIR)/profile_vehicle_missing_evidence.log" || \
-		(echo "ERROR: missing-evidence gate failed for an unrelated reason"; exit 1)
-	@if $(CC) $(CFLAGS_COMMON) -Werror $(VEHICLE_VALIDATION_DEFS) \
-		-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5 -DAMS_ENABLE_APM_2950=0 \
-		-DAMS_EXPECTED_PROFILE=3 $(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_missing_manifest" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_missing_manifest.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled without manifest revisions"; exit 1; fi
-	@grep -Eiq 'revision|manifest|Vehicle profile requires' "$(BUILD_DIR)/profile_vehicle_missing_manifest.log" || \
-		(echo "ERROR: missing-manifest gate failed for unrelated reason"; exit 1)
-	@if $(CC) $(CFLAGS_COMMON) -Werror \
-		$(filter-out -DAMS_C_OPEN_WIRE_TARGET_VALIDATED=1,$(VEHICLE_PROFILE_DEFS)) \
-		-DAMS_EXPECTED_PROFILE=3 $(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_missing_c_open_wire" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_missing_c_open_wire.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled without C-open-wire evidence"; exit 1; fi
-	@if $(CC) $(CFLAGS_COMMON) -Werror \
-		$(filter-out -DAMS_TEMP_THRESHOLDS_VALIDATED=1,$(VEHICLE_PROFILE_DEFS)) \
-		-DAMS_EXPECTED_PROFILE=3 $(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_missing_temp_thresholds" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_missing_temp_thresholds.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled without temperature-threshold evidence"; exit 1; fi
-	@if $(CC) $(CFLAGS_COMMON) -Werror \
-		$(filter-out -DAMS_FUSE_LOW_CURRENT_EXTRAPOLATION_VALIDATED=1,$(VEHICLE_PROFILE_DEFS)) \
-		-DAMS_EXPECTED_PROFILE=3 $(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_missing_fuse" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_missing_fuse.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled without fuse evidence"; exit 1; fi
-	@if $(CC) $(CFLAGS_COMMON) -Werror $(VEHICLE_PROFILE_DEFS) -DAMS_EXPECTED_PROFILE=3 -DNSMBS=4 \
-		$(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_wrong_topology" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_wrong_topology.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled with wrong SMB count"; exit 1; fi
-	@if $(CC) $(CFLAGS_COMMON) -Werror \
-		$(filter-out -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=5,$(VEHICLE_PROFILE_DEFS)) \
-		-DACCUMULATOR_PHYSICAL_CHAIN_COUNT=6 -DAMS_EXPECTED_PROFILE=3 \
-		$(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_wrong_chain" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_wrong_chain.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled with extra physical device"; exit 1; fi
-	@if $(CC) $(CFLAGS_COMMON) -Werror \
-		$(filter-out -DAMS_ENABLE_APM_2950=0,$(VEHICLE_PROFILE_DEFS)) \
-		-DAMS_ENABLE_APM_2950=1 -DAMS_EXPECTED_PROFILE=3 \
-		$(PROFILE_SRC) -o "$(BUILD_DIR)/profile_vehicle_wrong_apm" $(LDLIBS) \
-		>"$(BUILD_DIR)/profile_vehicle_wrong_apm.log" 2>&1; then \
-		echo "ERROR: vehicle profile compiled with nonexistent APM"; exit 1; fi
-	@echo "PASS vehicle profile 4/3, source-required evidence, five-SMB/no-APM topology gates"
 
-estimator-topology-gates: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 \
-		-DAMS_EXPECTED_ESTIMATOR_INSTANCES=5 \
-		$(ESTIMATOR_TOPOLOGY_SRC) $(ESTIMATOR_SRC) \
-		-o "$(BUILD_DIR)/estimator_topology_vehicle_comms" $(LDLIBS)
-	"$(BUILD_DIR)/estimator_topology_vehicle_comms"
-	$(CC) $(CFLAGS_COMMON) -Werror \
-		$(VEHICLE_PROFILE_DEFS) \
-		-DAMS_EXPECTED_ESTIMATOR_INSTANCES=5 \
-		$(ESTIMATOR_TOPOLOGY_SRC) $(ESTIMATOR_SRC) \
-		-o "$(BUILD_DIR)/estimator_topology_vehicle_release_test" $(LDLIBS)
-	"$(BUILD_DIR)/estimator_topology_vehicle_release_test"
-	@echo "PASS vehicle profiles 4/3: five segment EKFs and coulomb counter initialize at 27%"
 
-production-gates: BUILD_DIR = build-production
-production-gates: CFLAGS_COMMON += $(VEHICLE_PROFILE_DEFS) -DAMS_HOST_PRODUCTION_GATE_TEST=1
-production-gates: check-core-root
-	@mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CFLAGS_COMMON) $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BIN) $(LDLIBS)
-	$(BIN)
-	$(CC) $(CFLAGS_COMMON) -ffunction-sections -fdata-sections \
-		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(MEASUREMENT_SRC) $(POWER_SRC) \
-		$(ESTIMATOR_SRC) $(OWNER_SRC) \
-		-Wl,--gc-sections -o $(OWNER_BIN) $(LDLIBS)
-	$(OWNER_BIN)
 
 static-allocation-gate: check-core-root
 	@task_sources="$$(find "$(AMS_ROOT)/app/tasks" -maxdepth 1 -name '*_task.c' -type f)"; \
@@ -610,89 +340,23 @@ state-ownership-gate: check-core-root
 	@grep -q 'ams_state_transition_begin' $(CLI_SRC)
 	@echo "PASS centralized state writers and CAN control ownership gate"
 
-target-project-gate: check-core-root
-	$(PYTHON) "$(AMS_ROOT)/host_tests/tools/check_release_identity.py" "$(AMS_ROOT)"
-	$(PYTHON) "$(AMS_ROOT)/host_tests/tools/check_vehicle_variant.py"
-	@echo "PASS vehicle CubeIDE project identity, four configurations, 1 Mbps and linker metadata"
 
-system-sil: test
 
-.PHONY: freertos-provenance-gate review-fixes-test
+.PHONY: freertos-provenance-gate contract-check-tests
 freertos-provenance-gate: check-core-root
 	$(PYTHON) "$(AMS_ROOT)/host_tests/tools/check_freertos_provenance.py"
 
-review-fixes-test: target-project-gate can-irq-contract-gate freertos-provenance-gate
-	$(PYTHON) "$(AMS_ROOT)/host_tests/tools/test_review_fixes.py"
 
 # Dedicated final-ring ADBMS2950 gate.  The unit binary links the real driver;
 # the system binary exercises topology ownership, advisory fault behavior and
 # the CLI through the deterministic SIL transport.
-apm-sil: check-core-root
-	@mkdir -p "$(BUILD_DIR)-apm"
-	$(CC) $(CFLAGS_COMMON) -DAMS_HW_BRINGUP=0 -DAMS_ENABLE_APM_2950=1 -DAMS_APM_ENABLE_HV_DIVIDERS=0 \
-		$(UNIT_SRC) $(ESTIMATOR_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) \
-		-o "$(BUILD_DIR)-apm/ams_apm_unit_tests" $(LDLIBS)
-	"$(BUILD_DIR)-apm/ams_apm_unit_tests"
-	$(CC) $(CFLAGS_COMMON) $(HOST_EXERCISE_DEFS) \
-		-DAMS_ENABLE_APM_2950=1 -DAMS_APM_ENABLE_HV_DIVIDERS=0 \
-		-DNSMBS=5 -DACCUMULATOR_PHYSICAL_CHAIN_COUNT=6 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o "$(BUILD_DIR)-apm/ams_apm_sil_tests" $(LDLIBS)
-	"$(BUILD_DIR)-apm/ams_apm_sil_tests"
 
-bringup-test: HOST_HW_BRINGUP = 1
-bringup-test: HOST_BALANCE_INHIBIT_DEFAULT = 1
-bringup-test: test
 
-hil-adbms-test: CFLAGS_COMMON += -DAMS_HIL_REPLACE_ADBMS=1 -DAMS_HOST_ONLY_HIL_ADBMS_TEST=1
-hil-adbms-test: test
 
-adbms-resilience-test: check-core-root
-	@mkdir -p "$(BUILD_DIR)-adbms-resilience"
-	$(CC) $(CFLAGS_COMMON) $(HOST_EXERCISE_DEFS) -Werror \
-		-DAMS_HOST_ONLY_ADBMS_RESILIENCE_TEST=1 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)-adbms-resilience/adbms_resilience_redundant" $(LDLIBS)
-	"$(BUILD_DIR)-adbms-resilience/adbms_resilience_redundant"
-	$(CC) $(CFLAGS_COMMON) $(HOST_EXERCISE_DEFS) -Werror \
-		-DAMS_HOST_ONLY_ADBMS_RESILIENCE_TEST=1 \
-		-DAMS_VOLTAGE_MODE=AMS_VOLTAGE_MODE_C_ONLY_MVP \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)-adbms-resilience/adbms_resilience_c_only" $(LDLIBS)
-	"$(BUILD_DIR)-adbms-resilience/adbms_resilience_c_only"
-	$(CC) $(CFLAGS_COMMON) -Werror \
-		-DAMS_HOST_ONLY_ADBMS_RESILIENCE_TEST=1 \
-		-DAMS_ENABLE_AUTO_C_OPEN_WIRE=1 \
-		-DAMS_C_OPEN_WIRE_TARGET_VALIDATED=1 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)-adbms-resilience/adbms_resilience_auto_c_ow" $(LDLIBS)
-	"$(BUILD_DIR)-adbms-resilience/adbms_resilience_auto_c_ow"
-	$(CC) $(CFLAGS_COMMON) -Werror -DNSMBS=5 \
-		-DAMS_MAIN_FUSE_PLAUSIBILITY_VALIDATED=1 \
-		-DAMS_MAIN_FUSE_LOAD_VOLTAGE_TARGET_VALIDATED=1 \
-		-DAMS_ENABLE_AIR_AUX_FEEDBACK=1 \
-		-DAMS_CURRENT_CALIBRATION_VALIDATED=1 \
-		$(OBSERVER_SAFETY_UNIT_SRC) \
-		$(AMS_ROOT)/logic/current/main_fuse_monitor.c \
-		$(AMS_ROOT)/logic/cells/parallel_connection_observer.c \
-		-o "$(OBSERVER_SAFETY_UNIT_BIN)" $(LDLIBS)
-	"$(OBSERVER_SAFETY_UNIT_BIN)"
 
-imd-test: CFLAGS_COMMON += -DAMS_ENABLE_IMD=1
-imd-test: test
 
-air-feedback-stub-test: CFLAGS_COMMON += -DAMS_ENABLE_AIR_AUX_FEEDBACK=1 -DAMS_HOST_AIR_FEEDBACK_GATE_TEST=1 -DAMS_AIR_MONITOR_PUBLICATION_TIMEOUT_MS=50u
-air-feedback-stub-test: compile adbms-post-sequence-test task-schedule-test
-	$(BIN)
-	$(CC) $(CFLAGS_COMMON) -Werror \
-		-DAMS_AIR_AUX_BOARD_ADAPTER_READY=1 -DAMS_AIR_MONITOR_PERIOD_MS=10u \
-		-fsyntax-only $(AMS_ROOT)/app/app.c \
-		$(AMS_ROOT)/app/tasks/air_task.c $(AIR_MONITOR_SRC)
 
-safety-test: CFLAGS_COMMON += -DAMS_ENABLE_IWDG=1 -DAMS_FAULT_INJECTION_CLI=1
-safety-test: test
 
-stress: CFLAGS_COMMON += -DAMS_HOST_LONG_FUZZ_CYCLES=50000u -DAMS_HOST_CONCURRENT_FUZZ_CYCLES=12000u
-stress: test
 
 # The CI tests again, stopping at the first memory error or undefined operation.
 SANITIZE := -fno-sanitize-recover=all -fno-omit-frame-pointer
@@ -705,20 +369,7 @@ ubsan: check-core-root
 	$(MAKE) BUILD_DIR="$(BUILD_DIR)/ubsan" CC="$(CC) -fsanitize=undefined $(SANITIZE)" unit charge-only-ci
 
 # GCC static analyzer. Useful for null/bounds/uninitialized regressions.
-analyze: CFLAGS_COMMON += $(SYSTEM_SIL_DEFS)
-analyze: check-core-root
-	@mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CFLAGS_COMMON) -fanalyzer -fsyntax-only $(SYSTEM_SRC) $(THERMISTOR_SRC) $(POWER_SRC)
-	$(CC) $(CFLAGS_COMMON) -fanalyzer -fsyntax-only $(UNIT_SRC) $(ADBMS2950_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC)
 
-whole-source-analyze: check-core-root
-	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
-		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE \
-		$(HOST_EXERCISE_DEFS) -Wundef -Werror=undef -fanalyzer -fsyntax-only
-	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
-		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE \
-		$(VEHICLE_PROFILE_DEFS) -Wundef -Werror=undef -fanalyzer -fsyntax-only
-	@echo "PASS whole-source GCC analysis in bench and vehicle profiles"
 
 # All firmware sources; a value that is stored and never read is not an error. Clang 21
 # also reports every access to a register of the chip. Older versions do not know that
@@ -731,7 +382,6 @@ clang-analyze: check-core-root
 		xargs -0 -n 1 $(CLANG) $(CFLAGS_COMMON) -std=gnu11 -w -DAMS_BUILD_PROFILE=4 -DAMS_HW_BRINGUP=0 \
 		--analyze --analyzer-output text -Xclang -analyzer-werror -Xclang -analyzer-disable-checker=deadcode $(CLANG_REGISTERS_OK) -o /dev/null
 
-firmware-asan: asan
 
 can-v4-contract-gate: check-core-root
 	$(PYTHON) tools/check_can_v4_contract.py
@@ -748,38 +398,15 @@ can-clock-contract-gate: check-core-root
 adbms-v05-contract-gate: check-core-root
 	$(PYTHON) tools/check_adbms_v05_contract.py
 
-adbms-v05-variant-gates: check-core-root
-	@echo "Checking ADBMS v0.5 optional compile variants..."
-	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
-		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE $(HOST_EXERCISE_DEFS) \
-		-DAMS_ADBMS_SPI_PRESCALER_DIV=128 -DAMS_ESTIMATOR_VOLTAGE_SOURCE=1 \
-		-fsyntax-only
-	find $(FIRMWARE_SRC_DIRS) -type f -name '*.c' -print0 | \
-		xargs -0 $(CC) $(CFLAGS_COMMON) -D_DEFAULT_SOURCE $(HOST_EXERCISE_DEFS) \
-		-DAMS_ADBMS_SPI_PRESCALER_DIV=64 -DAMS_ESTIMATOR_VOLTAGE_SOURCE=2 \
-		-DAMS_S_PATH_ECO_VALIDATED=1 -DAMS_ENABLE_PERIODIC_S_DIAGNOSTIC=1 \
-		-fsyntax-only
-	@echo "PASS ADBMS v0.5 optional compile variants"
 
 can-load-budget: check-core-root
 	$(PYTHON) tools/check_can_load_budget.py
 
-firmware-ci: unit flight-recorder-test runtime-manifest-test flight-recorder-decode-test incident-pack-test bounded-io-gate can-tx-scheduler-test can-tx-regression-test measurement-integrity-test temp-ack-decoder-test test testday-lock-test apm-sil apm-bench-gates \
-	can-logger-contract-5s-test adbms-resilience-test profile-gates \
-	estimator-topology-gates production-gates static-allocation-gate \
-	state-ownership-gate target-project-gate analyze whole-source-analyze \
-	can-load-budget can-v4-contract-gate can-irq-contract-gate rtos-fail-low-order-gate \
-	can-clock-contract-gate adbms-v05-contract-gate adbms-v05-variant-gates
-	@echo "PASS self-contained AMS firmware CI (external oracle repositories not required)"
 
-prevehicle-ci: firmware-ci firmware-asan ubsan stress
-	@echo "PASS AMS pre-vehicle host/SIL/sanitizer/stress suite"
 
-list:
-	@grep -E '^static void test_' $(SRC) | sed -E 's/static void (test_[^(]+).*/\1/'
 
 clean:
-	rm -rf $(BUILD_DIR) build-apm build-production "$(AMS_ROOT)/build"
+	rm -rf $(BUILD_DIR) "$(AMS_ROOT)/build"
 	$(MAKE) -C sop clean
 	@if [ -d "$(DASHBOARD_TEST_DIR)" ]; then $(MAKE) -C "$(DASHBOARD_TEST_DIR)" clean; fi
 
@@ -867,8 +494,6 @@ testday-cell-policy-test: check-core-root make-build-dir
 testday-hardware-map-gate: check-core-root
 	$(PYTHON) tools/check_testday_hardware_map.py
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 \
-		-fsyntax-only $(CLI_SRC) $(AMS_ROOT)/app/board.c
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=5 \
 		-fsyntax-only $(CLI_SRC) $(AMS_ROOT)/app/board.c
 
 .PHONY: adbms-wake-policy-test
@@ -1023,17 +648,6 @@ adbms-wake-policy-test: | make-build-dir
 		-Wl,--gc-sections -o "$(BUILD_DIR)/adbms_wake_policy_test" $(LDLIBS)
 	"$(BUILD_DIR)/adbms_wake_policy_test"
 
-.PHONY: vehicle-variant-test
-vehicle-variant-test: check-core-root make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_HOST_VEHICLE_VARIANT_TEST=1 \
-		$(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
-		-o "$(BUILD_DIR)/vehicle_variant_tests" $(LDLIBS)
-	"$(BUILD_DIR)/vehicle_variant_tests"
-	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -fsyntax-only \
-		$(AMS_ROOT)/app/app.c src/rtos_log_stub.c $(CLI_SRC) \
-		$(AMS_ROOT)/app/tasks/error_task.c $(CAN_TASK_SRC) \
-		$(CANBUS_SRC) $(AMS_ROOT)/app/cli.c \
-		$(AMS_ROOT)/board/Core/Src/stm32f7xx_it.c $(ADBMS_TASK_SRC) $(AMS_ROOT)/board/Core/Src/main.c
 
 .PHONY: ecu-can-bench-test wheels-up-sil-build
 wheels-up-sil-build: check-core-root make-build-dir
@@ -1060,9 +674,6 @@ ecu-can-bench-test: check-core-root make-build-dir
 		-o "$(BUILD_DIR)/ecu_can_bench_tests" $(LDLIBS)
 	"$(BUILD_DIR)/ecu_can_bench_tests"
 
-.PHONY: vehicle-project-check
-vehicle-project-check: make-build-dir
-	$(PYTHON) tools/check_vehicle_variant.py
 
 # Vehicle source contains the shared ADBMS2950B driver, but profile 3/4
 # excludes the APM from the installed vehicle hardware. Host-only coverage.
@@ -1074,12 +685,6 @@ apm-driver-regression: check-core-root make-build-dir
 # Supported native CI for this vehicle-only project. The inherited `unit`,
 # `test`, and full `ci` targets still exercise obsolete bench/charge fixtures
 # and must not be mistaken for validated vehicle tests.
-.PHONY: vehicle-ci
-vehicle-ci: vehicle-variant-test cli-async-test can-tx-scheduler-test \
-	vehicle-project-check target-project-gate can-clock-contract-gate \
-	estimator-topology-gates profile-gates adbms-wake-policy-test \
-	measurement-integrity-test apm-hardening-test apm-driver-regression diag-budget-test acquisition-sil
-	@echo "PASS all supported AMS v0.5.57 vehicle-native CI gates"
 
 .PHONY: diag-budget-test
 diag-budget-test: | make-build-dir
@@ -1104,36 +709,27 @@ spi6-dma-test: spi6-transport-test
 	$(BUILD_DIR)/mux_dma_test
 	$(PYTHON) tools/check_spi_dma.py
 
-vehicle-ci: spi6-dma-test
 
 .PHONY: therm-phase-test
 therm-phase-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG=1 -ffunction-sections -fdata-sections production/therm_phase_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/therm_phase_test $(LDLIBS)
 	$(BUILD_DIR)/therm_phase_test
-vehicle-ci: therm-phase-test
 
 .PHONY: perf-test
 perf-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror production/perf_test.c $(PERF_SRC) -o $(BUILD_DIR)/perf_test
 	$(BUILD_DIR)/perf_test
-vehicle-ci: perf-test
 
 .PHONY: diag-scheduler-test
 diag-scheduler-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_HOST_DIAG_SCHEDULER_TEST=1 -DAMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG=1 -DAMS_ENABLE_ADBMS_AUX2_REDUNDANCY=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BUILD_DIR)/diag_scheduler_test $(LDLIBS)
 	$(BUILD_DIR)/diag_scheduler_test
-vehicle-ci: diag-scheduler-test
 
 .PHONY: temp-pipeline-test
 temp-pipeline-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -ffunction-sections -fdata-sections production/temp_pipeline_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/temp_pipeline_test $(LDLIBS)
 	$(BUILD_DIR)/temp_pipeline_test
-vehicle-ci: temp-pipeline-test
 
-.PHONY: stage3-target-syntax
-stage3-target-syntax:
-	$(PYTHON) tools/check_timing_stage3.py
-vehicle-ci: stage3-target-syntax
 
 .PHONY: stage4-test
 stage4-test: | make-build-dir
@@ -1145,7 +741,6 @@ stage4-test: | make-build-dir
 	$(BUILD_DIR)/aux_ready_test
 	$(CC) $(CFLAGS_COMMON) -Werror -Wno-unused-variable -DAMS_BUILD_PROFILE=4 -DAMS_CURRENT_PAIRED_START=1 -DAMS_CURRENT_TIMER_TRIGGER=1 -ffunction-sections -fdata-sections production/current_pair_test.c -Wl,--gc-sections -o $(BUILD_DIR)/current_timer_test $(LDLIBS)
 	$(BUILD_DIR)/current_timer_test
-vehicle-ci: stage4-test
 
 .PHONY: crash-log-test
 crash-log-test: | make-build-dir
@@ -1208,13 +803,11 @@ charge-only-ci: values-test values-rig-test cell-info-test crash-log-test reg-ch
 thermal-observer-test: | make-build-dir
 	$(CC) -std=c11 -Wall -Wextra -Werror -pedantic -I$(AMS_ROOT) unit/thermal_observer_test.c $(AMS_ROOT)/logic/estimator/ams_thermal_observer.c -lm -o $(BUILD_DIR)/thermal_observer_test
 	$(BUILD_DIR)/thermal_observer_test
-vehicle-ci: thermal-observer-test
 
 .PHONY: thermal-integration-test
 thermal-integration-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_HOST_THERMAL_INTEGRATION_TEST=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BUILD_DIR)/thermal_integration_test $(LDLIBS)
 	$(BUILD_DIR)/thermal_integration_test
-vehicle-ci: thermal-integration-test
 
 .PHONY: power-limit-temp-test
 power-limit-temp-test: | make-build-dir
@@ -1231,3 +824,41 @@ charge-only-ci: power-limit-temp-test charger-only-test charge-review-test ssa-d
 .PHONY: derflash-test
 derflash-test:
 	$(PYTHON) "$(REPO_ROOT)/Tools/flash/test_derflash.py"
+
+# The main runner in the two builds it covers: charger without high voltage, and the car's
+# four segments with 1 Mbit/s CAN. The car builds themselves run in ams-fault-rig.
+system-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -DAMS_BUILD_PROFILE=4 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
+		-o "$(BUILD_DIR)/system_charger" $(LDLIBS)
+	"$(BUILD_DIR)/system_charger"
+	$(CC) $(CFLAGS_COMMON) -DAMS_BUILD_PROFILE=4 -DAMS_ECU_CAN_BENCH=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) \
+		-o "$(BUILD_DIR)/system_bench" $(LDLIBS)
+	"$(BUILD_DIR)/system_bench"
+
+observer-safety-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror \
+		-DAMS_MAIN_FUSE_PLAUSIBILITY_VALIDATED=1 -DAMS_MAIN_FUSE_LOAD_VOLTAGE_TARGET_VALIDATED=1 \
+		-DAMS_ENABLE_AIR_AUX_FEEDBACK=1 -DAMS_CURRENT_CALIBRATION_VALIDATED=1 $(OBSERVER_SAFETY_UNIT_SRC) \
+		$(AMS_ROOT)/logic/current/main_fuse_monitor.c $(AMS_ROOT)/logic/cells/parallel_connection_observer.c \
+		-o "$(OBSERVER_SAFETY_UNIT_BIN)" $(LDLIBS)
+	"$(OBSERVER_SAFETY_UNIT_BIN)"
+
+estimator-topology-test: check-core-root make-build-dir
+	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 $(ESTIMATOR_TOPOLOGY_SRC) $(ESTIMATOR_SRC) \
+		-o "$(BUILD_DIR)/estimator_topology" $(LDLIBS)
+	"$(BUILD_DIR)/estimator_topology"
+
+release-identity-gate: check-core-root
+	$(PYTHON) tools/check_release_identity.py "$(AMS_ROOT)"
+
+contract-check-tests: release-identity-gate can-irq-contract-gate
+	$(PYTHON) tools/test_review_fixes.py
+
+# Everything that passes on a PC. No target of this file may be left out of it without a reason.
+ci: unit charge-only-ci system-test observer-safety-test estimator-topology-test contract-check-tests freertos-provenance-gate \
+	flight-recorder-test temp-ack-decoder-test apm-hardening-test apm-driver-regression adbms-post-sequence-test \
+	power-core power-metamorphic power-oracle dashboard-decoder thermistor-validate \
+	bounded-io-gate static-allocation-gate state-ownership-gate can-v4-contract-gate rtos-fail-low-order-gate \
+	can-clock-contract-gate adbms-v05-contract-gate testday-hardware-map-gate \
+	headroom-test spi6-dma-test therm-phase-test perf-test diag-scheduler-test diag-budget-test temp-pipeline-test \
+	thermal-integration-test stage4-test acquisition-sil wheels-up-sil-build

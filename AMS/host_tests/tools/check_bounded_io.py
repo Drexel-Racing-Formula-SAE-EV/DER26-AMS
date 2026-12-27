@@ -47,7 +47,8 @@ def peripheral_wait_findings(path: Path, text: str):
     # Restrict to obvious hardware-status waits. Timer waits are acceptable only
     # when the loop body contains a second software progress bound.
     for m in re.finditer(r"while\s*\((.*?)\)\s*\{", text, flags=re.S):
-        cond = m.group(1)
+        # Feeding the watchdog is not a wait for hardware.
+        cond = m.group(1).replace("IWDG->KR", "")
         if not any(token in cond for token in
                    ("__HAL_", "IWDG->", "ADC->", "SPI->", "CAN->", "UART->", "TIM->")):
             continue

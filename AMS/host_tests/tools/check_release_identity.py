@@ -15,7 +15,7 @@ version = (ROOT / "config/ams_version.h").read_text()
 app = (ROOT / "app/app.h").read_text()
 profile = (ROOT / "config/ams_build_profile.h").read_text()
 project_name = ET.parse(ROOT / "board/.project").findtext("name")
-require(project_name == "DER26-AMS-VEHICLE-1M-CLI4", "unexpected vehicle CubeIDE project name")
+require(project_name == "DER26-AMS-60S-250", "unexpected CubeIDE project name")
 ioc_path = ROOT / f"board/{project_name}.ioc"
 require(ioc_path.is_file(), "vehicle CubeMX .ioc missing")
 ioc = ioc_path.read_text()

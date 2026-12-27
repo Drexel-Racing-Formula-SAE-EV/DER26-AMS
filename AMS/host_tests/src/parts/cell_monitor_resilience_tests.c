@@ -293,7 +293,6 @@ static void test_adbms_resilience_temperature_emulator_primitives(void)
     CHECK(strstr(cli_capture, "does not drive WRCOMM/STCOMM") != NULL);
 }
 
-
 static void test_adbms_temp_bus_address_scan_cli(void)
 {
     char *scan_cmd[] = {"tempbus", "scan", NULL};

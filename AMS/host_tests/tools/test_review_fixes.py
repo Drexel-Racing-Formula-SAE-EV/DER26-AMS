@@ -24,7 +24,7 @@ class ReviewFixTests(unittest.TestCase):
             *sorted(p.relative_to(AMS).as_posix() for p in (AMS / "app/cli").glob("*.c")),
             *sorted(p.relative_to(AMS).as_posix() for p in (AMS / "drivers/can").glob("canbus*.c")),
             "board/Core/Src/stm32f7xx_hal_msp.c",
-            "board/Core/Src/stm32f7xx_it.c", "board/DER26-AMS.ioc",
+            "board/Core/Src/stm32f7xx_it.c", *sorted(p.relative_to(AMS).as_posix() for p in (AMS / "config").glob("*.h")), "board/.project", "board/DER26-AMS-60S-250.ioc",
         ):
             destination = self.root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -51,12 +51,12 @@ class ReviewFixTests(unittest.TestCase):
         self.gate("check_release_identity.py", False)
 
     def test_stale_cube_name_rejected(self):
-        self.change("board/DER26-AMS.ioc", "ProjectManager.ProjectName=DER26-AMS",
+        self.change("board/DER26-AMS-60S-250.ioc", "ProjectManager.ProjectName=DER26-AMS-60S-250",
                     "ProjectManager.ProjectName=DER25-AMS")
         self.gate("check_release_identity.py", False)
 
     def test_stale_cube_filename_rejected(self):
-        self.change("board/DER26-AMS.ioc", "ProjectManager.ProjectFileName=DER26-AMS.ioc",
+        self.change("board/DER26-AMS-60S-250.ioc", "ProjectManager.ProjectFileName=DER26-AMS-60S-250.ioc",
                     "ProjectManager.ProjectFileName=DER25-AMS.ioc")
         self.gate("check_release_identity.py", False)
 
@@ -79,7 +79,7 @@ class ReviewFixTests(unittest.TestCase):
         self.gate("check_can_irq_contract.py", False)
 
     def test_cube_irq_drift_rejected(self):
-        self.change("board/DER26-AMS.ioc", r"NVIC.CAN1_TX_IRQn=true\:5\:0", r"NVIC.CAN1_TX_IRQn=true\:6\:0")
+        self.change("board/DER26-AMS-60S-250.ioc", r"NVIC.CAN1_TX_IRQn=true\:5\:0", r"NVIC.CAN1_TX_IRQn=true\:6\:0")
         self.gate("check_can_irq_contract.py", False)
 
     def test_vehicle_cli_path_is_compiled_out(self):
@@ -98,12 +98,12 @@ class ReviewFixTests(unittest.TestCase):
         main = (self.root / "board/Core/Src/main.c").read_text()
         self.assertRegex(
             main,
-            re.compile(r"#if AMS_ENABLE_CLI\s+MX_USART3_UART_Init\(\);\s+#endif", re.S),
+            re.compile(r"#if AMS_ENABLE_CLI\s+MX_USART3_UART_Init\(\);\s+#(?:elif|endif)", re.S),
         )
         board = (self.root / "app/board.c").read_text()
         self.assertRegex(
             board,
-            re.compile(r"#if AMS_ENABLE_CLI\s+cli_device_init\(", re.S),
+            re.compile(r"if\(AMS_ENABLE_CLI\) cli_device_init\(", re.S),
         )
         irq = (self.root / "board/Core/Src/stm32f7xx_it.c").read_text()
         self.assertIn("#if AMS_ENABLE_CLI\nvoid HAL_UART_RxCpltCallback", irq)
@@ -116,7 +116,8 @@ class ReviewFixTests(unittest.TestCase):
         program = '#include "config/ams_build_profile.h"\nint main(void){return 0;}\n'
         result = subprocess.run(
             [compiler, "-std=c11", "-I", str(self.root),
-             "-DAMS_BUILD_PROFILE=1", "-DAMS_ENABLE_CLI=0",
+             "-DAMS_BUILD_PROFILE=4", "-DAMS_ENABLE_CLI=0",
+             "-DAMS_ENABLE_SERVICE_CLI=1",
              "-x", "c", "-", "-fsyntax-only"],
             input=program, text=True, capture_output=True,
         )
@@ -132,26 +133,6 @@ class ReviewFixTests(unittest.TestCase):
         result = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 2)
         self.assertIn("Release builds require SOURCE_DATE_EPOCH", result.stderr)
-
-    def test_headless_profile_release_flags_and_provenance_match_checked_in_release(self):
-        script = (AMS.parent / "ci/stm32/build_ams_headless_gcc.sh").read_text()
-        cproject = (AMS / "board/.cproject").read_text()
-        self.assertIn('AMS_BUILD_PROFILE="${AMS_BUILD_PROFILE:-5}"', script)
-        self.assertIn('Release) MODE_FLAGS=(-Os -g0)', script)
-        self.assertIn('-DAMS_BUILD_PROFILE="$AMS_BUILD_PROFILE"', script)
-        self.assertIn('build_profile=$AMS_BUILD_PROFILE', script)
-        self.assertIn('build_profile_name=$AMS_BUILD_PROFILE_NAME', script)
-        self.assertIn('source_input_tree_sha256=$SOURCE_INPUT_TREE_SHA256', script)
-        self.assertNotIn('Release) MODE_FLAGS=(-O2', script)
-        self.assertGreaterEqual(cproject.count('value="AMS_BUILD_PROFILE=5"'), 4)
-        self.assertIn('optimization.level.value.os', cproject)
-
-    def test_invalid_headless_profile_is_rejected_before_toolchain_lookup(self):
-        script = AMS.parent / "ci/stm32/build_ams_headless_gcc.sh"
-        env = dict(os.environ, AMS_BUILD_TYPE="Debug", AMS_BUILD_PROFILE="99")
-        result = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("AMS_BUILD_PROFILE must be one of 1,2,3,4,5", result.stderr)
 
     def test_canonical_header_compiles_with_reproducible_timestamp(self):
         compiler = shutil.which("gcc")

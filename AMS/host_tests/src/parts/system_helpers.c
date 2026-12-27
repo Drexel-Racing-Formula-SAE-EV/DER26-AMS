@@ -21,10 +21,6 @@ static void run_one_fan_task_iteration(app_data_t *d){
 static void run_one_current_task_iteration(app_data_t *d){
     if(setjmp(task_exit_jmp) == 0){ task_exit_after_delay_until = 1; current_task_fn(d); }
 }
-static void run_one_estimator_task_iteration(app_data_t *d){
-    if(setjmp(task_exit_jmp) == 0){ task_exit_after_delay_until = 1; estimator_task_fn(d); }
-}
-
 static void fill_nominal_pack(app_data_t *d, float base_v){
     d->acc.smb.num_ics = NSMBS; d->acc.smb.ics = d->acc.smb_ics;
     for(int ic=0; ic<NSMBS; ic++){
@@ -179,19 +175,6 @@ static void sil_expect_balancing_clear(const app_data_t *d)
             CHECK(d->acc.smb_ics[ic].PwmB.pwmb[cell] == 0u);
         }
     }
-}
-
-static uint8_t sil_balance_pwm_duty(const app_data_t *d, uint8_t ic, uint8_t cell)
-{
-    CHECK(d != NULL);
-    CHECK(ic < NSMBS);
-    CHECK(cell < CELL);
-
-    if(cell < PWMA)
-    {
-        return d->acc.smb_ics[ic].PwmA.pwma[cell];
-    }
-    return d->acc.smb_ics[ic].PwmB.pwmb[cell - PWMA];
 }
 
 static void sil_run_current_sample(app_data_t *d, float current_a)

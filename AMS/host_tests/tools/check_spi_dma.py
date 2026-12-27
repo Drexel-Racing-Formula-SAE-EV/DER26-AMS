@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess, shlex
 host=Path(__file__).resolve().parents[1]
 out=host/'build'
-dry=subprocess.check_output(['make','-n','adbms-wake-policy-test'],cwd=host,text=True).replace('\\\n',' ')
+dry=subprocess.check_output(['make','-n','CC=cc','adbms-wake-policy-test'],cwd=host,text=True).replace('\\\n',' ')
 command=next(shlex.split(x) for x in dry.splitlines() if x.startswith('cc '))
 flags=command[:command.index('production/adbms_wake_policy_test.c')]
 sources=['logic/cells/accumulator.c','logic/cells/accumulator_stats.c','logic/cells/accumulator_balance.c','app/diagnostics/ams_perf.c','drivers/cell_monitor/ams_spi6_transport.c','drivers/cell_monitor/adbms6830_bus.c','drivers/cell_monitor/adbms6830_config.c','drivers/cell_monitor/adbms6830_cells.c','drivers/cell_monitor/adbms6830_temps.c','drivers/cell_monitor/adbms6830_diag.c','board/Core/Src/main.c','board/Core/Src/stm32f7xx_it.c','app/tasks/cli_task.c']

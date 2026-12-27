@@ -6,9 +6,7 @@ It complements target testing; it does **not** validate physical SPI/isoSPI timi
 
 ## Active 60S r3 host gate
 
-From `AMS/host_tests`, run `make -j4 charge-only-ci` on a supported host toolchain. For focused bench work use `make cli-async-test flight-recorder-test bounded-io-gate`. See [current results](../../docs/bench/evidence/README.md) and the [quickstart](docs/QUICKSTART.md). These are host logic tests and require no CAN adapter.
-
-The full repository and vehicle targets may assume older configurations or tools missing from this source archive. The inherited `flight-recorder-decode-test` and `incident-pack-test` recipes reference Python tools absent from this ZIP.
+From `AMS/host_tests`, run `make ci`. It is what CI runs, and it covers the car, charger and bench builds. For focused bench work use `make cli-async-test flight-recorder-test bounded-io-gate`. `make asan`, `make ubsan` and `make clang-analyze` look for memory errors.
 
 ## What the cell chips are sent
 
@@ -35,40 +33,6 @@ Supply `--make <path>` if GNU Make is not on PATH. Add
 `--suite cli-async-test` to run the UART cancellation suite the same way. The
 runner compiles the existing Make recipe for WASI and runs the resulting module
 with no filesystem preopens or hardware access. It does not program an STM32.
-
-## Historical vehicle main-branch CI (v0.5.57-r1)
-
-For the dedicated 1 Mbps vehicle firmware package, use:
-
-```bash
-make -j2 vehicle-ci
-```
-
-This target includes project identity, four CubeIDE configurations, CAN clock,
-SoC initialization in both vehicle profiles, vehicle evidence/profile gates,
-UART/CAN/ADBMS timing and measurement integrity, plus portable ADBMS2950B
-driver regressions. Evidence macros are **synthetic and host-test only**.
-
-The inherited `make unit` target now **links** after adding host-only tick
-stubs; it still fails 68 assertions in legacy mixed-topology/bench fixtures.
-The inherited `make test`/`make ci` suites also contain unsupported profile
-and external-tools assumptions. They are **not** the vehicle release gate.
-These failures are retained rather than disabled or silently marked as passed.
-
-Other historical targets below are kept for cross-project test development.
-
-Useful focused targets include:
-
-```bash
-make unit
-make system-sil
-make apm-sil
-make fuse-oracle
-make asan
-make analyze
-make production-gates
-make static-allocation-gate
-```
 
 Use `make help` or inspect the Makefile for the full target list supported by this snapshot.
 
@@ -127,7 +91,7 @@ Focused current-window and CAN provenance regressions (no battery campaign):
 make measurement-integrity-test
 ```
 
-This target is included in `firmware-ci`. It covers ordering, carry-over,
+This target is included in `ci`. It covers ordering, carry-over,
 range mixing, stale/gapped samples, tick wrap, and CAN quality/age/sequence.
 
 ## Kernel tests

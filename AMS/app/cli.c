@@ -310,7 +310,9 @@ HAL_StatusTypeDef cli_uart_service_rx(cli_device_t *dev)
     huart = dev->huart;
     cli_uart_service_tx(dev);
     error_code = HAL_UART_GetError(huart);
-    if(!AMS_CLI_UART_DMA) rx_irq_enabled = ((huart->Instance->CR1 & USART_CR1_RXNEIE) != 0u);
+#if !AMS_CLI_UART_DMA
+    rx_irq_enabled = ((huart->Instance->CR1 & USART_CR1_RXNEIE) != 0u);
+#endif
     error_irq_enabled = ((huart->Instance->CR3 & USART_CR3_EIE) != 0u);
 
     if(AMS_CLI_UART_DMA && dev->rx_dma_recover_pending) return cli_uart_force_recover(dev);

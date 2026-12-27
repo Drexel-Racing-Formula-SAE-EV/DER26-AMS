@@ -21,7 +21,7 @@ uint32_t osKernelGetTickCount(void) { return now_ms; }
 uint32_t HAL_GetTick(void) { return now_ms; }
 void vPortEnterCritical(void) { }
 void vPortExitCritical(void) { }
-const adbms6830_diag_health_t *adbms6830_diag_health_get(const adbms6830_driver_t *dev) { (void)dev; return NULL; }
+const adbms6830_diag_health_t *cell_health(const adbms6830_driver_t *dev) { (void)dev; return NULL; }
 #define CHECK(x) do { if(!(x)) { printf("FAIL %d: %s\n", __LINE__, #x); exit(1); } } while(0)
 
 static void scan(voltage_fault_state_t *f, accumulator_t *acc, bool ok)

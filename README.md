@@ -81,7 +81,7 @@ New firmware must run healthy for 5 s to be kept. After that, three crashes in a
 
 ```sh
 cd AMS/host_tests
-make charge-only-ci     # what CI runs
+make ci                 # what CI runs
 make ams-fault-rig      # real AMS tasks on simulated cells, sensors and CAN
 ```
 
