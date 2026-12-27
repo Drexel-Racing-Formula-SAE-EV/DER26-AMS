@@ -2,7 +2,7 @@
 #include "app/diagnostics/ams_reg_table.h"
 
 #include "logic/faults/ams_safety.h"
-#include "logic/faults/reg_check.h"
+#include "shared/log/reg_check.h"
 #include "main.h"
 
 #define REG_START_MS 5000u      /* every task has set up its hardware by then */

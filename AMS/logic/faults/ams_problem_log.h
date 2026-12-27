@@ -4,7 +4,7 @@
  *
  * Two log-only CAN frames: what blocks BMS_OK and why the current limit is low
  * (0x6C3), and how noisy the readings are (0x6C4). Nothing acts on them. docs/AMS_ECU_CAN_CONTRACT.md has the bytes.
- * 0x6C5 is the last crash, logic/faults/crash_log.h. 0x6C6 has the supplies and
+ * 0x6C5 is the last crash, shared/log/crash_log.h. 0x6C6 has the supplies and
  * temperatures of the cell chips and of the processor.
  */
 #ifndef INC_AMS_PROBLEM_LOG_H_
@@ -24,11 +24,11 @@
 #define AMS_NOISE_CHIPS              4u
 #define AMS_SUPPLY_CAN_ID            0x6C6u
 #define AMS_SPECTRUM_CAN_ID          0x6C7u  /* logic/current/noise_spectrum.h */
-#define AMS_TASK_CAN_ID              0x6C8u  /* logic/faults/run_stats.h */
+#define AMS_TASK_CAN_ID              0x6C8u  /* shared/log/run_stats.h */
 #define AMS_TASK_PERIOD_MS           100u    /* one task each time */
 #define AMS_CAN_ERRORS_CAN_ID        0x6C9u
 #define AMS_CAN_ERRORS_PERIOD_MS     1000u
-#define AMS_RTOS_CAN_ID              0x6CAu  /* rtos_page_t of logic/faults/run_stats.h */
+#define AMS_RTOS_CAN_ID              0x6CAu  /* rtos_page_t of shared/log/run_stats.h */
 #define AMS_RTOS_PAGE_PERIOD_MS      100u    /* one page each time, all of them in about 1.6 s */
 #define AMS_SHARED_LOG_PERIOD_MS     50u     /* 0x6C8 and 0x6CA only this long after another one */
 #define AMS_SUPPLY_PAGES             (AMS_NOISE_CHIPS + 1u) /* the last is the processor */

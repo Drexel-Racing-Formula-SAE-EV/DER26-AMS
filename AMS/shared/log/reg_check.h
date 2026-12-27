@@ -1,7 +1,7 @@
 /*
  * reg_check.h - finds setup registers that changed after start-up.
  * Author: Mahad Faisal* (2026)
- * IDENTICAL COPY in DER26-AMS (AMS/logic/faults) and DER26-ECU (ECU/logic/faults).
+ * IDENTICAL COPY in DER26-AMS and DER26-ECU.
  *
  * Noise can flip a bit in a peripheral's setup without any other sign. The board
  * gives a table of registers, this keeps a copy of them and compares it once per

@@ -1,4 +1,4 @@
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 #include "app/update/timeline_flash.h"
 /*
  * fan_task.c

@@ -4,7 +4,8 @@
     check_layers.py <firmware root>     the folder that holds app/, logic/, drivers/ ...
 
 Each layer may include itself and the layers listed for it in ALLOWED.
-logic/ must also stay free of ST, FreeRTOS and CubeMX headers, so it runs on a PC.
+logic/ and shared/log/ must also stay free of ST, FreeRTOS and CubeMX headers, so
+they run on a PC.
 Known exceptions are in layer_exceptions.txt next to this file. The list may only
 shrink: a line that is no longer needed also fails the check.
 """
@@ -13,11 +14,12 @@ import sys
 from pathlib import Path
 
 ALLOWED = {
-    "app": {"logic", "drivers", "board", "shared", "config", "platform"},
-    "logic": {"config"},
-    "drivers": {"board", "shared", "config", "platform"},
-    "board": {"shared", "config", "platform"},
-    "shared": {"config", "platform"},
+    "app": {"logic", "drivers", "board", "shared", "shared/log", "config", "platform"},
+    "logic": {"config", "shared/log"},
+    "drivers": {"board", "shared", "shared/log", "config", "platform"},
+    "board": {"shared", "shared/log", "config", "platform"},
+    "shared": {"shared/log", "config", "platform"},
+    "shared/log": {"config"},
     "config": set(),
 }
 PLATFORM = re.compile(
@@ -27,7 +29,7 @@ PLATFORM = re.compile(
 VENDOR = ("board/Drivers/", "board/Middlewares/")
 INCLUDE = re.compile(r'^\s*#\s*include\s*["<]([^">]+)[">]', re.M)
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+root = Path(sys.argv[1]).resolve()
 listing = Path(__file__).with_name("layer_exceptions.txt")
 exceptions = {
     line.split("#")[0].strip()
@@ -35,19 +37,23 @@ exceptions = {
     if line.split("#")[0].strip()
 }
 
+def layer_of(path):
+    return "shared/log" if path.startswith("shared/log/") else path.split("/")[0]
+
+
 found = set()
 missing = []
 files = 0
-for layer in ALLOWED:
-    for path in sorted((root / layer).rglob("*")):
+for folder in sorted({name.split("/")[0] for name in ALLOWED}):
+    for path in sorted((root / folder).rglob("*")):
         rel = path.relative_to(root).as_posix()
+        layer = layer_of(rel)
         if path.suffix not in {".c", ".h", ".inc"} or rel.startswith(VENDOR):
             continue
         files += 1
         for name in INCLUDE.findall(path.read_text(errors="replace")):
-            top = name.split("/")[0]
-            if top in ALLOWED and "/" in name:
-                target = top
+            if "/" in name and layer_of(name) in ALLOWED:
+                target = layer_of(name)
                 if not (root / name).is_file():
                     missing.append(f"{rel}: {name} does not exist")
             elif PLATFORM.match(name):

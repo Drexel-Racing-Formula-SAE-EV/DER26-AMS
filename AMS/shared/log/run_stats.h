@@ -12,7 +12,7 @@
 typedef struct
 {
     uint8_t task;           /* the board's own number */
-    uint8_t fpu;            /* RUN_FPU_* of drivers/fpu_flags.h since the last frame of this task */
+    uint8_t fpu;            /* RUN_FPU_* of shared/diag/fpu_flags.h since the last frame of this task */
     uint16_t cpu_permille;  /* since the last frame of this task */
     uint16_t longest_10us;  /* longest time without a break, 0: not measured */
     uint16_t stack_free;    /* least ever, in words */

@@ -1,6 +1,6 @@
 /* can_dfu_app.c - see can_dfu_app.h and AMS/shared/boot/dfu_shared.h. */
 #include "app/update/can_dfu_app.h"
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 
 #include <math.h>
 #include <stdio.h>

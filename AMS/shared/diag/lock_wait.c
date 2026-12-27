@@ -1,5 +1,5 @@
 /* lock_wait.c - see lock_wait.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/lock_wait.h"
+#include "shared/diag/lock_wait.h"
 
 #include "main.h"
 

@@ -1,5 +1,5 @@
 /* run_stats.c - see run_stats.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "logic/faults/run_stats.h"
+#include "shared/log/run_stats.h"
 
 void can_errors_note(can_errors_t *e, uint32_t lec)
 {

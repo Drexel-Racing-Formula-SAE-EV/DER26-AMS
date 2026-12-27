@@ -1,5 +1,5 @@
 /* late_timer.c - see late_timer.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/late_timer.h"
+#include "shared/diag/late_timer.h"
 
 #include <stddef.h>
 

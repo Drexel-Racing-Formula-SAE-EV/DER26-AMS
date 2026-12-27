@@ -1,5 +1,5 @@
 /* interrupts_off.c - see interrupts_off.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/interrupts_off.h"
+#include "shared/diag/interrupts_off.h"
 
 #if (defined(ECU_BENCH_INTERRUPTS_OFF) && ECU_BENCH_INTERRUPTS_OFF) || \
     (defined(AMS_BENCH_INTERRUPTS_OFF) && AMS_BENCH_INTERRUPTS_OFF)

@@ -1,6 +1,6 @@
 #include "app/update/can_dfu_app.h"
 #include <math.h>
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 /**
 * @file cli_task.c
 * @author Mahad Faisal* (current implementation, 2026)

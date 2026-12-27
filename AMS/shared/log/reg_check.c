@@ -1,5 +1,5 @@
 /* reg_check.c - see reg_check.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "logic/faults/reg_check.h"
+#include "shared/log/reg_check.h"
 
 #include <stddef.h>
 

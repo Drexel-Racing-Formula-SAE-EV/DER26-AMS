@@ -1,5 +1,5 @@
 /* fpu_flags.c - see fpu_flags.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/fpu_flags.h"
+#include "shared/diag/fpu_flags.h"
 
 #include <stddef.h>
 

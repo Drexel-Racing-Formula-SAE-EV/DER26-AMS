@@ -11,7 +11,7 @@
 
 #include "main.h"
 #include "drivers/charger.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 
 #define FAN_MAX 3360
 /* Rechecked net path: C_SNS_L=PC0/ADC2_IN10/50A, C_SNS_H=PA3/ADC1_IN3/800A. */

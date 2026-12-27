@@ -1,5 +1,5 @@
 /*
- * ams_reg_table.h - the AMS's setup registers for logic/faults/reg_check.h.
+ * ams_reg_table.h - the AMS's setup registers for shared/log/reg_check.h.
  * Author: Mahad Faisal* (2026)
  */
 #ifndef AMS_REG_TABLE_H

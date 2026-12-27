@@ -31,11 +31,11 @@ static uint32_t SystemCoreClock = 216000000u, ipsr, ticks;
 static uint32_t __get_IPSR(void) { return ipsr; }
 static uint32_t HAL_GetTick(void) { return ticks; }
 static TaskHandle_t current;
-static TaskHandle_t xTaskGetCurrentTaskHandle(void) { return current; }
+TaskHandle_t xTaskGetCurrentTaskHandle(void) { return current; }
 static int xTaskGetSchedulerState(void) { return taskSCHEDULER_RUNNING; }
 static TickType_t xTaskGetTickCount(void) { return ticks; }
 /* FreeRTOS 11.3.1. */
-static TickType_t xTaskPeriodicDelay(TickType_t *last, TickType_t period)
+TickType_t xTaskPeriodicDelay(TickType_t *last, TickType_t period)
 {
     const TickType_t gone = ticks - *last, periods = gone / period;
     *last += periods * period;
@@ -69,10 +69,10 @@ static osStatus_t osMutexAcquire(osMutexId_t mutex, uint32_t timeout)
 }
 static TaskHandle_t osMutexGetOwner(osMutexId_t mutex) { (void)mutex; return (TaskHandle_t)0x30; }
 
-#include "../../drivers/timeline.c"
+#include "../../shared/diag/timeline.c"
 #undef TASKS
-#include "../../drivers/task_wait.c"
-#include "../../drivers/lock_wait.c"
+#include "../../shared/diag/task_wait.c"
+#include "../../shared/diag/lock_wait.c"
 
 static uint32_t cpu;
 uint32_t task_wait_job_cycles(void) { return cpu; }

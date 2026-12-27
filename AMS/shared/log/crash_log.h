@@ -1,8 +1,7 @@
 /*
  * crash_log.h - crash records that survive a power-off.
  * Author: Mahad Faisal* (2026)
- * IDENTICAL COPY in DER26-AMS (AMS/logic/faults) and DER26-ECU
- * (ECU/logic/faults).
+ * IDENTICAL COPY in DER26-AMS and DER26-ECU.
  *
  * The crash handler only writes RAM that survives a reset. The next start copies
  * the record to the flash between the update log and the application slot, before

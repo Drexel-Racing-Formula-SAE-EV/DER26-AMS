@@ -1,5 +1,5 @@
 /* call_stack.c - see call_stack.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "drivers/call_stack.h"
+#include "shared/diag/call_stack.h"
 
 #include <stdbool.h>
 

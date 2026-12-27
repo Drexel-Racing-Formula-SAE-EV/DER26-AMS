@@ -29,7 +29,7 @@
 #include "app/update/can_dfu_app.h"
 #include "app/values_table.h"
 #include "app/diagnostics/ams_event_log.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
 #define ADG728_U3_ADDR 0x4Du

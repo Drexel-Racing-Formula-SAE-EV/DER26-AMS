@@ -2,7 +2,7 @@
 # usage: cli_link_test.sh <DER26-ECU checkout>   (two shared objects: both boards have an app.h)
 set -euo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; A="$H/../.."; E="$1"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/e/app/update" "$T/a/app/update" "$T/a/logic/faults" "$T/a/drivers/can" "$T/a/shared/boot"
+mkdir -p "$T/e/app/update" "$T/a/app/update" "$T/a/logic/faults" "$T/a/drivers/can" "$T/a/shared/boot" "$T/a/shared/diag"
 common='#pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -65,7 +65,7 @@ static inline bool cli_stop_line(const char *s) { (void)s; return false; }
 #define osDelay(n) task_delay(n)
 void task_delay(uint32_t n);
 C
-echo "#define task_wake_isr(task) ((void)(task))" > "$T/a/drivers/task_wait.h"
+echo "#define task_wake_isr(task) ((void)(task))" > "$T/a/shared/diag/task_wait.h"
 for f in main.h logic/faults/ams_safety.h app/cli.h; do : > "$T/a/$f"; done
 cp "$A/drivers/can/can_tx_scheduler.h" "$T/a/drivers/can/"; cp "$A/app/update/can_dfu_app.h" "$T/a/app/update/"
 # flash addresses become a RAM array; the two register-level functions are dropped

@@ -66,7 +66,7 @@ MEASUREMENT_SRC := \
 POWER_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_cell_info.c \
 	$(AMS_ROOT)/logic/faults/ams_problem_log.c \
-	$(AMS_ROOT)/logic/faults/reg_check.c \
+	$(AMS_ROOT)/shared/log/reg_check.c \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
@@ -745,14 +745,14 @@ stage4-test: | make-build-dir
 .PHONY: crash-log-test
 crash-log-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/crash_log_test.c \
-		$(AMS_ROOT)/logic/faults/crash_log.c $(AMS_ROOT)/app/update/crash_flash.c \
+		$(AMS_ROOT)/shared/log/crash_log.c $(AMS_ROOT)/shared/diag/crash_flash.c \
 		-o $(BUILD_DIR)/crash_log_test $(LDLIBS)
 	$(BUILD_DIR)/crash_log_test
 
 .PHONY: cell-info-test
 cell-info-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DCHIP_SUPPLY_HOST_TEST unit/cell_info_test.c $(AMS_ROOT)/logic/cells/ams_cell_info.c \
-		$(AMS_ROOT)/drivers/chip_supply.c \
+		$(AMS_ROOT)/shared/diag/chip_supply.c \
 		$(AMS_ROOT)/logic/faults/ams_problem_log.c \
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)
@@ -760,7 +760,7 @@ cell-info-test: | make-build-dir
 
 .PHONY: reg-check-test
 reg-check-test: | make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) unit/reg_check_test.c $(AMS_ROOT)/logic/faults/reg_check.c -o $(BUILD_DIR)/reg_check_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) unit/reg_check_test.c $(AMS_ROOT)/shared/log/reg_check.c -o $(BUILD_DIR)/reg_check_test
 	$(BUILD_DIR)/reg_check_test
 
 # The real FreeRTOS kernel on an emulated Cortex-M7. Needs qemu-system-arm and the ARM

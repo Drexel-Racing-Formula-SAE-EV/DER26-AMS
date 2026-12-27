@@ -7,7 +7,7 @@
 #include "logic/cells/ams_cell_info.h"
 #include "logic/faults/ams_problem_log.h"
 #include "logic/estimator/ams_estimator_lut.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 
 #include <assert.h>
 #include <math.h>

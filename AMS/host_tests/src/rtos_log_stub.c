@@ -4,9 +4,9 @@
 #include "cmsis_os.h"
 
 #include "app/update/timeline_flash.h"
-#include "drivers/lock_wait.h"
-#include "drivers/task_wait.h"
-#include "drivers/timeline.h"
+#include "shared/diag/lock_wait.h"
+#include "shared/diag/task_wait.h"
+#include "shared/diag/timeline.h"
 
 __attribute__((weak)) TickType_t xTaskGetTickCount(void) { return osKernelGetTickCount(); }
 TickType_t task_wait_next(TickType_t *last, TickType_t period)

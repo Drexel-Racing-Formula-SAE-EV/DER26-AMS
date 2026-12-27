@@ -1,5 +1,5 @@
 /* crash_log.c - see crash_log.h. IDENTICAL COPY in DER26-AMS and DER26-ECU. */
-#include "logic/faults/crash_log.h"
+#include "shared/log/crash_log.h"
 
 #include <stddef.h>
 #include <string.h>
