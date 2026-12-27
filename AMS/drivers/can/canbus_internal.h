@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "drivers/can/canbus.h"
+#include "shared/can/ams_ecu_messages.h"
 #include "app/app.h"
 #include "app/update/can_dfu_app.h"
 #include "drivers/charger.h"

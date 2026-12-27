@@ -240,7 +240,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->fuse_fault, AMS_LOGGER_CURRENT_FLAG_FUSE_FAULT) |
                  logger_bool_bit(data->estimator_fault, AMS_LOGGER_CURRENT_FLAG_ESTIMATOR_FAULT);
     logger_put_u16(payload, 6u, sat_u16_u32(osKernelGetTickCount() / 1000u));
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_HEARTBEAT, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_HEARTBEAT, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = (uint8_t)data->voltage_fault_reason;
@@ -251,7 +251,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[5] = (uint8_t)data->current_fault_reason;
     payload[6] = (uint8_t)data->current_fault_latched_reason;
     payload[7] = (uint8_t)data->current_fault_mode;
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_FAULT_REASONS, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_FAULT_REASONS, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_u16(payload, 0u,
@@ -266,7 +266,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                    (view != NULL) ? view->min_cell_mv : acc->min_voltage_mv);
     logger_put_u16(payload, 6u,
                    (view != NULL) ? view->max_cell_mv : acc->max_voltage_mv);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_PACK_ELECTRICAL, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_PACK, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_i16(payload, 0u,
@@ -285,7 +285,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->temp_overtemp_pending, 3u) |
                  logger_bool_bit(data->overtemp_fault, 4u) |
                  logger_bool_bit(data->severe_overtemp_fault, 5u);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_FAN, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = (view != NULL) ? view->max_cell_seg : data->max_voltage_seg;
@@ -297,7 +297,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[5] = sat_u8_u32(data->voltage_updated_cell_count);
     payload[6] = sat_u8_u32(data->voltage_stale_cell_count);
     payload[7] = sat_u8_u32(data->voltage_pec_fail_cell_count);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_HEALTH, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_VOLTAGE_HEALTH, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = (view != NULL) ? view->max_temp_seg : data->max_temp_seg;
@@ -309,7 +309,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[5] = sat_u8_u32(data->temp_updated_sensor_count);
     payload[6] = sat_u8_u32(data->temp_stale_sensor_count);
     payload[7] = sat_u8_u32(data->temp_invalid_sensor_count);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_HEALTH, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_HEALTH, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_u16(payload, 0u, sat_u16_scaled(ccs->target_voltage, 10.0f));
@@ -324,7 +324,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->charge_voltage_stop, AMS_LOGGER_CHARGER_FLAG_VOLTAGE_CHARGE_STOP) |
                  logger_bool_bit(disable_charge, AMS_LOGGER_CHARGER_FLAG_DISABLE_CHARGE);
     payload[7] = ccs->flags;
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CHARGER, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CHARGER, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_i16(payload, 0u,
@@ -335,7 +335,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[4] = (uint8_t)data->current_fault_reason;
     payload[5] = (uint8_t)data->current_fault_latched_reason;
     logger_put_u16(payload, 6u, sat_u16_u32(data->current_fault_state.pending_ms));
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CURRENT_DETAIL, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CURRENT, payload);
 
     memset(payload, 0, sizeof(payload));
     if(smb_dbg != NULL)
@@ -347,7 +347,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
         logger_put_u16(payload, 4u, smb_dbg->last_read_pec_fail_mask);
         logger_put_u16(payload, 6u, smb_dbg->cmd_counter_mismatch_mask);
     }
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_6830_LINK, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_CHIPS, payload);
 
     memset(payload, 0, sizeof(payload));
     if(smb_dbg != NULL)
@@ -358,7 +358,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
         payload[6] = smb_dbg->last_cmd[0];
         payload[7] = smb_dbg->last_cmd[1];
     }
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_6830_COUNTERS, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_CHIP_COUNTS, payload);
 
     memset(payload, 0, sizeof(payload));
     if(apm_dbg != NULL)
@@ -371,7 +371,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
         payload[6] = apm_dbg->enabled ? 1u : 0u;
         payload[7] = (uint8_t)acc->apm.num_ics;
     }
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_2950_LINK, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_PACK_MONITOR, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_u16(payload, 0u, data->heartbeat.stale_mask);
@@ -380,7 +380,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[6] = (uint8_t)(logger_bool_bit(data->task_heartbeat_fault, 0u) |
                            logger_bool_bit(data->logger_heartbeat_fault, 1u));
     payload[7] = sat_u8_u32(data->heartbeat.count[AMS_HEARTBEAT_LOGGER]);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TASK_HEALTH, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TASKS, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = (uint8_t)((data->can_error_code >> 24u) & 0xFFu);
@@ -392,7 +392,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[6] = sat_u8_u32(data->can_recover_count);
     payload[7] = (uint8_t)(logger_bool_bit(data->can_busoff_fault, 0u) |
                            logger_bool_bit(data->can_recover_pending, 1u));
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CAN_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CAN, payload);
 
     /* V4 transport diagnostics let the ECU/post-run logger distinguish
      * intentional source supersession from physical-bus/ECU-side loss.
@@ -408,7 +408,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->can_recover_pending, 3u) |
                  logger_bool_bit(canbus->tx_build_detail_overflow_count != 0u, 4u) |
                  logger_bool_bit(canbus->tx_build_commit_reject_count != 0u, 5u);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TX_SCHED_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CAN_SEND, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_u32(payload, 0u, data->reset_flags);
@@ -422,7 +422,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->hard_fault, AMS_LOGGER_SAFETY_FLAG_HARD_FAULT) |
                  logger_bool_bit(data->task_heartbeat_fault, AMS_LOGGER_SAFETY_FLAG_TASK_HEARTBEAT_FAULT) |
                  logger_bool_bit(data->logger_heartbeat_fault, AMS_LOGGER_SAFETY_FLAG_LOGGER_HEARTBEAT_FAULT);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_SAFETY_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_SAFETY, payload);
 
     memset(payload, 0, sizeof(payload));
     uint32_t now = osKernelGetTickCount();
@@ -433,7 +433,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     logger_put_u16(payload, 2u, sat_u16_u32(data->watchdog_feed_count));
     logger_put_u16(payload, 4u, sat_u16_u32(data->watchdog_block_count));
     logger_put_u16(payload, 6u, logger_elapsed_deciseconds(now, data->watchdog_last_feed_tick));
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_WATCHDOG_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_WATCHDOG, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_u16(payload, 0u, sat_u16_u32(data->adbms_scan_count));
@@ -458,7 +458,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->adbms_voltage_redundancy_degraded, AMS_LOGGER_ADBMS_STATE_FLAG_C_ONLY_MODE) |
                  logger_bool_bit((data->adbms_fault_active_mask & AMS_ADBMS_FAULT_S_REDUNDANCY) != 0u,
                                  AMS_LOGGER_ADBMS_STATE_FLAG_S_REDUNDANCY_FAULT);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_ADBMS_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_CHIP_CHECKS, payload);
 
     current_sensor_t current_snapshot;
     ams_current_window_lock();
@@ -477,7 +477,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->current_sensor_fault, AMS_LOGGER_CURRENT_ADC_FLAG_SENSOR_FAULT) |
                  logger_bool_bit(cur->zero_calibrated, AMS_LOGGER_CURRENT_ADC_FLAG_ZERO_CALIBRATED);
     payload[7] = sat_u8_u32(cur->zero_cal_count);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CURRENT_ADC, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CURRENT_ADC, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_i16(payload, 0u, sat_i16_scaled(ccs->read_current, 10.0f));
@@ -486,7 +486,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[5] = sat_u8_u32(ccs->tx_count);
     payload[6] = sat_u8_u32(ccs->rx_count);
     payload[7] = sat_u8_u32(ccs->tx_fail_count);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CHARGER_DETAIL, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CHARGER_DETAIL, payload);
 
     memset(payload, 0, sizeof(payload));
     logger_put_u16(payload, 0u, sat_u16_u32(data->rtos_heap_free_bytes / 16u));
@@ -500,7 +500,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit((data->rtos_fault_flags & AMS_RTOS_FAULT_FLAG_MALLOC_FAILED) != 0u, AMS_LOGGER_RTOS_FLAG_MALLOC_FAILED) |
                  logger_bool_bit((data->rtos_fault_flags & AMS_RTOS_FAULT_FLAG_ASSERT_FAILED) != 0u, AMS_LOGGER_RTOS_FLAG_ASSERT_FAILED) |
                  logger_bool_bit(data->rtos_stack_critical, AMS_LOGGER_RTOS_FLAG_STACK_CRITICAL);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_RTOS_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_RTOS_MEMORY, payload);
 
 
     if(AMS_ENABLE_APM_2950)
@@ -520,7 +520,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                            apm->pack_voltage_valid ? sat_u16_scaled(apm->pack_voltage_v, 10.0f) : UINT16_MAX);
             logger_put_u16(payload, 6u,
                            red->valid ? sat_u16_scaled(red->pack_voltage2_v, 10.0f) : UINT16_MAX);
-            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_SAMPLE, payload);
+            ret |= send_logger_frame(canbus, CAN_ID_LOG_PACK_MONITOR_SAMPLE, payload);
 
             memset(payload, 0, sizeof(payload));
             payload[0] = logger_bool_bit(apm->initialized, 0u) |
@@ -536,7 +536,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
             payload[3] = apm->device_id;
             logger_put_u16(payload, 4u, apm->i1_conversion_count);
             logger_put_u16(payload, 6u, sat_u16_scaled((float)age_ms, 1.0f));
-            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_HEALTH, payload);
+            ret |= send_logger_frame(canbus, CAN_ID_LOG_PACK_MONITOR_HEALTH, payload);
 
             memset(payload, 0, sizeof(payload));
             payload[0] = (uint8_t)((uint32_t)apm->i1_raw >> 24u);
@@ -546,7 +546,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
             logger_put_i16(payload, 4u, apm->vb1_raw);
             payload[6] = apm->i1_conversion_phase;
             payload[7] = (uint8_t)acc->apm.calibration.profile;
-            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_APM_RAW, payload);
+            ret |= send_logger_frame(canbus, CAN_ID_LOG_PACK_MONITOR_RAW, payload);
         }
     }
 
@@ -573,7 +573,7 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
             logger_put_u16(payload, 2u, cell_mv_for_logger(data, seg, cell));
             logger_put_u16(payload, 4u, cell_mv_for_logger(data, seg, (uint8_t)(cell + 1u)));
             logger_put_u16(payload, 6u, cell_mv_for_logger(data, seg, (uint8_t)(cell + 2u)));
-            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CELL_DETAIL, payload);
+            ret |= send_logger_frame(canbus, CAN_ID_LOG_CELLS, payload);
         }
     }
 
@@ -586,7 +586,7 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
             logger_put_u16(payload, 2u, temp_deci_c_for_logger(data, seg, sensor));
             logger_put_u16(payload, 4u, temp_deci_c_for_logger(data, seg, (uint8_t)(sensor + 1u)));
             logger_put_u16(payload, 6u, temp_deci_c_for_logger(data, seg, (uint8_t)(sensor + 2u)));
-            ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DETAIL, payload);
+            ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMPS, payload);
         }
     }
 
@@ -602,13 +602,13 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
         logger_put_u16(payload, 3u, usable);
         logger_put_u16(payload, 5u, stale);
         payload[7] = 0u;
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_MASKS, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_MASKS, payload);
 
         memset(payload, 0, sizeof(payload));
         payload[0] = seg;
         logger_put_u16(payload, 1u, pec);
         payload[3] = logger_count_bits16(pec);
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_PEC, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_CHECKSUMS, payload);
 
         uint32_t temp_updated = (seg < accumulator_configured_smb_count(acc)) ? acc->updated_temp_mask[seg] : 0u;
         uint32_t temp_usable = (seg < accumulator_configured_smb_count(acc)) ? acc->usable_temp_mask[seg] : 0u;
@@ -619,13 +619,13 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
         logger_put_u24(payload, 1u, temp_updated);
         logger_put_u24(payload, 4u, temp_usable);
         payload[7] = 0u;
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_MASKS_A, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_MASKS, payload);
 
         payload[0] = seg;
         logger_put_u24(payload, 1u, temp_stale);
         logger_put_u24(payload, 4u, temp_invalid);
         payload[7] = 0u;
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_MASKS_B, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_BAD_MASKS, payload);
     }
 
     memset(payload, 0, sizeof(payload));
@@ -644,7 +644,7 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
                  logger_bool_bit(!data->temp_valid || data->temp_read_fault, AMS_LOGGER_FAN_DIAG_FLAG_TEMP_INVALID) |
                  logger_bool_bit(data->temp_fault, AMS_LOGGER_FAN_DIAG_FLAG_TEMP_FAULT) |
                  logger_bool_bit(data->temp_fan_max, AMS_LOGGER_FAN_DIAG_FLAG_TEMP_FAN_MAX);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_CHECKS, payload);
 
     for(uint8_t seg = 0u; seg < NSMBS; seg++)
     {
@@ -661,7 +661,7 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
         logger_put_u24(payload, 4u, temp_short);
         payload[7] = (uint8_t)((logger_count_bits32(temp_open) & 0x0Fu) |
                                ((logger_count_bits32(temp_short) & 0x0Fu) << 4u));
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DIAG_A, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_OPEN_SHORT, payload);
 
         memset(payload, 0, sizeof(payload));
         payload[0] = seg;
@@ -669,7 +669,7 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
         logger_put_u24(payload, 4u, temp_rate);
         payload[7] = (uint8_t)((logger_count_bits32(temp_jump) & 0x0Fu) |
                                ((logger_count_bits32(temp_rate) & 0x0Fu) << 4u));
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DIAG_B, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_JUMP_RISE, payload);
 
         memset(payload, 0, sizeof(payload));
         payload[0] = seg;
@@ -679,7 +679,7 @@ static HAL_StatusTypeDef send_logger_details(canbus_device_t *canbus, const app_
         payload[6] = logger_count_bits16(voltage_stuck);
         payload[7] = logger_bool_bit(voltage_jump != 0u, AMS_LOGGER_VOLTAGE_DIAG_FLAG_JUMP) |
                      logger_bool_bit(voltage_stuck != 0u, AMS_LOGGER_VOLTAGE_DIAG_FLAG_STUCK);
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_DIAG, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_JUMP_STUCK, payload);
     }
 
     return ret;
@@ -718,7 +718,7 @@ static HAL_StatusTypeDef send_logger_detail_phase(
                                                view,
                                                phase,
                                                (uint8_t)(cell + 2u)));
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_CELL_DETAIL, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_CELLS, payload);
     }
 
     for(uint8_t sensor = 0u; sensor < NTEMPS; sensor = (uint8_t)(sensor + 3u))
@@ -738,7 +738,7 @@ static HAL_StatusTypeDef send_logger_detail_phase(
                                                   view,
                                                   phase,
                                                   (uint8_t)(sensor + 2u)));
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DETAIL, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMPS, payload);
     }
 
     uint16_t updated =
@@ -760,13 +760,13 @@ static HAL_StatusTypeDef send_logger_detail_phase(
     logger_put_u16(payload, 1u, updated);
     logger_put_u16(payload, 3u, usable);
     logger_put_u16(payload, 5u, stale);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_MASKS, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_MASKS, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = ams_logger_phase_tag(sequence, phase);
     logger_put_u16(payload, 1u, pec);
     payload[3] = logger_count_bits16(pec);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_PEC, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_CHECKSUMS, payload);
 
     uint32_t temp_updated =
         (phase < accumulator_configured_smb_count(acc)) ?
@@ -786,13 +786,13 @@ static HAL_StatusTypeDef send_logger_detail_phase(
     payload[0] = ams_logger_phase_tag(sequence, phase);
     logger_put_u24(payload, 1u, temp_updated);
     logger_put_u24(payload, 4u, temp_usable);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_MASKS_A, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_MASKS, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = ams_logger_phase_tag(sequence, phase);
     logger_put_u24(payload, 1u, temp_stale);
     logger_put_u24(payload, 4u, temp_invalid);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_MASKS_B, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_BAD_MASKS, payload);
 
     if(phase == 0u)
     {
@@ -828,7 +828,7 @@ static HAL_StatusTypeDef send_logger_detail_phase(
                             AMS_LOGGER_FAN_DIAG_FLAG_TEMP_FAULT) |
             logger_bool_bit(data->temp_fan_max,
                             AMS_LOGGER_FAN_DIAG_FLAG_TEMP_FAN_MAX);
-        ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DIAG, payload);
+        ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_CHECKS, payload);
     }
 
     uint32_t temp_open =
@@ -856,7 +856,7 @@ static HAL_StatusTypeDef send_logger_detail_phase(
     logger_put_u24(payload, 4u, temp_short);
     payload[7] = (uint8_t)((logger_count_bits32(temp_open) & 0x0Fu) |
                            ((logger_count_bits32(temp_short) & 0x0Fu) << 4u));
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DIAG_A, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_OPEN_SHORT, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = ams_logger_phase_tag(sequence, phase);
@@ -864,7 +864,7 @@ static HAL_StatusTypeDef send_logger_detail_phase(
     logger_put_u24(payload, 4u, temp_rate);
     payload[7] = (uint8_t)((logger_count_bits32(temp_jump) & 0x0Fu) |
                            ((logger_count_bits32(temp_rate) & 0x0Fu) << 4u));
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_TEMP_DIAG_B, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_TEMP_JUMP_RISE, payload);
 
     memset(payload, 0, sizeof(payload));
     payload[0] = ams_logger_phase_tag(sequence, phase);
@@ -877,7 +877,7 @@ static HAL_StatusTypeDef send_logger_detail_phase(
                         AMS_LOGGER_VOLTAGE_DIAG_FLAG_JUMP) |
         logger_bool_bit(voltage_stuck != 0u,
                         AMS_LOGGER_VOLTAGE_DIAG_FLAG_STUCK);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_VOLTAGE_DIAG, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_CELL_JUMP_STUCK, payload);
 
     return ret;
 }
@@ -903,7 +903,7 @@ static HAL_StatusTypeDef send_logger_phase(canbus_device_t *canbus,
     logger_put_u32(payload,
                    4u,
                    (view != NULL) ? view->measurement_sequence : 0u);
-    ret |= send_logger_frame(canbus, AMS_LOGGER_CAN_ID_SNAPSHOT_META, payload);
+    ret |= send_logger_frame(canbus, CAN_ID_LOG_SNAPSHOT, payload);
 
     if(phase == 0u)
     {

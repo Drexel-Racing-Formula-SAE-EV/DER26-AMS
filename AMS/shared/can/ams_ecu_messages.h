@@ -2,12 +2,15 @@
  *
  * One struct for each message, with the raw numbers of the message. _pack writes the
  * eight bytes, unused bits are 0. _unpack reads them and checks nothing.
- */
+ * A message with only its id is for a log: its fields are in can/MESSAGES.md. */
 #ifndef AMS_ECU_MESSAGES_H
 #define AMS_ECU_MESSAGES_H
 
 #include <stdbool.h>
 #include <stdint.h>
+
+/* The same number: the other board knows the same messages */
+#define CAN_MESSAGES_HASH 0xF0DA4AEFu
 
 /* CRC-8 SAE J1850 over the id and bytes 0 to 6 */
 static inline uint8_t can_checksum(uint16_t id, const uint8_t d[8])
@@ -44,7 +47,7 @@ typedef struct
     bool task_heartbeat_fault;
     bool log_heartbeat_fault;
     uint8_t voltage_reason;           /* voltage_fault_reason_t */
-    uint8_t temp_reason;              /* temp_fault_reason_t */
+    uint8_t temp_reason;              /* temperature_fault_reason_t */
     uint8_t current_reason;           /* current_fault_reason_t */
 } can_status_t;
 
@@ -613,6 +616,186 @@ static inline void can_fast_current_unpack(const uint8_t d[8], can_fast_current_
     m->average = (int16_t)(((uint16_t)d[4] << 8) | d[5]);
     m->rms = (uint16_t)(((uint16_t)d[6] << 8) | d[7]);
 }
+
+/* 0x690, from the AMS, every 500 ms */
+#define CAN_ID_LOG_HEARTBEAT 0x690u
+
+/* 0x691, from the AMS, every 500 ms */
+#define CAN_ID_LOG_FAULT_REASONS 0x691u
+
+/* 0x692, from the AMS, every 500 ms */
+#define CAN_ID_LOG_PACK 0x692u
+
+/* 0x693, from the AMS, every 500 ms */
+#define CAN_ID_LOG_TEMP 0x693u
+
+/* 0x694, from the AMS, every 500 ms */
+#define CAN_ID_LOG_VOLTAGE_HEALTH 0x694u
+
+/* 0x695, from the AMS, every 500 ms */
+#define CAN_ID_LOG_TEMP_HEALTH 0x695u
+
+/* 0x696, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CHARGER 0x696u
+
+/* 0x697, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CURRENT 0x697u
+
+/* 0x698, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CELL_CHIPS 0x698u
+
+/* 0x699, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CELL_CHIP_COUNTS 0x699u
+
+/* 0x69A, from the AMS, every 500 ms: ADBMS2950 */
+#define CAN_ID_LOG_PACK_MONITOR 0x69Au
+
+/* 0x69B, from the AMS, every 500 ms: one bit for each AMS_HEARTBEAT_* */
+#define CAN_ID_LOG_TASKS 0x69Bu
+
+/* 0x69C, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CAN 0x69Cu
+
+/* 0x69D, from the AMS, every 500 ms */
+#define CAN_ID_LOG_SAFETY 0x69Du
+
+/* 0x69E, from the AMS, every 500 ms */
+#define CAN_ID_LOG_WATCHDOG 0x69Eu
+
+/* 0x69F, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CELL_CHIP_CHECKS 0x69Fu
+
+/* 0x6A0, from the AMS, every 500 ms: three cells, each group once every 500 ms, 0xFFFF or 0 when not valid */
+#define CAN_ID_LOG_CELLS 0x6A0u
+
+/* 0x6A1, from the AMS, every 500 ms: three thermistors, each group once every 500 ms, -32768 when not valid */
+#define CAN_ID_LOG_TEMPS 0x6A1u
+
+/* 0x6A2, from the AMS, every 500 ms: one bit for each cell of a segment */
+#define CAN_ID_LOG_CELL_MASKS 0x6A2u
+
+/* 0x6A3, from the AMS, every 500 ms: one bit for each thermistor of a segment */
+#define CAN_ID_LOG_TEMP_MASKS 0x6A3u
+
+/* 0x6A4, from the AMS, every 500 ms: one bit for each thermistor of a segment */
+#define CAN_ID_LOG_TEMP_BAD_MASKS 0x6A4u
+
+/* 0x6A5, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CELL_CHECKSUMS 0x6A5u
+
+/* 0x6A6, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CURRENT_ADC 0x6A6u
+
+/* 0x6A7, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CHARGER_DETAIL 0x6A7u
+
+/* 0x6A8, from the AMS, every 500 ms */
+#define CAN_ID_LOG_TEMP_CHECKS 0x6A8u
+
+/* 0x6A9, from the AMS, every 500 ms: one bit for each thermistor of a segment */
+#define CAN_ID_LOG_TEMP_OPEN_SHORT 0x6A9u
+
+/* 0x6AA, from the AMS, every 500 ms: one bit for each thermistor of a segment */
+#define CAN_ID_LOG_TEMP_JUMP_RISE 0x6AAu
+
+/* 0x6AB, from the AMS, every 500 ms: one bit for each cell of a segment */
+#define CAN_ID_LOG_CELL_JUMP_STUCK 0x6ABu
+
+/* 0x6AC, from the AMS, every 500 ms */
+#define CAN_ID_LOG_RTOS_MEMORY 0x6ACu
+
+/* 0x6AD, from the AMS, every 500 ms: comes before the frames of each segment */
+#define CAN_ID_LOG_SNAPSHOT 0x6ADu
+
+/* 0x6AE, from the AMS, every 500 ms: ADBMS2950, only a build with it. -32768 or 65535 when not valid */
+#define CAN_ID_LOG_PACK_MONITOR_SAMPLE 0x6AEu
+
+/* 0x6AF, from the AMS, every 500 ms: ADBMS2950, only a build with it */
+#define CAN_ID_LOG_PACK_MONITOR_HEALTH 0x6AFu
+
+/* 0x6B0, from the AMS, every 500 ms: ADBMS2950, only a build with it */
+#define CAN_ID_LOG_PACK_MONITOR_RAW 0x6B0u
+
+/* 0x6B1, from the AMS: the telemetry of 2025, only with AMS_ENABLE_LEGACY_CAN_TELEMETRY, never in the car */
+#define CAN_ID_LOG_OLD_PAGES 0x6B1u
+
+/* 0x6B2, from the AMS, every 500 ms: the segment that sets the limit */
+#define CAN_ID_LOG_ESTIMATOR 0x6B2u
+
+/* 0x6B3, from the AMS, every 500 ms */
+#define CAN_ID_LOG_CAN_SEND 0x6B3u
+
+/* 0x6B4, from the AMS, every 500 ms */
+#define CAN_ID_LOG_ESTIMATOR_VOLTAGE 0x6B4u
+
+/* 0x6B5, from the AMS, every 100 ms: 0x6B5 to 0x6C0 only with AMS_ENABLE_TUNING_CAN */
+#define CAN_ID_LOG_EKF_STATE 0x6B5u
+
+/* 0x6B6, from the AMS, every 100 ms */
+#define CAN_ID_LOG_EKF_MODEL 0x6B6u
+
+/* 0x6B7, from the AMS, every 500 ms */
+#define CAN_ID_LOG_EKF_COVARIANCE 0x6B7u
+
+/* 0x6B8, from the AMS, every 500 ms */
+#define CAN_ID_LOG_EKF_SOH 0x6B8u
+
+/* 0x6B9, from the AMS, every 500 ms */
+#define CAN_ID_LOG_EKF_INPUTS 0x6B9u
+
+/* 0x6BA, from the AMS, every 200 ms: 0x6BA to 0x6BC, 0x6BE and 0x6C0: horizon 0 to 3 is 0.1, 1, 10 and 30 s */
+#define CAN_ID_LOG_LIMIT_DISCHARGE 0x6BAu
+
+/* 0x6BB, from the AMS, every 200 ms */
+#define CAN_ID_LOG_LIMIT_CHARGE 0x6BBu
+
+/* 0x6BC, from the AMS, every 200 ms */
+#define CAN_ID_LOG_LIMIT_BINDING 0x6BCu
+
+/* 0x6BD, from the AMS, every 200 ms */
+#define CAN_ID_LOG_FUSE 0x6BDu
+
+/* 0x6BE, from the AMS, every 200 ms */
+#define CAN_ID_LOG_FUSE_LIMIT 0x6BEu
+
+/* 0x6BF, from the AMS, every 100 ms: pages 128 to 131: first charge estimate of segment 1 to 4, every 1000 ms */
+#define CAN_ID_LOG_TUNING 0x6BFu
+
+/* 0x6C0, from the AMS, every 200 ms */
+#define CAN_ID_LOG_LIMIT_REASONS 0x6C0u
+
+/* 0x6C1, from the AMS, every 1000 ms: 0xFF where a value is not valid */
+#define CAN_ID_LOG_CELL_INFO 0x6C1u
+
+/* 0x6C2, from the AMS, every 1000 ms: the last cell chip that reset by itself. Also at once after an event */
+#define CAN_ID_LOG_CHIP_RESET 0x6C2u
+
+/* 0x6C3, from the AMS, every 1000 ms: what blocks BMS_OK and lowers the limit. Also when it changes, at most every 100 ms */
+#define CAN_ID_LOG_BLOCKERS 0x6C3u
+
+/* 0x6C4, from the AMS, every 1000 ms: counts since the last frame */
+#define CAN_ID_LOG_NOISE 0x6C4u
+
+/* 0x6C5, from the AMS: the last crash, three times after each start */
+#define CAN_ID_LOG_CRASH 0x6C5u
+
+/* 0x6C6, from the AMS, every 200 ms: pages 0 to 3: cell chip of segment 1 to 4, page 4: processor */
+#define CAN_ID_LOG_SUPPLY 0x6C6u
+
+/* 0x6C7, from the AMS, every 250 ms: only with AMS_CURRENT_STREAM. Parts 0 to 2: the largest peaks from 100 Hz to 50 kHz, part 3: bands */
+#define CAN_ID_LOG_NOISE_SPECTRUM 0x6C7u
+
+/* 0x6C8, from the AMS, every 100 ms: one task each time */
+#define CAN_ID_LOG_TASK 0x6C8u
+
+/* 0x6C9, from the AMS, every 1000 ms: since the last frame */
+#define CAN_ID_LOG_CAN_ERRORS 0x6C9u
+
+/* 0x6CA, from the AMS, every 100 ms: a page each time. Counts from the start */
+#define CAN_ID_LOG_WAITS 0x6CAu
+
+/* 0x6F0, from the ECU: what the ECU received from the AMS */
+#define CAN_ID_ECU_FEEDBACK 0x6F0u
 
 /* 0x700, from the ECU, every 10 ms: raw sensor counts */
 #define CAN_ID_ECU_PEDALS 0x700u

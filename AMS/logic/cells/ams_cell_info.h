@@ -14,7 +14,6 @@
 #include "logic/cells/ams_measurement.h"
 #include "logic/estimator/ams_soc_ekf.h"
 
-#define AMS_CELL_INFO_CAN_ID     0x6C1u
 #define AMS_CELL_INFO_PERIOD_MS  1000u
 
 /* Byte 0 */
@@ -57,7 +56,6 @@ typedef struct
 } ams_cell_info_t;
 
 /* 0x6C2: the last cell chip that reset by itself. Log and display only. */
-#define AMS_CHIP_RESET_CAN_ID     0x6C2u
 #define AMS_CHIP_RESET_PERIOD_MS  1000u
 #define AMS_CHIP_RESET_FULL         (1u << 0u)  /* full restart, not quiet */
 #define AMS_CHIP_RESET_BMS_DROPPED  (1u << 1u)
