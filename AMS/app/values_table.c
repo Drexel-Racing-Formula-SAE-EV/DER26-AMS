@@ -1,12 +1,25 @@
 /* values_table.c - see values_table.h. Author: Mahad Faisal* (2026) */
 #include "app/values_table.h"
 
-#include "drivers/chip_supply.h"
+#include <string.h>
+
+#include "app/diagnostics/ams_event_log.h"
+#include "logic/faults/ams_safety.h"
+#include "shared/diag/chip_supply.h"
 
 extern app_data_t app;
 
+/* ---- Bench only, DER_BENCH_HOLDS. ---- */
+static const der_hold_t holds[AMS_HOLDS] = {
+    [AMS_HOLD_FAN] = { "fan", "%", 0.0f, 100.0f },     /* fan_task.c: not when the cells are too hot */
+};
+static der_held_t held[AMS_HOLDS];
+
+/* BMS_OK is low and the relays are open. */
+static bool may_hold(void) { return !app.bms_state && !app.air_state; }
+
 /* ---- Values that are not one variable. ---- */
-enum { COMMIT, UPTIME, STATE, LIMIT_BY, SUPPLY, CHIP_TEMP, CAN_TX_ERRORS, CAN_RX_ERRORS, CAN_WAITING, ANSWERED, DROPPED };
+enum { COMMIT, UPTIME, STATE, LIMIT_BY, SUPPLY, CHIP_TEMP, CAN_TX_ERRORS, CAN_RX_ERRORS, CAN_WAITING, ANSWERED, DROPPED, STARTS, HELD };
 
 static uint32_t waiting(const canbus_device_t *canbus)
 {
@@ -44,6 +57,8 @@ static uint32_t special(uint8_t which)
         case CAN_WAITING: return waiting(&app.board.canbus);
         case ANSWERED: return ams_values.answered;
         case DROPPED: return ams_values.dropped;
+        case STARTS: return ams_fault_log_get()->boot_sequence;
+        case HELD: return held[AMS_HOLD_FAN].on ? 1u : 0u;
         default: return 0u;
     }
 }
@@ -63,6 +78,8 @@ static uint32_t place(uint8_t which)
 static const der_value_t table[] = {
     DER_CALL("commit", "hex", 1.0f, DER_U32, special, COMMIT),
     DER_CALL("uptime", "s", 0.001f, DER_U32, special, UPTIME),
+    DER_CALL("starts", "", 1.0f, DER_U32, special, STARTS),
+    DER_CALL("held", "", 1.0f, DER_U8, special, HELD),              /* bit n: held value n, bench only */
     DER_CALL("state", "", 1.0f, DER_U8, special, STATE),            /* state_t: 3 is driving */
     DER_VALUE("bms_ok", "", 1.0f, app.bms_state),
     DER_VALUE("bms_ok_blockers", "hex", 1.0f, app.bms_supervisor_blockers),     /* AMS_BMS_BLOCK_TABLE */
@@ -134,7 +151,58 @@ static const der_value_t table[] = {
 };
 _Static_assert(NSMBS >= 4, "bad_replies has four chips");
 
-der_values_t ams_values = { .table = table, .count = sizeof(table) / sizeof(table[0]) };
+/* ---- Lists ---- */
+static const char *build_text(uint32_t number) { return (number != 0u) ? NULL : DER_BENCH_HOLDS ? AMS_BUILD_PROFILE_NAME "-holds" : AMS_BUILD_PROFILE_NAME; }
+
+static bool event_word(uint32_t number, uint8_t word, uint32_t *out)
+{
+    der_event_t e;
+    if(!ams_event_log_read(number, &e)) return false;
+    *out = der_event_word(&e, word);
+    return true;
+}
+
+static void crash_range(uint32_t *first, uint32_t *next)
+{
+    const crash_record_t *const r = ams_safety_last_crash();
+    *first = (r != NULL) ? r->sequence : 0u;
+    *next = (r != NULL) ? (r->sequence + 1u) : 0u;
+}
+
+#define CRASH_WORDS (sizeof(crash_record_t) / 4u)
+static bool crash_word(uint32_t number, uint8_t word, uint32_t *out)
+{
+    const crash_record_t *const r = ams_safety_last_crash();
+    const crash_calls_t *const calls = ams_safety_last_calls();
+    if((r == NULL) || (number != r->sequence)) return false;
+    *out = 0u;      /* no calls known */
+    if(word < CRASH_WORDS) memcpy(out, (const uint8_t *)r + (4u * word), 4u);
+    else if(calls != NULL) memcpy(out, (const uint8_t *)calls + (4u * (word - CRASH_WORDS)), 4u);
+    return true;
+}
+
+static bool hold_word(uint32_t number, uint8_t word, uint32_t *out)
+{
+    return DER_BENCH_HOLDS && der_hold_word(holds, AMS_HOLDS, number, word, out);
+}
+static void hold_range(uint32_t *first, uint32_t *next)
+{
+    *first = 0u;
+    *next = DER_BENCH_HOLDS ? AMS_HOLDS : 0u;
+}
+
+static const der_list_t lists[DER_LISTS] = {
+    [DER_LIST_BUILD] = DER_TEXT_LIST(8u, 1u, build_text),
+    [DER_LIST_EVENTS] = { .words = DER_EVENT_WORDS, .range = ams_event_log_range, .read = event_word },
+    [DER_LIST_EVENT_NAMES] = DER_TEXT_LIST(6u, AMS_EVENT_COUNT, ams_event_name),
+    [DER_LIST_CRASH] = { .words = 2u * CRASH_WORDS, .range = crash_range, .read = crash_word },
+    [DER_LIST_HOLDS] = { .words = DER_HOLD_WORDS, .range = hold_range, .read = hold_word },
+};
+
+der_values_t ams_values = {
+    .table = table, .count = sizeof(table) / sizeof(table[0]), .lists = lists,
+    .holds = holds, .held = held, .hold_count = AMS_HOLDS, .may_hold = may_hold,
+};
 
 void ams_values_answer(canbus_device_t *canbus, uint32_t now)
 {

@@ -127,10 +127,10 @@ assert "config_restore_fail_count" in cli_c, "thermistor OW config restore failu
 assert "publish_sample" in adbms_c, "diagnostic AUX path must preserve normal temperature ownership"
 assert "RDACA" in adbms_c and "RDFCA" in adbms_c, "AVG8/IIR group read products missing"
 can_task_c = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [ROOT / "app/tasks/canbus_task.c", *sorted((ROOT / "app/can").glob("*.c"))])
-logger_h = read("drivers/can/ams_can_logger.h")
+messages_h = read("shared/can/ams_ecu_messages.h")
 assert "send_estimator_voltage_compare" in can_task_c, (
     "passive RAW/AVG8/IIR comparison telemetry missing")
-assert "AMS_LOGGER_CAN_ID_ESTIMATOR_VOLTAGE_COMPARE" in logger_h and "0x6B4u" in logger_h, (
+assert "#define CAN_ID_LOG_ESTIMATOR_VOLTAGE 0x6B4u" in messages_h, (
     "estimator comparison detail ID 0x6B4 missing")
 assert "RDCVALL" not in adbms_c and "RDACALL" not in adbms_c and "RDFCALL" not in adbms_c, (
     "single-IC Read-All commands must not be used on the daisy-chain driver")

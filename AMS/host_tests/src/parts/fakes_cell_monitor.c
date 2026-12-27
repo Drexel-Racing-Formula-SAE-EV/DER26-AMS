@@ -423,7 +423,6 @@ cell_result_t adbms6830_temp_bus_idle_capture(adbms6830_driver_t *dev)
     return CELL_OK;
 }
 
-
 cell_result_t adbms6830_temp_bus_scan_capture(adbms6830_driver_t *dev)
 {
     adbms6830_temp_bus_scan_t *scan;

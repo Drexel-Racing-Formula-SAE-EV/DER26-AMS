@@ -32,7 +32,7 @@ run() { # name: one instruction takes 32 ns of the emulated time, so every run i
 }
 
 build rtos_log "$here/rtos_log_kernel_test.c" "${kernel[@]}" "$K/portable/GCC/ARM_CM7/r0p1/port.c" "${own[@]}" \
-  "$root"/drivers/{timeline,task_wait,lock_wait,late_timer,interrupts_off,fpu_flags}.c \
+  "$root"/shared/diag/{timeline,task_wait,lock_wait,late_timer,interrupts_off,fpu_flags}.c \
   -Wl,--wrap=vPortEnterCritical -Wl,--wrap=vPortExitCritical
 run rtos_log
 # ECU: the SD logger without privileges and its crashes, on the kernel port with memory
@@ -45,8 +45,8 @@ if [[ -f "$here/logger_guard_kernel_test.c" ]]; then
       "${port[@]}" "$F"/{ff,diskio,ff_gen_drv,option/syscall}.c \
       "$root"/board/FATFS/Target/{user_diskio,user_diskio_spi}.c "$root"/drivers/storage/sdcard_service.c \
       "$root"/app/logging/{logger_guard,ecu_data_logger,ecu_log_row,ecu_event_log,ecu_rtos_log,log_feed}.c \
-      "$root"/logic/faults/{crash_log,reg_check,run_stats}.c "$root"/drivers/ams_link/{ams,ams_power_consumer}.c \
-      "$root"/app/{cli,tasks/side_task_guard}.c "$root"/drivers/{timeline,task_wait,lock_wait,fpu_flags,task_time,interrupts_off,chip_supply,late_timer}.c; do
+      "$root"/shared/log/{crash_log,reg_check,run_stats}.c "$root"/drivers/ams_link/{ams,ams_power_consumer}.c \
+      "$root"/app/{cli,tasks/side_task_guard}.c "$root"/shared/diag/{timeline,task_wait,lock_wait,fpu_flags,interrupts_off,chip_supply,late_timer}.c "$root"/drivers/{task_time,can_rx_queue}.c; do
       local more=(); [[ "$src" != *ecu_data_logger.c && "$src" != *sdcard_service.c ]] || more=(-DLOGGER_KERNEL_CALLS)
       objs+=("$dir/$(basename "$src").o")
       arm-none-eabi-gcc "${flags[@]}" -w -O2 -UECU_BENCH_INTERRUPTS_OFF -DCHIP_SUPPLY_HOST_TEST -DKERNEL_TEST_BOARD_MAIN \
@@ -67,7 +67,7 @@ if [[ -f "$here/logger_guard_kernel_test.c" ]]; then
   switch_time() { # name, linker script, more flags and sources
     local name="$1" ld="$2"; shift 2
     arm-none-eabi-gcc "${flags[@]}" "$@" -UECU_BENCH_INTERRUPTS_OFF -O2 "$here"/{mps2_an500,switch_time_kernel_test}.c "${kernel[@]}" \
-      "$root"/drivers/{timeline,fpu_flags,task_time}.c -T "$here/$ld" -nostartfiles -specs=nano.specs \
+      "$root"/shared/diag/{timeline,fpu_flags}.c "$root"/drivers/task_time.c -T "$here/$ld" -nostartfiles -specs=nano.specs \
       -Wl,--gc-sections -Wl,--no-warn-rwx-segments -o "$out/$name.elf"
     echo "$name"; run "$name"
   }

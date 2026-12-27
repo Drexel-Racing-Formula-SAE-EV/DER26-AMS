@@ -1,5 +1,5 @@
 /*
- * timeline_flash.h - keeps timelines (drivers/timeline.h) in the AMS's flash.
+ * timeline_flash.h - keeps timelines (shared/diag/timeline.h) in the AMS's flash.
  * Author: Mahad Faisal* (2026)
  *
  * 15 places at 0x08180000. A timeline that survived a reset is written at the start,

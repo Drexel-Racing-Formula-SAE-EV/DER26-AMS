@@ -28,7 +28,8 @@
 #include "logic/faults/ams_safety.h"
 #include "app/update/can_dfu_app.h"
 #include "app/values_table.h"
-#include "drivers/chip_supply.h"
+#include "app/diagnostics/ams_event_log.h"
+#include "shared/diag/chip_supply.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
 #define ADG728_U3_ADDR 0x4Du
@@ -99,6 +100,8 @@ void vPortEnterCritical(void) { crit++; can_sync(); } void vPortExitCritical(voi
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }
 uint32_t crash_image_crc(void) { return 0; }
+/* No interrupt here wakes a task of task_wait.h. */
+void vTaskGenericNotifyGiveFromISR(TaskHandle_t t, UBaseType_t slot, BaseType_t *woken) { (void)t; (void)slot; (void)woken; abort(); }
 static bool stack_low; UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { return stack_low && (h == app.cli_task || h == app.fan_task) ? 20 : 2000; }
 static uint64_t us_base;
 uint32_t rig_us(TIM_HandleTypeDef *h) { (void)h; now++; tick_regs(); preempt(); return (uint32_t)(now - us_base) & 0xFFFFu; }
@@ -197,7 +200,7 @@ static bool asking; static uint8_t ask_fifo[3][8]; static unsigned ask_n, answer
 static uint32_t ask_random(void) { static uint32_t r = 7u; r = r * 1664525u + 1013904223u; return r >> 8; }
 static void ask_ms(void)
 { if(!asking || hcan1.State != HAL_CAN_STATE_LISTENING || Flt.can_dead || Flt.can_short || Nz.can_short) return; if(ask_n == 3u) { CAN1->RF1R |= CAN_RF1R_FOVR1; return; }
-  uint8_t *d = ask_fifo[ask_n++]; for(int i = 0; i < 8; i++) d[i] = (uint8_t)ask_random(); if(ask_random() & 1u) { static const uint8_t op[] = {1, 2, 3, 3, 3, 5}; d[0] = op[ask_random() % 6u]; d[1] %= 80u; d[2] = 0; d[3] %= 8u; } }
+  uint8_t *d = ask_fifo[ask_n++]; for(int i = 0; i < 8; i++) d[i] = (uint8_t)ask_random(); if(ask_random() & 1u) { static const uint8_t op[] = {1, 2, 3, 3, 3, 5, 6, 6, 7}; d[0] = op[ask_random() % 9u]; d[1] %= 80u; d[2] = (d[0] == 6u) ? (uint8_t)(d[2] & 0xE7u) : (d[0] == 7u) ? d[2] % 4u : 0u; if(d[0] == 6u) { d[4] = d[1]; d[5] = d[6] = d[7] = 0u; } d[3] %= 8u; } }
 uint32_t HAL_CAN_GetRxFifoFillLevel(const CAN_HandleTypeDef *h, uint32_t f) { (void)h; return f == CAN_RX_FIFO1 ? ask_n : 0u; }
 HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxHeaderTypeDef *r, uint8_t d[])
 { (void)h; if(f != CAN_RX_FIFO1 || !ask_n) return HAL_ERROR; memset(r, 0, sizeof *r); r->StdId = 0x7D2; r->DLC = 8; memcpy(d, ask_fifo[0], 8); memmove(ask_fifo[0], ask_fifo[1], 16); ask_n--; CAN1->RF1R &= ~CAN_RF1R_FOVR1; return HAL_OK; }
@@ -217,7 +220,7 @@ static unsigned averages; static double mean_square, true_square; static unsigne
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
-  if(id == 0x7D3) { static uint32_t second; if(MS - second >= 1000u) { second = MS; answers_in_s = 0; } answers++; if(++answers_in_s > 101u || !asking) rule("too many replies, or without a request"); if((d[0] & 0x7Fu) > 5u || (d[0] & 0x7Fu) == 4u || !(d[0] & 0x80u)) rule("wrong reply"); }
+  if(id == 0x7D3) { static uint32_t second; if(MS - second >= 1000u) { second = MS; answers_in_s = 0; } answers++; if(++answers_in_s > 101u || !asking) rule("too many replies, or without a request"); if((d[0] & 0x7Fu) > 7u || !(d[0] & 0x80u) || ((d[0] & 0x7Fu) == 4u && d[3] != 5u)) rule("wrong reply"); }
   if(id == 0x6C1) { info_n++; memcpy(info, d, 8); }
   if(id == 0x6C2) { if(event_n && blocked < event_at && (uint8_t)(d[0] - event[0]) > 1) rule("0x6C2 missed a step"); event_n++; event_at = MS; memcpy(event, d, 8); }
   static uint32_t any_at, back_at; if(MS - any_at > 100u) back_at = MS; any_at = MS;   /* after a dead bus the queue comes at once */
@@ -411,6 +414,10 @@ int main(int argc, char **argv)
   if(supply_bad) rule("0x6C6 has wrong values"); for(int i = 0; i < 5; i++) if(MS - blocked > 11000u && supply_ok[i] < 5) rule("0x6C6 does not report every chip");;
   if(why_n < 5 || noise_n < 5) rule("0x6C3 or 0x6C4 not sent"); if(last_n != (ams_safety_last_crash() ? 21u : 0u) && MS - blocked > 11000u) rule("0x6C5 not sent three times"); if(!xmode && !rmode && n == 2 && noise_bad < 100) rule("0x6C4 does not count bad replies");
   if(!xmode && bms_drops && MS - blocked > 2000u && !why_seen) rule("BMS_OK dropped and 0x6C3 gave no reason");
+  /* The list of events says why, too, and every row that is over began before it ended */
+  { uint32_t a, b, high = 0; bool why_low = false; der_event_t e; ams_event_log_range(&a, &b); const bool all = a == 0u;
+    for(; a < b; a++) { if(!ams_event_log_read(a, &e) || ams_event_name(e.id) == NULL || e.ms > MS || e.duration_ms > e.ms) rule("a wrong row in the list of events"); if(e.id == AMS_EVENT_BMS_OK && !high) high = e.ms; if(high && e.id < AMS_EVENT_BMS_OK && e.edge == DER_EVENT_START) why_low = true; }
+    if(!xmode && all && bms_drops && MS - blocked > 2000u && !why_low) rule("BMS_OK dropped and the list of events has no reason"); }
   if(asking && MS - blocked > 11000u && (answers < 100u || ams_values.dropped == 0u)) rule("no replies to the requests");
   if(!xmode && n == 0) for(unsigned i = 0; i < ams_values.count; i++) { const char *s = ams_values.table[i].name; for(unsigned k = 0; k < i; k++) if(!strcmp(s, ams_values.table[k].name)) rule("two values have the same name"); if(strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789_") != strlen(s)) rule("a name of a value has odd characters"); }
   if(event_n < 2) rule("0x6C2 not sent"); const ams_chip_reset_event_t *e = &app.chip_recovery.event;

@@ -47,6 +47,7 @@ HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CA
 #include "drivers/can/canbus.c"
 #include "drivers/can/canbus_tx.c"
 #include "drivers/can/canbus_rx.c"
+void task_wake_isr(TaskHandle_t task) { (void)task; }
 #include "drivers/can/canbus_errors.c"
 
 /* The bootloader command restarts the chip: here it only counts. */
@@ -85,7 +86,7 @@ static uint32_t rnd(uint32_t n)
 }
 
 static const uint32_t known[] = {
-    AMS_ECU_DIAG_FEEDBACK_CAN_ID, CAN_DFU_CMD_ID, CAN_DFU_CLI_ID,
+    CAN_ID_ECU_FEEDBACK, CAN_DFU_CMD_ID, CAN_DFU_CLI_ID,
 #if AMS_ENABLE_MISSION_CAN
     AMS_MISSION_CAN_REQUEST_ID,
 #endif

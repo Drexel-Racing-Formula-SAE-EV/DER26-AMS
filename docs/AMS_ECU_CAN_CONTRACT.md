@@ -1,7 +1,8 @@
 # AMS to ECU CAN Contract
 
-Bytes, units and scaling of 0x680 to 0x68C are in `can/MESSAGES.md`, written from `can/messages.toml`
-like the DBC file `can/ams_ecu.dbc`. This page has the rules for using them.
+Bytes, units and scaling of these messages and of the ones for a log (0x690 to 0x6CA, 0x6F0) are in
+`can/MESSAGES.md`, written from `can/messages.toml` like the DBC file `can/ams_ecu.dbc`. The C code takes
+the ids from there too. This page has the rules for using them.
 
 > Vehicle communications reference. The current r3 charger project disables mission CAN and the active bench is UART-only. Future ECU–AMS validation requires the paired real vehicle images and their matching CAN contract.
 
@@ -337,13 +338,13 @@ not sent if there never was one. Words are big-endian.
 | 6 | 0 | assert line, task whose stack overflowed, or fault address |
 
 Parts 7 to 13 come first and say which functions led to the crash, found on the stack
-with CmBacktrace (`drivers/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
+with CmBacktrace (`shared/diag/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
 newest first, 0: none. Bits 0-22: place; bit 23: code in the fast RAM at 0, else in the
 flash at `0x08000000`. `Tools/logs/read_crash.py` of the ECU turns them into lines of code.
 
 A panic sets BMS_OK low, saves the record in RAM and resets the board at once. The
 third within 60 s waits for the watchdog instead. The next start copies a new
-record to the crash log in flash (`0x08010000`, 64 KB, `logic/faults/crash_log.h`)
+record to the crash log in flash (`0x08010000`, 64 KB, `shared/log/crash_log.h`)
 before the scheduler runs. `fault crashes` lists the last 20.
 
 ## Frame 0x6C6: Supplies and chip temperatures
@@ -477,6 +478,10 @@ the AMS table.
 | `0x7D2`, `0x7D3` | laptop, AMS | request, reply |
 
 - Read only. The AMS sends nothing extra unless a laptop asks.
+- On the same messages a laptop gets the lists of the board: the last 64 starts and ends of what kept BMS_OK
+  low or changed the current limit (`der events`), and the last crash (`der crash`). No message ID was added.
+- A build with `DER_BENCH_HOLDS=1` (not possible for drive-60s) lets a laptop hold the fans at a value, only
+  while BMS_OK is low and the relays are open. See `Tools/live/README.md` in DER26-ECU.
 - Requests have their own receive buffer (FIFO1). When it is full, requests are lost and nothing else.
 - The CAN task answers up to three every 100 ms, behind all other messages and only while less than
   half of that queue is used. This adds 0.4 % of the bus.

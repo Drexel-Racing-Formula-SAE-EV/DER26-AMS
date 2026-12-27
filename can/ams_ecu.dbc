@@ -172,6 +172,718 @@ BO_ 1676 fast_current: 8 AMS
  SG_ average : 39|16@0- (0.1,0) [-3276.8|3276.7] "A" ECU
  SG_ rms : 55|16@0+ (0.1,0) [0|6553.5] "A" ECU
 
+BO_ 1680 log_heartbeat: 8 AMS
+ SG_ version : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ state : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bms_ok : 24|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ air_state : 25|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ imd_ok : 26|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hard_fault : 27|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ soft_fault : 28|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ charger_fault : 29|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ can_fault : 30|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bms_inhibited : 31|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_valid : 32|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_valid : 33|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_valid : 34|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_read_fault : 35|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_read_fault : 36|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ sensor_fault : 37|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_latched : 38|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_latched : 39|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_fault : 40|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_sensor_fault : 41|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_warning : 42|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_pending : 43|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_confirmed : 44|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_latched : 45|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fuse_fault : 46|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ estimator_fault : 47|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ uptime : 55|16@0+ (1,0) [0|65535] "s" LOGGER
+
+BO_ 1681 log_fault_reasons: 8 AMS
+ SG_ voltage : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ voltage_latched : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ temp : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ temp_pending : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ temp_latched : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ current : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ current_latched : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ current_mode : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1682 log_pack: 8 AMS
+ SG_ pack_voltage : 7|16@0+ (0.1,0) [0|6553.5] "V" LOGGER
+ SG_ pack_current : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ min_cell : 39|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ max_cell : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+
+BO_ 1683 log_temp: 8 AMS
+ SG_ max_temp : 7|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ min_temp : 23|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ avg_temp : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ max_fan : 55|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ temp_warning : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fan_max : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ charge_stop : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ overtemp_pending : 59|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ overtemp : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ severe_overtemp : 61|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1684 log_voltage_health: 8 AMS
+ SG_ max_cell_segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ max_cell_index : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ min_cell_segment : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ min_cell_index : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ usable_cells : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ updated_cells : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ stale_cells : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_checksum : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1685 log_temp_health: 8 AMS
+ SG_ max_temp_segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ max_temp_index : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ min_temp_segment : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ min_temp_index : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ usable_temps : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ updated_temps : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ stale_temps : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ invalid_temps : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1686 log_charger: 8 AMS
+ SG_ target_voltage : 7|16@0+ (0.1,0) [0|6553.5] "V" LOGGER
+ SG_ target_current : 23|16@0+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ voltage : 39|16@0+ (0.1,0) [0|6553.5] "V" LOGGER
+ SG_ hardware_fail : 48|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ overtemp_fail : 49|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ input_voltage_fail : 50|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_sense_fail : 51|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ communication_fail : 52|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_stop : 53|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_stop : 54|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ charge_disabled : 55|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ charger_flags : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1687 log_current: 8 AMS
+ SG_ pack_current : 7|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ range : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ reading : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ fault : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ fault_latched : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ pending : 55|16@0+ (1,0) [0|65535] "ms" LOGGER
+
+BO_ 1688 log_cell_chips: 8 AMS
+ SG_ status : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ transfer : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ last_op : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ errors : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_checksum : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ wrong_counter : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1689 log_cell_chip_counts: 8 AMS
+ SG_ errors : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ counter_errors : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ good_checksum : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ last_command : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1690 log_pack_monitor: 8 AMS
+ SG_ status : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ transfer : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ last_op : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ errors : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_checksum : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ enabled : 48|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ chips : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1691 log_tasks: 8 AMS
+ SG_ stopped : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ seen : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ stopped_safety : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ task_fault : 48|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ log_task_fault : 49|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ log_task_heartbeat : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1692 log_can: 8 AMS
+ SG_ error_code : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ bus_offs : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ errors : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ recoveries : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bus_off_fault : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ recovering : 57|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1693 log_safety: 8 AMS
+ SG_ reset_flags : 7|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ last_panic : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ panics : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ blocked_bms_ok : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ panic_active : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bms_inhibited : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ balance_inhibited : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bms_ok : 59|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hard_fault : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ task_fault : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ log_task_fault : 62|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1694 log_watchdog: 8 AMS
+ SG_ enabled : 0|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ started : 1|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ feeding : 2|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ last_block : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ feeds : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ blocks : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ since_last_feed : 55|16@0+ (0.1,0) [0|6553.5] "s" LOGGER
+
+BO_ 1695 log_cell_chip_checks: 8 AMS
+ SG_ scans : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ status_checks : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ config_checks : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ open_wire_checks : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ last_status : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ fault : 48|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ config_fault : 49|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ status_fault : 50|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ open_wire_fault : 51|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ scan_active : 52|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hil_build : 53|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ balance_write_fault : 54|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_degraded : 55|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hil_measured : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hil_truth : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hil_summary : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_unavailable : 59|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ chips_ready : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ last_scan_ok : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ only_c_readings : 62|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ s_reading_fault : 63|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1696 log_cells: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ first_cell : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ cell_0 : 23|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ cell_1 : 39|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ cell_2 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+
+BO_ 1697 log_temps: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ first_sensor : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ temp_0 : 23|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ temp_1 : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ temp_2 : 55|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+
+BO_ 1698 log_cell_masks: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ updated : 15|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ usable : 31|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ stale : 47|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1699 log_temp_masks: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ updated : 15|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ usable : 39|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+
+BO_ 1700 log_temp_bad_masks: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ stale : 15|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ invalid : 39|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+
+BO_ 1701 log_cell_checksums: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ bad_checksum : 15|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ bad_cells : 31|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1702 log_current_adc: 8 AMS
+ SG_ count_800a : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ count_50a : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ range : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ reading : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ fresh_800a : 48|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fresh_50a : 49|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ last_read_ok : 50|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_valid : 51|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ sensor_fault : 52|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ zero_calibrated : 53|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ zero_count : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1703 log_charger_detail: 8 AMS
+ SG_ current : 7|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ disable_reasons : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ last_send : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sent : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ received : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ send_errors : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1704 log_temp_checks: 8 AMS
+ SG_ filtered_max : 7|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ max_rate : 23|16@0- (0.1,0) [-3276.8|3276.7] "C/s" LOGGER
+ SG_ open : 32|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ short : 33|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ jump : 34|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fast_rise : 35|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ filter_valid : 36|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fan_reason : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ fan_command : 55|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ fan_on : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fan_driver_fault : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_invalid : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ temp_fault : 59|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fan_max : 60|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1705 log_temp_open_short: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ open : 15|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ short : 39|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ open_count : 59|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ short_count : 63|4@0+ (1,0) [0|15] "" LOGGER
+
+BO_ 1706 log_temp_jump_rise: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ jump : 15|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ fast_rise : 39|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ jump_count : 59|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ fast_rise_count : 63|4@0+ (1,0) [0|15] "" LOGGER
+
+BO_ 1707 log_cell_jump_stuck: 8 AMS
+ SG_ segment : 2|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ sequence : 7|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ jump : 15|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ stuck : 31|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ jump_count : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ stuck_count : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ any_jump : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ any_stuck : 57|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1708 log_rtos_memory: 8 AMS
+ SG_ heap_free : 7|16@0+ (16,0) [0|1.04856e+06] "bytes" LOGGER
+ SG_ heap_least : 23|16@0+ (16,0) [0|1.04856e+06] "bytes" LOGGER
+ SG_ stack_low : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ stack_least : 55|8@0+ (1,0) [0|255] "words" LOGGER
+ SG_ fault : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ stack_warning : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ heap_warning : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ stack_overflow : 59|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ out_of_heap : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ assert_failed : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ stack_critical : 62|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1709 log_snapshot: 8 AMS
+ SG_ version : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ part : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ parts : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ measurement_sequence : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+
+BO_ 1710 log_pack_monitor_sample: 8 AMS
+ SG_ current_1 : 7|16@0- (0.01,0) [-327.68|327.67] "A" LOGGER
+ SG_ current_2 : 23|16@0- (0.01,0) [-327.68|327.67] "A" LOGGER
+ SG_ voltage_1 : 39|16@0+ (0.1,0) [0|6553.5] "V" LOGGER
+ SG_ voltage_2 : 55|16@0+ (0.1,0) [0|6553.5] "V" LOGGER
+
+BO_ 1711 log_pack_monitor_health: 8 AMS
+ SG_ initialized : 0|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ id_valid : 1|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ config_valid : 2|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ sample_valid : 3|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ current_valid : 4|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ voltage_valid : 5|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ reference_up : 6|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ snapshot : 7|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ stage : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ reason : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ device : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ conversions : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ age : 55|16@0+ (1,0) [0|65535] "ms" LOGGER
+
+BO_ 1712 log_pack_monitor_raw: 8 AMS
+ SG_ current_1 : 7|32@0- (1,0) [-2.14748e+09|2.14748e+09] "" LOGGER
+ SG_ voltage_1 : 39|16@0- (1,0) [-32768|32767] "" LOGGER
+ SG_ phase : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ calibration : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1713 log_old_pages: 8 AMS
+ SG_ number : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ word_0 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ word_1 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ word_2 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1714 log_estimator: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ valid : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ hil_source : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fault : 10|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ stale : 11|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ clamped : 12|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ only_counting : 13|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ model_clamped : 14|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ soh_advisory : 15|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ charge : 23|16@0+ (0.01,0) [0|655.35] "%" LOGGER
+ SG_ innovation : 39|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ r0 : 55|16@0+ (0.01,0) [0|655.35] "mOhm" LOGGER
+
+BO_ 1715 log_can_send: 8 AMS
+ SG_ late_protected : 7|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ replaced_detail : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ dropped_detail : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ replaced_protected : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ suspended : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ latched_inhibit : 57|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bus_off : 58|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ recovering : 59|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ detail_overflow : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ commit_rejected : 61|1@0+ (1,0) [0|1] "" LOGGER
+
+BO_ 1716 log_estimator_voltage: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ raw_valid : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ avg8_valid : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ iir_valid : 10|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ source : 13|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ avg8_minus_raw : 23|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ iir_minus_raw : 39|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ sequence : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1717 log_ekf_state: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ charge : 23|16@0+ (0.01,0) [0|655.35] "%" LOGGER
+ SG_ vp1 : 39|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ vp2 : 55|16@0- (1,0) [-32768|32767] "mV" LOGGER
+
+BO_ 1718 log_ekf_model: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ measured : 23|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ predicted : 39|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ innovation : 55|16@0- (1,0) [-32768|32767] "mV" LOGGER
+
+BO_ 1719 log_ekf_covariance: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 13|6@0+ (1,0) [0|63] "" LOGGER
+ SG_ page M : 15|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ p_soc m0 : 23|16@0+ (1e-09,0) [0|6.5535e-05] "" LOGGER
+ SG_ p_vp1 m0 : 39|16@0+ (1e-09,0) [0|6.5535e-05] "V2" LOGGER
+ SG_ p_vp2 m0 : 55|16@0+ (1e-09,0) [0|6.5535e-05] "V2" LOGGER
+ SG_ p_r0 m1 : 23|16@0+ (1e-12,0) [0|6.5535e-08] "Ohm2" LOGGER
+ SG_ measurement_noise m1 : 39|16@0+ (1e-09,0) [0|6.5535e-05] "V2" LOGGER
+ SG_ dt_clamps m1 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ innovation_rejects m2 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ fault_flags m2 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ innovation_sigma m2 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ p_soc_vp1 m3 : 23|16@0- (1e-07,0) [-0.0032768|0.0032767] "V" LOGGER
+ SG_ p_soc_vp2 m3 : 39|16@0- (1e-07,0) [-0.0032768|0.0032767] "V" LOGGER
+ SG_ p_vp1_vp2 m3 : 55|16@0- (1e-07,0) [-0.0032768|0.0032767] "V2" LOGGER
+
+BO_ 1720 log_ekf_soh: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 14|7@0+ (1,0) [0|127] "" LOGGER
+ SG_ page M : 15|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ r0 m0 : 23|16@0+ (1,0) [0|65535] "uOhm" LOGGER
+ SG_ growth m0 : 39|16@0+ (0.0001,0) [0|6.5535] "" LOGGER
+ SG_ confidence m0 : 55|8@0+ (1,0) [0|255] "%" LOGGER
+ SG_ valid m0 : 56|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ status m0 : 60|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ update_rejected m0 : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ reference_r0 m1 : 23|16@0+ (1,0) [0|65535] "uOhm" LOGGER
+ SG_ r0_variance m1 : 39|16@0+ (1e-12,0) [0|6.5535e-08] "Ohm2" LOGGER
+ SG_ reject_flags m1 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1721 log_ekf_inputs: 8 AMS
+ SG_ segment : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 13|6@0+ (1,0) [0|63] "" LOGGER
+ SG_ page M : 15|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ voltage_raw m0 : 23|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ voltage_avg8 m0 : 39|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ voltage_iir m0 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ pack_current m1 : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ surface_temp m1 : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ core_temp m1 : 55|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ measurement_sequence m2 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ current_sequence m2 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ measurement_age m2 : 55|8@0+ (10,0) [0|2550] "ms" LOGGER
+ SG_ current_age m2 : 63|8@0+ (10,0) [0|2550] "ms" LOGGER
+ SG_ fresh_temps m3 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ model_domain m3 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ covariance_repairs m3 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ soh_accepted m3 : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ soh_rejected m3 : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1722 log_limit_discharge: 8 AMS
+ SG_ horizon : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ model : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ after_strategy : 39|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ final : 55|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+
+BO_ 1723 log_limit_charge: 8 AMS
+ SG_ horizon : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ model : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ after_strategy : 39|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ final : 55|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+
+BO_ 1724 log_limit_binding: 8 AMS
+ SG_ horizon : 3|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ page M : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ discharge_binding m0 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ discharge_segment m0 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ discharge_cell m0 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ charge_binding m0 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ charge_segment m0 : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ charge_cell m0 : 63|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ discharge_min_cell m1 : 23|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ charge_max_cell m1 : 39|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ discharge_power m1 : 55|16@0- (0.1,0) [-3276.8|3276.7] "kW" LOGGER
+
+BO_ 1725 log_fuse: 8 AMS
+ SG_ page M : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ valid m0 : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ authority_valid m0 : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ budget_used m0 : 10|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ utilization m0 : 23|16@0+ (0.0001,0) [0|6.5535] "" LOGGER
+ SG_ temperature m0 : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ derating m0 : 55|16@0+ (0.0001,0) [0|6.5535] "" LOGGER
+ SG_ reasons_low m1 : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ effective_current m1 : 23|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ equivalent_current m1 : 39|16@0- (0.1,0) [-3276.8|3276.7] "A" LOGGER
+ SG_ melt_time_1 m1 : 55|16@0+ (0.1,0) [0|6553.5] "s" LOGGER
+ SG_ melt_time_2 m2 : 55|16@0+ (0.1,0) [0|6553.5] "s" LOGGER
+ SG_ sequence m2 : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ reasons m2 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ typical_melt_time m2 : 39|16@0+ (0.1,0) [0|6553.5] "s" LOGGER
+
+BO_ 1726 log_fuse_limit: 8 AMS
+ SG_ horizon : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ valid : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ authority_valid : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ budget_used : 10|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ fuse_limit : 23|16@0+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ hardware_limit : 39|16@0+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ limit_reasons : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1727 log_tuning: 8 AMS
+ SG_ page M : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ segments m0 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ limit_valid m0 : 24|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ limit_authority m0 : 25|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ estimator_step m0 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ source_time m1 : 23|32@0+ (1,0) [0|4.29497e+09] "ms" LOGGER
+ SG_ measurement_sequence m1 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ start_state_128 m128 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_state_129 m129 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_state_130 m130 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_state_131 m131 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_reason_128 m128 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_reason_129 m129 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_reason_130 m130 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_reason_131 m131 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_samples_128 m128 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_samples_129 m129 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_samples_130 m130 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_samples_131 m131 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_rejects_128 m128 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_rejects_129 m129 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_rejects_130 m130 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_rejects_131 m131 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ start_charge_128 m128 : 55|16@0+ (0.01,0) [0|655.35] "%" LOGGER
+ SG_ start_charge_129 m129 : 55|16@0+ (0.01,0) [0|655.35] "%" LOGGER
+ SG_ start_charge_130 m130 : 55|16@0+ (0.01,0) [0|655.35] "%" LOGGER
+ SG_ start_charge_131 m131 : 55|16@0+ (0.01,0) [0|655.35] "%" LOGGER
+
+BO_ 1728 log_limit_reasons: 8 AMS
+ SG_ horizon : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ charge_power : 23|16@0- (0.1,0) [-3276.8|3276.7] "kW" LOGGER
+ SG_ reasons : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+
+BO_ 1729 log_cell_info: 8 AMS
+ SG_ resets_valid : 0|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ parallel_checked : 1|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ parallel_warning : 2|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ weakest_valid : 3|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ weakest_held : 4|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ sequence : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ chip_resets : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ chain_restarts : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ weakest_charge : 39|16@0+ (0.1,0) [0|6553.5] "%" LOGGER
+ SG_ weakest_cell : 51|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ weakest_segment : 55|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ suspect_cell : 59|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ suspect_segment : 63|4@0+ (1,0) [0|15] "" LOGGER
+
+BO_ 1730 log_chip_reset: 8 AMS
+ SG_ sequence : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ chips : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ full_restart : 16|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ bms_ok_dropped : 17|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ finished : 18|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ duration : 31|16@0+ (1,0) [0|65535] "ms" LOGGER
+ SG_ quiet_recoveries : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ full_restarts : 55|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1731 log_blockers: 8 AMS
+ SG_ bms_ok : 0|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ limit_held : 1|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ backup_limit : 2|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ test_relaxed : 3|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ sequence : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ blockers : 15|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ limit_reason : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ segment : 43|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ place : 47|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ index : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ detail : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1732 log_noise: 8 AMS
+ SG_ bus_offs : 3|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ sequence : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ bad_replies_1 : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_replies_2 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_replies_3 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_replies_4 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ spi_errors : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bad_current : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ changed_register : 60|5@0+ (1,0) [0|31] "" LOGGER
+ SG_ brownout_level : 63|3@0+ (1,0) [0|7] "" LOGGER
+
+BO_ 1733 log_crash: 8 AMS
+ SG_ part M : 3|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ copy : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ number_low : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ kind m0 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ reason m0 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ run m0 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ stuck_tasks m1 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ pc m1 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ reset_cause m2 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ lr m2 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ number_high m3 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ cfsr m3 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ board m4 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ firmware m4 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ uptime m5 : 39|32@0+ (1,0) [0|4.29497e+09] "ms" LOGGER
+ SG_ detail m6 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+ SG_ call_newer_7 m7 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_newer_8 m8 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_newer_9 m9 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_newer_10 m10 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_newer_11 m11 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_newer_12 m12 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_newer_13 m13 : 23|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_7 m7 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_8 m8 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_9 m9 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_10 m10 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_11 m11 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_12 m12 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+ SG_ call_older_13 m13 : 47|24@0+ (1,0) [0|1.67772e+07] "" LOGGER
+
+BO_ 1734 log_supply: 8 AMS
+ SG_ page M : 3|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ sequence : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ valid : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ from_start m4 : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ reset_reason m4 : 14|3@0+ (1,0) [0|7] "" LOGGER
+ SG_ supply : 23|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ temp : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
+ SG_ digital_supply_0 m0 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ digital_supply_1 m1 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ digital_supply_2 m2 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ digital_supply_3 m3 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ dips m4 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+
+BO_ 1735 log_noise_spectrum: 8 AMS
+ SG_ part M : 1|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ sequence : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ frequency_0 m0 : 15|16@0+ (1,0) [0|65535] "Hz" LOGGER
+ SG_ frequency_1 m1 : 15|16@0+ (1,0) [0|65535] "Hz" LOGGER
+ SG_ frequency_2 m2 : 15|16@0+ (1,0) [0|65535] "Hz" LOGGER
+ SG_ level_50a_0 m0 : 31|16@0+ (0.1,0) [0|6553.5] "mV" LOGGER
+ SG_ level_50a_1 m1 : 31|16@0+ (0.1,0) [0|6553.5] "mV" LOGGER
+ SG_ level_50a_2 m2 : 31|16@0+ (0.1,0) [0|6553.5] "mV" LOGGER
+ SG_ level_800a_0 m0 : 47|16@0+ (0.1,0) [0|6553.5] "mV" LOGGER
+ SG_ level_800a_1 m1 : 47|16@0+ (0.1,0) [0|6553.5] "mV" LOGGER
+ SG_ level_800a_2 m2 : 47|16@0+ (0.1,0) [0|6553.5] "mV" LOGGER
+ SG_ verdict_0 m0 : 57|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ verdict_1 m1 : 57|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ verdict_2 m2 : 57|2@0+ (1,0) [0|3] "" LOGGER
+ SG_ out_of_range_50a_0 m0 : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ out_of_range_50a_1 m1 : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ out_of_range_50a_2 m2 : 60|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ out_of_range_800a_0 m0 : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ out_of_range_800a_1 m1 : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ out_of_range_800a_2 m2 : 61|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ to_1khz_50a m3 : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ to_10khz_50a m3 : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ to_50khz_50a m3 : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ to_1khz_800a m3 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ to_10khz_800a m3 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ to_50khz_800a m3 : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ stream_starts m3 : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1736 log_task: 8 AMS
+ SG_ task : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ not_a_number : 8|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ divided_by_0 : 9|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ too_large : 10|1@0+ (1,0) [0|1] "" LOGGER
+ SG_ processor_time : 23|16@0+ (0.1,0) [0|6553.5] "%" LOGGER
+ SG_ longest : 39|16@0+ (0.01,0) [0|655.35] "ms" LOGGER
+ SG_ stack_free : 55|16@0+ (1,0) [0|65535] "words" LOGGER
+
+BO_ 1737 log_can_errors: 8 AMS
+ SG_ sequence : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ stuff : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ form : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ acknowledge : 31|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ bit : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ crc : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ transmit_count : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ receive_count : 63|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1738 log_waits: 8 AMS
+ SG_ about M : 7|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ number : 15|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ late m0 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ skipped m0 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ longest_cycle m0 : 55|16@0+ (0.01,0) [0|655.35] "ms" LOGGER
+ SG_ processor_time m1 : 23|16@0+ (0.1,0) [0|6553.5] "%" LOGGER
+ SG_ longest m1 : 39|16@0+ (0.01,0) [0|655.35] "ms" LOGGER
+ SG_ per_second m1 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ longest_wait m2 : 23|16@0+ (0.01,0) [0|655.35] "ms" LOGGER
+ SG_ waited m2 : 39|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ held m2 : 47|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ waits m2 : 55|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ time_outs m2 : 63|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ most_used m3 : 23|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ size m3 : 39|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ lost m3 : 55|16@0+ (1,0) [0|65535] "" LOGGER
+ SG_ longest_off m4 : 23|16@0+ (1,0) [0|65535] "us" LOGGER
+ SG_ code m4 : 39|32@0+ (1,0) [0|4.29497e+09] "" LOGGER
+
+BO_ 1739 log_fault_snapshot: 8 AMS
+ SG_ frame : 7|8@0+ (1,0) [0|255] "" LOGGER
+
+BO_ 1776 ecu_feedback: 8 ECU
+ SG_ version : 7|8@0+ (1,0) [0|255] "" AMS
+ SG_ last_sequence : 15|8@0+ (1,0) [0|255] "" AMS
+ SG_ last_snapshot : 23|8@0+ (1,0) [0|255] "" AMS
+ SG_ ams_fresh : 24|1@0+ (1,0) [0|1] "" AMS
+ SG_ authority_valid : 25|1@0+ (1,0) [0|1] "" AMS
+ SG_ snapshot_complete : 26|1@0+ (1,0) [0|1] "" AMS
+ SG_ raw_log_overflow : 27|1@0+ (1,0) [0|1] "" AMS
+ SG_ logger_crashed : 28|1@0+ (1,0) [0|1] "" AMS
+ SG_ side_task_stopped : 29|1@0+ (1,0) [0|1] "" AMS
+ SG_ receive_drops : 39|16@0+ (1,0) [0|65535] "" AMS
+ SG_ uptime : 55|16@0+ (1,0) [0|65535] "" AMS
+
 BO_ 1792 ecu_pedals: 8 ECU
  SG_ apps1 : 7|16@0+ (1,0) [0|65535] "" LOGGER
  SG_ apps2 : 23|16@0+ (1,0) [0|65535] "" LOGGER
@@ -435,7 +1147,7 @@ CM_ SG_ 1664 sequence "+1 for each group 0x680 to 0x68B";
 CM_ SG_ 1664 state "app_state_t of the AMS";
 CM_ SG_ 1664 current_valid "for 0x681 and 0x68C";
 CM_ SG_ 1664 voltage_reason "voltage_fault_reason_t";
-CM_ SG_ 1664 temp_reason "temp_fault_reason_t";
+CM_ SG_ 1664 temp_reason "temperature_fault_reason_t";
 CM_ SG_ 1664 current_reason "current_fault_reason_t";
 CM_ BO_ 1665 "the measured current limit of the ECU uses it for 400 ms at most";
 CM_ SG_ 1665 pack_current "average of 100 ms, discharge is positive";
@@ -466,6 +1178,182 @@ CM_ BO_ 1676 "after every sample of the current sensor. Average and RMS only in 
 CM_ SG_ 1676 current "discharge is positive";
 CM_ SG_ 1676 average "of the last 20 ms";
 CM_ SG_ 1676 rms "of the last 20 ms";
+CM_ SG_ 1680 version "4";
+CM_ SG_ 1680 sequence "of the snapshot, as in 0x6AD";
+CM_ SG_ 1680 state "app_state_t";
+CM_ SG_ 1680 sensor_fault "current sensor";
+CM_ SG_ 1680 current_sensor_fault "the same as sensor_fault";
+CM_ SG_ 1681 voltage "voltage_fault_reason_t";
+CM_ SG_ 1681 voltage_latched "voltage_fault_reason_t";
+CM_ SG_ 1681 temp "temperature_fault_reason_t";
+CM_ SG_ 1681 temp_pending "temperature_fault_reason_t";
+CM_ SG_ 1681 temp_latched "temperature_fault_reason_t";
+CM_ SG_ 1681 current "current_fault_reason_t";
+CM_ SG_ 1681 current_latched "current_fault_reason_t";
+CM_ SG_ 1681 current_mode "current_fault_mode_t";
+CM_ SG_ 1682 pack_current "discharge is positive";
+CM_ SG_ 1684 bad_checksum "cells";
+CM_ SG_ 1686 charger_flags "status byte of the charger";
+CM_ SG_ 1687 range "current_sensor_range_t";
+CM_ SG_ 1687 reading "current_sensor_reason_t";
+CM_ SG_ 1687 fault "current_fault_reason_t";
+CM_ SG_ 1687 fault_latched "current_fault_reason_t";
+CM_ SG_ 1688 status "HAL_StatusTypeDef";
+CM_ SG_ 1688 transfer "HAL_StatusTypeDef";
+CM_ SG_ 1688 bad_checksum "one bit for each chip";
+CM_ SG_ 1688 wrong_counter "one bit for each chip";
+CM_ SG_ 1689 good_checksum "one bit for each chip";
+CM_ BO_ 1690 "ADBMS2950";
+CM_ SG_ 1690 status "HAL_StatusTypeDef";
+CM_ SG_ 1690 transfer "HAL_StatusTypeDef";
+CM_ SG_ 1690 bad_checksum "one bit for each chip";
+CM_ BO_ 1691 "one bit for each AMS_HEARTBEAT_*";
+CM_ SG_ 1691 stopped_safety "only those that count for BMS_OK";
+CM_ SG_ 1692 error_code "HAL_CAN_ERROR_* bits";
+CM_ SG_ 1693 reset_flags "RCC_CSR";
+CM_ SG_ 1693 last_panic "ams_panic_reason_t";
+CM_ SG_ 1693 blocked_bms_ok "how often BMS_OK was kept off";
+CM_ SG_ 1694 last_block "ams_watchdog_block_reason_t";
+CM_ SG_ 1695 last_status "HAL_StatusTypeDef";
+CM_ SG_ 1695 only_c_readings "the same as voltage_degraded";
+CM_ BO_ 1696 "three cells, each group once every 500 ms, 0xFFFF or 0 when not valid";
+CM_ SG_ 1696 segment "from 0";
+CM_ SG_ 1696 sequence "low bits of the snapshot sequence in 0x6AD";
+CM_ SG_ 1696 first_cell "from 0";
+CM_ BO_ 1697 "three thermistors, each group once every 500 ms, -32768 when not valid";
+CM_ SG_ 1697 segment "from 0";
+CM_ SG_ 1697 sequence "as in 0x6A0";
+CM_ SG_ 1697 first_sensor "from 0";
+CM_ BO_ 1698 "one bit for each cell of a segment";
+CM_ SG_ 1698 segment "from 0";
+CM_ SG_ 1698 sequence "as in 0x6A0";
+CM_ BO_ 1699 "one bit for each thermistor of a segment";
+CM_ SG_ 1699 segment "from 0";
+CM_ SG_ 1699 sequence "as in 0x6A0";
+CM_ BO_ 1700 "one bit for each thermistor of a segment";
+CM_ SG_ 1700 segment "from 0";
+CM_ SG_ 1700 sequence "as in 0x6A0";
+CM_ SG_ 1701 segment "from 0";
+CM_ SG_ 1701 sequence "as in 0x6A0";
+CM_ SG_ 1701 bad_checksum "one bit for each cell";
+CM_ SG_ 1702 count_800a "converter counts";
+CM_ SG_ 1702 count_50a "converter counts";
+CM_ SG_ 1702 range "current_sensor_range_t";
+CM_ SG_ 1702 reading "current_sensor_reason_t";
+CM_ SG_ 1703 disable_reasons "bits";
+CM_ SG_ 1703 last_send "HAL_StatusTypeDef";
+CM_ BO_ 1705 "one bit for each thermistor of a segment";
+CM_ SG_ 1705 segment "from 0";
+CM_ SG_ 1705 sequence "as in 0x6A0";
+CM_ BO_ 1706 "one bit for each thermistor of a segment";
+CM_ SG_ 1706 segment "from 0";
+CM_ SG_ 1706 sequence "as in 0x6A0";
+CM_ BO_ 1707 "one bit for each cell of a segment";
+CM_ SG_ 1707 segment "from 0";
+CM_ SG_ 1707 sequence "as in 0x6A0";
+CM_ SG_ 1708 stack_low "one bit for each task";
+CM_ BO_ 1709 "comes before the frames of each segment";
+CM_ SG_ 1709 version "2";
+CM_ SG_ 1709 part "segment from 0, part 0 also has 0x690 to 0x69F";
+CM_ BO_ 1710 "ADBMS2950, only a build with it. -32768 or 65535 when not valid";
+CM_ BO_ 1711 "ADBMS2950, only a build with it";
+CM_ BO_ 1712 "ADBMS2950, only a build with it";
+CM_ SG_ 1712 current_1 "converter counts";
+CM_ SG_ 1712 voltage_1 "converter counts";
+CM_ BO_ 1713 "the telemetry of 2025, only with AMS_ENABLE_LEGACY_CAN_TELEMETRY, never in the car";
+CM_ SG_ 1713 number "what the three words are, see app/can/can_ecu_frames.c";
+CM_ BO_ 1714 "the segment that sets the limit";
+CM_ SG_ 1714 segment "from 0";
+CM_ SG_ 1714 only_counting "charge from current only";
+CM_ SG_ 1715 dropped_detail "after a bus-off";
+CM_ SG_ 1716 segment "from 0";
+CM_ SG_ 1716 source "AMS_ESTIMATOR_VOLTAGE_SOURCE";
+CM_ SG_ 1716 sequence "of the measurement";
+CM_ BO_ 1717 "0x6B5 to 0x6C0 only with AMS_ENABLE_TUNING_CAN";
+CM_ SG_ 1717 segment "from 0";
+CM_ SG_ 1718 segment "from 0";
+CM_ SG_ 1718 measured "segment voltage";
+CM_ SG_ 1719 segment "from 0";
+CM_ SG_ 1719 fault_flags "AMS_EKF_FAULT_* bits";
+CM_ SG_ 1720 segment "from 0";
+CM_ SG_ 1721 segment "from 0";
+CM_ SG_ 1721 model_domain "AMS_EKF_MODEL_DOMAIN_* bits";
+CM_ BO_ 1722 "0x6BA to 0x6BC, 0x6BE and 0x6C0: horizon 0 to 3 is 0.1, 1, 10 and 30 s";
+CM_ SG_ 1724 discharge_binding "ams_sop_binding_t: what limits";
+CM_ SG_ 1724 charge_binding "ams_sop_binding_t";
+CM_ SG_ 1725 equivalent_current "at 25 C";
+CM_ SG_ 1726 limit_reasons "low bits of AMS_SOP_REASON_*";
+CM_ BO_ 1727 "pages 128 to 131: first charge estimate of segment 1 to 4, every 1000 ms";
+CM_ SG_ 1728 reasons "AMS_SOP_REASON_* bits";
+CM_ BO_ 1729 "0xFF where a value is not valid";
+CM_ SG_ 1729 resets_valid "for the two counts";
+CM_ SG_ 1729 weakest_cell "from 0";
+CM_ SG_ 1729 weakest_segment "from 0";
+CM_ SG_ 1729 suspect_cell "from 0";
+CM_ SG_ 1729 suspect_segment "from 0";
+CM_ BO_ 1730 "the last cell chip that reset by itself. Also at once after an event";
+CM_ SG_ 1730 chips "one bit for each segment, 0 is none since the start";
+CM_ SG_ 1730 duration "65535 while it runs";
+CM_ BO_ 1731 "what blocks BMS_OK and lowers the limit. Also when it changes, at most every 100 ms";
+CM_ SG_ 1731 blockers "AMS_BMS_BLOCK_* bits";
+CM_ SG_ 1731 limit_reason "0 not lowered, 1 BMS_OK is off, 0x40 + ams_sop_binding_t, 0x80 + bit of AMS_SOP_REASON_*";
+CM_ SG_ 1731 segment "from 0";
+CM_ SG_ 1731 place "0 none, 1 cell, 2 thermistor, 3 chip";
+CM_ SG_ 1731 index "cell or thermistor from 0";
+CM_ SG_ 1731 detail "reason of the first of voltage, temperature, current that blocks";
+CM_ BO_ 1732 "counts since the last frame";
+CM_ SG_ 1732 bad_replies_1 "cell chip of segment 1";
+CM_ SG_ 1732 changed_register "0 none, else place in ams_reg_table.c from 1";
+CM_ SG_ 1732 brownout_level "0 not known, 1 off, 2 to 4 level 1 to 3";
+CM_ BO_ 1733 "the last crash, three times after each start";
+CM_ SG_ 1733 number_low "record number";
+CM_ SG_ 1733 kind "1 panic, 2 watchdog";
+CM_ SG_ 1733 reason "ams_panic_reason_t or ams_watchdog_block_reason_t";
+CM_ SG_ 1733 run "number of the run that crashed";
+CM_ SG_ 1733 stuck_tasks "AMS_HEARTBEAT_* bits";
+CM_ SG_ 1733 reset_cause "top byte of RCC_CSR";
+CM_ SG_ 1733 number_high "record number, bits 8 to 23";
+CM_ SG_ 1733 board "1 AMS, 2 ECU";
+CM_ SG_ 1733 firmware "CRC of the firmware that crashed";
+CM_ SG_ 1733 detail "assert line, task or fault address";
+CM_ SG_ 1733 call_newer_7 "return address, bit 23: code in the RAM at 0";
+CM_ SG_ 1733 call_newer_8 "return address, bit 23: code in the RAM at 0";
+CM_ SG_ 1733 call_newer_9 "return address, bit 23: code in the RAM at 0";
+CM_ SG_ 1733 call_newer_10 "return address, bit 23: code in the RAM at 0";
+CM_ SG_ 1733 call_newer_11 "return address, bit 23: code in the RAM at 0";
+CM_ SG_ 1733 call_newer_12 "return address, bit 23: code in the RAM at 0";
+CM_ SG_ 1733 call_newer_13 "return address, bit 23: code in the RAM at 0";
+CM_ BO_ 1734 "pages 0 to 3: cell chip of segment 1 to 4, page 4: processor";
+CM_ SG_ 1734 from_start "supply and temp were only measured at the start";
+CM_ SG_ 1734 reset_reason "chip_reset_t";
+CM_ SG_ 1734 supply "analog supply of the cell chip, 3.3 V of the processor";
+CM_ SG_ 1734 dips "below about 2.9 V since the start";
+CM_ BO_ 1735 "only with AMS_CURRENT_STREAM. Parts 0 to 2: the largest peaks from 100 Hz to 50 kHz, part 3: bands";
+CM_ SG_ 1735 frequency_0 "0 is no further peak";
+CM_ SG_ 1735 frequency_1 "0 is no further peak";
+CM_ SG_ 1735 frequency_2 "0 is no further peak";
+CM_ SG_ 1735 verdict_0 "0 unknown, 1 real current, 2 pickup";
+CM_ SG_ 1735 verdict_1 "0 unknown, 1 real current, 2 pickup";
+CM_ SG_ 1735 verdict_2 "0 unknown, 1 real current, 2 pickup";
+CM_ SG_ 1735 to_1khz_50a "0.01 mV x 10^((value - 1) / 40), 0 is less, also the next five";
+CM_ BO_ 1736 "one task each time";
+CM_ SG_ 1736 task "0 error, 1 current, 2 cell chips, 3 CAN, 4 estimator, 5 fan, 6 IMD, 7 AIR, 8 command line, 9 idle, 10 interrupts";
+CM_ BO_ 1737 "since the last frame";
+CM_ SG_ 1737 transmit_count "error counter of the chip";
+CM_ SG_ 1737 receive_count "error counter of the chip";
+CM_ BO_ 1738 "a page each time. Counts from the start";
+CM_ SG_ 1738 about "0 task, 1 interrupts, 2 mutex, 3 queue, 4 critical sections";
+CM_ SG_ 1738 number "task as in 0x6C8, mutex or queue";
+CM_ SG_ 1738 skipped "periods";
+CM_ SG_ 1738 waited "task, 255 is none";
+CM_ SG_ 1738 held "task, 255 is none";
+CM_ SG_ 1738 code "address of the code that started it";
+CM_ BO_ 1739 "only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it";
+CM_ SG_ 1739 frame "0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them";
+CM_ BO_ 1776 "what the ECU received from the AMS";
+CM_ SG_ 1776 version "1";
+CM_ SG_ 1776 last_sequence "of 0x680";
+CM_ SG_ 1776 last_snapshot "of 0x6AD";
 CM_ BO_ 1792 "raw sensor counts";
 CM_ BO_ 1793 "torque of the last calculation after each step";
 CM_ BO_ 1794 "set_by and the lowered bits have the numbers of torque_by_t";
@@ -517,6 +1405,64 @@ BA_ "GenMsgCycleTime" BO_ 1673 100;
 BA_ "GenMsgCycleTime" BO_ 1674 100;
 BA_ "GenMsgCycleTime" BO_ 1675 100;
 BA_ "GenMsgCycleTime" BO_ 1676 20;
+BA_ "GenMsgCycleTime" BO_ 1680 500;
+BA_ "GenMsgCycleTime" BO_ 1681 500;
+BA_ "GenMsgCycleTime" BO_ 1682 500;
+BA_ "GenMsgCycleTime" BO_ 1683 500;
+BA_ "GenMsgCycleTime" BO_ 1684 500;
+BA_ "GenMsgCycleTime" BO_ 1685 500;
+BA_ "GenMsgCycleTime" BO_ 1686 500;
+BA_ "GenMsgCycleTime" BO_ 1687 500;
+BA_ "GenMsgCycleTime" BO_ 1688 500;
+BA_ "GenMsgCycleTime" BO_ 1689 500;
+BA_ "GenMsgCycleTime" BO_ 1690 500;
+BA_ "GenMsgCycleTime" BO_ 1691 500;
+BA_ "GenMsgCycleTime" BO_ 1692 500;
+BA_ "GenMsgCycleTime" BO_ 1693 500;
+BA_ "GenMsgCycleTime" BO_ 1694 500;
+BA_ "GenMsgCycleTime" BO_ 1695 500;
+BA_ "GenMsgCycleTime" BO_ 1696 500;
+BA_ "GenMsgCycleTime" BO_ 1697 500;
+BA_ "GenMsgCycleTime" BO_ 1698 500;
+BA_ "GenMsgCycleTime" BO_ 1699 500;
+BA_ "GenMsgCycleTime" BO_ 1700 500;
+BA_ "GenMsgCycleTime" BO_ 1701 500;
+BA_ "GenMsgCycleTime" BO_ 1702 500;
+BA_ "GenMsgCycleTime" BO_ 1703 500;
+BA_ "GenMsgCycleTime" BO_ 1704 500;
+BA_ "GenMsgCycleTime" BO_ 1705 500;
+BA_ "GenMsgCycleTime" BO_ 1706 500;
+BA_ "GenMsgCycleTime" BO_ 1707 500;
+BA_ "GenMsgCycleTime" BO_ 1708 500;
+BA_ "GenMsgCycleTime" BO_ 1709 500;
+BA_ "GenMsgCycleTime" BO_ 1710 500;
+BA_ "GenMsgCycleTime" BO_ 1711 500;
+BA_ "GenMsgCycleTime" BO_ 1712 500;
+BA_ "GenMsgCycleTime" BO_ 1714 500;
+BA_ "GenMsgCycleTime" BO_ 1715 500;
+BA_ "GenMsgCycleTime" BO_ 1716 500;
+BA_ "GenMsgCycleTime" BO_ 1717 100;
+BA_ "GenMsgCycleTime" BO_ 1718 100;
+BA_ "GenMsgCycleTime" BO_ 1719 500;
+BA_ "GenMsgCycleTime" BO_ 1720 500;
+BA_ "GenMsgCycleTime" BO_ 1721 500;
+BA_ "GenMsgCycleTime" BO_ 1722 200;
+BA_ "GenMsgCycleTime" BO_ 1723 200;
+BA_ "GenMsgCycleTime" BO_ 1724 200;
+BA_ "GenMsgCycleTime" BO_ 1725 200;
+BA_ "GenMsgCycleTime" BO_ 1726 200;
+BA_ "GenMsgCycleTime" BO_ 1727 100;
+BA_ "GenMsgCycleTime" BO_ 1728 200;
+BA_ "GenMsgCycleTime" BO_ 1729 1000;
+BA_ "GenMsgCycleTime" BO_ 1730 1000;
+BA_ "GenMsgCycleTime" BO_ 1731 1000;
+BA_ "GenMsgCycleTime" BO_ 1732 1000;
+BA_ "GenMsgCycleTime" BO_ 1734 200;
+BA_ "GenMsgCycleTime" BO_ 1735 250;
+BA_ "GenMsgCycleTime" BO_ 1736 100;
+BA_ "GenMsgCycleTime" BO_ 1737 1000;
+BA_ "GenMsgCycleTime" BO_ 1738 100;
+BA_ "GenMsgCycleTime" BO_ 1739 20;
 BA_ "GenMsgCycleTime" BO_ 1792 10;
 BA_ "GenMsgCycleTime" BO_ 1793 10;
 BA_ "GenMsgCycleTime" BO_ 1794 10;

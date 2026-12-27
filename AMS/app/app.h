@@ -16,10 +16,11 @@
 #include "stm32f7xx_hal.h"
 #include "main.h"
 #include "app/board.h"
-#include "drivers/call_stack.h"
-#include "drivers/late_timer.h"
-#include "drivers/lock_wait.h"
-#include "drivers/timeline.h"
+#include "shared/diag/call_stack.h"
+#include "shared/diag/late_timer.h"
+#include "shared/diag/lock_wait.h"
+#include "shared/diag/task_wait.h"
+#include "shared/diag/timeline.h"
 #include "app/update/timeline_flash.h"
 #include "logic/current/noise_spectrum.h"
 #include "logic/cells/accumulator.h"
@@ -77,7 +78,8 @@
     (AMS_ENABLE_FLIGHT_RECORDER ? AMS_BUILD_FEATURE_FLIGHT_RECORDER : 0u))
 
 #define ERR_FREQ 20
-#define CLI_FREQ 20
+#define CLI_FREQ 20           /* while output or a STOP is under way */
+#define CLI_IDLE_MS 250u      /* otherwise a typed line wakes it; this is only the UART self-check */
 #define AIR_FREQ 2 /* legacy control-sense path; future monitor uses its period macro */
 #define CURRENT_FREQ 50
 
@@ -164,30 +166,8 @@
 #define AMS_RTOS_STACK_CRITICAL_PERCENT      15u
 #define AMS_RTOS_HEAP_WARN_BYTES           2048u
 
-/* Retired DER25/early-DER26 paged telemetry. If explicitly enabled in a
- * non-vehicle compatibility build it lives below the V4 detail region, not
- * at historical 0x069 where it would outrank protected authority. */
-#define AMS_LEGACY_TELEM_CAN_ID 0x6B1u
-
-/* Compact AMS -> ECU safety/status contract. These frames are intentionally
- * separate from the legacy paged compatibility telemetry stream and the passive logger
- * 0x690+ stream. ECU should use these for runtime gating; full cell/temp data
- * can stay slow/logger-side during staged bench bring-up. */
-#define AMS_ECU_CAN_ID_STATUS      0x680u
-#define AMS_ECU_CAN_ID_ELECTRICAL  0x681u
-#define AMS_ECU_CAN_ID_THERMAL     0x682u
-#define AMS_ECU_CAN_ID_HEALTH      0x683u
-#define AMS_ECU_CAN_ID_SOP_DCL     0x684u
-#define AMS_ECU_CAN_ID_SOP_CCL     0x685u
-#define AMS_ECU_CAN_ID_SOH         0x686u
-#define AMS_ECU_CAN_ID_SOP_ENVELOPE 0x687u
-#define AMS_ECU_CAN_ID_MISSION_REQUEST 0x688u
-#define AMS_ECU_CAN_ID_STRATEGY_STATUS 0x689u
-#define AMS_ECU_CAN_ID_SOP_BINDINGS  0x68Au
-#define AMS_ECU_CAN_ID_CURRENT_DIAG  0x68Bu
-/* Pack current after every DHAB sample (CURRENT_FREQ). Adds to 0x681, which
- * keeps its 100 ms average. */
-#define AMS_ECU_CAN_ID_FAST_CURRENT  0x68Cu
+/* The CAN messages with their ids are in can/messages.toml. 0x680 to 0x68B are for the ECU,
+ * every 100 ms. The rest, from 0x690, is for a log. */
 #define AMS_CAN_ECU_FAST_FREQ_HZ   10u
 #define AMS_CAN_ECU_FAST_PERIOD_MS (1000u / AMS_CAN_ECU_FAST_FREQ_HZ)
 

@@ -191,7 +191,7 @@ static void test_charger_only_project(void)
     CHECK(canbus_publish_detail_snapshot(&app.board.canbus, &app, &view, 0u, 0u) == HAL_OK);
     CHECK(fake_can_add_tx_call_count == tx_before);
     CAN_RxHeaderTypeDef rx = {0};
-    rx.IDE = CAN_ID_STD; rx.StdId = AMS_ECU_DIAG_FEEDBACK_CAN_ID;
+    rx.IDE = CAN_ID_STD; rx.StdId = CAN_ID_ECU_FEEDBACK;
     rx.RTR = CAN_RTR_DATA; rx.DLC = AMS_ECU_DIAG_FEEDBACK_DLC;
     CHECK(!canbus_rx_header_allowed(&rx));
     rx.IDE = CAN_ID_EXT; rx.ExtId = CHARGER_RX_ID; rx.DLC = 5u;
@@ -680,7 +680,7 @@ static void test_vehicle_variant(void)
     error_task_update(&app,fake_tick);
     CHECK(app.state==STATE_START && app.bms_output_inhibit && !app.bms_state);
     CHECK(!c->stop_requested && c->stop_count==1u);
-    CAN_RxHeaderTypeDef rx={0};rx.IDE=CAN_ID_STD;rx.StdId=AMS_ECU_DIAG_FEEDBACK_CAN_ID;
+    CAN_RxHeaderTypeDef rx={0};rx.IDE=CAN_ID_STD;rx.StdId=CAN_ID_ECU_FEEDBACK;
     rx.RTR=CAN_RTR_DATA;rx.DLC=AMS_ECU_DIAG_FEEDBACK_DLC;
     CHECK(canbus_rx_header_allowed(&rx));
     /* Run the real CAN task once: charger build used to compile this bundle out. */
@@ -698,13 +698,13 @@ static void test_vehicle_variant(void)
     CHECK(app.can_tx_compact_bundle_count==1u);
     CHECK(app.can_tx_compact_bundle_fail_count==0u);
     CHECK(fake_can_add_tx_call_count>0u);
-    CHECK(tx_count > 0u && tx_log[0].stdid == AMS_ECU_CAN_ID_STATUS);
+    CHECK(tx_count > 0u && tx_log[0].stdid == CAN_ID_STATUS);
     CHECK(tx_log[0].ide == CAN_ID_STD && tx_log[0].dlc == 8u);
     CHECK((tx_log[0].data[3] & 0x03u) == 0x02u);
     puts("PASS actual CAN task stages vehicle protected telemetry and loads hardware mailbox fixture");
 
     const canbus_rx_frame_t feedback = {
-        .id = AMS_ECU_DIAG_FEEDBACK_CAN_ID, .ide = CAN_ID_STD,
+        .id = CAN_ID_ECU_FEEDBACK, .ide = CAN_ID_STD,
         .rtr = CAN_RTR_DATA, .dlc = AMS_ECU_DIAG_FEEDBACK_DLC, .tick = 100u,
         .data = {AMS_ECU_DIAG_FEEDBACK_VERSION, 42u, 7u, 1u}
     };

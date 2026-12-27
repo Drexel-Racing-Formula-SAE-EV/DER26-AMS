@@ -46,37 +46,6 @@ random, covariance/SoH conservatism, horizon nesting, and bisection-boundary
 cases. Temporary shared objects are created outside the repository and removed
 after the test.
 
-## Portable ECU CAN consumer
+## ECU side
 
-`ecu_power_consumer.c/.h` is the fail-zero reference implementation for the
-AMS-to-ECU power contract. It intentionally does **not** expose one flat struct
-containing scalar authority and raw horizon arrays. The API is split by safety
-role:
-
-```c
-der26_power_consumer_get_immediate_authority(...);
-der26_power_consumer_get_feasibility_envelope(...);
-der26_power_consumer_get_resource_state(...);
-der26_power_consumer_get_soh(...);
-```
-
-The immediate-authority getter is the only interface intended for the final
-torque transmit clamp. The feasibility getter contains exactly three wire
-horizons (`0.1 s`, `10 s`, `30 s`) explicitly documented as constant-current
-feasibility, not a control schedule. There is no phantom fourth/1-second array
-slot. The active mission-selected scalar is carried by `0x684`/`0x685`.
-
-The optional `0x689` resource frame and `0x68A` per-horizon binding frame are
-accepted only as counter-synchronized metadata. Their loss or corruption does
-not invalidate an otherwise coherent four-frame scalar-authority bundle. A
-resource getter fails and zeroes its output unless `0x689` is fresh, matches
-the active authority counter, and arrived within the same-cycle 50 ms
-synchronization window. A malformed advisory invalidates only its own cached
-metadata; it never revokes a valid scalar authority bundle.
-
-Run the consumer contract test:
-
-```bash
-cd AMS/host_tests
-make power-consumer
-```
+The ECU's receiver for these messages is in the DER26-ECU repo, with its own tests.

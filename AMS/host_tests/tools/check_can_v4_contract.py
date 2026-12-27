@@ -6,6 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 app = (ROOT / "app/app.h").read_text()
+messages = (ROOT / "shared/can/ams_ecu_messages.h").read_text()
 logger = (ROOT / "drivers/can/ams_can_logger.h").read_text()
 profile = (ROOT / "config/ams_build_profile.h").read_text()
 canbus_h = (ROOT / "drivers/can/canbus.h").read_text()
@@ -20,87 +21,42 @@ def macro(text: str, name: str) -> int:
         raise SystemExit(f"FAIL missing numeric macro {name}")
     return int(m.group(1), 0)
 
-required_names = [
-    "AMS_ECU_CAN_ID_STATUS", "AMS_ECU_CAN_ID_ELECTRICAL",
-    "AMS_ECU_CAN_ID_THERMAL", "AMS_ECU_CAN_ID_HEALTH",
-    "AMS_ECU_CAN_ID_SOP_DCL", "AMS_ECU_CAN_ID_SOP_CCL",
-    "AMS_ECU_CAN_ID_SOH", "AMS_ECU_CAN_ID_SOP_ENVELOPE",
-]
-required = [macro(app, n) for n in required_names]
-if required != list(range(0x680, 0x688)):
-    raise SystemExit(f"FAIL protected required IDs are {required}, expected 0x680..0x687")
+# The ids are frozen: loggers, displays and old logs know them. can/messages.toml holds them.
+ids = {name: int(value, 16) for name, value in re.findall(r"^#define CAN_ID_(\w+) (0x[0-9A-F]+)u$", messages, re.M)}
 
-advisory_names = [
-    "AMS_ECU_CAN_ID_STRATEGY_STATUS", "AMS_ECU_CAN_ID_SOP_BINDINGS",
-    "AMS_ECU_CAN_ID_CURRENT_DIAG",
-]
-advisory = [macro(app, n) for n in advisory_names]
-if advisory != [0x689, 0x68A, 0x68B]:
-    raise SystemExit(f"FAIL protected advisory IDs {advisory}")
 
-if macro(app, "AMS_ECU_CAN_ID_FAST_CURRENT") != 0x68C:
-    raise SystemExit("FAIL fast current ID must be 0x68C")
+def frozen(first: int, names: str) -> None:
+    for expected, name in enumerate(names.split(), first):
+        if ids.get(name) != expected:
+            raise SystemExit(f"FAIL {name} must be 0x{expected:03X}")
 
-cell_info = (ROOT / "logic/cells/ams_cell_info.h").read_text()
-if macro(cell_info, "AMS_CELL_INFO_CAN_ID") != 0x6C1:
-    raise SystemExit("FAIL cell information ID must be 0x6C1")
-if macro(cell_info, "AMS_CHIP_RESET_CAN_ID") != 0x6C2:
-    raise SystemExit("FAIL chip reset ID must be 0x6C2")
-problem_log = (ROOT / "logic/faults/ams_problem_log.h").read_text()
-if macro(problem_log, "AMS_STATUS_REASON_CAN_ID") != 0x6C3 or macro(problem_log, "AMS_NOISE_CAN_ID") != 0x6C4:
-    raise SystemExit("FAIL problem log IDs must be 0x6C3 and 0x6C4")
-if macro(problem_log, "AMS_SUPPLY_CAN_ID") != 0x6C6:
-    raise SystemExit("FAIL supply ID must be 0x6C6")
-if macro(problem_log, "AMS_SPECTRUM_CAN_ID") != 0x6C7:
-    raise SystemExit("FAIL noise spectrum ID must be 0x6C7")
-if (macro(problem_log, "AMS_TASK_CAN_ID"), macro(problem_log, "AMS_CAN_ERRORS_CAN_ID")) != (0x6C8, 0x6C9):
-    raise SystemExit("FAIL task and CAN error IDs must be 0x6C8 and 0x6C9")
-if macro(problem_log, "AMS_RTOS_CAN_ID") != 0x6CA or macro(problem_log, "AMS_SHARED_LOG_PERIOD_MS") != 50:
-    raise SystemExit("FAIL waits and queues must be 0x6CA and share 20 frames a second with 0x6C3, 0x6C5 and 0x6C8")
-if macro(problem_log, "AMS_CRASH_CAN_ID") != 0x6C5:
-    raise SystemExit("FAIL crash record ID must be 0x6C5")
-if macro(cell_info, "AMS_CELL_INFO_PERIOD_MS") != 1000:
-    raise SystemExit("FAIL cell information must stay at 1 Hz")
 
 # 0x688 is intentionally the existing ECU->AMS mission request/control ID.
-if macro(app, "AMS_ECU_CAN_ID_MISSION_REQUEST") != 0x688:
-    raise SystemExit("FAIL mission request ID must remain 0x688")
-
-logger_ids = []
-for name, value in re.findall(r"^#define\s+(AMS_LOGGER_CAN_ID_[A-Z0-9_]+)\s+(0x[0-9A-Fa-f]+)u\b", logger, re.M):
-    logger_ids.append((name, int(value, 0)))
-if not logger_ids:
-    raise SystemExit("FAIL no logger IDs found")
-for name, value in logger_ids:
-    if value < 0x690:
+frozen(0x680, "STATUS ELECTRICAL THERMAL HEALTH DISCHARGE_LIMIT CHARGE_LIMIT HEALTH_ESTIMATE ENVELOPE "
+              "MISSION_REQUEST STRATEGY BINDINGS CURRENT_SOURCE FAST_CURRENT")
+frozen(0x6B1, "LOG_OLD_PAGES LOG_ESTIMATOR LOG_CAN_SEND LOG_ESTIMATOR_VOLTAGE LOG_EKF_STATE LOG_EKF_MODEL "
+              "LOG_EKF_COVARIANCE LOG_EKF_SOH LOG_EKF_INPUTS LOG_LIMIT_DISCHARGE LOG_LIMIT_CHARGE LOG_LIMIT_BINDING "
+              "LOG_FUSE LOG_FUSE_LIMIT LOG_TUNING LOG_LIMIT_REASONS LOG_CELL_INFO LOG_CHIP_RESET LOG_BLOCKERS LOG_NOISE "
+              "LOG_CRASH LOG_SUPPLY LOG_NOISE_SPECTRUM LOG_TASK LOG_CAN_ERRORS LOG_WAITS")
+frozen(0x6F0, "ECU_FEEDBACK")
+for name, value in ids.items():
+    if name.startswith("LOG_") and value < 0x690:
         raise SystemExit(f"FAIL detail ID {name}=0x{value:03X} outranks protected class")
-if macro(logger, "AMS_LOGGER_CAN_ID_ESTIMATOR") != 0x6B2:
-    raise SystemExit("FAIL estimator diagnostics must be 0x6B2")
-if macro(logger, "AMS_LOGGER_CAN_ID_ESTIMATOR_VOLTAGE_COMPARE") != 0x6B4:
-    raise SystemExit("FAIL estimator voltage comparison diagnostics must be 0x6B4")
-tuning_names = [
-    "AMS_LOGGER_CAN_ID_EKF_STATE", "AMS_LOGGER_CAN_ID_EKF_MODEL",
-    "AMS_LOGGER_CAN_ID_EKF_COVARIANCE", "AMS_LOGGER_CAN_ID_EKF_SOH",
-    "AMS_LOGGER_CAN_ID_EKF_CONTEXT", "AMS_LOGGER_CAN_ID_SOP_DISCHARGE",
-    "AMS_LOGGER_CAN_ID_SOP_CHARGE", "AMS_LOGGER_CAN_ID_SOP_BINDING",
-    "AMS_LOGGER_CAN_ID_FUSE_STATE", "AMS_LOGGER_CAN_ID_FUSE_LIMIT",
-    "AMS_LOGGER_CAN_ID_TUNING_META", "AMS_LOGGER_CAN_ID_SOP_META",
-]
-if [macro(logger, name) for name in tuning_names] != list(range(0x6B5, 0x6C1)):
-    raise SystemExit("FAIL passive tuning IDs must remain contiguous 0x6B5..0x6C0")
+
+cell_info = (ROOT / "logic/cells/ams_cell_info.h").read_text()
+problem_log = (ROOT / "logic/faults/ams_problem_log.h").read_text()
+if macro(problem_log, "AMS_SHARED_LOG_PERIOD_MS") != 50:
+    raise SystemExit("FAIL waits and queues must share 20 frames a second with 0x6C3, 0x6C5 and 0x6C8")
+if macro(cell_info, "AMS_CELL_INFO_PERIOD_MS") != 1000:
+    raise SystemExit("FAIL cell information must stay at 1 Hz")
 if macro(logger, "AMS_LOGGER_PROTOCOL_VERSION") != 4:
     raise SystemExit("FAIL logger protocol must be v4 for full-covariance/acquisition pages")
 if macro(logger, "AMS_TUNING_CAN_ACQ_PERIOD_MS") != 1000:
     raise SystemExit("FAIL acquisition tuning telemetry must remain at 1 Hz")
-if "250-kbit/s image" not in logger or "AMS tuning CAN is prohibited at 250" not in app:
+if "AMS tuning CAN is prohibited at 250" not in (ROOT / "config/ams_app_config.h").read_text():
     raise SystemExit("FAIL 250-kbit/s tuning compile exclusion is missing")
-if "AMS_ENABLE_TUNING_CAN" not in app:
+if "#define AMS_ENABLE_TUNING_CAN" not in (ROOT / "config/ams_app_config.h").read_text():
     raise SystemExit("FAIL tuning CAN feature gate must be defined in common app configuration")
-if macro(app, "AMS_LEGACY_TELEM_CAN_ID") != 0x6B1:
-    raise SystemExit("FAIL legacy compatibility ID must be relocated to 0x6B1")
-if macro(canbus_h, "AMS_ECU_DIAG_FEEDBACK_CAN_ID") != 0x6F0:
-    raise SystemExit("FAIL ECU->AMS diagnostic feedback must be 0x6F0")
-
 if not re.search(r"#define\s+AMS_ENABLE_LEGACY_CAN_TELEMETRY\s+0\b", profile):
     raise SystemExit("FAIL legacy compatibility telemetry must default disabled")
 if "vehicle build forbids legacy bulk telemetry" not in profile:

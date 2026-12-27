@@ -76,8 +76,12 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
   fi
 done
 
-# Bench only: the longest critical section, drivers/interrupts_off.h.
+# Bench only: the longest critical section, shared/diag/interrupts_off.h.
 target_flags+=("-DAMS_BENCH_INTERRUPTS_OFF=${AMS_BENCH_INTERRUPTS_OFF:-0}")
+
+# Bench only: `der hold`, shared/values/values.h.
+target_flags+=("-DDER_BENCH_HOLDS=${DER_BENCH_HOLDS:-0}")
+[[ "${DER_BENCH_HOLDS:-0}" != 1 ]] || AMS_BUILD_PROFILE_NAME+="-holds"
 
 # Test and data-logging car, docs/TEST_RELAXED.md.
 if [[ -v AMS_TEST_RELAXED ]]; then
@@ -241,7 +245,7 @@ SOURCE_DIRS=(app config drivers logic)
 # source/configuration bytes rather than only a human version string.
 SOURCE_INPUT_TREE_SHA256="$({
   find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
-  printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS.ioc" "$AMS_DIR/board/.cproject"
+  printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS-60S-250.ioc" "$AMS_DIR/board/.cproject"
 } | LC_ALL=C sort -z | while IFS= read -r -d '' file; do
   rel="${file#$ROOT_DIR/}"
   hash="$(sha256sum "$file" | awk '{print $1}')"
@@ -280,7 +284,7 @@ echo "Build artifacts: $BUILD_DIR"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/config/ams_version.h")"
   "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
   echo "linker_script_sha256=$(sha256sum "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" | awk '{print $1}')"
-  echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/board/DER26-AMS.ioc" | awk '{print $1}')"
+  echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/board/DER26-AMS-60S-250.ioc" | awk '{print $1}')"
   echo "cubeide_cproject_sha256=$(sha256sum "$AMS_DIR/board/.cproject" | awk '{print $1}')"
 } > "$BUILD_DIR/BUILD_PROVENANCE.txt"
 
@@ -364,7 +368,7 @@ SOURCES=()
 # Our code and the CubeMX files.
 while IFS= read -r src; do
   SOURCES+=("$src")
-done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared/hw" "$AMS_DIR/shared/values" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
+done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR"/shared/{hw,values,diag,log} "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
 PROJECT_SOURCE_COUNT="${#SOURCES[@]}"
 
 while IFS= read -r src; do

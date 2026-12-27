@@ -1,5 +1,6 @@
 /* can_dfu_app.c - see can_dfu_app.h and AMS/shared/boot/dfu_shared.h. */
 #include "app/update/can_dfu_app.h"
+#include "shared/diag/task_wait.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -225,6 +226,7 @@ void can_link_on_frame_isr(const uint8_t d[8])
         app.board.cli.report_cancel = true;
     }
     s_line.ready = (s_line.used != 0u);
+    task_wake_isr(app.cli_task);
 }
 
 bool can_link_take_line(char out[CLI_LINESZ])

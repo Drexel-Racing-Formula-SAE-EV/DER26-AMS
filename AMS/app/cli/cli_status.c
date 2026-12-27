@@ -11,7 +11,7 @@
 */
 
 #include "app/cli/cli_internal.h"
-#include "logic/faults/reg_check.h"
+#include "shared/log/reg_check.h"
 #include "app/tasks/error_task.h"
 #include <stdio.h>
 #include <string.h>

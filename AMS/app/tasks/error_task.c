@@ -1,5 +1,5 @@
 #include "app/update/can_dfu_app.h"
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 /**
  * @file error_task.c
  * @author Mahad Faisal* (current implementation, 2026)
@@ -15,6 +15,7 @@
 #include "main.h"
 #include "app/tasks/error_task.h"
 #include "logic/faults/ams_safety.h"
+#include "app/diagnostics/ams_event_log.h"
 #include "app/diagnostics/ams_rtos_diag.h"
 #include "app/diagnostics/ams_flight_recorder.h"
 
@@ -745,7 +746,10 @@ void error_task_update(app_data_t *data, uint32_t now)
     if(can_drop)
         ams_fault_log_event_at(can_drop_tick, AMS_FAULT_LOG_BMS_CAN_ISR_DROP, can_drop_reason, 0u, 0u);
     if(log_stop)
+    {
         ams_fault_log_event(AMS_FAULT_LOG_BMS_STOP, 0u, stop_count, 0u);
+        if(data->cli_task != NULL) (void)xTaskNotifyGive(data->cli_task);   /* says so */
+    }
     if(supervisor_drop)
         ams_fault_log_event(AMS_FAULT_LOG_BMS_SUPERVISOR_DROP, 0u, blockers, 0u);
 
@@ -789,6 +793,7 @@ void error_task_fn(void *arg)
     {
         entry = osKernelGetTickCount();
         error_task_update(data, entry);
+        if(!AMS_CHARGER_ONLY_BUILD) ams_event_log_sample(data, entry);
         can_dfu_app_poll(data);
         (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / ERR_FREQ));
     }

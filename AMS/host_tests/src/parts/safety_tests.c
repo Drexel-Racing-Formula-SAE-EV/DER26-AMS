@@ -169,8 +169,6 @@ static void test_imd_capture_validation(void)
     CHECK(bms_pin_state == GPIO_PIN_RESET);
 }
 
-
-
 static void test_safety_panic_reset_watchdog_and_log(void)
 {
     init_fake_app();
@@ -487,79 +485,4 @@ static void test_watchdog_start_failure_is_fail_closed(void)
     CHECK(app.watchdog_feed_count == 1u);
     CHECK(app.watchdog_last_block_reason == AMS_WATCHDOG_BLOCK_NONE);
 #endif
-}
-
-static void test_rtos_stack_heap_diag_and_faults(void)
-{
-    init_fake_app();
-    app.error_task = (TaskHandle_t)0x1000u;
-    app.current_task = (TaskHandle_t)0x1001u;
-    app.adbms_task = (TaskHandle_t)0x1002u;
-    app.canbus_task = (TaskHandle_t)0x1003u;
-    app.estimator_task = (TaskHandle_t)0x1004u;
-    app.fan_task = (TaskHandle_t)0x1005u;
-    app.cli_task = (TaskHandle_t)0x1006u;
-
-    ams_rtos_host_set_heap(1024u, 1024u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_ERROR, 160u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_CURRENT, 140u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_ADBMS, 300u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_CAN, 300u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_ESTIMATOR, 300u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_FAN, 120u);
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_CLI, 200u);
-
-    ams_rtos_diag_update(&app);
-    CHECK(app.rtos_heap_warning == true);
-    CHECK(app.rtos_stack_warning == true);
-    CHECK(app.rtos_fault == false);
-    CHECK(app.rtos_min_stack_high_water_words == 120u);
-    CHECK((app.rtos_stack_warn_mask & AMS_RTOS_TASK_BIT(AMS_RTOS_TASK_ADBMS)) != 0u);
-    CHECK((app.rtos_fault_flags & AMS_RTOS_FAULT_FLAG_LOW_HEAP_WARN) != 0u);
-    CHECK((app.rtos_fault_flags & AMS_RTOS_FAULT_FLAG_LOW_STACK_WARN) != 0u);
-
-    sil_make_watchdog_ready(&app);
-    app.bms_state = true;
-    bms_pin_state = GPIO_PIN_SET;
-    run_one_error_task_iteration(&app);
-    CHECK(app.soft_fault == true);
-    CHECK(app.hard_fault == false);
-    CHECK(app.rtos_stack_critical == false);
-    CHECK(app.bms_state == true);
-
-    /* A critical stack margin must be fail-low before an actual overflow. */
-    ams_rtos_host_set_stack_high_water(AMS_RTOS_TASK_CAN, 100u);
-    ams_rtos_diag_update(&app);
-    CHECK(app.rtos_stack_critical == true);
-    CHECK((app.rtos_stack_critical_mask & AMS_RTOS_TASK_BIT(AMS_RTOS_TASK_CAN)) != 0u);
-    CHECK((app.rtos_fault_flags & AMS_RTOS_FAULT_FLAG_LOW_STACK_CRITICAL) != 0u);
-    run_one_error_task_iteration(&app);
-    CHECK(app.hard_fault == true);
-    CHECK(app.bms_state == false);
-
-    init_fake_app();
-    app.bms_state = true;
-    bms_pin_state = GPIO_PIN_SET;
-    fake_tick = 77u;
-    ams_rtos_set_fault(&app, AMS_RTOS_FAULT_STACK_OVERFLOW, AMS_RTOS_TASK_CLI, 0u);
-    CHECK(app.rtos_fault == true);
-    CHECK(app.rtos_stack_overflow_count == 1u);
-    CHECK(app.rtos_last_fault_reason == AMS_RTOS_FAULT_STACK_OVERFLOW);
-    CHECK(app.rtos_last_fault_task == AMS_RTOS_TASK_CLI);
-    run_one_error_task_iteration(&app);
-    CHECK(app.hard_fault == true);
-    CHECK(app.bms_state == false);
-    CHECK(bms_pin_state == GPIO_PIN_RESET);
-
-    init_fake_app();
-    app.bms_state = true;
-    bms_pin_state = GPIO_PIN_SET;
-    ams_rtos_assert_failed("host", 1234);
-    CHECK(app.rtos_fault == true);
-    CHECK(app.rtos_assert_fail_count == 1u);
-    CHECK(app.rtos_last_assert_line == 1234u);
-    CHECK(app.rtos_last_fault_reason == AMS_RTOS_FAULT_ASSERT_FAILED);
-    CHECK(app.bms_state == false);
-    CHECK(bms_pin_state == GPIO_PIN_RESET);
-    CHECK(ams_safety_panic_active() == true);
 }

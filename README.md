@@ -12,7 +12,7 @@ AMS/            the firmware
   logic/          the decisions: cells, current, contactors, faults, estimator, power_limit, health
   drivers/        chips and buses: cell and pack monitors, current sensor, CAN, IMD, fans, charger
   config/         pack size, build profile and task rates
-  shared/         same files as in DER26-ECU: CAN bootloader and small MCU helpers
+  shared/         same files as in DER26-ECU: CAN bootloader MCU helpers, crash and timing records
   board/          STM32CubeIDE project, pins and startup, plus ST and FreeRTOS code
   host_tests/     tests that run on a PC, including the fault simulator
 sim/            everything that simulates the pack or checks the battery math
@@ -51,6 +51,8 @@ Needs bash, Python 3 and `arm-none-eabi-gcc` (releases use 13.2.1). Commit first
 bash ci/stm32/build_release.sh wheels-up-60s out
 ```
 
+To publish a release, tag a commit on `main` that passed CI: `git tag v1.0.0 && git push origin v1.0.0`. GitHub builds every preset and attaches the images, the CAN list and checksums to a release of that name.
+
 Add `AMS_VEHICLE_CLI=full` in front for a bench image with the full command line.
 
 ## Flash
@@ -79,7 +81,7 @@ New firmware must run healthy for 5 s to be kept. After that, three crashes in a
 
 ```sh
 cd AMS/host_tests
-make charge-only-ci     # what CI runs
+make ci                 # what CI runs
 make ams-fault-rig      # real AMS tasks on simulated cells, sensors and CAN
 ```
 

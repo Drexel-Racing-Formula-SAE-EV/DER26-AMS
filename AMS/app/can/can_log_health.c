@@ -10,15 +10,15 @@
 #include "app/diagnostics/ams_perf.h"
 #include "app/tasks/error_task.h"
 #include "drivers/can/ams_can_logger.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 #include "drivers/current_stream.h"
-#include "drivers/fpu_flags.h"
-#include "drivers/interrupts_off.h"
-#include "drivers/task_wait.h"
-#include "drivers/timeline.h"
+#include "shared/diag/fpu_flags.h"
+#include "shared/diag/interrupts_off.h"
+#include "shared/diag/task_wait.h"
+#include "shared/diag/timeline.h"
 #include "logic/cells/ams_cell_info.h"
 #include "logic/current/fault_snapshot.h"
-#include "logic/faults/run_stats.h"
+#include "shared/log/run_stats.h"
 
 #include <math.h>
 #include <string.h>
@@ -46,7 +46,7 @@ void canbus_send_cell_info(canbus_device_t *canbus,
     taskEXIT_CRITICAL();
 
     ams_cell_info_encode(&info, sequence, osKernelGetTickCount(), payload);
-    (void)canbus_tx_aux(canbus, AMS_CELL_INFO_CAN_ID, payload);
+    (void)canbus_tx_aux(canbus, CAN_ID_LOG_CELL_INFO, payload);
 }
 
 /* 0x6C2, same rules. True when queued: an event is tried again until then. */
@@ -61,7 +61,7 @@ bool canbus_send_chip_reset(canbus_device_t *canbus,
     event = data->chip_recovery.event;
     taskEXIT_CRITICAL();
     ams_chip_reset_encode(&event, payload);
-    if(!canbus_tx_aux(canbus, AMS_CHIP_RESET_CAN_ID, payload))
+    if(!canbus_tx_aux(canbus, CAN_ID_LOG_CHIP_RESET, payload))
     {
         return false;
     }
@@ -190,7 +190,7 @@ void canbus_send_status_reason(canbus_device_t *canbus, app_data_t *data, uint32
         return;
     }
     ams_status_reason_encode(&r, sequence, payload);
-    if(canbus_tx_aux(canbus, AMS_STATUS_REASON_CAN_ID, payload))
+    if(canbus_tx_aux(canbus, CAN_ID_LOG_BLOCKERS, payload))
     {
         shared_ms = now;
         sequence++;
@@ -246,7 +246,7 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
     /* The converter is busy since the start: so old are the voltage and temperature. */
     if((page >= AMS_NOISE_CHIPS) && current_stream_running()) payload[1] |= 2u;
 #endif
-    if(canbus_tx_aux(canbus, AMS_SUPPLY_CAN_ID, payload))
+    if(canbus_tx_aux(canbus, CAN_ID_LOG_SUPPLY, payload))
     {
         sent = now;
         page = (uint8_t)((page + 1u) % AMS_SUPPLY_PAGES);
@@ -308,7 +308,7 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
     {
         can_errors_encode(&errors, &sent, (uint8_t)((esr & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos),
                           (uint8_t)((esr & CAN_ESR_REC) >> CAN_ESR_REC_Pos), sequence, payload);
-        if(canbus_tx_aux(canbus, AMS_CAN_ERRORS_CAN_ID, payload))
+        if(canbus_tx_aux(canbus, CAN_ID_LOG_CAN_ERRORS, payload))
         {
             sequence++;
             sent = errors;
@@ -336,7 +336,7 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
         .stack_free = (row.task != NULL) ?
             (uint16_t)uxTaskGetStackHighWaterMark((TaskHandle_t)(uintptr_t)row.task) : 0u };
     run_stats_task_encode(&t, payload);
-    if(canbus_tx_aux(canbus, AMS_TASK_CAN_ID, payload))
+    if(canbus_tx_aux(canbus, CAN_ID_LOG_TASK, payload))
     {
         cycles[number] = row.cycles;
         read_ms[number] = now;
@@ -436,7 +436,7 @@ void canbus_send_rtos(canbus_device_t *canbus, const app_data_t *data, uint32_t 
         waits = rtos_page(canbus, data, page, now, payload);
         page = (uint8_t)((page + 1u) % RTOS_PAGES);
     }
-    if(waits && canbus_tx_aux(canbus, AMS_RTOS_CAN_ID, payload))
+    if(waits && canbus_tx_aux(canbus, CAN_ID_LOG_WAITS, payload))
     {
         waits = false;
         sent_ms = shared_ms = now;
@@ -463,7 +463,7 @@ void canbus_send_spectrum(canbus_device_t *canbus, const app_data_t *data)
     }
     const uint32_t starts = data->board.current_sensor.stream_starts;
     noise_spectrum_encode(&s, part, (uint8_t)runs, (uint8_t)((starts > 255u) ? 255u : starts), payload);
-    if(canbus_tx_aux(canbus, AMS_SPECTRUM_CAN_ID, payload)) part++;
+    if(canbus_tx_aux(canbus, CAN_ID_LOG_NOISE_SPECTRUM, payload)) part++;
 }
 
 /* 0x6CB, same rules: one frame for every 20 ms since the last call. */
@@ -477,7 +477,7 @@ void canbus_send_snapshot(canbus_device_t *canbus, uint32_t now)
     }
     for(; (uint32_t)(now - due) >= FAULT_SNAPSHOT_FRAME_MS; due += FAULT_SNAPSHOT_FRAME_MS)
     {
-        if(!fault_snapshot_frame(payload) || !canbus_tx_aux(canbus, FAULT_SNAPSHOT_CAN_ID, payload)) return;
+        if(!fault_snapshot_frame(payload) || !canbus_tx_aux(canbus, CAN_ID_LOG_FAULT_SNAPSHOT, payload)) return;
         fault_snapshot_sent();
     }
 }
@@ -504,7 +504,7 @@ void canbus_send_noise(canbus_device_t *canbus, const app_data_t *data)
     taskEXIT_CRITICAL();
 
     ams_noise_encode(&count, &last, sequence, payload);
-    if(canbus_tx_aux(canbus, AMS_NOISE_CAN_ID, payload))
+    if(canbus_tx_aux(canbus, CAN_ID_LOG_NOISE, payload))
     {
         sequence++;
         last = count;
@@ -529,7 +529,7 @@ void canbus_send_crash(canbus_device_t *canbus, uint32_t now, uint32_t tick)
     const uint8_t before = (calls != NULL) ? CRASH_CALLS_PARTS : 0u;
     if(part < before) crash_calls_encode(calls, part, copy, payload);
     else crash_frame_encode(crash, (uint8_t)(part - before), copy, payload);
-    if(!canbus_tx_aux(canbus, AMS_CRASH_CAN_ID, payload)) return;
+    if(!canbus_tx_aux(canbus, CAN_ID_LOG_CRASH, payload)) return;
     shared_ms = tick;
     if(++part >= (before + CRASH_FRAME_PARTS))
     {

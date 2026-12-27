@@ -18,7 +18,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define FAULT_SNAPSHOT_CAN_ID       0x6CBu
 #define FAULT_SNAPSHOT_FRAME_MS     20u
 #define FAULT_SNAPSHOT_CATCH_UP     5u      /* frames in one cycle of the CAN task */
 

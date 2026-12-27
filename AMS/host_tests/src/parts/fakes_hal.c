@@ -48,7 +48,6 @@ static UART_HandleTypeDef cli_dummy_uart;
 static CAN_RxHeaderTypeDef fake_rx_hdr;
 static uint8_t fake_rx_data[8];
 static HAL_StatusTypeDef fake_rx_status = HAL_OK;
-static CAN_HandleTypeDef hil_fake_hcan;
 static jmp_buf task_exit_jmp;
 static int task_exit_after_delay_until = 0;
 static int fake_mux_write_enable = 1;
@@ -339,7 +338,6 @@ const char *ams_heartbeat_name(ams_heartbeat_id_t id)
         default: return "unknown";
     }
 }
-
 
 const char *ams_adbms_state_str(ams_adbms_state_t state)
 {

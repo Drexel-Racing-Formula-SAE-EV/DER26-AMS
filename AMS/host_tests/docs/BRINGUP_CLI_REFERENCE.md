@@ -566,6 +566,4 @@ raw and decoded STAT/FLAG output, bounded topology-aware recovery, and
 stage/reason diagnostics. `apm clear` also clears sticky CCNT/reset and recovery
 counters without changing readiness.
 
-Use `make apm-bench-gates` for the self-contained firmware-only gate. The full
-repository `make ci` still requires sibling thermistor, SoP, fuse, and dashboard
-oracle assets not included in every firmware ZIP.
+`make apm-hardening-test apm-driver-regression` runs the driver tests on a PC. Both are part of `make ci`.

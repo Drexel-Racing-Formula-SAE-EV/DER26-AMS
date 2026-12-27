@@ -27,7 +27,6 @@
 
 /* DER26-CAN-V4 standard-data diagnostic feedback from ECU to AMS. It is
  * observability only and may never be required to assert BMS_OK. */
-#define AMS_ECU_DIAG_FEEDBACK_CAN_ID 0x6F0u
 #define AMS_ECU_DIAG_FEEDBACK_DLC    8u
 #define AMS_ECU_DIAG_FEEDBACK_VERSION 1u
 

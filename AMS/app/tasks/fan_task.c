@@ -1,4 +1,4 @@
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 #include "app/update/timeline_flash.h"
 /*
  * fan_task.c
@@ -11,6 +11,7 @@
 
 #include "drivers/current_stream.h"
 #include "drivers/fans.h"
+#include "app/values_table.h"
 
 #include <math.h>
 
@@ -190,6 +191,9 @@ void fan_task_fn(void *argument)
         entry = osKernelGetTickCount();
 
         percent = fan_percent_from_temp(data, &reason);
+        /* Bench only. Missing readings do not matter there, but hot cells always get their fans. */
+        if((reason != FAN_CONTROL_REASON_TEMP_FAULT) && (reason != FAN_CONTROL_REASON_MAX_TEMP))
+            (void)der_held(&ams_values, AMS_HOLD_FAN, entry, &percent);
         data->fan_state = (percent > 0.5f);
         data->fan_command_percent = percent;
         data->fan_control_reason = reason;

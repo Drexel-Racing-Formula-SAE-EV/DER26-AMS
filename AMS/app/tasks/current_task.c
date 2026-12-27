@@ -1,4 +1,4 @@
-#include "drivers/task_wait.h"
+#include "shared/diag/task_wait.h"
 /*
  * currentt_task.c
  *
@@ -8,7 +8,7 @@
  */
 
 #include "app/tasks/current_task.h"
-#include "drivers/chip_supply.h"
+#include "shared/diag/chip_supply.h"
 #include "drivers/current_stream.h"
 #include "logic/current/fault_snapshot.h"
 #include "shared/can/ams_ecu_messages.h"
@@ -292,6 +292,7 @@ static float current_task_fault_current(const app_data_t *app_data,
 }
 #endif
 
+#if AMS_VEHICLE_60S
 #if AMS_CURRENT_STREAM
 /* logic/current/fault_snapshot.h: for the log only. Seen at most one cycle late, so the
  * event is always inside the 20 ms that are kept. */
@@ -323,10 +324,7 @@ static void current_task_snapshot(const app_data_t *app_data, uint32_t now)
     const volatile uint32_t *const ring = current_stream_ring(&end);
     fault_snapshot_run(ring, CURRENT_STREAM_PAIRS, end, now, why, &scale);
 }
-#endif
 
-#if AMS_VEHICLE_60S
-#if AMS_CURRENT_STREAM
 static uint16_t current_task_deci(float a, float most)
 {
     const float scaled = a * 10.0f;
@@ -422,15 +420,12 @@ void current_task_fn(void *argument)
 #if AMS_VEHICLE_60S
         current_task_try_boot_calibration(app_data, current_sensor);
         static uint8_t supply_cycle;
-#if AMS_CURRENT_STREAM
         /* ADC1 is busy: only count the supply dips. */
-        if(current_stream_running())
+        if(AMS_CURRENT_STREAM && current_stream_running())
         {
             chip_supply_watch();
         }
-        else
-#endif
-        if((++supply_cycle % (CURRENT_FREQ / 10u)) == 0u) chip_supply_sample();
+        else if((++supply_cycle % (CURRENT_FREQ / 10u)) == 0u) chip_supply_sample();
 #endif
         ams_current_window_unlock();
 #if AMS_VEHICLE_60S
