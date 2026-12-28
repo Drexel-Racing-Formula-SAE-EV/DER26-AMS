@@ -37,15 +37,16 @@ STALE_S = 3.0           # no message for so long
 RESTART_S = 15.0        # the AMS start may seem to move this much: slow WiFi, clocks
 OUTSIDE_S = 10.0        # cells outside the temperatures of the profile
 RESTARTED = "the AMS started again"
+FORECAST_LAPS = 3
 SHOWS_PLAN = ("ACTIVE", "RESERVE", "COMPLETE")
 
 
-def message_list():
+def message_list(ids):
     listed = tomllib.loads((ROOT / "can/messages.toml").read_text(encoding="utf-8"))
-    return {m["id"]: m["fields"] for m in listed.values() if m["id"] in (ENERGY, CHARGE, THERMAL)}
+    return {m["id"]: m["fields"] for m in listed.values() if m["id"] in ids}
 
 
-MESSAGES = message_list()
+MESSAGES = message_list((ENERGY, CHARGE, THERMAL))
 
 
 def decode(can_id, data):
@@ -209,6 +210,27 @@ class Budget:
     def free(self):
         return [max(0.0, a - u) for a, u in zip(self.allowance(), self.used())]
 
+    def target(self):
+        """Wh for each lap still to go, so that neither energy nor charge reaches the reserve."""
+        left = self.profile["laps"] - self.laps
+        wh, ah = self.free()
+        used_wh, used_ah = self.used()
+        return min(wh, ah * used_wh / used_ah if used_ah else wh) / left if left else None
+
+    def forecast(self):
+        """What is left above the reserve at the finish, Wh and Ah, if the rest goes like the last
+        laps. Less than 0: into the reserve. The first lap has the time before the race in it."""
+        marks = self.marks[-FORECAST_LAPS - 1:]
+        left = self.profile["laps"] - self.laps
+        if len(marks) < 2:
+            return None
+        out = []
+        for whole, now, first, last in zip(self.allowance(), self.used(), marks[0], marks[-1]):
+            lap = (last - first) / (len(marks) - 1)
+            # A slow lap shows before it is over.
+            out.append(whole - max(last + lap * left, now + lap * max(left - 1, 0)))
+        return out
+
     def lap(self):
         """False: not counted, all laps are done."""
         if not self.profile or self.laps >= self.profile["laps"]:
@@ -239,7 +261,7 @@ class Budget:
         """Numbers that are not known are None."""
         status = self.status(now)
         names = ("used_wh", "used_ah", "net_wh", "net_ah", "free_wh", "free_ah", "delta_wh", "delta_ah",
-                 "per_lap_wh", "per_lap_ah", "last_lap_wh", "last_lap_ah", "estimated_s", "restarts", "unseen_s")
+                 "target_lap_wh", "finish_wh", "finish_ah", "last_lap_wh", "last_lap_ah", "estimated_s", "restarts", "unseen_s")
         out = {"status": status, "lap": self.laps if laps_known else None} | dict.fromkeys(names)
         if status not in SHOWS_PLAN:
             return out
@@ -248,11 +270,12 @@ class Budget:
                 "net_wh": used[0] - self.count(1), "net_ah": used[1] - self.count(3),
                 "estimated_s": self.count(4), "restarts": self.restarts, "unseen_s": self.unseen_s}
         if laps_known:
-            left = self.profile["laps"] - self.laps
+            if status == "ACTIVE":
+                out["target_lap_wh"] = self.target()
+            if status != "COMPLETE" and (finish := self.forecast()):
+                out["finish_wh"], out["finish_ah"] = finish
             for i, unit in enumerate(("wh", "ah")):
                 out[f"delta_{unit}"] = whole[i] * self.laps / self.profile["laps"] - used[i]
-                if left and status == "ACTIVE":
-                    out[f"per_lap_{unit}"] = free[i] / left
                 if len(self.marks) > 1:
                     out[f"last_lap_{unit}"] = self.marks[-1][i] - self.marks[-2][i]
         return out
@@ -271,10 +294,17 @@ def as_text(row, budget):
         return f"{row[name + '_wh']:{sign}.0f} Wh {row[name + '_ah']:{sign}.2f} Ah"
     state = row["status"] + (f" ({budget.why})" if row["status"] == "RESERVE" else "")
     text = f"{laps}{state} | plan {both('delta', '+')} | used {both('used')} | net {row['net_wh']:.0f} Wh | left {both('free')}"
-    if row["per_lap_wh"] is not None:
-        text += f" | per lap {both('per_lap')}"
+    if row["target_lap_wh"] is not None:
+        text += f" | USE {row['target_lap_wh']:.0f} Wh PER LAP"
     if row["last_lap_wh"] is not None:
-        text += f", last {both('last_lap')}"
+        text += f" | last lap {row['last_lap_wh']:.0f} Wh"
+    if row["finish_wh"] is not None:
+        measured = [budget.profile[k] - a for k, a in zip(("wh_lower", "ah_lower"), budget.allowance())]
+        finish = row["finish_wh"], row["finish_ah"]
+        text += " | like the last laps: " + (
+            "finish" if min(finish) >= 0 else
+            "finish, but into the reserve" if all(f + m >= 0 for f, m in zip(finish, measured)) else "NO FINISH")
+        text += f", {both('finish', '+')}"
     if row["estimated_s"]:
         text += f" | {row['estimated_s']:.0f} s estimated"
     if row["restarts"]:

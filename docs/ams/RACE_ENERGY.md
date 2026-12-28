@@ -16,8 +16,10 @@ Build: `AMS_RACE_ENERGY=1 bash ci/ams/build_release.sh drive-60s OUT`
 
 ## In the pit
 
-1. Measure the pack first (below) and fill in a copy of `Tools/race_budget/profile_empty.toml`.
-   Without it the tool says UNAVAILABLE. It never uses the nominal capacity.
+1. Measure the pack first (below). `python3 Tools/race_budget/runs.py profile RUN1.BIN RUN2.BIN > my_profile.toml`
+   works out the profile from the logs. Then fill in `laps` and `reserve`, your choice. By hand:
+   a copy of `profile_empty.toml`. Without a profile the tool says UNAVAILABLE. It never uses
+   the nominal capacity.
 2. Charge as in the measured runs, start the AMS, wait for the first readings.
 3. `python3 Tools/race_budget/race_budget.py my_profile.toml --live http://raspberrypi.local:8080 --matched-start`
    with the page of the Raspberry Pi (`Tools/telemetry` in DER26-ECU). `--matched-start` is
@@ -34,7 +36,9 @@ are saved next to the profile.
 | Shown | Meaning |
 |---|---|
 | plan | how much less was used than an even race would have by this lap. Negative: slow down |
-| left, per lap | what is left above the reserve, and that for each lap still to go |
+| left | what is left above the reserve |
+| USE ... PER LAP | the most for each lap from here to the finish. This is the number for the driver |
+| like the last laps | the finish, if the rest goes like the last three laps, with what is then left above the reserve. "Into the reserve" still finishes on the measured pack, NO FINISH does not |
 | net | used less what came back. Only for information |
 
 | Status | Meaning |
@@ -54,7 +58,20 @@ writes the same numbers as CSV, also from the SD card of the ECU. `laps.csv` has
 `seconds`. Without it everything that needs the distance stays empty. `--over-restarts` does
 the same as `c`.
 
+## After every run
+
+`python3 Tools/race_budget/runs.py check RUN.BIN` compares the counted Ah with the drop of the
+AMS charge estimate of the weakest group. More than 10 % apart: check the current sensor, then
+the capacity, then the battery tables. It needs a rest at the start and a drop of 20 %. The
+estimate uses the same current sensor between its corrections from the voltage, so a small error
+of the sensor can stay hidden. Only a separate meter shows that.
+
 ## The numbers
+
+- Profile from logs: until the lowest group is at 3.0 V for 1 s (`--empty`), the lowest run
+  counts, less what came back. The count of the AMS if the log has it, else the pack voltage
+  and current from `0x681`. Gaps in the log count nothing. A run that ends earlier is allowed:
+  the pack gives at least that.
 
 - Energy and charge are two budgets, and the first one to run out counts:
   left = lowest measured x (1 - reserve) - used.

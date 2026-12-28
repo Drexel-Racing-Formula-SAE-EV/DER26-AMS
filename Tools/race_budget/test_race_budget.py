@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 import race_budget as rb
+import runs
 
 TOOL = Path(rb.__file__)
 PROFILE = {"evidence": "made up", "wh_lower": 4000.0, "ah_lower": 20.0, "reserve": 0.1, "laps": 20,
@@ -74,7 +75,8 @@ class BudgetTest(unittest.TestCase):
         self.assertAlmostEqual(row["free_wh"], 200, delta=0.1)
         self.assertAlmostEqual(row["delta_ah"], 1, delta=0.01)
         self.assertAlmostEqual(row["last_lap_wh"], 170, delta=0.1)
-        self.assertIsNone(row["per_lap_wh"])
+        self.assertIsNone(row["target_lap_wh"])
+        self.assertIsNone(row["finish_wh"])
         self.assertFalse(self.budget.lap())
 
     def test_reserve_by_energy_and_by_charge(self):
@@ -101,15 +103,51 @@ class BudgetTest(unittest.TestCase):
             self.budget.lap()
         row = self.budget.row(100)
         self.assertAlmostEqual(row["delta_wh"], 3600 * 4 / 20 - 900)
-        self.assertAlmostEqual(row["per_lap_wh"], 2700 / 16)
+        self.assertAlmostEqual(row["target_lap_wh"], 2700 / 16)
         self.budget.undo()
         self.assertEqual((self.budget.laps, len(self.budget.marks)), (3, 3))
+
+    def test_target_uses_the_tighter_budget(self):
+        self.budget.lap()
+        self.car.send(100, 1000, 10)                    # 2600 Wh left, but only 8 Ah of 100 Wh each
+        self.assertAlmostEqual(self.budget.row(100)["target_lap_wh"], 800 / 19)
+
+    def drive(self, *laps):
+        """Laps of so many Wh, at 200 V."""
+        for wh in laps:
+            used = self.budget.used()[0] + wh
+            self.car.send(self.budget.laps + 1, used, used / 200)
+            self.budget.lap()
+        return self.budget.row(self.budget.laps)
+
+    def test_forecast(self):
+        self.assertIsNone(self.drive(300)["finish_wh"])
+        row = self.drive(150, 150, 150)
+        self.assertAlmostEqual(row["finish_wh"], 3600 - 750 - 16 * 150)
+        self.assertIn("like the last laps: finish, +450 Wh", rb.as_text(row, self.budget))
+        # Only the last three count
+        row = self.drive(190, 190, 190)
+        self.assertAlmostEqual(row["finish_wh"], 3600 - 1320 - 13 * 190)
+        self.assertIn("finish, but into the reserve, -190 Wh", rb.as_text(row, self.budget))
+        # A slow lap shows before it ends
+        self.car.send(8, 1320 + 450, 1770 / 200)
+        self.assertAlmostEqual(self.budget.row(8)["finish_wh"], 3600 - 1770 - 12 * 190)
+        self.assertIn("NO FINISH", rb.as_text(self.budget.row(8), self.budget))
+
+    def test_forecast_in_the_reserve(self):
+        row = self.drive(*[185] * 19, 100)
+        self.assertEqual(row["status"], "RESERVE")
+        self.assertIsNone(row["target_lap_wh"])
+        self.setUp()
+        row = self.drive(*[191] * 19)
+        self.assertEqual(row["status"], "RESERVE")
+        self.assertIn("finish, but into the reserve", rb.as_text(row, self.budget))
 
     def test_no_pace_without_laps(self):
         self.car.send(100, 900, 4)
         row = self.budget.row(100, laps_known=False)
         self.assertEqual(row["free_wh"], 2700)
-        self.assertTrue(all(row[k] is None for k in ("lap", "delta_wh", "per_lap_wh", "last_lap_wh")))
+        self.assertTrue(all(row[k] is None for k in ("lap", "delta_wh", "target_lap_wh", "finish_wh", "last_lap_wh")))
 
     def test_reserve_stays(self):
         self.car.send(10, 3700, 10)
@@ -303,6 +341,89 @@ class LogTest(unittest.TestCase):
             self.assertIn("UNAVAILABLE", self.run_tool(profile, folder / "PI0001.BIN").stdout)
 
 
+class RunsTest(unittest.TestCase):
+    """A pack of 252 V that falls 1 V for each Ah, at 50 A."""
+
+    @staticmethod
+    def run_of(path, hours=0.4, amps=50.0, counted=True, back=0.0, sag_at=None, rest_start=True, rest_end=True, charge_ah=25.2, gap=()):
+        def messages():
+            ah = wh = 0.0
+            for i in range(int(hours * 36000) + 1):
+                t = i / 10
+                volt = 252 - ah
+                now_a = 0 if t < 5 else amps
+                ah += now_a / 36000
+                wh += now_a * volt / 36000
+                if gap and gap[0] < t < gap[1]:
+                    continue
+                low = 2900 if ah > 18 or sag_at and sag_at < t < sag_at + 0.8 else 3500
+                yield t, rb.THERMAL, thermal(21, 38)
+                yield t, 0x680, bytes([1, i & 255, 0, 0x30, 0, 0, 0, 0])
+                yield t, 0x683, bytes([0, 1, 2, 7, 0, 0, 60, 48])
+                yield t, 0x681, (round(volt * 10).to_bytes(2, "big") + round(now_a * 10).to_bytes(2, "big", signed=True)
+                                 + low.to_bytes(2, "big") + bytes(2))
+                if counted and i % 5 == 0:
+                    yield t, rb.ENERGY, energy(t + 9, wh + back + 3, back)
+                    yield t, rb.CHARGE, charge(ah + back / 250 + 0.01, back / 250)
+                if i % 10 == 0:
+                    at_rest = rest_start and t < 5 or rest_end and t > hours * 3600 - 1
+                    yield t, 0x6C1, bytes([8 if at_rest else 24, 0, 0, 0]) \
+                        + round(1000 * (0.98 - ah / charge_ah)).to_bytes(2, "big") + bytes(2)
+        LogTest.log(path, messages())
+        return path
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def test_run_until_empty(self):
+        for counted in (True, False):
+            run = runs.Run(self.run_of(self.folder / "A.BIN", counted=counted, sag_at=600), 3.0)
+            self.assertEqual((run.from_ams, run.empty), (counted, (2, 7)))
+            self.assertAlmostEqual(run.ah, 18.01, delta=0.03)
+            self.assertAlmostEqual(run.wh, 18 * 252 - 18 * 18 / 2, delta=8)
+
+    def test_gap_and_regen_make_it_lower(self):
+        gap = runs.Run(self.run_of(self.folder / "A.BIN", gap=(600, 700)), 3.0)
+        self.assertFalse(gap.from_ams)
+        self.assertAlmostEqual(gap.gap_s, 100, delta=0.5)
+        self.assertAlmostEqual(gap.ah, 18 - 100 * 50 / 3600, delta=0.05)
+
+    def test_profile(self):
+        one = self.run_of(self.folder / "one.BIN")
+        two = self.run_of(self.folder / "two.BIN", hours=0.3)      # stops before it is empty
+        done = subprocess.run([sys.executable, str(TOOL.with_name("runs.py")), "profile", str(one), str(two)],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("empty in segment 2, group 7", done.stderr)
+        self.assertIn("can give more", done.stderr)
+        path = self.folder / "p.toml"
+        path.write_text(done.stdout)
+        self.assertEqual(rb.load_profile(path), (None, "the profile has no laps, reserve"))
+        path.write_text(done.stdout + "laps = 22\nreserve = 0.1\n")
+        profile, why = rb.load_profile(path)
+        self.assertEqual(why, "")
+        self.assertAlmostEqual(profile["ah_lower"], 0.3 * 50, delta=0.1)
+        self.assertEqual((profile["calibration"], profile["min_c"], profile["max_c"]), (2, 21, 38))
+
+    def test_check(self):
+        out = io.StringIO()
+        self.assertTrue(runs.check(self.run_of(self.folder / "A.BIN", hours=0.3), 25.2, out))
+        self.assertFalse(runs.check(self.run_of(self.folder / "B.BIN", hours=0.3, charge_ah=20), 25.2, out))
+        self.assertIn("DISAGREE", out.getvalue())
+        self.assertTrue(runs.check(self.run_of(self.folder / "C.BIN", hours=0.3, rest_end=False), 25.2, out))
+        self.assertIn("No rest at the end", out.getvalue())
+        self.assertIsNone(runs.check(self.run_of(self.folder / "D.BIN", hours=0.05), 25.2, out))
+        self.assertIsNone(runs.check(self.run_of(self.folder / "E.BIN", hours=0.3, gap=(300, 400)), 25.2, out))
+        self.assertIsNone(runs.check(self.run_of(self.folder / "F.BIN", hours=0.3, rest_start=False), 25.2, out))
+
+    def test_no_run(self):
+        LogTest.log(self.folder / "A.BIN", [(1, 0x680, bytes(8))])
+        with self.assertRaises(ValueError):
+            runs.Run(self.folder / "A.BIN")
+
+
 class LiveTest(unittest.TestCase):
     def test_page_of_the_pi(self):
         class Page(http.server.BaseHTTPRequestHandler):
@@ -343,6 +464,7 @@ class LiveTest(unittest.TestCase):
                     self.assertIn("goes on with the race", out)
                     self.assertIn("LOST: the AMS started again", out)
         server.shutdown()
+        server.server_close()
 
 
 if __name__ == "__main__":
