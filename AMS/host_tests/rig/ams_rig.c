@@ -218,10 +218,12 @@ static uint8_t event[8]; static unsigned event_n; static uint32_t event_at; /* 0
 #define STREAM_STARTS rejected_sample_count
 #endif
 static unsigned averages; static double mean_square, true_square; static unsigned supply_page[5], supply_ok[5], supply_bad; static uint8_t why[8]; static unsigned why_n, noise_n, noise_bad, last_n; static uint32_t why_seen, why_at; /* 0x6C3, 0x6C4 */
+static uint8_t race[2][8]; static unsigned race_n; static double true_Ah, true_Wh;   /* 0x6CC, 0x6CD */
 static FILE *rec;     /* RIG_FRAMES=file: record what the ECU would receive */
 static void on_frame(uint32_t id, const uint8_t d[8])
 { if(rec) { const uint32_t h[2] = {MS, id | (bms ? 0x80000000u : 0u)}; fwrite(h, 8, 1, rec); fwrite(d, 8, 1, rec); }
   if(id == 0x7D3) { static uint32_t second; if(MS - second >= 1000u) { second = MS; answers_in_s = 0; } answers++; if(++answers_in_s > 101u || !asking) rule("too many replies, or without a request"); if((d[0] & 0x7Fu) > 7u || !(d[0] & 0x80u) || ((d[0] & 0x7Fu) == 4u && d[3] != 5u)) rule("wrong reply"); }
+  if(id == 0x6CC || id == 0x6CD) { if(id != 0x6CCu + (race_n & 1u) || (id == 0x6CD && ((d[0] ^ race[0][0]) >> 4) != 0)) rule("0x6CC and 0x6CD do not take turns"); race_n++; memcpy(race[id & 1u], d, 8); }
   if(id == 0x6C1) { info_n++; memcpy(info, d, 8); }
   if(id == 0x6C2) { if(event_n && blocked < event_at && (uint8_t)(d[0] - event[0]) > 1) rule("0x6C2 missed a step"); event_n++; event_at = MS; memcpy(event, d, 8); }
   static uint32_t any_at, back_at; if(MS - any_at > 100u) back_at = MS; any_at = MS;   /* after a dead bus the queue comes at once */
@@ -266,6 +268,7 @@ static void plant_ms(void)
   /* The ECU draws current only once the AMS power limit allows it. */
   static double drive; const bool allowed = app.power_can_snapshot.discharge_power_w_1s > 100; if(allowed && !limit_at) limit_at = t; if(t % 700u == 0) drive = fmin(5 + rnd01() * 35, app.power_can_snapshot.discharge_current_a[0] * .6); if(!air || !allowed || (soc >= 0 && t < T_INJ)) drive = air ? IDLE_A : 0; if(pull[1] > 0 && air && t >= T_INJ) { const double lim = app.power_can_snapshot.discharge_current_a[1], at = fmod((t - T_INJ) / 1000., pull[1] + pull[3]); drive = fmin(at < pull[1] ? pull[0] : pull[2], lim); if(lim < low_lim) { low_lim = lim; low_at = t; } if(lim < 1) { dead_ms++; back_at = 0; } else if(!back_at) back_at = t; } if(HOLD_A != 0) drive = HOLD_A; amps += ((air ? drive + Flt.amps : 0) - amps) / 15; ihist[ihi++ & 127u] = amps;
   double hx = -1e9, lo = 1e9, th = -1e9; for(int i = 0; i < 60; i++) { cell_mv_now[i] = pack_ocv + (i * 7 % 11) - amps * 2 + Flt.cell_dv[i]; hx = fmax(hx, cell_mv_now[i]); lo = fmin(lo, cell_mv_now[i]); } if(t >= T_INJ) low_cell = fmin(low_cell, lo); for(int i = 0; i < 96; i++) { temp_now[i] = (amb > -99 ? tsurf - 2 : 28) + i % 5 + Flt.temp_dc[i]; th = fmax(th, temp_now[i]); }
+  true_Ah += amps / 3.6e6; for(int i = 0; i < 60; i++) true_Wh += amps * cell_mv_now[i] / 3.6e9;
   if(t % 5u == 0) { for(int i = 0; i < 60; i++) hist[i][hi & 63u] = cell_mv_now[i]; hi++; }
   for(int i = 0; i < N; i++) if(Flt.reset_chip[i]) { const uint8_t ctr = ch[i].ctr; chip_reset(i); reset_at[i] = t; if(Flt.keep_ctr) ch[i].ctr = ctr; Flt.reset_chip[i] = false; }
   const bool nz = Nz.on && t >= T_INJ && fabs(amps) > 2; Nz.pec = nz ? .1 : 0; Nz.amps = nz ? 40 : 0; Nz.mv = nz ? 60 : 0; Nz.can_short = nz && t % 1000u < 5u; if(noise_a > 0) { memset(&Nz, 0, sizeof Nz); Nz.amps = t >= T_INJ ? noise_a : 0; } if(t >= T_INJ + 10000u) { limit_sum += app.power_can_snapshot.discharge_current_a[1]; limit_n++; }
@@ -420,6 +423,11 @@ int main(int argc, char **argv)
   { uint32_t a, b, high = 0; bool why_low = false; der_event_t e; ams_event_log_range(&a, &b); const bool all = a == 0u;
     for(; a < b; a++) { if(!ams_event_log_read(a, &e) || ams_event_name(e.id) == NULL || (base_tick == 0u && (e.ms > MS || e.duration_ms > e.ms))) rule("a wrong row in the list of events"); if(e.id == AMS_EVENT_BMS_OK && !high) high = e.ms; if(high && e.id < AMS_EVENT_BMS_OK && e.edge == DER_EVENT_START) why_low = true; }
     if(!xmode && all && bms_drops && MS - blocked > 2000u && !why_low) rule("BMS_OK dropped and the list of events has no reason"); }
+  /* Never less than was used, and exact without a fault. The newest frame can be 0.7 s old. */
+  if(AMS_RACE_ENERGY) { const double ah = (race[1][3] << 16 | race[1][4] << 8 | race[1][5]) / 1e4, wh = (race[0][3] << 16 | race[0][4] << 8 | race[0][5]) / 1e2, late = 0.7 * fmax(fabs(amps), 40) / 3600; const int state = race[0][0] & 15;
+    if(getenv("RIG_RACE")) printf("race state %d reason %d estimated %d s, %.4f Ah (true %.4f) %.2f Wh (true %.2f), %u frames | ", state, race[1][0] & 15, race[1][1], ah, true_Ah, wh, true_Wh, race_n);
+    if(race_n < 20u && MS - blocked > 11000u) rule("0x6CC and 0x6CD not sent"); if(!xmode && !rmode && n == 0 && !Nz.on && (state != 1 || fabs(ah - true_Ah) > .01 * true_Ah + late || fabs(wh - true_Wh) > .01 * true_Wh + late * 252)) rule("the energy for the race is wrong"); }
+  else if(race_n) rule("0x6CC sent without the switch");
   if(asking && MS - blocked > 11000u && (answers < 100u || ams_values.dropped == 0u)) rule("no replies to the requests");
   if(!xmode && n == 0) for(unsigned i = 0; i < ams_values.count; i++) { const char *s = ams_values.table[i].name; for(unsigned k = 0; k < i; k++) if(!strcmp(s, ams_values.table[k].name)) rule("two values have the same name"); if(strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789_") != strlen(s)) rule("a name of a value has odd characters"); }
   if(event_n < 2) rule("0x6C2 not sent"); const ams_chip_reset_event_t *e = &app.chip_recovery.event;

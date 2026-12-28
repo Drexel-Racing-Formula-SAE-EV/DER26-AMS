@@ -470,6 +470,7 @@ void canbus_task_fn(void *arg)
             canbus_send_noise(canbus, data);
         }
         canbus_send_supply(canbus, data, entry);
+        if(AMS_RACE_ENERGY) canbus_send_race_energy(canbus, data, entry);
         canbus_send_run_stats(canbus, data, entry);
         canbus_send_rtos(canbus, data, entry);
 #if AMS_CURRENT_STREAM

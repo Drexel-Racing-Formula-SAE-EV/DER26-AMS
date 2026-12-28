@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 /* The same number: the other board knows the same messages */
-#define CAN_MESSAGES_HASH 0xC2505FDCu
+#define CAN_MESSAGES_HASH 0x79455B1Bu
 
 /* CRC-8 SAE J1850 over the id and bytes 0 to 6 */
 static inline uint8_t can_checksum(uint16_t id, const uint8_t d[8])
@@ -797,6 +797,12 @@ static inline void can_fast_current_unpack(const uint8_t d[8], can_fast_current_
 
 /* 0x6CB, from the AMS, every 20 ms: only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it */
 #define CAN_ID_LOG_FAULT_SNAPSHOT 0x6CBu
+
+/* 0x6CC, from the AMS, every 500 ms: only with AMS_RACE_ENERGY, for Tools/race_budget. Energy since the start of the AMS, at the pack */
+#define CAN_ID_LOG_RACE_ENERGY 0x6CCu
+
+/* 0x6CD, from the AMS, every 500 ms: only with AMS_RACE_ENERGY, the charge to 0x6CC */
+#define CAN_ID_LOG_RACE_CHARGE 0x6CDu
 
 /* 0x6F0, from the ECU: what the ECU received from the AMS */
 #define CAN_ID_ECU_FEEDBACK 0x6F0u

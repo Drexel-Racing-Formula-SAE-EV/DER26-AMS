@@ -101,8 +101,8 @@ static void status_limit_reason(const ams_power_can_snapshot_t *power, uint32_t 
     }
 }
 
-/* 0x6C3, 0x6C5, 0x6C8 and 0x6CA share 20 frames a second, so that the log stays within
- * the bus load of tools/check_can_load_budget.py: the last two wait for the others. */
+/* 0x6C3, 0x6C5, 0x6C8, 0x6CA and 0x6CC with 0x6CD share 20 frames a second, so that the log stays within
+ * the bus load of tools/check_can_load_budget.py: the last four wait for the others. */
 static uint32_t shared_ms;
 static bool shared_free(uint32_t now) { return (uint32_t)(now - shared_ms) >= AMS_SHARED_LOG_PERIOD_MS; }
 
@@ -254,6 +254,30 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
     }
 }
 #endif
+
+/* 0x6CC and 0x6CD in turn, same rules. Both are from the same moment. They take their
+ * place in the 20 shared frames a second, so the bus load stays the same. */
+void canbus_send_race_energy(canbus_device_t *canbus, const app_data_t *data, uint32_t now)
+{
+    static ams_race_energy_t race;
+    static uint32_t sent_ms, read_ms;
+    static uint8_t sequence;
+    static bool charge;
+    uint8_t payload[8];
+    if(((uint32_t)(now - sent_ms) < AMS_RACE_ENERGY_FRAME_MS) || !shared_free(now)) return;
+    if(!charge)
+    {
+        taskENTER_CRITICAL();
+        race = data->race_energy;
+        taskEXIT_CRITICAL();
+        read_ms = now;
+    }
+    ams_race_energy_encode(&race, charge, sequence, read_ms, payload);
+    if(!canbus_tx_aux(canbus, charge ? CAN_ID_LOG_RACE_CHARGE : CAN_ID_LOG_RACE_ENERGY, payload)) return;
+    if(charge) sequence++;
+    charge = !charge;
+    sent_ms = shared_ms = now;
+}
 
 /* Tools/logs/decode_can_log.py of the ECU has the same order, then idle and the
  * interrupts. */

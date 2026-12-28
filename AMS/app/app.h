@@ -31,6 +31,7 @@
 #include "logic/contactors/air_monitor.h"
 #include "logic/current/main_fuse_monitor.h"
 #include "logic/cells/ams_cell_info.h"
+#include "logic/cells/ams_race_energy.h"
 #include "logic/cells/parallel_connection_observer.h"
 #include "logic/cells/stuck_thermistor.h"
 #include "logic/faults/ams_fault_table.h"
@@ -854,6 +855,7 @@ struct app_data_t
 	ams_power_can_snapshot_t power_can_snapshot;
 	ams_tuning_store_t tuning_store;
 	ams_weak_cell_t weak_cell; /* Estimator task writes, CAN task reads. */
+	ams_race_energy_t race_energy; /* The same. Log only. */
 	ams_mission_request_state_t mission_request;
 	ams_current_window_accumulator_t current_window;
 #if AMS_VEHICLE_60S

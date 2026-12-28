@@ -871,6 +871,21 @@ BO_ 1738 log_waits: 8 AMS
 BO_ 1739 log_fault_snapshot: 8 AMS
  SG_ frame : 7|8@0+ (1,0) [0|255] "" LOGGER
 
+BO_ 1740 log_race_energy: 8 AMS
+ SG_ state : 3|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ sequence : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ running : 15|16@0+ (1,0) [0|65535] "s" LOGGER
+ SG_ discharged : 31|24@0+ (0.01,0) [0|167772] "Wh" LOGGER
+ SG_ returned : 55|16@0+ (0.1,0) [0|6553.5] "Wh" LOGGER
+
+BO_ 1741 log_race_charge: 8 AMS
+ SG_ reason : 3|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ sequence : 7|4@0+ (1,0) [0|15] "" LOGGER
+ SG_ estimated : 15|8@0+ (1,0) [0|255] "s" LOGGER
+ SG_ calibration : 23|8@0+ (1,0) [0|255] "" LOGGER
+ SG_ discharged : 31|24@0+ (0.0001,0) [0|1677.72] "Ah" LOGGER
+ SG_ returned : 55|16@0+ (0.001,0) [0|65.535] "Ah" LOGGER
+
 BO_ 1776 ecu_feedback: 8 ECU
  SG_ version : 7|8@0+ (1,0) [0|255] "" AMS
  SG_ last_sequence : 15|8@0+ (1,0) [0|255] "" AMS
@@ -1350,6 +1365,14 @@ CM_ SG_ 1738 held "task, 255 is none";
 CM_ SG_ 1738 code "address of the code that started it";
 CM_ BO_ 1739 "only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it";
 CM_ SG_ 1739 frame "0: a header, else 7 bytes of readings follow. AMS_ECU_CAN_CONTRACT.md has them";
+CM_ BO_ 1740 "only with AMS_RACE_ENERGY, for Tools/race_budget. Energy since the start of the AMS, at the pack";
+CM_ SG_ 1740 state "0 waiting, 1 counting, 2 stale, 3 broken until the next start";
+CM_ SG_ 1740 sequence "the 0x6CD with the same one is from the same moment";
+CM_ SG_ 1740 running "since the first complete reading. A jump is a restart";
+CM_ BO_ 1741 "only with AMS_RACE_ENERGY, the charge to 0x6CC";
+CM_ SG_ 1741 reason "of broken: 1 BMS_OK was high too early, 2 no good reading for 10 s, 3 other calibration, 4 bad count";
+CM_ SG_ 1741 estimated "time with missing readings, counted too high on purpose";
+CM_ SG_ 1741 calibration "low byte of AMS_DHAB_CAL_ID";
 CM_ BO_ 1776 "what the ECU received from the AMS";
 CM_ SG_ 1776 version "1";
 CM_ SG_ 1776 last_sequence "of 0x680";
@@ -1463,6 +1486,8 @@ BA_ "GenMsgCycleTime" BO_ 1736 100;
 BA_ "GenMsgCycleTime" BO_ 1737 1000;
 BA_ "GenMsgCycleTime" BO_ 1738 100;
 BA_ "GenMsgCycleTime" BO_ 1739 20;
+BA_ "GenMsgCycleTime" BO_ 1740 500;
+BA_ "GenMsgCycleTime" BO_ 1741 500;
 BA_ "GenMsgCycleTime" BO_ 1792 10;
 BA_ "GenMsgCycleTime" BO_ 1793 10;
 BA_ "GenMsgCycleTime" BO_ 1794 10;
